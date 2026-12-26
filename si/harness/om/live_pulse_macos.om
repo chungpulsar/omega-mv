@@ -1,5 +1,5 @@
-note SPDX-License-Identifier: MIT
 target a64macos
+note SPDX-License-Identifier: MIT
 om2
 note om/live_pulse_macos.om -- Pure Seeded OM-2 native Apple Silicon Mach-O breadcrumb helper.
 note Resolves CORE_BELIEFS.md dynamically (OMEGA_PULSE_BELIEFS -> OMEGA_HARNESS_ROOT -> omega-harness-installed -> omega-harness).

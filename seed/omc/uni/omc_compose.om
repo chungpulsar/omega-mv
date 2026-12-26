@@ -50,6 +50,7 @@ text t_fl_out "--out"
 text t_fl_root "--root"
 text t_fl_mit "--check-mit"
 text t_mit "note SPDX-License-Identifier: MIT"
+text t_mac_header "target a64macos"
 text t_unit_ext ".om"
 
 text t_tgt_a64linux "a64linux"
@@ -1497,6 +1498,11 @@ fn release_mit_ok off ulong size ulong to bool
       end
     end
     if ne count 0
+      note Explicit target must be first for standalone macOS OM-2 sources.
+      if and eq start 0 src_eq start count t_mac_header
+        p = add p 1
+        continue
+      end
       if not src_eq start count t_om2_bare
         ret src_eq start count t_mit
       end

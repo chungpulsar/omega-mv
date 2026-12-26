@@ -1,5 +1,5 @@
-note SPDX-License-Identifier: MIT
 target a64macos
+note SPDX-License-Identifier: MIT
 om2
 note Unified Pure Seeded OM-2 Antigravity PreToolUse Execution Guard (Apple Silicon macOS a64macos).
 note Consolidates:

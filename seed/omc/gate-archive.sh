@@ -38,6 +38,7 @@ fail() {
   exit 1
 }
 
+neg_count=0
 expect_rc() {
   want="$1"; label="$2"; shift 2
   set +e
@@ -47,6 +48,8 @@ expect_rc() {
   if [ "$got" -ne "$want" ]; then
     fail "$label expected rc=$want got rc=$got (out=$(cat "$TMP/neg.out") err=$(cat "$TMP/neg.err"))"
   fi
+  echo "PASS $label rc=$got"
+  neg_count=$((neg_count + 1))
 }
 
 flip_byte() {
@@ -181,4 +184,4 @@ done
 "$TMP/omds_bin" verify "$TMP/data_a.omds" > "$TMP/app_ds.out" || fail "standalone omds verify failed"
 "$TMP/omkc_bin" verify "$TMP/kc_in.bin" "$TMP/kc.omk" > "$TMP/app_kc.out" || fail "standalone omkc verify failed"
 
-echo "GATE_ARCHIVE PASS dedup=PASS(chunks=${CHUNKS_B},new=${NEWC_B}) omds=PASS crystal=PASS neg_ctrls=13/13 build_app=3/3"
+echo "GATE_ARCHIVE PASS dedup=PASS(chunks=${CHUNKS_B},new=${NEWC_B}) omds=PASS crystal=PASS neg_ctrls=$neg_count build_app=3/3"

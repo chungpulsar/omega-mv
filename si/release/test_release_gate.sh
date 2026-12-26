@@ -179,16 +179,18 @@ run_host "$W/compose" --check-mit --root "$ROOT" \
   --manifest "$ROOT/seed/omc/uni/omc-uni.units" --out "$W/checked.om"
 test -s "$W/checked.om"
 printf 'source:sample sample.om\n' > "$W/case.units"
-for header in 'note SPDX-License-Identifier: Apache-2.0' 'note no license'; do
-  printf 'om2\n%s\n' "$header" > "$W/sample.om"
-  rc=0
-  run_host "$W/compose" --check-mit --root "$W" --manifest "$W/case.units" \
-    --out "$W/rejected.om" 2>"$W/reject.log" || rc=$?
-  if [ "$rc" != 6 ] || [ -e "$W/rejected.om" ] ||
-     ! grep -Fqx "omc_compose: MIT header required for release unit: $W/sample.om" "$W/reject.log"; then
-    echo "FAIL composer release header control" >&2
-    exit 1
-  fi
+for prefix in 'om2' 'target a64macos'; do
+  for header in 'note SPDX-License-Identifier: Apache-2.0' 'note no license'; do
+    printf '%s\n%s\n' "$prefix" "$header" > "$W/sample.om"
+    rc=0
+    run_host "$W/compose" --check-mit --root "$W" --manifest "$W/case.units" \
+      --out "$W/rejected.om" 2>"$W/reject.log" || rc=$?
+    if [ "$rc" != 6 ] || [ -e "$W/rejected.om" ] ||
+       ! grep -Fqx "omc_compose: MIT header required for release unit: $W/sample.om" "$W/reject.log"; then
+      echo "FAIL composer release header control" >&2
+      exit 1
+    fi
+  done
 done
 run_host "$W/compose" --root "$W" --manifest "$W/case.units" --out "$W/custom.om"
 test -s "$W/custom.om"

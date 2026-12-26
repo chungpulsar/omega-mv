@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # protocol/memlend/tests/test_memlend.sh -- End-to-end verification & mutation gate for OMML01.
+# Preserve Bash pipeline checks when launched through sh.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/../../.." && pwd)"

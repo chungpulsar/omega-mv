@@ -77,6 +77,14 @@ ret 0
 end
 EOF
 
+# Arithmetic alone cannot distinguish fusion from separate multiply and add.
+objdump -D -b binary -m aarch64 "$TMP/madd_pos.bin" > "$TMP/madd.asm"
+for insn in madd msub; do
+  grep -Eq "[[:space:]]$insn[[:space:]]+x" "$TMP/madd.asm" || { echo "FAIL missing 64-bit $insn" >&2; exit 1; }
+done
+grep -Eq "[[:space:]]madd[[:space:]]+w" "$TMP/madd.asm" || { echo "FAIL missing 32-bit madd" >&2; exit 1; }
+echo "PASS fused AArch64 MADD and MSUB instructions"
+
 # 1B. MADD negative control: proven-safe mul + overflowing signed long add MUST trap 101
 run_case madd_neg_ovf 101 <<'EOF'
 om2

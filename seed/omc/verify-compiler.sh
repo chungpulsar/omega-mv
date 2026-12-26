@@ -34,13 +34,14 @@
 #  13. gate-uni-m8.sh (Unified Rung-6 omc M8 gate: --build-app empty-dir proof across VFIO,
 #      Diffusion Image+Video+48kHz Sound, LLM, GPU tools, CUDA shims, IR/VM/Morph, and
 #      multi-vendor AMD/Intel/SPIR-V, --inspect-cubin, --target sm103, --gpu-doctor,
-#      --print-chips, all 8 drivers, negative controls, and required Rung-6 M8 self-host fixpoint)
-#  14. seed/uncol/test_omega_201.sh (Omega 2.0.1 fail-closed semantic parity & atomic --out
+#      --print-chips, all 10 drivers, negative controls, and required Rung-6 M8 self-host fixpoint)
+#  14. gate-archive.sh (dedup, OMDS01 and OMK01 positive and negative controls)
+#  15. seed/uncol/test_omega_201.sh (Omega 2.0.1 fail-closed semantic parity & atomic --out
 #      differential suite across #2..#17 on a64linux, x86linux, wasm, and --sem-id)
-#  15. gate-release-strict.sh (Strict Omega 2.0 empty-dir 8-gate qualification suite on Linux:
-#      18 targets, 12 frontends, 8 drivers, exact 35-app roster, x86_64 QEMU + macOS Mach-O
+#  16. gate-release-strict.sh (Strict Omega 2.0 empty-dir 8-gate qualification suite on Linux:
+#      18 targets, 12 internal modes, 10 drivers, exact app roster, x86_64 QEMU + macOS Mach-O
 #      with all 3 .sha256 digests, >=19 exact-rc negative controls, purity & inspector audits)
-#  16. seed/uncol/diff_pipeline/run_diff_pipeline.sh (optional multi-language differential
+#  17. seed/uncol/diff_pipeline/run_diff_pipeline.sh (optional multi-language differential
 #      gate enabled via DIFF_PIPELINE_GATE=1; suite via DIFF_PIPELINE_SUITE=quick|issue|matrix|all)
 # Atomically writes $(git rev-parse --git-path omc-gate-stamp) only if ALL stages pass.
 set -eu
