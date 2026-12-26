@@ -1,0 +1,486 @@
+note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/ng/triformer/gate_triformer.om: Pure seeded OM-2 end-to-end verification gate
+note for the Satisfactory Hive-Not-Swarm 6->3->1 Triformer Compiler Jig.
+note Compose:
+note   cat si/directives/om2.om core/hive-not-swarm/lib.om seed/ng/src/ir.om \
+note       seed/ng/sha256.om seed/ng/egraph/ir_egraph.om seed/ng/verify/egp3_checker.om \
+note       seed/ng/triformer/hive_balancer.om seed/ng/triformer/triformer_net.om \
+note       seed/ng/triformer/triformer_atlas.om seed/ng/triformer/gate_triformer.om \
+note     | seed/out/omc > /tmp/gate_triformer && chmod +x /tmp/gate_triformer
+
+global gtf_dig uchar 24
+global gtf_saved_root uchar 32
+global gtf_ckpt_buf uchar 2560
+
+text gtf_m_p1 "PASS phase1_hive_balancer n*=6 E_tree=6 E_swarm=15 T_tree=409/10 T_swarm=169/4\n"
+text gtf_m_p2 "PASS phase2_triformer_net weights=2360 ternary_valid=1 root_sensitive=1\n"
+text gtf_m_p3a "PASS phase3_live_learn shapes=6/6 egp3_verified="
+text gtf_m_p3b " heldout_unseen_direct="
+text gtf_m_p3c "/6 gen="
+text gtf_m_p4 "PASS phase4_neg_controls off=1 pin_refuse=1 egp3_tamper=1 jidoka=1 ratchet_rollback=1 omtf01_roundtrip=1 omtf01_tamper=1\n"
+text gtf_m_ok "TRIFORMER-GATE PASS checks=24/24 neg_controls=8/8\n"
+text gtf_m_fail "TRIFORMER-GATE FAIL code="
+text gtf_m_nl "\n"
+text gtf_ckpt_path "/tmp/triformer_gate.omtf01"
+
+fn gtf_wrt s view uchar * to void
+r = write 1 s 0 len s
+end
+
+fn gtf_num v ulong to void
+x = v
+p = ulong 24
+for i ulong 21
+p = sub p 1
+put gtf_dig p uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+r = write 1 gtf_dig p sub 24 p
+ret
+end
+end
+end
+
+fn gtf_fail code ulong to int
+gtf_wrt gtf_m_fail
+gtf_num code
+gtf_wrt gtf_m_nl
+ret int code
+end
+
+note Build 6 distinct ΩIR expression shapes; variant=0 uses base SSA IDs/consts,
+note variant=1 uses unseen SSA register IDs & different power-of-2 constants!
+fn gtf_build_expr cid ulong variant ulong to ulong
+eg3_set_costs_sm121
+eg3_reset 32
+off = mul variant 5
+if eq cid 0
+note Optimizable FMA: add(mul(r0, r1), add(r2, 0)) -> fma(r0, r1, r2)
+r0 = eg3_add_ssa add 0 off
+r1 = eg3_add_ssa add 1 off
+r2 = eg3_add_ssa add 2 off
+t0 = eg3_add_bin EG3_OP_MUL r0 r1
+t1 = eg3_add_bin EG3_OP_ADD r2 eg3_add_const 0
+ret eg3_add_bin EG3_OP_ADD t0 t1
+end
+if eq cid 1
+note Optimizable Power-of-2 Shift: add(mul(8|64, r0), mul(0, r1)) -> shl(r0, 3|6)
+r0 = eg3_add_ssa add 0 off
+r1 = eg3_add_ssa add 1 off
+c_p2 = ulong 8
+if ne variant 0
+c_p2 = 64
+end
+t0 = eg3_add_bin EG3_OP_MUL eg3_add_const c_p2 r0
+t1 = eg3_add_bin EG3_OP_MUL eg3_add_const 0 r1
+ret eg3_add_bin EG3_OP_ADD t0 t1
+end
+if eq cid 2
+note Optimizable Self-Zero: xor(r0, r0) -> 0
+r0 = eg3_add_ssa add 0 off
+ret eg3_add_bin EG3_OP_XOR r0 r0
+end
+if eq cid 3
+note Optimizable Identity: sub(or(r0, 0), 0) -> r0
+r0 = eg3_add_ssa add 0 off
+t0 = eg3_add_bin EG3_OP_OR r0 eg3_add_const 0
+ret eg3_add_bin EG3_OP_SUB t0 eg3_add_const 0
+end
+if eq cid 4
+note Already Optimal Add: add(r0, r1) (no cost reduction -> trit 2 BASELINE)
+r0 = eg3_add_ssa add 0 off
+r1 = eg3_add_ssa add 1 off
+ret eg3_add_bin EG3_OP_ADD r0 r1
+end
+note cid == 5: Already Optimal Sub: sub(r0, r1) (no cost reduction -> trit 2 BASELINE)
+r0 = eg3_add_ssa add 0 off
+r1 = eg3_add_ssa add 1 off
+ret eg3_add_bin EG3_OP_SUB r0 r1
+end
+
+fn gtf_expected_trit cid ulong to ulong
+if lt cid 4
+ret HB_TRIT_APPLY
+end
+ret HB_TRIT_BASELINE
+end
+
+note ---- Phase 1: Exact Rational Satisfactory 6->3->1 Hive-Not-Swarm Load Balancer ----
+fn gtf_phase1 to ulong
+m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
+lim = new HiveLimits 0 1 0 1 0 1 16
+hive_base_params edit m edit lim
+
+note Base Hive scenario: exact optimum n* = 6, E_tree = 6 < E_swarm = 15, T_tree = 409/10 < 169/4
+st = hb_plan view m view lim
+if ne st HNS_OK
+ret 10
+end
+if ne hb_get_active_n 6
+ret 11
+end
+if ne hb_get_imbalance 0
+ret 12
+end
+if or ne hb_get_e_swarm 15 ne hb_get_e_tree 6
+ret 13
+end
+if ne get hb_meta 9 169
+ret 14
+end
+if ne get hb_meta 10 4
+ret 14
+end
+if ne get hb_meta 11 409
+ret 15
+end
+if ne get hb_meta 12 10
+ret 15
+end
+if ne get hb_meta 13 27
+ret 16
+end
+if ne get hb_meta 14 20
+ret 16
+end
+if not hb_tree_strictly_better
+ret 17
+end
+if not hive_discrete_diff_ok view m view lim 5
+ret 18
+end
+if not hive_convexity_ok view m view lim 4
+ret 19
+end
+
+note Dynamic throttling on small workload A=30 -> n*=4, balanced pairs (2,1,1), E_tree=4 < E_swarm=6
+put m anum 30
+st2 = hb_plan view m view lim
+if ne st2 HNS_OK
+ret 20
+end
+if ne hb_get_active_n 4
+ret 21
+end
+if ne hb_get_imbalance 1
+ret 22
+end
+if or ne hb_get_e_swarm 6 ne hb_get_e_tree 4
+ret 23
+end
+
+note Infeasible review budget H=2 -> Jidoka stop -> trit 2 BASELINE
+hive_base_params edit m edit lim
+put lim hnum 2
+st3 = hb_plan view m view lim
+if ne st3 HNS_ERR_INFEASIBLE
+ret 24
+end
+if not hb_is_jidoka_stop
+ret 25
+end
+if ne hb_get_active_n 0
+ret 26
+end
+ret 0
+end
+
+note ---- Phase 2: 6->3->1 Triformer Structural, Determinism & Root Sensitivity ----
+fn gtf_phase2 to ulong
+tf_init 20261226
+if not tf_weights_valid
+ret 30
+end
+if ne tf_get_gen 0
+ret 31
+end
+
+m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
+lim = new HiveLimits 0 1 0 1 0 1 6
+hive_base_params edit m edit lim
+if ne hb_plan view m view lim HNS_OK
+ret 32
+end
+
+root0 = gtf_build_expr 0 0
+ta_extract_shape 1 1 0
+t1 = tf_forward
+t2 = tf_forward
+if or ne t1 HB_TRIT_EXPLORE ne t1 t2
+ret 33
+end
+
+note Verify humility margin gate: weak bias (100 < 512) MUST still route to TRIT_EXPLORE (0),
+note while confident bias (1024 >= 512) routes to TRIT_APPLY (1)
+tf_snapshot
+put tf_bias 1 100
+if ne tf_forward HB_TRIT_EXPLORE
+ret 36
+end
+put tf_bias 1 1024
+if ne tf_forward HB_TRIT_APPLY
+ret 37
+end
+tf_rollback
+
+note Save root, flip 1 single ternary weight, confirm root changes, then rollback bit-exact
+for d ulong 32
+put gtf_saved_root d get tf_root d
+end
+tf_snapshot
+oldw = get tf_w 100
+neww = long 1
+if eq oldw 1
+neww = -1
+end
+put tf_w 100 neww
+tf_compute_root
+if tf_root_eq gtf_saved_root
+ret 34
+end
+tf_rollback
+if not tf_root_eq gtf_saved_root
+ret 35
+end
+ret 0
+end
+
+note ---- Phase 3: Real Between-Release Learning Loop + Held-Out Unseen Generalization ----
+fn gtf_phase3 to ulong
+tf_init 20261226
+ta_reset TA_MODE_LIVE
+
+note Pass A: Compile 6 novel ΩIR shapes for the first time (triggers EXPLORE -> EGP3 -> Ratchet Learn)
+for cid ulong 6
+rt = gtf_build_expr cid 0
+rc = ta_compile_expr rt cid 1 2 0 6
+if ne rc TA_OK
+ret add 40 cid
+end
+if eq cid 0
+if ne get ta_stat 14 HB_TRIT_EXPLORE
+ret 47
+end
+end
+if ne get ta_stat 15 gtf_expected_trit cid
+ret add 50 cid
+end
+end
+
+if ne get ta_stat 4 6
+ret 58
+end
+if ne get ta_stat 8 6
+ret 59
+end
+if eq tf_get_gen 0
+ret 60
+end
+
+note Pass B: Pin learned triformer_root (zero learning allowed!) and compile 6 UNSEEN SSA/const variants
+ta_set_pin_from_current
+ta_set_mode TA_MODE_PINNED
+hits = ulong 0
+for cid ulong 6
+rt = gtf_build_expr cid 1
+rc = ta_compile_expr rt add cid 10 1 2 0 6
+if ne rc TA_OK
+ret add 61 cid
+end
+got_trit = get ta_stat 14
+want_trit = gtf_expected_trit cid
+if ne got_trit want_trit
+ret add 70 cid
+end
+if eq want_trit HB_TRIT_APPLY
+if ge get ta_stat 12 get ta_stat 11
+ret add 76 cid
+end
+end
+hits = add hits 1
+end
+if ne hits 6
+ret 82
+end
+ret 0
+end
+
+note ---- Phase 4b: OMTF01 Disk Round-Trip & 1-Bit Tamper Refusal ----
+fn gtf_phase4_ckpt to ulong
+if ne ta_save_ckpt gtf_ckpt_path TA_OK
+ret 101
+end
+tf_init 999999
+if tf_root_eq gtf_saved_root
+ret 102
+end
+if ne ta_load_ckpt gtf_ckpt_path TA_OK
+ret 103
+end
+if not tf_root_eq gtf_saved_root
+ret 104
+end
+ta_set_pin_from_current
+ta_set_mode TA_MODE_PINNED
+for cid ulong 6
+rt = gtf_build_expr cid 1
+if ne ta_compile_expr rt add cid 30 1 2 0 6 TA_OK
+ret 105
+end
+if ne get ta_stat 14 gtf_expected_trit cid
+ret 106
+end
+end
+
+note NC-7: 1-bit flip in OMTF01 file refused on reload (TA_ERR_TAMPER) & live root untouched
+fd = fopen gtf_ckpt_path 0 len gtf_ckpt_path 0 0
+if lt fd 0
+ret 107
+end
+nr = read int fd gtf_ckpt_buf 0 TA_CKPT_BYTES
+fc = fclose int fd
+if ne nr long TA_CKPT_BYTES
+ret 108
+end
+put gtf_ckpt_buf 120 uchar xor ulong get gtf_ckpt_buf 120 1
+fd2 = fopen gtf_ckpt_path 0 len gtf_ckpt_path 577 420
+if lt fd2 0
+ret 109
+end
+nw = write int fd2 gtf_ckpt_buf 0 TA_CKPT_BYTES
+fc2 = fclose int fd2
+if ne nw long TA_CKPT_BYTES
+ret 110
+end
+if ne ta_load_ckpt gtf_ckpt_path TA_ERR_TAMPER
+ret 111
+end
+if not tf_root_eq gtf_saved_root
+ret 112
+end
+
+note NC-7b: 1-bit flip in header metadata byte 16 (learn_steps) caught specifically by outer file_sha256
+put gtf_ckpt_buf 120 uchar xor ulong get gtf_ckpt_buf 120 1
+put gtf_ckpt_buf 16 uchar xor ulong get gtf_ckpt_buf 16 1
+fd3 = fopen gtf_ckpt_path 0 len gtf_ckpt_path 577 420
+if lt fd3 0
+ret 113
+end
+nw3 = write int fd3 gtf_ckpt_buf 0 TA_CKPT_BYTES
+fc3 = fclose int fd3
+if ne nw3 long TA_CKPT_BYTES
+ret 114
+end
+if ne ta_load_ckpt gtf_ckpt_path TA_ERR_TAMPER
+ret 115
+end
+if not tf_root_eq gtf_saved_root
+ret 116
+end
+ret 0
+end
+
+note ---- Phase 4: Negative Controls, Proof Refusal, Ratchet Rollback & OMTF01 Tamper ----
+fn gtf_phase4 to ulong
+for d ulong 32
+put gtf_saved_root d get tf_root d
+end
+
+note NC-1: TA_MODE_OFF bypasses Triformer cleanly with zero state mutation
+ta_set_mode TA_MODE_OFF
+rt0 = gtf_build_expr 0 1
+if ne ta_compile_expr rt0 90 1 2 0 6 TA_OK
+ret 90
+end
+if ne get ta_stat 14 HB_TRIT_BASELINE
+ret 91
+end
+if not tf_root_eq gtf_saved_root
+ret 92
+end
+
+note NC-2: TA_MODE_PINNED refuses 1-bit pin mismatch (fail-closed)
+ta_set_pin_from_current
+put ta_pin_root 0 uchar xor ulong get ta_pin_root 0 1
+ta_set_mode TA_MODE_PINNED
+if ne ta_compile_expr rt0 91 1 2 0 6 TA_ERR_PIN_MISMATCH
+ret 93
+end
+
+note NC-3: Tampered EGP3 certificate caught by independent vc3_verify (TA_ERR_PROOF_FAIL)
+ta_set_pin_from_current
+ta_set_tamper_egp3 1
+rt1 = gtf_build_expr 1 1
+if ne ta_compile_expr rt1 92 1 2 0 6 TA_ERR_PROOF_FAIL
+ret 94
+end
+ta_set_tamper_egp3 0
+if eq get ta_stat 5 0
+ret 95
+end
+
+note NC-4: Jidoka budget infeasibility (H=2) refuses optimization -> trit 2 BASELINE
+rt2 = gtf_build_expr 0 1
+if ne ta_compile_expr rt2 93 1 2 0 2 TA_ERR_JIDOKA
+ret 96
+end
+if ne get ta_stat 14 HB_TRIT_BASELINE
+ret 97
+end
+
+note NC-5: Immortal zero-regression ratchet blocks poisoned contradictory label & rolls back bit-exact
+ta_set_mode TA_MODE_LIVE
+rt_p = gtf_build_expr 0 0
+m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
+lim = new HiveLimits 0 1 0 1 0 1 6
+hb_workload_model get eg3_cnt 0 2 0 6 edit m edit lim
+hst = hb_plan view m view lim
+ta_extract_shape 1 2 0
+r_bad = ta_ratchet_learn HB_TRIT_BASELINE TF_REC_NONE
+if ne r_bad TA_ERR_REGRESSION
+ret 98
+end
+if not tf_root_eq gtf_saved_root
+ret 99
+end
+if eq tf_get_rollbacks 0
+ret 100
+end
+ret gtf_phase4_ckpt
+end
+
+fn main to int
+c1 = gtf_phase1
+if ne c1 0
+ret gtf_fail c1
+end
+gtf_wrt gtf_m_p1
+
+c2 = gtf_phase2
+if ne c2 0
+ret gtf_fail c2
+end
+gtf_wrt gtf_m_p2
+
+c3 = gtf_phase3
+if ne c3 0
+ret gtf_fail c3
+end
+gtf_wrt gtf_m_p3a
+gtf_num get ta_stat 4
+gtf_wrt gtf_m_p3b
+gtf_num 6
+gtf_wrt gtf_m_p3c
+gtf_num tf_get_gen
+gtf_wrt gtf_m_nl
+
+c4 = gtf_phase4
+if ne c4 0
+ret gtf_fail c4
+end
+gtf_wrt gtf_m_p4
+
+gtf_wrt gtf_m_ok
+ret 0
+end

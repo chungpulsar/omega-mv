@@ -1,0 +1,755 @@
+note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/ng/triformer/triformer_net.om: Pure seeded OM-2 6->3->1 Ternary Micro-Transformer
+note & Final Triad Triformer Network (deterministic Q12 fixed-point, {-1, 0, +1} weights).
+note Library unit (no om2 line, no fn main; all symbols prefixed tf_ / TF_).
+note Requires: seed/ng/sha256.om and seed/ng/triformer/hive_balancer.om.
+
+const TF_DIM ulong 8
+const TF_SEQ ulong 8
+const TF_LEAVES ulong 6
+const TF_MERGERS ulong 3
+const TF_Q12 long 4096
+const TF_ACC_CLAMP long 1024
+const TF_TERN_TH long 48
+const TF_CONF_THRESH long 512
+
+const TF_OFF_LEAF ulong 0
+const TF_OFF_MID ulong 1536
+const TF_OFF_TRI ulong 2112
+const TF_OFF_TRIT ulong 2304
+const TF_OFF_REC ulong 2328
+const TF_TOTAL_W ulong 2360
+
+const TF_REC_NONE ulong 0
+const TF_REC_FMA ulong 1
+const TF_REC_SHIFT ulong 2
+const TF_REC_ZEROID ulong 3
+
+note Parameters: ternary weights {-1, 0, +1}, Q8 straight-through accumulators, biases, backups
+global tf_w long 2360
+global tf_acc long 2360
+global tf_bias long 8
+global tf_bak_w long 2360
+global tf_bak_acc long 2360
+global tf_bak_bias long 8
+global tf_meta ulong 8
+note tf_meta[0]=gen [1]=bak_gen [2]=last_trit [3]=last_recipe [4]=last_raw_trit [5]=last_margin [6]=learn_steps [7]=rollbacks
+global tf_root uchar 32
+global tf_bak_root uchar 32
+
+note Input token sequence (8 tokens: opcode + tag) and 8-dim context vector
+global tf_in_op ulong 8
+global tf_in_tag ulong 8
+global tf_in_ctx long 8
+
+note Activations (all Q12 integer fixed-point)
+global tf_x long 64
+global tf_q long 64
+global tf_k long 64
+global tf_v long 64
+global tf_attn long 64
+global tf_pool long 8
+global tf_tmpv long 8
+global tf_leaf_out long 48
+global tf_mid_a long 8
+global tf_mid_b long 8
+global tf_mid_out long 24
+global tf_tri_q0 long 8
+global tf_tri_q1 long 8
+global tf_tri_q2 long 8
+global tf_tri_out long 8
+global tf_z_trit long 3
+global tf_z_rec long 4
+global tf_d_tri long 8
+global tf_d_mid long 24
+
+fn tf_abs v long to long
+if lt v 0
+ret neg v
+end
+ret v
+end
+
+fn tf_clamp v long lo long hi long to long
+if lt v lo
+ret lo
+end
+if gt v hi
+ret hi
+end
+ret v
+end
+
+note Deterministic integer square root (floor(sqrt(n))) via Newton iteration, bounded 32 steps
+fn tf_isqrt n ulong to ulong
+if le n 1
+ret n
+end
+x = n
+y = div add x 1 2
+for it ulong 32
+if ge y x
+ret x
+end
+x = y
+y = div add x div n x 2
+end
+ret x
+end
+
+note Quantize Q8 straight-through accumulator into balanced ternary {-1, 0, +1}
+fn tf_quant a long to long
+if ge a TF_TERN_TH
+ret 1
+end
+if le a neg TF_TERN_TH
+ret -1
+end
+ret 0
+end
+
+note Deterministic PRNG seed helper (splitmix-style 64-bit) for repeatable Gen-0 initialization
+fn tf_seed_step s ulong to ulong
+z = add s 11400714819323198485
+z = mul xor z shr z 30 13787848793156543929
+z = mul xor z shr z 27 10723151780598845931
+ret xor z shr z 31
+end
+
+note Compute FIPS 180-4 SHA-256 triformer_root over gen, all 2360 ternary weights, and 8 biases
+fn tf_compute_root to void
+sh_init
+p = ulong 0
+put sh_dat p uchar 79
+p = add p 1
+put sh_dat p uchar 77
+p = add p 1
+put sh_dat p uchar 84
+p = add p 1
+put sh_dat p uchar 70
+p = add p 1
+gen = get tf_meta 0
+for b ulong 8
+put sh_dat p uchar and shr gen mul b 8 255
+p = add p 1
+end
+for i ulong TF_TOTAL_W
+w = get tf_w i
+code = ulong 1
+if lt w 0
+code = 0
+end
+if gt w 0
+code = 2
+end
+put sh_dat p uchar code
+p = add p 1
+end
+for j ulong 8
+bv = ulong add get tf_bias j 1000000
+for b ulong 8
+put sh_dat p uchar and shr bv mul b 8 255
+p = add p 1
+end
+end
+sh_all p
+for d ulong 32
+put tf_root d get sh_dig d
+end
+end
+
+note Initialize Gen-0 6->3->1 Triformer: structured sparse ternary trunk, neutral trit head
+note (starts humble so unseen code shapes trigger TRIT_EXPLORE = 0 until verified!)
+fn tf_init seed ulong to void
+s = seed
+for i ulong TF_TOTAL_W
+s = tf_seed_step s
+r = rem s 5
+a = long 0
+if eq r 0
+a = 64
+end
+if eq r 1
+a = -64
+end
+put tf_acc i a
+put tf_w i tf_quant a
+end
+note Zero the trit and recipe readout heads at Gen-0 so novel shapes start at TRIT_EXPLORE (0)
+for i ulong 56
+idx = add TF_OFF_TRIT i
+put tf_acc idx 0
+put tf_w idx 0
+end
+for j ulong 8
+put tf_bias j 0
+end
+put tf_meta 0 0
+put tf_meta 1 0
+put tf_meta 2 HB_TRIT_EXPLORE
+put tf_meta 3 TF_REC_NONE
+put tf_meta 4 HB_TRIT_EXPLORE
+put tf_meta 5 0
+put tf_meta 6 0
+put tf_meta 7 0
+tf_compute_root
+end
+
+note Verify every weight in tf_w is strictly in {-1, 0, +1}
+fn tf_weights_valid to bool
+for i ulong TF_TOTAL_W
+w = get tf_w i
+if or lt w -1 gt w 1
+ret false
+end
+end
+ret true
+end
+
+note Snapshot full parameter state for Immortal zero-regression rollback
+fn tf_snapshot to void
+for i ulong TF_TOTAL_W
+put tf_bak_w i get tf_w i
+put tf_bak_acc i get tf_acc i
+end
+for j ulong 8
+put tf_bak_bias j get tf_bias j
+end
+put tf_meta 1 get tf_meta 0
+for d ulong 32
+put tf_bak_root d get tf_root d
+end
+end
+
+note Bit-exact rollback to last snapshot
+fn tf_rollback to void
+for i ulong TF_TOTAL_W
+put tf_w i get tf_bak_w i
+put tf_acc i get tf_bak_acc i
+end
+for j ulong 8
+put tf_bias j get tf_bak_bias j
+end
+put tf_meta 0 get tf_meta 1
+put tf_meta 7 add get tf_meta 7 1
+tf_compute_root
+end
+
+note LTP0-style unit-RMS normalization on an 8-dim Q12 vector in-place (dst[base..base+7])
+fn tf_rms_norm_pool to void
+ss = ulong 0
+for d ulong TF_DIM
+v = get tf_pool d
+a = ulong tf_abs v
+ss = add ss div mul a a 4096
+end
+mean_sq = div ss TF_DIM
+if eq mean_sq 0
+ret
+end
+rms = tf_isqrt mul mean_sq 4096
+if eq rms 0
+ret
+end
+for d ulong TF_DIM
+v = get tf_pool d
+put tf_pool d div mul v TF_Q12 long rms
+end
+end
+
+note Ternary matrix-vector multiply (ZERO multiplies: add/sub/skip only!)
+note dst[0..7] = W[woff .. woff+63] * src[0..7] (using tf_tmpv as src, tf_pool as dst)
+fn tf_tmatvec woff ulong to void
+for r ulong TF_DIM
+acc = long 0
+row = add woff mul r TF_DIM
+for c ulong TF_DIM
+w = get tf_w add row c
+if gt w 0
+acc = add acc get tf_tmpv c
+end
+if lt w 0
+acc = sub acc get tf_tmpv c
+end
+end
+put tf_pool r div acc 2
+end
+end
+
+note Clear and populate input sequence tokens & context vector
+fn tf_input_reset to void
+for i ulong TF_SEQ
+put tf_in_op i 0
+put tf_in_tag i 0
+put tf_in_ctx i 0
+end
+end
+
+fn tf_set_token pos ulong op ulong tag ulong to void
+if lt pos TF_SEQ
+put tf_in_op pos op
+put tf_in_tag pos tag
+end
+end
+
+fn tf_set_ctx idx ulong val long to void
+if lt idx TF_DIM
+put tf_in_ctx idx val
+end
+end
+
+note Embed 8 structural ΩIR tokens + context into tf_x[0..63] (unit-RMS per token)
+fn tf_embed_input to void
+for t ulong TF_SEQ
+op = get tf_in_op t
+tg = get tf_in_tag t
+for d ulong TF_DIM
+val = get tf_in_ctx d
+if eq rem op TF_DIM d
+val = add val 2048
+end
+if eq rem add op 3 TF_DIM d
+if ne op 0
+val = sub val 1024
+end
+end
+if eq rem tg TF_DIM d
+if ne tg 0
+val = add val 1536
+end
+end
+if eq rem add t 1 TF_DIM d
+val = add val 512
+end
+put tf_pool d val
+end
+tf_rms_norm_pool
+base = mul t TF_DIM
+for d ulong TF_DIM
+put tf_x add base d get tf_pool d
+end
+end
+end
+
+note Project all 8 sequence tokens through ternary matrix woff into tf_q / tf_k / tf_v (sel=0/1/2)
+fn tf_proj_seq woff ulong sel ulong to void
+for t ulong TF_SEQ
+base = mul t TF_DIM
+for d ulong TF_DIM
+put tf_tmpv d get tf_x add base d
+end
+tf_tmatvec woff
+for d ulong TF_DIM
+if eq sel 0
+put tf_q add base d get tf_pool d
+end
+if eq sel 1
+put tf_k add base d get tf_pool d
+end
+if eq sel 2
+put tf_v add base d get tf_pool d
+end
+end
+end
+end
+
+note Dot product of two Q12 8-dim vectors at bases ba, bb in tf_q / tf_k
+fn tf_qk_dot ba ulong bb ulong to long
+acc = long 0
+for d ulong TF_DIM
+acc = add acc div mul get tf_q add ba d get tf_k add bb d TF_Q12
+end
+ret acc
+end
+
+note Helper: attention pass over sequence positions for one Stage-1 leaf
+fn tf_leaf_attend to void
+for t ulong TF_SEQ
+tb = mul t TF_DIM
+wsum = long 0
+for s ulong TF_SEQ
+sc = tf_qk_dot tb mul s TF_DIM
+aw = add 1024 div sc 4
+if lt aw 64
+aw = 64
+end
+put tf_attn add tb s aw
+wsum = add wsum aw
+end
+if le wsum 0
+wsum = 1
+end
+for d ulong TF_DIM
+acc = long 0
+for s ulong TF_SEQ
+acc = add acc div mul get tf_attn add tb s get tf_v add mul s TF_DIM d wsum
+end
+if eq t 0
+put tf_tmpv d acc
+else
+put tf_tmpv d add get tf_tmpv d acc
+end
+end
+end
+for d ulong TF_DIM
+put tf_tmpv d div get tf_tmpv d long TF_SEQ
+end
+end
+
+note Run single Stage-1 specialist micro-transformer k (0..5) with Q/K/V self-attention + W_o + RMS norm
+fn tf_run_leaf k ulong to void
+lbase = mul k TF_DIM
+if eq get hb_belt k 0
+for d ulong TF_DIM
+put tf_leaf_out add lbase d 0
+end
+ret
+end
+woff = add TF_OFF_LEAF mul k 256
+tf_proj_seq woff 0
+tf_proj_seq add woff 64 1
+tf_proj_seq add woff 128 2
+tf_leaf_attend
+tf_tmatvec add woff 192
+tf_rms_norm_pool
+for d ulong TF_DIM
+put tf_leaf_out add lbase d get tf_pool d
+end
+end
+
+note Helper: cross-pair attention fusion for Stage-2 merger p
+fn tf_merger_fuse woff ulong to void
+gab = long 0
+for d ulong TF_DIM
+gab = add gab div mul get tf_mid_a d get tf_mid_b d TF_Q12
+end
+gab = tf_clamp gab -4096 4096
+for d ulong TF_DIM
+va = get tf_mid_a d
+vb = get tf_mid_b d
+put tf_tmpv d add add va vb div mul gab sub va vb 8192
+end
+tf_tmatvec add woff 128
+tf_rms_norm_pool
+end
+
+note Run single Stage-2 pairwise 2-to-1 merger transformer p (0..2) over belts (2p, 2p+1)
+fn tf_run_merger p ulong to void
+mbase = mul p TF_DIM
+if eq get hb_pair_cnt p 0
+for d ulong TF_DIM
+put tf_mid_out add mbase d 0
+end
+ret
+end
+woff = add TF_OFF_MID mul p 192
+ba = mul mul p 2 TF_DIM
+sh_a = long get hb_belt_share mul p 2
+for d ulong TF_DIM
+put tf_tmpv d div mul get tf_leaf_out add ba d sh_a 2048
+end
+tf_tmatvec woff
+for d ulong TF_DIM
+put tf_mid_a d get tf_pool d
+end
+bb = mul add mul p 2 1 TF_DIM
+sh_b = long get hb_belt_share add mul p 2 1
+for d ulong TF_DIM
+put tf_tmpv d div mul get tf_leaf_out add bb d sh_b 2048
+end
+tf_tmatvec add woff 64
+for d ulong TF_DIM
+put tf_mid_b d get tf_pool d
+end
+tf_merger_fuse woff
+for d ulong TF_DIM
+put tf_mid_out add mbase d get tf_pool d
+end
+end
+
+note Helper: dot product of two 8-dim Q12 vectors in triad space
+fn tf_tri_dot sel ulong to long
+acc = long 0
+for d ulong TF_DIM
+if eq sel 0
+acc = add acc div mul get tf_tri_q0 d get tf_tri_q1 d TF_Q12
+end
+if eq sel 1
+acc = add acc div mul get tf_tri_q1 d get tf_tri_q2 d TF_Q12
+end
+if eq sel 2
+acc = add acc div mul get tf_tri_q2 d get tf_tri_q0 d TF_Q12
+end
+end
+ret tf_clamp acc -4096 4096
+end
+
+note Helper: project M0, M1, M2 into triad vectors tf_tri_q0..q2
+fn tf_tri_project to void
+for d ulong TF_DIM
+put tf_tmpv d get tf_mid_out d
+end
+tf_tmatvec TF_OFF_TRI
+for d ulong TF_DIM
+put tf_tri_q0 d get tf_pool d
+end
+for d ulong TF_DIM
+put tf_tmpv d get tf_mid_out add 8 d
+end
+tf_tmatvec add TF_OFF_TRI 64
+for d ulong TF_DIM
+put tf_tri_q1 d get tf_pool d
+end
+for d ulong TF_DIM
+put tf_tmpv d get tf_mid_out add 16 d
+end
+tf_tmatvec add TF_OFF_TRI 128
+for d ulong TF_DIM
+put tf_tri_q2 d get tf_pool d
+end
+end
+
+note Helper: compute 3-way triad consensus vector in tf_tri_out
+fn tf_tri_consensus to void
+s01 = tf_tri_dot 0
+s12 = tf_tri_dot 1
+s20 = tf_tri_dot 2
+for d ulong TF_DIM
+v0 = get tf_tri_q0 d
+v1 = get tf_tri_q1 d
+v2 = get tf_tri_q2 d
+trip = div mul div mul v0 v1 TF_Q12 v2 TF_Q12
+put tf_pool d add add add div mul v0 add 4096 div add s01 s20 4 4096 div mul v1 add 4096 div add s01 s12 4 4096 div mul v2 add 4096 div add s12 s20 4 4096 trip
+end
+tf_rms_norm_pool
+for d ulong TF_DIM
+put tf_tri_out d get tf_pool d
+end
+end
+
+note Helper: score 3 trit logits and 4 recipe logits
+fn tf_tri_score_heads to void
+for c ulong 3
+acc = get tf_bias c
+row = add TF_OFF_TRIT mul c TF_DIM
+for d ulong TF_DIM
+w = get tf_w add row d
+if gt w 0
+acc = add acc get tf_tri_out d
+end
+if lt w 0
+acc = sub acc get tf_tri_out d
+end
+end
+put tf_z_trit c acc
+end
+best_rec = ulong 0
+best_rv = long -999999999
+for r ulong 4
+acc = get tf_bias add 3 r
+row = add TF_OFF_REC mul r TF_DIM
+for d ulong TF_DIM
+w = get tf_w add row d
+if gt w 0
+acc = add acc get tf_mid_out d
+end
+if lt w 0
+acc = sub acc get tf_mid_out d
+end
+end
+put tf_z_rec r acc
+if gt acc best_rv
+best_rv = acc
+best_rec = r
+end
+end
+put tf_meta 3 best_rec
+end
+
+note Helper: pick canonical trit with Jidoka override and novelty humility margin
+fn tf_tri_pick_trit to ulong
+if hb_is_jidoka_stop
+put tf_meta 4 HB_TRIT_BASELINE
+put tf_meta 5 0
+put tf_meta 2 HB_TRIT_BASELINE
+ret HB_TRIT_BASELINE
+end
+best_c = ulong 0
+best_z = get tf_z_trit 0
+sec_z = get tf_z_trit 1
+if gt sec_z best_z
+sec_z = best_z
+best_z = get tf_z_trit 1
+best_c = 1
+end
+z2 = get tf_z_trit 2
+if gt z2 best_z
+sec_z = best_z
+best_z = z2
+best_c = 2
+else
+if gt z2 sec_z
+sec_z = z2
+end
+end
+margin = sub best_z sec_z
+put tf_meta 4 best_c
+if lt margin 0
+put tf_meta 5 0
+else
+put tf_meta 5 ulong margin
+end
+out_trit = best_c
+if ne best_c HB_TRIT_EXPLORE
+if lt margin TF_CONF_THRESH
+out_trit = HB_TRIT_EXPLORE
+end
+end
+put tf_meta 2 out_trit
+ret out_trit
+end
+
+note Run Stage-3 Final TRIFORMER: 3-way triad attention over (M0, M1, M2) -> 1 canonical TRIT
+fn tf_run_triformer to ulong
+tf_tri_project
+tf_tri_consensus
+tf_tri_score_heads
+ret tf_tri_pick_trit
+end
+
+note Full 6->3->1 forward pass returning one canonical trit (0=EXPLORE, 1=APPLY, 2=BASELINE)
+fn tf_forward to ulong
+tf_embed_input
+for k ulong TF_LEAVES
+tf_run_leaf k
+end
+for p ulong TF_MERGERS
+tf_run_merger p
+end
+ret tf_run_triformer
+end
+
+note Straight-through accumulator update helper: acc[idx] = clamp(acc[idx] + delta)
+fn tf_acc_step idx ulong delta long to void
+na = tf_clamp add get tf_acc idx delta neg TF_ACC_CLAMP TF_ACC_CLAMP
+put tf_acc idx na
+put tf_w idx tf_quant na
+end
+
+note Backprop helper 1: update Triformer trit head and recipe head
+fn tf_learn_heads target_trit ulong target_rec ulong lr long to void
+for d ulong TF_DIM
+put tf_d_tri d 0
+end
+for c ulong 3
+sgn = long -1
+if eq c target_trit
+sgn = 1
+end
+put tf_bias c tf_clamp add get tf_bias c mul sgn mul lr 16 -8192 8192
+row = add TF_OFF_TRIT mul c TF_DIM
+for d ulong TF_DIM
+tf_acc_step add row d div mul sgn mul get tf_tri_out d lr 2048
+w = get tf_w add row d
+if ne w 0
+put tf_d_tri d add get tf_d_tri d mul sgn mul w lr
+end
+end
+end
+if eq target_trit HB_TRIT_APPLY
+for r ulong 4
+sgn = long -1
+if eq r target_rec
+sgn = 1
+end
+put tf_bias add 3 r tf_clamp add get tf_bias add 3 r mul sgn mul lr 12 -8192 8192
+row = add TF_OFF_REC mul r TF_DIM
+for d ulong TF_DIM
+tf_acc_step add row d div mul sgn mul get tf_mid_out d lr 2048
+end
+end
+end
+end
+
+note Backprop helper 2: update triad projection matrices W_t0..W_t2
+fn tf_learn_triad to void
+for p ulong TF_MERGERS
+if gt get hb_pair_cnt p 0
+woff = add TF_OFF_TRI mul p 64
+mbase = mul p TF_DIM
+for r ulong TF_DIM
+err = get tf_d_tri r
+row = add woff mul r TF_DIM
+for c ulong TF_DIM
+tf_acc_step add row c div mul err get tf_mid_out add mbase c 16384
+end
+end
+end
+end
+end
+
+note Backprop helper 3: update active Stage-2 merger output matrices W_mo[p]
+fn tf_learn_mergers to void
+for p ulong TF_MERGERS
+if gt get hb_pair_cnt p 0
+woff = add add TF_OFF_MID mul p 192 128
+ba = mul mul p 2 TF_DIM
+bb = mul add mul p 2 1 TF_DIM
+for r ulong TF_DIM
+err = get tf_d_tri r
+row = add woff mul r TF_DIM
+for c ulong TF_DIM
+tf_acc_step add row c div mul err add get tf_leaf_out add ba c get tf_leaf_out add bb c 32768
+end
+end
+end
+end
+end
+
+note Backpropagate verified ground-truth (target_trit in {1,2}, target_rec in {0..3})
+note through Triformer -> 3 Mergers -> active Leaves (respecting Hive belt ownership!)
+fn tf_learn_step target_trit ulong target_rec ulong lr long to void
+tf_learn_heads target_trit target_rec lr
+tf_learn_triad
+tf_learn_mergers
+put tf_meta 0 add get tf_meta 0 1
+put tf_meta 6 add get tf_meta 6 1
+tf_compute_root
+end
+
+fn tf_get_gen to ulong
+ret get tf_meta 0
+end
+
+fn tf_get_last_trit to ulong
+ret get tf_meta 2
+end
+
+fn tf_get_last_recipe to ulong
+ret get tf_meta 3
+end
+
+fn tf_get_last_margin to ulong
+ret get tf_meta 5
+end
+
+fn tf_get_learn_steps to ulong
+ret get tf_meta 6
+end
+
+fn tf_get_rollbacks to ulong
+ret get tf_meta 7
+end
+
+fn tf_root_eq other view uchar * to bool
+if lt len other 32
+ret false
+end
+for d ulong 32
+if ne get tf_root d get other d
+ret false
+end
+end
+ret true
+end

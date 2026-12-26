@@ -1,0 +1,690 @@
+note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/ng/triformer/triformer_atlas.om: Between-Release Proof-Carrying Compiler Jig Atlas,
+note EGP3 independent verification bridge, Immortal zero-regression ratchet, refusal ledger,
+note and tamper-checked OMTF01 checkpoint persistence.
+note Library unit (no om2 line, no fn main; all symbols prefixed ta_ / TA_).
+note Requires: core/hive-not-swarm/lib.om, seed/ng/src/ir.om, seed/ng/sha256.om,
+note           seed/ng/egraph/ir_egraph.om, seed/ng/verify/egp3_checker.om,
+note           seed/ng/triformer/hive_balancer.om, seed/ng/triformer/triformer_net.om.
+
+const TA_MODE_OFF ulong 0
+const TA_MODE_PINNED ulong 1
+const TA_MODE_LIVE ulong 2
+
+const TA_OK ulong 0
+const TA_ERR_PIN_MISMATCH ulong 11
+const TA_ERR_PROOF_FAIL ulong 12
+const TA_ERR_REGRESSION ulong 13
+const TA_ERR_TAMPER ulong 14
+const TA_ERR_IO ulong 15
+const TA_ERR_JIDOKA ulong 16
+
+const TA_MAX_PROT ulong 32
+const TA_MAX_ATLAS ulong 64
+const TA_CKPT_BYTES ulong 2520
+
+note Atlas state and telemetry
+note ta_stat[0..15]:
+note   [0]=compiles [1]=trit0_explore [2]=trit1_apply [3]=trit2_baseline
+note   [4]=egp3_pass [5]=egp3_fail [6]=atlas_hits [7]=atlas_admits
+note   [8]=ratchet_pass [9]=ratchet_refuse [10]=refusal_ledger_cnt
+note   [11]=last_cost_before [12]=last_cost_after [13]=last_vc3_rc
+note   [14]=last_decided_trit [15]=last_gt_trit
+global ta_stat ulong 16
+global ta_mode ulong 1
+global ta_pin_root uchar 32
+global ta_cur_shape uchar 32
+global ta_tamper_egp3 ulong 1
+
+note Atlas shape cache (64 entries x 32-byte shape_id + proven metadata)
+global ta_at_shape uchar 2048
+global ta_at_trit ulong 64
+global ta_at_rec ulong 64
+global ta_at_cb ulong 64
+global ta_at_ca ulong 64
+global ta_at_cnt ulong 1
+
+note Protected corpus for Immortal zero-regression ratchet (up to 32 verified shapes)
+global ta_pr_op ulong 256
+global ta_pr_tag ulong 256
+global ta_pr_ctx long 256
+global ta_pr_trit ulong 32
+global ta_pr_rec ulong 32
+global ta_pr_n ulong 32
+global ta_pr_cnt ulong 1
+
+note Refusal ledger (last 32 rejected shape hashes + failure codes)
+global ta_rf_shape uchar 1024
+global ta_rf_code ulong 32
+global ta_rf_cnt ulong 1
+
+note Serialized OMTF01 checkpoint buffer
+global ta_ckpt uchar 2560
+
+fn ta_reset mode ulong to void
+for i ulong 16
+put ta_stat i 0
+end
+put ta_mode 0 mode
+put ta_at_cnt 0 0
+put ta_pr_cnt 0 0
+put ta_rf_cnt 0 0
+put ta_tamper_egp3 0 0
+for d ulong 32
+put ta_pin_root d 0
+put ta_cur_shape d 0
+end
+end
+
+fn ta_set_mode mode ulong to void
+put ta_mode 0 mode
+end
+
+fn ta_set_pin_from_current to void
+for d ulong 32
+put ta_pin_root d get tf_root d
+end
+end
+
+fn ta_set_tamper_egp3 flag ulong to void
+put ta_tamper_egp3 0 flag
+end
+
+note Classify a constant node's algebraic role (abstracts exact value so shapes generalize!)
+fn ta_const_tag nid ulong to ulong
+v = eg3_node_val nid
+w = get eg3_width 0
+if eq v 0
+ret 1
+end
+if eq v 1
+ret 2
+end
+p2 = eg3_pow2_exp v w
+if lt p2 w
+ret 3
+end
+ret 4
+end
+
+note Compute structural operand tag for e-graph node nid (independent of concrete SSA IDs)
+fn ta_node_tag nid ulong to ulong
+op = get eg3_op nid
+if eq op EG3_OP_CONST
+ret ta_const_tag nid
+end
+if eq op EG3_OP_SSA
+ret 0
+end
+na = get eg3_a nid
+nb = get eg3_b nid
+if eq op EG3_OP_FMA
+ret 9
+end
+if eq na nb
+ret 8
+end
+oa = get eg3_op na
+ob = get eg3_op nb
+if or eq oa EG3_OP_MUL eq ob EG3_OP_MUL
+ret 5
+end
+ta = ulong 0
+tb = ulong 0
+if eq oa EG3_OP_CONST
+ta = ta_const_tag na
+end
+if eq ob EG3_OP_CONST
+tb = ta_const_tag nb
+end
+if or eq ta 1 eq tb 1
+ret 6
+end
+if or eq ta 2 eq tb 2
+ret 7
+end
+if or eq ta 3 eq tb 3
+ret 10
+end
+ret 11
+end
+
+note Hash canonical tokens + context into 32-byte shape_id (SSA-register-invariant!)
+fn ta_hash_shape target_kind ulong hazard_flags ulong to void
+sh_init
+p = ulong 0
+put sh_dat p uchar 83
+p = add p 1
+put sh_dat p uchar 72
+p = add p 1
+put sh_dat p uchar 80
+p = add p 1
+put sh_dat p uchar 49
+p = add p 1
+for t ulong TF_SEQ
+opv = get tf_in_op t
+tgv = get tf_in_tag t
+put sh_dat p uchar and opv 255
+p = add p 1
+put sh_dat p uchar and tgv 255
+p = add p 1
+end
+put sh_dat p uchar and target_kind 255
+p = add p 1
+put sh_dat p uchar and hazard_flags 255
+p = add p 1
+sh_all p
+for d ulong 32
+put ta_cur_shape d get sh_dig d
+end
+end
+
+note Extract canonical SSA-invariant feature sequence into tf_in_op/tag/ctx and compute 32B shape_id
+fn ta_extract_shape target_kind ulong loop_depth ulong hazard_flags ulong to void
+tf_input_reset
+cnt = get eg3_cnt 0
+pos = ulong 0
+for i ulong cnt bound 512
+op = get eg3_op i
+if ne op EG3_OP_SSA
+tg = ta_node_tag i
+if lt pos TF_SEQ
+tf_set_token pos op tg
+pos = add pos 1
+end
+put tf_in_ctx 0 add get tf_in_ctx 0 256
+if eq op EG3_OP_MUL
+put tf_in_ctx 1 add get tf_in_ctx 1 512
+end
+if eq op EG3_OP_ADD
+put tf_in_ctx 2 add get tf_in_ctx 2 512
+end
+if or eq tg 1 eq tg 6
+put tf_in_ctx 3 add get tf_in_ctx 3 1024
+end
+if or eq tg 3 eq tg 10
+put tf_in_ctx 4 add get tf_in_ctx 4 1024
+end
+if eq tg 8
+put tf_in_ctx 5 add get tf_in_ctx 5 1024
+end
+end
+end
+tf_set_ctx 6 mul long target_kind 512
+tf_set_ctx 7 sub mul long loop_depth 512 mul long hazard_flags 1024
+ta_hash_shape target_kind hazard_flags
+end
+
+note Look up ta_cur_shape in Atlas table; returns index 0..cnt-1 or 999999 if novel
+fn ta_atlas_find to ulong
+cnt = get ta_at_cnt 0
+for i ulong cnt bound 64
+base = mul i 32
+same = true
+for d ulong 32
+if ne get ta_at_shape add base d get ta_cur_shape d
+same = false
+break
+end
+end
+if same
+ret i
+end
+end
+ret 999999
+end
+
+note Record verified shape into Atlas table
+fn ta_atlas_put gt_trit ulong rec ulong cb ulong ca ulong to void
+idx = ta_atlas_find
+if lt idx TA_MAX_ATLAS
+put ta_at_trit idx gt_trit
+put ta_at_rec idx rec
+put ta_at_cb idx cb
+put ta_at_ca idx ca
+ret
+end
+cnt = get ta_at_cnt 0
+if lt cnt TA_MAX_ATLAS
+base = mul cnt 32
+for d ulong 32
+put ta_at_shape add base d get ta_cur_shape d
+end
+put ta_at_trit cnt gt_trit
+put ta_at_rec cnt rec
+put ta_at_cb cnt cb
+put ta_at_ca cnt ca
+put ta_at_cnt 0 add cnt 1
+put ta_stat 7 add get ta_stat 7 1
+end
+end
+
+note Log rejected shape into refusal ledger
+fn ta_refusal_log code ulong to void
+cnt = get ta_rf_cnt 0
+slot = rem cnt 32
+base = mul slot 32
+for d ulong 32
+put ta_rf_shape add base d get ta_cur_shape d
+end
+put ta_rf_code slot code
+put ta_rf_cnt 0 add cnt 1
+put ta_stat 10 add get ta_stat 10 1
+end
+
+note Run ir_egraph saturation + emit EGP3 certificate + verify with independent vc3_verify
+note Returns TA_OK (0) on verified EGP3 pass, TA_ERR_PROOF_FAIL (12) on proof refusal.
+fn ta_verify_egraph root_id ulong fn_idx ulong to ulong
+eg3_compute_costs
+cb = eg3_get_cost root_id
+eg3_saturate 6
+eg3_compute_costs
+ca = eg3_get_cost root_id
+best = eg3_get_best root_id
+put ta_stat 11 cb
+put ta_stat 12 ca
+
+eg3_cert_init
+ok = eg3_cert_append fn_idx 0 root_id best
+if not ok
+put ta_stat 5 add get ta_stat 5 1
+put ta_stat 13 99
+ta_refusal_log TA_ERR_PROOF_FAIL
+ret TA_ERR_PROOF_FAIL
+end
+
+nb = get eg3_bpos 0
+for i ulong nb bound 131072
+put vc3_buf i get eg3_buf i
+end
+
+note Negative-control injection hook: forge 1 bit in EGP3 root_after header field (byte 28)
+if ne get ta_tamper_egp3 0 0
+if gt nb 32
+put vc3_buf 28 uchar xor ulong get vc3_buf 28 1
+end
+end
+
+vrc = vc3_verify nb
+put ta_stat 13 vrc
+if ne vrc 0
+put ta_stat 5 add get ta_stat 5 1
+ta_refusal_log TA_ERR_PROOF_FAIL
+ret TA_ERR_PROOF_FAIL
+end
+put ta_stat 4 add get ta_stat 4 1
+ret TA_OK
+end
+
+note Infer target recipe class (0..3) from winning best e-graph root opcode
+fn ta_infer_recipe root_id ulong to ulong
+best = eg3_get_best root_id
+op = get eg3_op best
+if eq op EG3_OP_FMA
+ret TF_REC_FMA
+end
+if eq op EG3_OP_SHL
+ret TF_REC_SHIFT
+end
+if or eq op EG3_OP_CONST eq op EG3_OP_SSA
+ret TF_REC_ZEROID
+end
+ret TF_REC_NONE
+end
+
+note Save current tf_in_* feature vector and Hive belt count into protected slot idx
+fn ta_prot_save idx ulong gt_trit ulong rec ulong to void
+base = mul idx TF_SEQ
+for t ulong TF_SEQ
+put ta_pr_op add base t get tf_in_op t
+put ta_pr_tag add base t get tf_in_tag t
+put ta_pr_ctx add base t get tf_in_ctx t
+end
+put ta_pr_trit idx gt_trit
+put ta_pr_rec idx rec
+put ta_pr_n idx hb_get_active_n
+end
+
+note Load protected slot idx into tf_in_* feature buffers and restore its Hive belt plan
+fn ta_prot_load idx ulong to void
+base = mul idx TF_SEQ
+for t ulong TF_SEQ
+put tf_in_op t get ta_pr_op add base t
+put tf_in_tag t get ta_pr_tag add base t
+put tf_in_ctx t get ta_pr_ctx add base t
+end
+hb_reset
+nstar = get ta_pr_n idx
+if eq nstar 0
+nstar = 6
+end
+put hb_meta 1 long nstar
+hb_assign_belts nstar
+end
+
+note Verify zero regressions on protected shapes 0..pcnt-1 (returns true iff 100% pass!)
+fn ta_check_protected pcnt ulong to bool
+if not tf_weights_valid
+ret false
+end
+for i ulong pcnt bound 32
+ta_prot_load i
+got = tf_forward
+if ne got get ta_pr_trit i
+ret false
+end
+end
+ret true
+end
+
+note Immortal zero-regression online learning update on a verified novel shape.
+note Snapshots weights -> runs bounded Arboris rehearsal + new-shape updates ->
+note verifies ZERO regressions on all prior protected shapes -> commits or rolls back bit-exact!
+fn ta_ratchet_learn gt_trit ulong rec ulong to ulong
+pcnt = get ta_pr_cnt 0
+if ge pcnt TA_MAX_PROT
+ret TA_OK
+end
+ta_prot_save pcnt gt_trit rec
+tf_snapshot
+
+note Bounded multi-epoch training over new shape + Arboris rehearsal of protected shapes
+for ep ulong 28
+for i ulong add pcnt 1 bound 32
+ta_prot_load i
+got = tf_forward
+want = get ta_pr_trit i
+wrec = get ta_pr_rec i
+if or ne got want lt tf_get_last_margin 1024
+tf_learn_step want wrec 12
+end
+end
+end
+
+note Immortal ratchet gate: EVERY prior protected shape + new shape must pass cleanly
+if not ta_check_protected add pcnt 1
+tf_rollback
+put ta_stat 9 add get ta_stat 9 1
+ta_refusal_log TA_ERR_REGRESSION
+ret TA_ERR_REGRESSION
+end
+
+put ta_pr_cnt 0 add pcnt 1
+put ta_stat 8 add get ta_stat 8 1
+ret TA_OK
+end
+
+note Helper: execute PINNED mode (zero learning) from decided trit
+fn ta_exec_pinned root_id ulong fn_idx ulong trit ulong to ulong
+if eq trit HB_TRIT_APPLY
+put ta_stat 2 add get ta_stat 2 1
+vok = ta_verify_egraph root_id fn_idx
+if ne vok TA_OK
+put ta_stat 15 HB_TRIT_BASELINE
+ret vok
+end
+put ta_stat 15 HB_TRIT_APPLY
+ret TA_OK
+end
+if eq trit HB_TRIT_BASELINE
+put ta_stat 3 add get ta_stat 3 1
+put ta_stat 15 HB_TRIT_BASELINE
+ret TA_OK
+end
+put ta_stat 1 add get ta_stat 1 1
+put ta_stat 15 HB_TRIT_EXPLORE
+ret TA_OK
+end
+
+note Helper: execute LIVE mode with proof-carrying ground truth and Immortal ratchet learning
+fn ta_exec_live root_id ulong fn_idx ulong trit ulong at_idx ulong to ulong
+if eq trit HB_TRIT_APPLY
+put ta_stat 2 add get ta_stat 2 1
+end
+if eq trit HB_TRIT_BASELINE
+put ta_stat 3 add get ta_stat 3 1
+end
+if eq trit HB_TRIT_EXPLORE
+put ta_stat 1 add get ta_stat 1 1
+end
+if lt at_idx TA_MAX_ATLAS
+if eq trit HB_TRIT_BASELINE
+if eq get ta_at_trit at_idx HB_TRIT_BASELINE
+put ta_stat 15 HB_TRIT_BASELINE
+ret TA_OK
+end
+end
+end
+vok = ta_verify_egraph root_id fn_idx
+if ne vok TA_OK
+put ta_stat 15 HB_TRIT_BASELINE
+ret vok
+end
+gtt = HB_TRIT_BASELINE
+rec = TF_REC_NONE
+if lt get ta_stat 12 get ta_stat 11
+gtt = HB_TRIT_APPLY
+rec = ta_infer_recipe root_id
+end
+put ta_stat 15 gtt
+ta_atlas_put gtt rec get ta_stat 11 get ta_stat 12
+if or ge at_idx TA_MAX_ATLAS ne trit gtt
+ret ta_ratchet_learn gtt rec
+end
+ret TA_OK
+end
+
+note Main between-release compile hook for an ΩIR expression built in ir_egraph.om
+fn ta_compile_expr root_id ulong fn_idx ulong target_kind ulong loop_depth ulong hazard_flags ulong budget_h long to ulong
+put ta_stat 0 add get ta_stat 0 1
+mode = get ta_mode 0
+if eq mode TA_MODE_OFF
+put ta_stat 3 add get ta_stat 3 1
+put ta_stat 14 HB_TRIT_BASELINE
+put ta_stat 15 HB_TRIT_BASELINE
+ret TA_OK
+end
+if eq mode TA_MODE_PINNED
+if not tf_root_eq ta_pin_root
+ta_refusal_log TA_ERR_PIN_MISMATCH
+ret TA_ERR_PIN_MISMATCH
+end
+end
+m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
+lim = new HiveLimits 0 1 0 1 0 1 6
+hb_workload_model get eg3_cnt 0 loop_depth hazard_flags budget_h edit m edit lim
+hst = hb_plan view m view lim
+ta_extract_shape target_kind loop_depth hazard_flags
+if ne hst HNS_OK
+trit = tf_forward
+put ta_stat 3 add get ta_stat 3 1
+put ta_stat 14 trit
+put ta_stat 15 HB_TRIT_BASELINE
+ret TA_ERR_JIDOKA
+end
+trit = tf_forward
+put ta_stat 14 trit
+at_idx = ta_atlas_find
+if lt at_idx TA_MAX_ATLAS
+put ta_stat 6 add get ta_stat 6 1
+end
+if eq mode TA_MODE_PINNED
+ret ta_exec_pinned root_id fn_idx trit
+end
+ret ta_exec_live root_id fn_idx trit at_idx
+end
+
+note ---- OMTF01 Binary Checkpoint Save & Tamper-Proof Load (2520 bytes) ----
+
+fn ta_put_u64 off ulong v ulong to void
+for b ulong 8
+put ta_ckpt add off b uchar and shr v mul b 8 255
+end
+end
+
+fn ta_get_u64 off ulong to ulong
+acc = ulong 0
+for b ulong 8
+bv = ulong get ta_ckpt add off b
+acc = or acc shl bv mul b 8
+end
+ret acc
+end
+
+fn ta_pack_ckpt to void
+put ta_ckpt 0 uchar 79
+put ta_ckpt 1 uchar 77
+put ta_ckpt 2 uchar 84
+put ta_ckpt 3 uchar 70
+put ta_ckpt 4 uchar 48
+put ta_ckpt 5 uchar 49
+put ta_ckpt 6 uchar 1
+put ta_ckpt 7 uchar 0
+ta_put_u64 8 get tf_meta 0
+ta_put_u64 16 get tf_meta 6
+ta_put_u64 24 get tf_meta 7
+
+for i ulong TF_TOTAL_W
+w = get tf_w i
+code = ulong 1
+if lt w 0
+code = 0
+end
+if gt w 0
+code = 2
+end
+put ta_ckpt add 32 i uchar code
+end
+for j ulong 8
+ta_put_u64 add 2392 mul j 8 ulong add get tf_bias j 1000000
+end
+for d ulong 32
+put ta_ckpt add 2456 d get tf_root d
+end
+
+sh_init
+for i ulong 2488
+put sh_dat i get ta_ckpt i
+end
+sh_all 2488
+for d ulong 32
+put ta_ckpt add 2488 d get sh_dig d
+end
+end
+
+fn ta_save_ckpt path view uchar * to ulong
+ta_pack_ckpt
+fd = fopen path 0 len path 577 420
+if lt fd 0
+ret TA_ERR_IO
+end
+n = write int fd ta_ckpt 0 TA_CKPT_BYTES
+c = fclose int fd
+if ne n long TA_CKPT_BYTES
+ret TA_ERR_IO
+end
+if lt c 0
+ret TA_ERR_IO
+end
+ret TA_OK
+end
+
+note Verify magic "OMTF01" + version 1
+fn ta_check_magic to bool
+if ne get ta_ckpt 0 uchar 79
+ret false
+end
+if ne get ta_ckpt 1 uchar 77
+ret false
+end
+if ne get ta_ckpt 2 uchar 84
+ret false
+end
+if ne get ta_ckpt 3 uchar 70
+ret false
+end
+if ne get ta_ckpt 4 uchar 48
+ret false
+end
+if ne get ta_ckpt 5 uchar 49
+ret false
+end
+if ne get ta_ckpt 6 uchar 1
+ret false
+end
+if ne get ta_ckpt 7 uchar 0
+ret false
+end
+ret true
+end
+
+fn ta_load_ckpt path view uchar * to ulong
+fd = fopen path 0 len path 0 0
+if lt fd 0
+ret TA_ERR_IO
+end
+n = read int fd ta_ckpt 0 add TA_CKPT_BYTES 1
+c = fclose int fd
+if lt c 0
+ret TA_ERR_TAMPER
+end
+if ne n long TA_CKPT_BYTES
+ret TA_ERR_TAMPER
+end
+if not ta_check_magic
+ret TA_ERR_TAMPER
+end
+
+note Verify trailing FIPS 180-4 file_sha256 over bytes [0..2488)
+sh_init
+for i ulong 2488
+put sh_dat i get ta_ckpt i
+end
+sh_all 2488
+for d ulong 32
+if ne get sh_dig d get ta_ckpt add 2488 d
+ret TA_ERR_TAMPER
+end
+end
+
+note Verify all 2360 ternary weight bytes are in {0, 1, 2}
+for i ulong TF_TOTAL_W
+if gt ulong get ta_ckpt add 32 i 2
+ret TA_ERR_TAMPER
+end
+end
+
+note Snapshot before unpack so root mismatch rolls back cleanly
+tf_snapshot
+put tf_meta 0 ta_get_u64 8
+put tf_meta 6 ta_get_u64 16
+put tf_meta 7 ta_get_u64 24
+for i ulong TF_TOTAL_W
+b = ulong get ta_ckpt add 32 i
+w = long 0
+a = long 0
+if eq b 0
+w = -1
+a = -64
+end
+if eq b 2
+w = 1
+a = 64
+end
+put tf_w i w
+put tf_acc i a
+end
+for j ulong 8
+put tf_bias j sub long ta_get_u64 add 2392 mul j 8 1000000
+end
+tf_compute_root
+
+for d ulong 32
+if ne get tf_root d get ta_ckpt add 2456 d
+tf_rollback
+ret TA_ERR_TAMPER
+end
+end
+ret TA_OK
+end

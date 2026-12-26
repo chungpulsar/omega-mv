@@ -1,0 +1,5 @@
+; Negative control: unsound attempt to admit optimization without ProofValid.
+; evidentia_kernel_v2 MUST reject this proof term.
+theorem Th.unsound_drop_proof_gate
+  (forall TritApply Prop (forall ProofValid Prop (forall h TritApply ProofValid)))
+  (fun TritApply Prop (fun ProofValid Prop (fun h TritApply h)))
