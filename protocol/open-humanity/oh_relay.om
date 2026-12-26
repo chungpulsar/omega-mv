@@ -12,6 +12,12 @@ text or_env_port1 "OH_PORT"
 text or_env_port2 "BEACON_PORT"
 text or_started "OH-RELAY READY proto=OHRL01 port="
 text or_nl "\n"
+text or_cmd_self "selftest"
+text or_cmd_help "--help"
+text or_cmd_h "-h"
+text or_usage "usage: oh-relay <selftest | --help | [bind_ipv4] [port] [realm_root_hex]>\n"
+text or_ok_self "OH-RELAY SELFTEST PASS proto=OHRL01 policy=ok ed25519=ok tamper_rc=61\n"
+text or_fail_self "OH-RELAY SELFTEST FAIL\n"
 
 const OR_HDR ulong 144
 const OR_MAX_PAY ulong 2048
@@ -539,7 +545,141 @@ fn or_load_cfg to void
   end
 end
 
+fn or_arg1_eq pat view uchar * to bool
+  if lt argcnt 2
+    ret false
+  end
+  n = argread 1 or_arg 0 127
+  if ne n long len pat
+    ret false
+  end
+  for i ulong len pat bound 64
+    if ne get or_arg i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn or_selftest_policy to ulong
+  if ne rl_envelope_ok 1 1 1 1
+    ret 0
+  end
+  if ne rl_envelope_ok 2 1 1 0
+    ret 0
+  end
+  if ne rl_realm_ok 0 0 0 1
+    ret 0
+  end
+  if ne rl_realm_ok 1 1 1 1
+    ret 0
+  end
+  if ne rl_realm_ok 1 0 1 0
+    ret 0
+  end
+  if ne rl_quarantine_eval 0 5 0 0
+    ret 0
+  end
+  if ne rl_quarantine_eval 3 1 0 1
+    ret 0
+  end
+  if ne rl_quarantine_eval 0 0 1 1
+    ret 0
+  end
+  if ne rl_frame_admit 1 1 0 1 1 1 1
+    ret 0
+  end
+  if ne rl_frame_admit 1 1 1 1 1 1 0
+    ret 0
+  end
+  if ne rl_frame_admit 1 1 0 1 1 0 0
+    ret 0
+  end
+  if ne rl_status_zero_pii_ok 0 0 1
+    ret 0
+  end
+  if ne rl_status_zero_pii_ok 1 0 0
+    ret 0
+  end
+  ret 1
+end
+
+fn or_selftest_sig to ulong
+  sd = new uchar 32 0
+  pk = new uchar 32 0
+  sg = new uchar 64 0
+  m = new uchar 65536 0
+  for i ulong 32
+    put sd i uchar add 11 i
+  end
+  ohtx_ed_pubkey sd pk
+  for i ulong OR_HDR
+    put or_frm i 0
+  end
+  for i ulong 6
+    put or_frm i get or_m_ohrl i
+  end
+  put or_frm 6 1
+  put or_frm 8 1
+  put or_frm 10 1
+  put or_frm 12 6
+  for i ulong 32
+    put or_frm add 16 i get pk i
+  end
+  dl = len or_dom_ohrl
+  for i ulong dl
+    put m i get or_dom_ohrl i
+  end
+  put m dl 0
+  for i ulong 80
+    put m add add dl 1 i get or_frm i
+  end
+  ohtx_ed_sign sd m add add dl 1 80 sg
+  for i ulong 64
+    put or_frm add 80 i get sg i
+  end
+  if ne or_verify_sig 0 1
+    ret 0
+  end
+  put or_frm 12 xor get or_frm 12 1
+  if ne or_verify_sig 0 0
+    ret 0
+  end
+  ret 1
+end
+
+fn or_do_selftest to int
+  if ne or_selftest_policy 1
+    rf1 = write 2 or_fail_self 0 len or_fail_self
+    ret 1
+  end
+  if ne or_selftest_sig 1
+    rf2 = write 2 or_fail_self 0 len or_fail_self
+    ret 61
+  end
+  ro = write 1 or_ok_self 0 len or_ok_self
+  ret 0
+end
+
 fn main to int
+  if ge argcnt 2
+    if or_arg1_eq or_cmd_self
+      ret or_do_selftest
+    end
+    if or or_arg1_eq or_cmd_help or_arg1_eq or_cmd_h
+      rh = write 1 or_usage 0 len or_usage
+      ret 0
+    end
+    n1 = argread 1 or_ev 0 64
+    if le n1 0
+      ru1 = write 2 or_usage 0 len or_usage
+      ret 64
+    end
+    if eq or_parse_ipv4_ev ulong n1 0
+      ru2 = write 2 or_usage 0 len or_usage
+      ret 64
+    end
+  end
   put or_t0 0 div ulong monons 1000000000
   or_load_cfg
   ip = get or_cfg 0

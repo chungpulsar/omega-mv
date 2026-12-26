@@ -130,6 +130,9 @@ fn oc_u64le_r off ulong to ulong
 end
 
 fn oc_parse_u64 idx ulong to ulong
+  if ge idx ulong argcnt
+    ret 0
+  end
   n = argread idx oc_arg 0 64
   if lt n 1
     ret 0
@@ -146,6 +149,9 @@ fn oc_parse_u64 idx ulong to ulong
 end
 
 fn oc_parse_ipv4 idx ulong to ulong
+  if ge idx ulong argcnt
+    ret 0
+  end
   n = argread idx oc_arg 0 64
   if lt n 7
     ret 0
@@ -244,6 +250,9 @@ fn oc_fw_scan n ulong to ulong
 end
 
 fn oc_load_or_init_key idx ulong create_ok ulong to ulong
+  if ge idx ulong argcnt
+    ret 0
+  end
   pl = argread idx oc_path 0 4095
   if lt pl 1
     ret 0
@@ -455,6 +464,10 @@ fn oc_cmd_eq idx ulong cid ulong to ulong
 end
 
 fn oc_do_identity to int
+  if lt argcnt 3
+    ru = write 2 oc_usage 0 len oc_usage
+    ret 64
+  end
   if eq oc_load_or_init_key 2 1 0
     ret 65
   end
@@ -814,8 +827,16 @@ fn oc_do_quar to int
 end
 
 fn oc_do_status to int
+  if lt argcnt 4
+    ru = write 2 oc_usage 0 len oc_usage
+    ret 64
+  end
   ip = oc_parse_ipv4 2
   port = oc_parse_u64 3
+  if or eq ip 0 eq port 0
+    ru = write 2 oc_usage 0 len oc_usage
+    ret 64
+  end
   for i ulong 144
     put oc_frm i 0
   end
