@@ -1231,7 +1231,7 @@ fn tag_tc_track_byte c uchar to void
     if or eq c uchar 32 or eq c uchar 9 or eq c uchar 10 eq c uchar 13
       ret
     end
-    if eq c uchar 123
+    if or eq c uchar 123 eq c uchar 91
       put g_tag_tc_kind ulong 0 ulong 1
       ret
     end

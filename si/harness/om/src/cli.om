@@ -186,6 +186,10 @@ fn cli_apply_model_alias z ulong to void
     c_put_cfg_model t_m_q38 len t_m_q38
     ret
   end
+  if or c_eq_cfg_model t_al_deephat c_eq_cfg_model t_al_cyber
+    c_put_cfg_model t_m_deephat len t_m_deephat
+    ret
+  end
 end
 
 fn c_parse_ulong s view uchar * n ulong okOut edit ulong 1 to ulong
@@ -2462,13 +2466,22 @@ fn c_turn_try_parse_inline_tc z ulong to void
   if ge p lim
     ret
   end
-  if ne get g_json_scan p uchar 123
+  if and ne get g_json_scan p uchar 123 ne get g_json_scan p uchar 91
     c_try_parse_xml_tc lim
     ret
+  end
+  if eq get g_json_scan p uchar 91
+    p = add p ulong 1
   end
   cnt = ulong 0
   for slot ulong CLI_TURN_TC_MAX
     p = json_skip_ws p lim
+    if ge p lim
+      break
+    end
+    if eq get g_json_scan p uchar 44
+      p = json_skip_ws add p ulong 1 lim
+    end
     if ge p lim
       break
     end

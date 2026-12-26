@@ -39,6 +39,10 @@ const GPU_MOD_NONE ulong 0
 const GPU_MOD_QWEN4 ulong 1
 const GPU_MOD_GLIMMER ulong 2
 const GPU_MOD_Q38 ulong 3
+const GPU_MOD_DORY2 ulong 4
+const GPU_MOD_Q36 ulong 5
+const GPU_MOD_Q36_FP8 ulong 6
+const GPU_MOD_DEEPHAT ulong 7
 
 const CPU_OFF ulong 0
 const CPU_STARTING ulong 1
@@ -93,11 +97,11 @@ global rtPrFd int 2
 global rtPrState ulong 2
 global rtPrStartNs ulong 2
 
-global cfgPaths uchar 6144
-global cfgPathLens ulong 12
+global cfgPaths uchar 9216
+global cfgPathLens ulong 18
 global cfgPorts uchar 32
 global cfgPortLens ulong 2
-note cfgPaths slots (stride 512): 0=home 1=q4bin 2=q4mod 3=ollmbin 4=ollmck 5=ollmbpe 6=board 7=vramlock 8=glimmerbin 9=glimmermod 10=q38bin 11=q38mod
+note cfgPaths slots (stride 512): 0=home 1=q4bin 2=q4mod 3=ollmbin 4=ollmck 5=ollmbpe 6=board 7=vramlock 8=glimmerbin 9=glimmermod 10=q38bin 11=q38mod 12=dory2bin 13=dory2mod 14=q36bin 15=q36mod 16=deephatbin 17=deephatmod
 
 global rtSt ulong 24
 note rtSt:
@@ -109,11 +113,15 @@ note [13]=gpuStopNs [14]=cpuStopNs [15]=activeGpuModel [16]=desiredGpuModel
 text rtBanner "=== OMEGA PURE-OM-2 NON-BLOCKING B=8+ CONCURRENT ROUTER (ZERO SIGPIPE) ===\n"
 text rtListenMsg "Listening on 127.0.0.1:"
 text rtReadyMid1 " -> GPU :"
-text rtReadyMid2 " (Glimmer-1.5 / Qwen4 NVFP4 B=8 mux, 20m idle unload, VRAM-lock + BOARD.md safe) + CPU :"
+text rtReadyMid2 " (Dory2-4B default / Qwen3.6-35B / Glimmer-1.5 / Qwen4, 20m idle unload, VRAM-lock + BOARD.md safe) + CPU :"
 text rtReadyEnd " (omega-llm-15.8m-om2)\n"
 text rtLogStart "[omega-router] Spawning Qwen4-35B-A3B NVFP4 GPU backend (non-blocking)...\n"
 text rtLogGlimmerStart "[omega-router] Spawning Muse-Glimmer-1.5-30B NVFP4 GPU backend (non-blocking)...\n"
 text rtLogQ38Start "[omega-router] Spawning Qwen3.8-27B FP8 GPU backend (non-blocking)...\n"
+text rtLogDory2Start "[omega-router] Spawning Dory2-4B NVFP4 GPU backend (non-blocking)...\n"
+text rtLogQ36Start "[omega-router] Spawning Qwen3.6-35B-A3B W4-MTP GPU backend (non-blocking)...\n"
+text rtLogQ36Fp8Start "[omega-router] Spawning Qwen3.6-35B-A3B FP8 GPU backend (non-blocking)...\n"
+text rtLogDeepHatStart "[omega-router] Spawning DeepHat-V1-7B W4 GPU backend via omega-engine (non-blocking)...\n"
 text rtLogSwitch "[omega-router] Switching active GPU model -> stopping current backend...\n"
 text rtLogReady "[omega-router] GPU backend ready\n"
 text rtLogBootFail "[omega-router] GPU backend failed to become ready\n"
@@ -150,15 +158,15 @@ text rtLogGrowFail "[omega-router] ALARM slot tables cannot grow past 2^42 slots
 text rtNl "\n"
 text rtHealthReq "GET /health HTTP/1.1\nHost: 127.0.0.1\nConnection: close\n\n"
 
-text rtModelsJson "{\"object\":\"list\",\"data\":[{\"id\":\"muse-glimmer-1.5-30b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8-omgc\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.8-27b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"omega-llm-15.8m-om2\",\"object\":\"model\",\"owned_by\":\"omega-cpu\",\"target\":\"cpu\",\"context_window\":512}]}\n"
+text rtModelsJson "{\"object\":\"list\",\"data\":[{\"id\":\"dory2-4b\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k1\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k2\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"deephat-v1-7b\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":32768},{\"id\":\"qwen3.6-35b-a3b-w4-mtp\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-w4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-swarm-4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-swarm-8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"muse-glimmer-1.5-30b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8-omgc\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.8-27b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"omega-llm-15.8m-om2\",\"object\":\"model\",\"owned_by\":\"omega-cpu\",\"target\":\"cpu\",\"context_window\":512}]}\n"
 
 text rtHealthA "{\"status\":\"ok\",\"engine\":\"omega-router\",\"mode\":\"b8-mux\",\"gpu_phase\":\""
 text rtHealthM "\",\"active_gpu_model\":\""
 text rtHealthS "\",\"active_gpu_streams\":"
 text rtHealthB ",\"gpu_pid\":"
 text rtHealthC ",\"cpu_pid\":"
-text rtHealthD ",\"default_model\":\"muse-glimmer-1.5-30b-nvfp4\",\"target\":\"gpu\"}\n"
-text rtBodyBadModel "{\"error\":{\"message\":\"unknown model; use default, tier2, muse-glimmer-1.5-30b-nvfp4, glimmer, qwen4-35b-a3b-nvfp4, qwen4-35b-a3b-fp8, qwen4-35b-a3b-fp8-omgc, qwen4, q4, atlas, qwen3.8-27b-fp8, qwen38, q38, 27b, or omega-llm-15.8m-om2\",\"type\":\"invalid_request_error\"}}\n"
+text rtHealthD ",\"default_model\":\"dory2-4b\",\"target\":\"gpu\"}\n"
+text rtBodyBadModel "{\"error\":{\"message\":\"unknown model; use default, tier2, dory2-4b, dory2-4b-k1, dory2-4b-k2, dory2-4b-k4, dory2, deephat-v1-7b, deephat, cyber, qwen3.6-35b-a3b-w4-mtp, qwen3.6-35b-a3b-w4, qwen3.6-35b-a3b-fp8, qwen3.6-35b-a3b-swarm-4, qwen3.6-35b-a3b-swarm-8, muse-glimmer-1.5-30b-nvfp4, glimmer, qwen4-35b-a3b-nvfp4, qwen4-35b-a3b-fp8, qwen4-35b-a3b-fp8-omgc, qwen4, q4, atlas, qwen3.8-27b-fp8, qwen38, q38, 27b, or omega-llm-15.8m-om2\",\"type\":\"invalid_request_error\"}}\n"
 
 text phOff "idle"
 text phStart "starting"
@@ -184,6 +192,20 @@ text mName10 "qwen3.8-27b-fp8"
 text mAliasQ38a "qwen38"
 text mAliasQ38b "q38"
 text mAliasQ38c "27b"
+text mName11 "dory2-4b"
+text mAliasDory1 "dory2-4b-k1"
+text mAliasDory2 "dory2-4b-k2"
+text mAliasDory4 "dory2-4b-k4"
+text mAliasDoryShort "dory2"
+text mName12 "qwen3.6-35b-a3b-w4-mtp"
+text mAliasQ36W4 "qwen3.6-35b-a3b-w4"
+text mAliasQ36Fp8 "qwen3.6-35b-a3b-fp8"
+text mAliasQ36Sw4 "qwen3.6-35b-a3b-swarm-4"
+text mAliasQ36Sw8 "qwen3.6-35b-a3b-swarm-8"
+text mName13 "deephat-v1-7b"
+text mAliasDeepHat1 "deephat"
+text mAliasDeepHat2 "deephat-7b"
+text mAliasDeepHat3 "cyber"
 text mAliasDefault "default"
 text mAliasTier2 "tier2"
 
@@ -204,6 +226,12 @@ text envGlimBin "OMEGA_GLIMMER_BIN"
 text envGlimMod "OMEGA_GLIMMER_MODEL"
 text envQ38Bin "OMEGA_Q38_BIN"
 text envQ38Mod "OMEGA_Q38_MODEL"
+text envDory2Bin "OMEGA_DORY2_BIN"
+text envDory2Mod "OMEGA_DORY2_MODEL"
+text envQ36Bin "OMEGA_Q36_BIN"
+text envQ36Mod "OMEGA_Q36_MODEL"
+text envDeepHatBin "OMEGA_DEEPHAT_BIN"
+text envDeepHatMod "OMEGA_DEEPHAT_MODEL"
 text envOllmBin "OMEGA_OLLM_BIN"
 text envOllmCk "OMEGA_OLLM_CK"
 text envOllmBpe "OMEGA_OLLM_BPE"
@@ -217,6 +245,12 @@ text relGlimBin "/.local/bin/muse-glimmer-nvrm"
 text relGlimMod "/models/muse-glimmer-1.5-30b-nvfp4"
 text relQ38Bin "/.local/bin/q38-serve"
 text relQ38Mod "/models/qwen3.8-27b-fp8"
+text relDory2Bin "/.local/opt/dory2/dory2-serve"
+text relDory2Mod "/models/dory2.0-4b-nvfp4"
+text relQ36Bin "/.local/opt/q36/q36-serve"
+text relQ36Mod "/models/qwen3.6-35b-a3b-fp8-95a723d0"
+text relDeepHatBin "/.local/bin/omega-engine"
+text relDeepHatMod "/models/deephat-v1-7b"
 text relOllmBin "/.local/bin/ollm-cert"
 text relOllmCk "/.local/opt/ollm/omega-llm-15.8m-om2.ck"
 text relOllmBpe "/.local/opt/ollm/omega4096.bin"
@@ -228,6 +262,11 @@ text argPort "--port"
 text argNvfp4 "--nvfp4"
 text argModelDir "--model-dir"
 text argFp8 "--fp8"
+text argMtp4 "--mtp4"
+text argDefaultK "--default-k"
+text valZero "0"
+text argKvMaxSeq "--kv-max-seq"
+text valKv65536 "65536"
 text pathLogGpu "/tmp/omega_router_gpu.log"
 text pathLogCpu "/tmp/omega_router_cpu.log"
 text pathDevNull "/dev/null"
@@ -239,6 +278,7 @@ text kwClaim "CLAIM"
 text kwRel "RELEASE"
 text kwDone "DONE"
 text kwAll "all"
+text patHolderEq "holder="
 text patNoGpu "no gpu"
 text patCpuOnly1 "cpu-only"
 text patCpuOnly2 "cpu only"
@@ -452,6 +492,12 @@ fn rtInitConfig to void
   rtResolveSlot 9 envGlimMod relGlimMod
   rtResolveSlot 10 envQ38Bin relQ38Bin
   rtResolveSlot 11 envQ38Mod relQ38Mod
+  rtResolveSlot 12 envDory2Bin relDory2Bin
+  rtResolveSlot 13 envDory2Mod relDory2Mod
+  rtResolveSlot 14 envQ36Bin relQ36Bin
+  rtResolveSlot 15 envQ36Mod relQ36Mod
+  rtResolveSlot 16 envDeepHatBin relDeepHatBin
+  rtResolveSlot 17 envDeepHatMod relDeepHatMod
 
   vl = rtGetenv envVramLock tmp 510
   if eq vl 0
@@ -906,13 +952,32 @@ fn rtBoardDetectOp p ulong lePos ulong offOut edit ulong 1 to ulong
   ret 0
 end
 
-fn rtBoardRecordTag op ulong q_in ulong lePos ulong isStale bool to void
-  q = q_in
-  while lt q lePos bound 65537
-    if not rtBoardIsWs get rtBoardBuf q
-      break
+fn rtBoardFindHolder q_in ulong lePos ulong to ulong
+  p = q_in
+  hlen = len patHolderEq
+  while lt add p hlen lePos bound 65537
+    if rtBoardMatchAt p lePos patHolderEq
+      if or eq p q_in rtBoardIsWs get rtBoardBuf sub p 1
+        ret add p hlen
+      end
     end
-    q = add q 1
+    p = add p 1
+  end
+  ret 0
+end
+
+fn rtBoardRecordTag op ulong q_in ulong lePos ulong isStale bool to void
+  hq = rtBoardFindHolder q_in lePos
+  q = q_in
+  if gt hq 0
+    q = hq
+  else
+    while lt q lePos bound 65537
+      if not rtBoardIsWs get rtBoardBuf q
+        break
+      end
+      q = add q 1
+    end
   end
   te = q
   while lt te lePos bound 65537
@@ -1228,6 +1293,86 @@ fn rtSpawnPkt plen ulong logPath view uchar * to long
   ret pid
 end
 
+fn rtBuildGpuPkt wantModel ulong to ulong
+  pos = ulong 2
+  if eq wantModel GPU_MOD_DORY2
+    rtPrint rtLogDory2Start
+    rtPktU16 0 9
+    pos = rtPktAddCfgSlot pos 12
+    pos = rtPktAdd pos argModelDir
+    pos = rtPktAddCfgSlot pos 13
+    pos = rtPktAdd pos argPort
+    pos = rtPktAddPortSlot pos 0
+    pos = rtPktAdd pos argDefaultK
+    pos = rtPktAdd pos valZero
+    pos = rtPktAdd pos argKvMaxSeq
+    pos = rtPktAdd pos valKv65536
+    ret pos
+  end
+  if eq wantModel GPU_MOD_Q36
+    rtPrint rtLogQ36Start
+    rtPktU16 0 6
+    pos = rtPktAddCfgSlot pos 14
+    pos = rtPktAdd pos argModelDir
+    pos = rtPktAddCfgSlot pos 15
+    pos = rtPktAdd pos argPort
+    pos = rtPktAddPortSlot pos 0
+    pos = rtPktAdd pos argMtp4
+    ret pos
+  end
+  if eq wantModel GPU_MOD_Q36_FP8
+    rtPrint rtLogQ36Fp8Start
+    rtPktU16 0 6
+    pos = rtPktAddCfgSlot pos 14
+    pos = rtPktAdd pos argModelDir
+    pos = rtPktAddCfgSlot pos 15
+    pos = rtPktAdd pos argPort
+    pos = rtPktAddPortSlot pos 0
+    pos = rtPktAdd pos argFp8
+    ret pos
+  end
+  if eq wantModel GPU_MOD_GLIMMER
+    rtPrint rtLogGlimmerStart
+    rtPktU16 0 5
+    pos = rtPktAddCfgSlot pos 8
+    pos = rtPktAdd pos argServe
+    pos = rtPktAddCfgSlot pos 9
+    pos = rtPktAdd pos argPort
+    pos = rtPktAddPortSlot pos 0
+    ret pos
+  end
+  if eq wantModel GPU_MOD_Q38
+    rtPrint rtLogQ38Start
+    rtPktU16 0 6
+    pos = rtPktAddCfgSlot pos 10
+    pos = rtPktAdd pos argModelDir
+    pos = rtPktAddCfgSlot pos 11
+    pos = rtPktAdd pos argPort
+    pos = rtPktAddPortSlot pos 0
+    pos = rtPktAdd pos argFp8
+    ret pos
+  end
+  if eq wantModel GPU_MOD_DEEPHAT
+    rtPrint rtLogDeepHatStart
+    rtPktU16 0 5
+    pos = rtPktAddCfgSlot pos 16
+    pos = rtPktAdd pos argServe
+    pos = rtPktAddCfgSlot pos 17
+    pos = rtPktAdd pos argPort
+    pos = rtPktAddPortSlot pos 0
+    ret pos
+  end
+  rtPrint rtLogStart
+  rtPktU16 0 6
+  pos = rtPktAddCfgSlot pos 1
+  pos = rtPktAdd pos argServe
+  pos = rtPktAddCfgSlot pos 2
+  pos = rtPktAdd pos argPort
+  pos = rtPktAddPortSlot pos 0
+  pos = rtPktAdd pos argNvfp4
+  ret pos
+end
+
 fn rtTriggerGpuStart wantModel ulong to bool
   rtReapDeadBackends
   ph = get rtSt 1
@@ -1254,36 +1399,7 @@ fn rtTriggerGpuStart wantModel ulong to bool
     rtPrint rtLogLockBusy
     ret false
   end
-  pos = ulong 2
-  if eq wantModel GPU_MOD_GLIMMER
-    rtPrint rtLogGlimmerStart
-    rtPktU16 0 5
-    pos = rtPktAddCfgSlot pos 8
-    pos = rtPktAdd pos argServe
-    pos = rtPktAddCfgSlot pos 9
-    pos = rtPktAdd pos argPort
-    pos = rtPktAddPortSlot pos 0
-  else
-    if eq wantModel GPU_MOD_Q38
-      rtPrint rtLogQ38Start
-      rtPktU16 0 6
-      pos = rtPktAddCfgSlot pos 10
-      pos = rtPktAdd pos argModelDir
-      pos = rtPktAddCfgSlot pos 11
-      pos = rtPktAdd pos argPort
-      pos = rtPktAddPortSlot pos 0
-      pos = rtPktAdd pos argFp8
-    else
-      rtPrint rtLogStart
-    rtPktU16 0 6
-    pos = rtPktAddCfgSlot pos 1
-    pos = rtPktAdd pos argServe
-    pos = rtPktAddCfgSlot pos 2
-    pos = rtPktAdd pos argPort
-    pos = rtPktAddPortSlot pos 0
-    pos = rtPktAdd pos argNvfp4
-    end
-  end
+  pos = rtBuildGpuPkt wantModel
   pid = rtSpawnPkt pos pathLogGpu
   if le pid 0
     rtVramLockRelease
@@ -1586,6 +1702,22 @@ fn rtSkipJsonStr base ulong qPos ulong n ulong to ulong
   ret n
 end
 
+fn rtClassifyDoryQ36 base ulong vs ulong vlen ulong to ulong
+  if or rtSlotEq base vs vlen mName11 or rtSlotEq base vs vlen mAliasDory1 or rtSlotEq base vs vlen mAliasDory2 or rtSlotEq base vs vlen mAliasDory4 rtSlotEq base vs vlen mAliasDoryShort
+    ret 6
+  end
+  if or rtSlotEq base vs vlen mName12 or rtSlotEq base vs vlen mAliasQ36W4 or rtSlotEq base vs vlen mAliasQ36Sw4 rtSlotEq base vs vlen mAliasQ36Sw8
+    ret 7
+  end
+  if rtSlotEq base vs vlen mAliasQ36Fp8
+    ret 8
+  end
+  if or rtSlotEq base vs vlen mName13 or rtSlotEq base vs vlen mAliasDeepHat1 or rtSlotEq base vs vlen mAliasDeepHat2 rtSlotEq base vs vlen mAliasDeepHat3
+    ret 10
+  end
+  ret 2
+end
+
 fn rtClassifyModelValAt base ulong afterKey ulong n ulong matchedKey edit ulong 1 to ulong
   put matchedKey 0 0
   p = rtSkipBodyWs base afterKey n
@@ -1615,8 +1747,12 @@ fn rtClassifyModelValAt base ulong afterKey ulong n ulong matchedKey edit ulong 
   if or rtSlotEq base vs vlen mName5 or rtSlotEq base vs vlen mAliasCpu rtSlotEq base vs vlen mAliasOm2
     ret 1
   end
+  dq = rtClassifyDoryQ36 base vs vlen
+  if ne dq 2
+    ret dq
+  end
   if or rtSlotEq base vs vlen mName9 or rtSlotEq base vs vlen mAliasGlim1 or rtSlotEq base vs vlen mAliasGlim2 rtSlotEq base vs vlen mAliasGlim3
-    ret 0
+    ret 9
   end
   if or rtSlotEq base vs vlen mName8 or rtSlotEq base vs vlen mAliasQ4Fp8 or rtSlotEq base vs vlen mAliasQ4Omgc or rtSlotEq base vs vlen mAliasQ4 or rtSlotEq base vs vlen mAliasQ4Short or rtSlotEq base vs vlen mAliasAtlas rtSlotEq base vs vlen mAliasQ4Om2
     ret 3
@@ -1670,6 +1806,28 @@ fn rtSlotClassifyModel base ulong hdrEnd ulong n ulong to ulong
   ret 0
 end
 
+fn rtAppendActiveModel body edit uchar * pos ulong m ulong to ulong
+  if eq m GPU_MOD_DORY2
+    ret rtAppendStr body pos mName11
+  end
+  if eq m GPU_MOD_Q36
+    ret rtAppendStr body pos mName12
+  end
+  if eq m GPU_MOD_Q36_FP8
+    ret rtAppendStr body pos mAliasQ36Fp8
+  end
+  if eq m GPU_MOD_GLIMMER
+    ret rtAppendStr body pos mName9
+  end
+  if eq m GPU_MOD_Q38
+    ret rtAppendStr body pos mName10
+  end
+  if eq m GPU_MOD_DEEPHAT
+    ret rtAppendStr body pos mName13
+  end
+  ret rtAppendStr body pos mName8
+end
+
 fn rtSendHealth cfd int to void
   body = new uchar 512 0
   rtReapDeadBackends
@@ -1692,15 +1850,7 @@ fn rtSendHealth cfd int to void
   end
   pos = rtAppendStr body pos rtHealthM
   if eq ph GPU_READY
-    if eq get rtSt 15 GPU_MOD_GLIMMER
-      pos = rtAppendStr body pos mName9
-    else
-      if eq get rtSt 15 GPU_MOD_Q38
-        pos = rtAppendStr body pos mName10
-      else
-        pos = rtAppendStr body pos mName8
-      end
-    end
+    pos = rtAppendActiveModel body pos get rtSt 15
   else
     pos = rtAppendStr body pos mName0
   end
@@ -2166,12 +2316,24 @@ fn slDispatchChat s ulong cfd int base ulong hdrEnd ulong n ulong to void
     end
     ret
   end
-  wantM = GPU_MOD_GLIMMER
+  wantM = GPU_MOD_DORY2
   if eq mcls 3
     wantM = GPU_MOD_QWEN4
   end
   if eq mcls 4
     wantM = GPU_MOD_Q38
+  end
+  if eq mcls 7
+    wantM = GPU_MOD_Q36
+  end
+  if eq mcls 8
+    wantM = GPU_MOD_Q36_FP8
+  end
+  if eq mcls 9
+    wantM = GPU_MOD_GLIMMER
+  end
+  if eq mcls 10
+    wantM = GPU_MOD_DEEPHAT
   end
   if eq mcls 5
     curActive = get rtSt 15

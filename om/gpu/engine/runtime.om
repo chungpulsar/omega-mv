@@ -1726,14 +1726,22 @@ end
 
 fn engPrefillSeq ntok ulong to ulong
 engResetState
-for i ulong ntok bound 2048
+mx = sub get engSpec MS_MAX_CTX 1
+n = ntok
+if gt n mx
+n = mx
+end
+if gt n 32768
+n = ulong 32768
+end
+for i ulong n bound 32768
 if not engLoadEmbed ulong get engTokSeq i
 ret 999999
 end
 if not engSetPos i
 ret 999999
 end
-if eq add i 1 ntok
+if eq add i 1 n
 if not engReplayPre 0
 ret 999999
 end
@@ -1743,6 +1751,6 @@ ret 999999
 end
 end
 end
-put engCurPos 0 ntok
+put engCurPos 0 n
 ret engReadBestFromCands
 end
