@@ -780,6 +780,37 @@ fn ut_count_ogv_head_nl to ulong
   ret u_c
 end
 
+fn ut_try_wasm_v7 to int
+  u_len = sub get ud_st 1 len ut_s_ir_nl
+  if or eq u_len 0 gt u_len W7_MAX_IN
+    ret -1
+  end
+  w7_ens_in add u_len 1
+  u_i = ulong 0
+  while lt u_i u_len bound 4194304
+    put w7_in u_i get ud_out add u_i len ut_s_ir_nl
+    u_i = add u_i 1
+  end
+  put w7_in_len 0 u_len
+  if not w7_needs_v7
+    ret -1
+  end
+  u_rc = w7_run_in
+  if ne u_rc 0
+    ret int u_rc
+  end
+  u_on = get w7_out_len 0
+  wm_ens_in add u_on 1
+  u_j = ulong 0
+  while lt u_j u_on bound 8388608
+    put wm_in u_j get w7_out u_j
+    u_j = add u_j 1
+  end
+  put wm_in_len 0 u_on
+  put wm_allow_rec 0 1
+  ret int ut_exec_wasm
+end
+
 fn ut_run_src_target u_tgt ulong u_he ulong to int
   u_n = get ud_st 0
   put ud_st 1 0
@@ -808,6 +839,12 @@ fn ut_run_src_target u_tgt ulong u_he ulong to int
   else
     if lt u_he u_n
       ud_out_push_in u_he sub u_n u_he
+    end
+  end
+  if and eq u_tgt UC_TGT_WASM not ut_is_bare_ir_ud u_fp
+    u_w7r = ut_try_wasm_v7
+    if ge u_w7r 0
+      ret u_w7r
     end
   end
   if eq u_tgt UC_TGT_RV64

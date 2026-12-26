@@ -54,6 +54,7 @@ raw realizer/dsl/dsl_fsm.om
 raw realizer/dsl/dsl_front_lib.om
 raw seed/stablehlo/shlo_front_lib.om
 raw seed/wasm/irwasm_lib.om
+raw seed/wasm/v7_front_lib.om
 raw seed/stablehlo/irstablehlo_lib.om
 raw seed/nki/irnki_lib.om
 raw seed/rv64/rv64_lib.om

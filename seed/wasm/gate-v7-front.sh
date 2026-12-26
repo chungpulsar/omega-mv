@@ -265,8 +265,12 @@ pass "11/11 negative controls refused fail-closed (empty stdout, no --out file)"
 echo "=== 6. Zero-collision Unified Rung-6 omc-uni.units composition check ==="
 "$OMC" --out "$TMP/omc_compose" < seed/omc/uni/omc_compose.om || fail "build omc_compose"
 chmod +x "$TMP/omc_compose"
-awk '{print} /^raw seed\/wasm\/irwasm_lib.om$/ {print "raw seed/wasm/v7_front_lib.om"}' \
-  seed/omc/uni/omc-uni.units > "$TMP/omc-uni-v7.units"
+if grep -qx "raw seed/wasm/v7_front_lib.om" seed/omc/uni/omc-uni.units; then
+  cp seed/omc/uni/omc-uni.units "$TMP/omc-uni-v7.units"
+else
+  awk '{print} /^raw seed\/wasm\/irwasm_lib.om$/ {print "raw seed/wasm/v7_front_lib.om"}' \
+    seed/omc/uni/omc-uni.units > "$TMP/omc-uni-v7.units"
+fi
 "$TMP/omc_compose" --manifest "$TMP/omc-uni-v7.units" --out "$TMP/omc_uni_v7.om" || fail "compose omc-uni-v7"
 "$OMC" --out "$TMP/omc_uni_v7" < "$TMP/omc_uni_v7.om" || fail "compile composed omc-uni-v7"
 pass "v7_front_lib.om composes cleanly into omc-uni.units with zero collisions"

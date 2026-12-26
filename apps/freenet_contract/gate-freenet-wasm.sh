@@ -51,6 +51,8 @@ node seed/wasm/v7/oracle.js check "$TMP/kv_lww.ir" | grep -qx 'ACCEPT v7' || fai
 "$TMP/v7_wasm" --target wasm --out "$TMP/kv_lww_1.wasm" "$TMP/kv_lww.om" || fail "compile kv_lww 1"
 "$TMP/v7_wasm" --target wasm --out "$TMP/kv_lww_2.wasm" "$TMP/kv_lww.om" || fail "compile kv_lww 2"
 cmp "$TMP/kv_lww_1.wasm" "$TMP/kv_lww_2.wasm" || fail "kv_lww.wasm nondeterministic"
+"$OMC" --target wasm --out "$TMP/unified.wasm" < "$TMP/kv_lww.om" || fail "unified compiler rejected v7 contract"
+cmp "$TMP/kv_lww_1.wasm" "$TMP/unified.wasm" || fail "unified v7 contract differs from standalone frontend"
 
 "$TMP/v7_wasm" --target wasm --out "$TMP/gc_1.wasm" apps/freenet_contract/gcounter_parity.om || fail "compile gcounter 1"
 "$TMP/v7_wasm" --target wasm --out "$TMP/gc_2.wasm" apps/freenet_contract/gcounter_parity.om || fail "compile gcounter 2"
