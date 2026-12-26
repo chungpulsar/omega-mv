@@ -36,6 +36,7 @@ text ec_s_prog "Program"
 text ec_s_sys "System"
 text ec_s_obj "Object"
 text ec_s_mscor "mscorlib"
+text ec_s_cctor ".cctor"
 text ec_s_ok1 "ECMA335_OK pe=PE32+ cor20=v2.5 bsjb=v4.0.30319 streams=5 tables="
 text ec_s_ok2 " methods="
 text ec_s_ok3 " entry=0x"
@@ -384,8 +385,13 @@ fn ec_chk_tables to void
   for u_m ulong u_nm bound 256
     u_r = add u_mo mul u_m 14
     u_mrva = ec_u32 u_r
+    u_mflg = ec_u16 add u_r 6
     u_nidx = ec_u16 add u_r 8
     u_sidx = ec_u16 add u_r 10
+    ec_req ne and u_mflg 0x0010 0
+    if ec_str_eq u_nidx ec_s_cctor
+      ec_req eq and u_mflg 0x1810 0x1810
+    end
     ec_req and gt u_nidx 0 lt u_nidx get ec_st 10
     ec_req and gt u_sidx 0 lt u_sidx get ec_st 16
     u_ho = ec_rva u_mrva 12

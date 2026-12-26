@@ -760,6 +760,7 @@ fn vm_val_methods to void
     put vm_m_lsig_row u_m 0
     vm_parse_msig u_m u_bp
     if vm_buf_eq_txt u_np vm_s_cctor
+      vm_chk eq and u_flags 0x1810 0x1810
       put vm_st 18 u_m
     end
     if ne u_rva 0

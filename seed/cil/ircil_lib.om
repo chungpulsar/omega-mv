@@ -2805,7 +2805,7 @@ fn cl_emit_cctor u_mi ulong to void
   cl_code_pad4
   put cl_m_rva u_mi add CL_CODE_RVA get cl_code_len 0
   put cl_m_nameoff u_mi get cl_soffs 7
-  put cl_m_flags u_mi 0x1886
+  put cl_m_flags u_mi 0x1896
   u_boff = get cl_blob_len 0
   cl_blob_u8 3
   cl_blob_u8 0
