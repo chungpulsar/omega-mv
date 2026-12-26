@@ -1,11 +1,12 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note rgate.om: the ng-a64 back-end gate (allocator and full pipeline). Run from the omega-mv root:
 note seed/out/omc < seed/ng/a64/rgate.om > rgate && ./rgate, with stdin one line naming an existing scratch directory.
-note 1. Build mkir (seed/ng/src/ir.om + seed/ng/a64/tests/mkir.om), ngcheck (seed/ng/sha256.om + seed/ng/ngcheck.om,
-note    ng-ir's witness), ng (the units of seed/ng/ng.units, in order; their sha256s are ngbuild's check), ngas
-note    (seed/ng/ngtxt.om + seed/ng/ngas.om) and ngrun (seed/ng/src/ir.om + seed/ng/ngrun.om) with seed/out/omc; ngrand
-note    (seed/ng/src/ir.om + seed/ng/ngrand.om) is built at step 7, frand (seed/ng/a64/tests/frand.om) at step 8.
+note Optional argument 1/8 through 8/8: run all baseline checks and every eighth mutant starting at that number.
+note Use a distinct scratch directory per invocation. A part ends in PART p/8 OK, never the full gate's PASS.
+note 1. Build mkir (seed/ng/src/ir.om + seed/ng/a64/tests/mkir.om), ngcheck, ng, ngas and ngrun with seed/out/omc.
+note    Build ngrand at step 7 and frand (seed/ng/a64/tests/frand.om) at step 8. The five ng tools follow their
+note    .units lists in order. Bootstrap ngbuild and require its pinned self-build to match before building the tools.
 note 2. For each fixture N of mkir: mkir writes its ΩIR, which ngcheck must accept (exit 0); ng compiles it with
 note    `@ng a64` (save pairs) and with `@ng a64 split` (separate saves); each ELF runs. The omc build of
 note    seed/ng/a64/tests/ref/N.om runs. Both ng statuses must equal the fixture's expected status (fixed below:
@@ -90,7 +91,7 @@ note    dxrun/durun. Float and fill mutants (36..79; 70..79 are the fill ones) a
 note    and float seeds 1..nfm.
 note Output: one line per fixture and per mutant, then PASS or FAIL. Exit 0 PASS, 1 FAIL, 2 a step could not run
 note (`cannot run step K`; steps 1 and 2, opening a file, add its path; step 9, an omc build, adds spawn's status,
-note the source path and the first line of build.err: see fail9; step 18, a float program frand or ngas did not
+note the source path and the first line of build.err: see fail9; step 19, closing a file failed; step 18, a float program frand or ngas did not
 note give during a mutant).
 om2
 
@@ -119,7 +120,8 @@ const rin ulong 15728640
 note ngrun's stderr is kept at mem[rerr, rerr + 65536), after its stdout (savout keeps at most 983040 bytes)
 const rerr ulong 15663104
 
-text tx "seed/out/omc\nseed/ng/ng.units\nseed/ng/src/ir.om\nseed/ng/a64/tests/mkir.om\nseed/ng/a64/tests/ref/\n.om\n/ng.om\n/ng.bin\n/mkir.om\n/mkir.bin\n/fx.name\n/fx.ir\n/fx.in\n/fx.elf\n/ref.bin\n/run.out\n/run.err\nseed/ng/src/a64.om\n@ng a64\n@ng a64 split\n/build.err\nseed/ng/sha256.om\nseed/ng/ngcheck.om\n/ngcheck.om\n/ngcheck.bin\nseed/ng/ngtxt.om\nseed/ng/ngas.om\nseed/ng/ngrun.om\n/ngas.om\n/ngas.bin\n/ngrun.om\n/ngrun.bin\n.oir\n@ng front-ir\nseed/ng/ngrand.om\n/ngrand.om\n/ngrand.bin\nseed/ng/a64/tests/frand.om\n/frand.om\n/frand.bin\n/fr.oir\nedge\n"
+note Scratch paths and mode lines. Slots 21, 23, 25, 28, 30, 35 and 42..43 bootstrap and check ngbuild.
+text tx "seed/out/omc\nseed/ng/ng.units\nseed/ng/src/ir.om\nseed/ng/a64/tests/mkir.om\nseed/ng/a64/tests/ref/\n.om\n/ng.om\n/ng.bin\n/mkir.om\n/mkir.bin\n/fx.name\n/fx.ir\n/fx.in\n/fx.elf\n/ref.bin\n/run.out\n/run.err\n/ng.bin.src\n@ng a64\n@ng a64 split\n/build.err\nseed/ng/sha256.om\nseed/ng/ngcheck.units\nseed/ng/ngbuild.om\n/ngcheck.bin\n/ngbuild.om\nseed/ng/ngas.units\nseed/ng/ngrun.units\n/ngbuild.bin\n/ngas.bin\nbuild\n/ngrun.bin\n.oir\n@ng front-ir\nseed/ng/ngrand.units\nseed/ng/ngbuild.units\n/ngrand.bin\nseed/ng/a64/tests/frand.om\n/frand.om\n/frand.bin\n/fr.oir\nedge\n/ngbuild.check\n/ngbuild.check.src\n"
 text tdx "seed/ng/tests/ir/x-bits\nseed/ng/tests/ir/x-conv\nseed/ng/tests/ir/x-divmin\nseed/ng/tests/ir/x-fib\nseed/ng/tests/ir/x-fuel\nseed/ng/tests/ir/x-fuelok\nseed/ng/tests/ir/x-hello\nseed/ng/tests/ir/x-i8\nseed/ng/tests/ir/x-index\nseed/ng/tests/ir/x-indexok\nseed/ng/tests/ir/x-ovf64\nseed/ng/tests/ir/x-ovf64ok\nseed/ng/tests/ir/x-remmin\nseed/ng/tests/ir/x-shift\nseed/ng/a64/tests/oir/c-add-u8\nseed/ng/a64/tests/oir/c-add-i16\nseed/ng/a64/tests/oir/c-add-i32\nseed/ng/a64/tests/oir/c-add-u64\nseed/ng/a64/tests/oir/c-sub-u8\nseed/ng/a64/tests/oir/c-sub-i8\nseed/ng/a64/tests/oir/c-sub-u32\nseed/ng/a64/tests/oir/c-sub-i64\nseed/ng/a64/tests/oir/c-mul-i8\nseed/ng/a64/tests/oir/c-mul-u32\nseed/ng/a64/tests/oir/c-mul-i64\nseed/ng/a64/tests/oir/c-mul-u64\nseed/ng/a64/tests/oir/c-neg-i8\nseed/ng/a64/tests/oir/c-neg-u16\nseed/ng/a64/tests/oir/c-neg-i64\nseed/ng/a64/tests/oir/c-divz-u8\nseed/ng/a64/tests/oir/c-divz-u32\nseed/ng/a64/tests/oir/c-divz-i64\nseed/ng/a64/tests/oir/c-divovf-i8\nseed/ng/a64/tests/oir/c-divovf-i32\nseed/ng/a64/tests/oir/c-divovf-i64\nseed/ng/a64/tests/oir/c-shl-i8\nseed/ng/a64/tests/oir/c-shl-i16\nseed/ng/a64/tests/oir/c-shl-i32\nseed/ng/a64/tests/oir/c-shl-i64\nseed/ng/a64/tests/oir/c-shift-u8\nseed/ng/a64/tests/oir/c-shift-i32\nseed/ng/a64/tests/oir/c-shift-u32\nseed/ng/a64/tests/oir/c-shift-u64\nseed/ng/a64/tests/oir/c-conv-i64-u8\nseed/ng/a64/tests/oir/c-conv-i32-u16\nseed/ng/a64/tests/oir/c-conv-u64-i64\nseed/ng/a64/tests/oir/c-conv-i64-i8\nseed/ng/a64/tests/oir/c-conv-u8-i8\nseed/ng/a64/tests/oir/c-conv-i64-u32\nseed/ng/a64/tests/oir/c-bounds-n\nseed/ng/a64/tests/oir/c-bounds-e0\nseed/ng/a64/tests/oir/c-bounds-ld\nseed/ng/a64/tests/oir/c-slice-n\nseed/ng/a64/tests/oir/c-slice-off\nseed/ng/a64/tests/oir/c-fuel\nseed/ng/a64/tests/oir/c-true-1\nseed/ng/a64/tests/oir/c-true-9\nseed/ng/a64/tests/oir/c-true-10\nseed/ng/a64/tests/oir/c-true-13\nseed/ng/a64/tests/oir/wide\nseed/ng/a64/tests/oir/mem2\nseed/ng/a64/tests/oir/eloop\nseed/ng/a64/tests/oir/b-fib\nseed/ng/a64/tests/oir/b-bcopy\nseed/ng/a64/tests/oir/b-sort\nseed/ng/a64/tests/oir/s-slice\nseed/ng/a64/tests/oir/s-tb\nseed/ng/a64/tests/oir/s-te\nseed/ng/a64/tests/oir/s-ts\nseed/ng/a64/tests/oir/s-ts2\nseed/ng/a64/tests/oir/b-chacha\nseed/ng/a64/tests/oir/h-mono\nseed/ng/a64/tests/oir/f-fill\nseed/ng/a64/tests/oir/f-fills\nseed/ng/a64/tests/oir/h-real\nseed/ng/a64/tests/oir/r-rot\nseed/ng/a64/tests/oir/r-s12\nseed/ng/a64/tests/oir/f-fusion\nseed/ng/tests/ir/n-s7821\nseed/ng/tests/ir/n-s10623\nseed/ng/tests/ir/x-float\nseed/ng/tests/ir/x-convlo\nseed/ng/tests/ir/x-minnan\nseed/ng/a64/tests/oir/v-f32-ops\nseed/ng/a64/tests/oir/v-f64-ops\nseed/ng/a64/tests/oir/v-fma-alias\nseed/ng/a64/tests/oir/v-call-clobber\nseed/ng/a64/tests/oir/v-spill-loop\nseed/ng/a64/tests/oir/v-spill-swap\nseed/ng/a64/tests/oir/v-swap-nocall\nseed/ng/tests/ir/x-pool\nseed/ng/tests/ir/x-pool-widths\nseed/ng/tests/ir/x-pool-bound\n"
 text tfx "fib\ndeep\npress\nrot\nck\nar\ntsum\nmem\noob\nzf\nwid\nbcopy\nsort\nlv\n"
 text tmp "a6_ew a_ldrx s 31 sub get ar_m add get ar_rb 96 w 1 0 0\nx = ne uchar get ar_m add get ar_rb 94 w 0\nget ar_m add get ar_rb 102 add mul x lw i get a_ben x\nif not a6_isrc d\nif ge r 19\nf = mul 8 add get a_fs 4 n\nwhile ne and get a_cn 0 63 0 bound 16\nif ne get i_oop m 10\na6_tsum l a\na6_cmpk i sub l e\na6_movi 17 shr get a_asz k 4\na6_mvadd 2 a6_loc a6_arg o 4\nret a_ldrxr\na6_ew a_subxi 31 31 h 1 0\nconst a_lsbx ulong 82\na6_fx a_cbzx 15 add a_tlab c\na6_ew a_ldrx d 17 j 0 0\na6_ew a_strx l 31 sub k 8 0 0\na6_mov 15 n\na6_mvadd a6_wloc a6_lw d a6_wloc a6_lw s\na6_ew a_addx 16 b f 0 a6_lsz e\na6_ew a_cselx 0 0 2 11 0\nsz = a6_lsz t\nck = ulong 0\na6_ew a_orrx 16 16 16 0 16\na6_ew a_orrx 16 a a 0 w\nwhile lt r 15 bound 15\na6_fx a_bcond cc l\nf = a_cbnzx\nf = a_cbzx\nf = 111\nf = 110\na6_fx f add r shl bit 5 l\na6_ew a_cselx d u v cc 0\nif and ne op 54 a6_issl r\nret and shr ulong 0xac9410 mul 4 sub op 30 15\nret and shr ulong 0xac9410 mul 4 sub op 30 15\nret and shr ulong 0xac9410 mul 4 sub op 30 15\nret and shr ulong 0xac9410 mul 4 sub op 30 15\nconst a_faddd ulong 117\nconst a_fadds ulong 125\na6_ew a6_ff t a_fcseld a_fcsels d a b 1 0\nfm = a6_ff t a_fnegd a_fnegs\na6_ew a_movzx 15 0xc0 1 0 0\na6_ew a_msrfpcr 31 0 0 0 0\nfz = ulong 31\na6_ew a_cselx d 17 d 12 0\na6_ew a_cselx d 17 d 8 0\na6_ew a6_ff s a_fcvtzsxd a_fcvtzsxs d a 0 0 0\na6_fx a_bcond 6 add a_tlab 5\nhi = shl add ulong 1022 w 52\nif eq a6_vty v 13\na6_ew a6_ff t a_ldrdr a_ldrsr d b i 1 0\na6_ew a6_ff t a_strdr a_strsr x b i 1 0\na6_mvadd get a_mal k p\na6_mvfrom r a6_rloc r\nif or lt r 28 and ge r 40 lt r 48\na6_ew a_ldrd s 31 sub get ar_m add get ar_rb 96 w 1 0 0\nconst a_fminnmd ulong 124\nconst a_fmaxnms ulong 131\nfm = a6_ff t a_scvtfdx a_scvtfsx\na6_ew a_subx 16 16 15 0 0\na6_ew a6_ff t a_fmovdx a_fmovsw d 16 0 0 0\na6_ew a_fmovd sub d 32 sub s 32 0 0 0\na6_ew a_strd sub l 32 31 sub k 8 0 0\na6_ew a_ldrd sub d 32 17 j 0 0\na6_ew a6_ff t a_fmaddd a_fmadds d a b c 0\na6_ew a_fcvtds d a 0 0 0\na6_ew a_strd r 31 sub get ar_m add get ar_rb 96 w 1 0 0\na6_ew a_subsxi 31 15 16 0 0\na6_ew a_tbz 15 3 3 0 0\na6_ew a_tbz 15 2 3 0 0\na6_ew a_tbz 15 1 3 0 0\na6_ew a_tbz 15 0 3 0 0\na6_ew a_bcond 3 4 0 0 0\na6_ew a_strqr 31 b 15 0 0\na6_ew a_orrx 17 17 17 0 8\na6_ew a_andxi 17 x sub shl ulong 1 shl ulong 8 sz 1 0 0\na6_ew a6_ff t a_fmovxd a_fmovws 17 x 0 0 0\nif and x eq uchar get ar_m add get ar_rb 99 w 2\nfm = a6_vf t a_fadd2d a_fadd4s\nif or eq d a eq d b\na6_ew a6_vf vt a_dupd a_dups d a m 0 0\na6_ew a_strq r 31 shr sub get ar_m add get ar_rb 96 w 1 1 0 0\na6_ew a_ldrq 30 31 sub s 700 0 0\na6_fx a_bcond 2 add a_tlab 3\na6_emitw 4177528106\na6_ew a6_ff t a_ldrdr a_ldrsr d 16 i 1 0\na6_envbr small a_bcond 8\na6_ew a_addx 3 18 3 0 3\na6_ew a_strbr 6 1 0 0 0\n"
@@ -402,7 +404,9 @@ ret int r
 end
 
 fn fclo fd int to void
-r = fclose fd
+if ne fclose fd 0
+fail 19
+end
 end
 
 note readin o c: all of file pb into mem at offset o (capacity c bytes); returns the byte count
@@ -479,6 +483,12 @@ if ne s d
 if ne dupfd s d 0 long d
 exit 127
 end
+note Avoid passing the original file descriptors to the tool alongside the standard streams.
+if gt s 2
+if ne fclose s 0
+exit 127
+end
+end
 end
 end
 
@@ -502,10 +512,15 @@ r = execprog av 0 get ap 0
 end
 exit 127
 end
-fclo fi
-fclo fo
-fclo fe
-ret reap pid
+note Always reap this child, even if a parent descriptor could not be closed.
+ci = fclose fi
+co = fclose fo
+ce = fclose fe
+status = reap pid
+if or ne ci 0 or ne co 0 ne ce 0
+fail 19
+end
+ret status
 end
 
 fn reap pid long to ulong
@@ -515,11 +530,16 @@ r = waitpid int pid stb 0 len stb 1
 if eq r pid
 ret wstat
 end
-if ne r 0
+note A signal may interrupt the nonblocking wait. Retain the original deadline.
+if and ne r 0 ne r -4
 fail 7
 end
 if gt sub monons t0 30000000000
 k = killpid int pid 9
+note ESRCH is possible if the child exited between the wait and the signal.
+if and ne k 0 ne k -3
+fail 7
+end
 end
 s = sleepns 1000000
 end
@@ -536,47 +556,18 @@ ret ulong get stb 1
 end
 
 note ---- building ----
-note unitpath p q: pb = the path of the ng.units line mem[p, q) (`HEX PATH`, 64 hex digits and one space)
-fn unitpath p ulong q ulong to void
-if or le q add p 65 ne get mem add p 64 32
-fail 17
-end
-pclr
-i = add p 65
-while lt i q bound 4096
-pb1 ulong get mem i
-i = add i 1
-end
-end
-
-fn isa64 to bool
-i = tline 0 17
-e = tend 0 i
-if ne get pn 0 sub e i
-ret false
-end
-j = ulong 0
-while lt j sub e i bound 64
-if ne ulong get pb j tch 0 add i j
-ret false
-end
-j = add j 1
-end
-ret true
-end
-
 note mkmut o n m: replace the one occurrence of mutant line m of tmp in mem[o, o+n) by line m of tmr
 fn mkmut o ulong n ulong m ulong to void
 p = tline 2 m
 pl = sub tend 2 p p
 r = tline 3 m
-if ne pl sub tend 3 r r
+if or eq pl 0 or gt pl 128 ne pl sub tend 3 r r
 fail 8
 end
 hits = ulong 0
 hit = ulong 0
 i = o
-while le add i pl add o n bound 4194304
+while le add i pl add o n bound 8388608
 if samepat i p pl
 hits = add hits 1
 hit = i
@@ -602,42 +593,6 @@ end
 j = add j 1
 end
 ret true
-end
-
-note srcng m: the units of ng.units concatenated at mem[0); mutant m (1..) applied to a64.om, 0 none; the length
-fn srcng m ulong to ulong
-pset 1
-nu = readin runit 1048576
-s = ulong 0
-p = runit
-e = add runit nu
-hit = ulong 0
-while lt p e bound 128
-q = untilnl p e
-unitpath p q
-k = readin s sub rir s
-if and gt m 0 isa64
-mkmut s k sub m 1
-hit = add hit 1
-end
-s = add s k
-p = add q 1
-end
-if and gt m 0 ne hit 1
-fail 8
-end
-ret s
-end
-
-fn untilnl p ulong e ulong to ulong
-q = p
-while lt q e bound 4096
-if eq get mem q 10
-ret q
-end
-q = add q 1
-end
-ret q
 end
 
 note fail9 r s: step 9 (an omc build) could not run. Prints spawn's status r, the source path (scratch text s)
@@ -673,7 +628,11 @@ odec r
 oput 32
 o9l 1
 oput 32
+if ge s 64
+pset sub s 64
+else
 pscr s
+end
 i = ulong 0
 while lt i get pn 0 bound 4096
 oput ulong get pb i
@@ -728,8 +687,59 @@ fail9 r s
 end
 end
 
+note ngbuild build seed/out/omc MANIFEST OUTPUT checks every pin and saves the exact source as OUTPUT.src.
+note In fail9, slots 64 and above denote a repository path instead of a scratch file.
+fn rg_pinned manifest ulong b ulong to void
+aclr
+pscr 28
+apb
+pset 30
+apb
+pset 0
+apb
+pset manifest
+apb
+fi = openr
+pscr b
+apb
+pscr 15
+fo = openw 420
+pscr 20
+fe = openw 420
+r = spawn fi fo fe
+if ne r 0
+fail9 r add 64 manifest
+end
+end
+
+note Bootstrap from the same two units as gate-ir. Require the checked source and binary to match the bootstrap.
+fn rg_boot to void
+pset 21
+n = readin 0 rir
+pset 23
+n = add n readin n sub rir n
+omcb n 25 28
+rg_pinned 35 42
+if not samef 43 0 n
+fail 17
+end
+pscr 28
+k = readin 0 rir
+if not samef 42 0 k
+fail 17
+end
+end
+
+note Mutate only a fresh copy of the exact checked source. Keep ng.bin.src intact for the next mutant.
 fn buildng m ulong to void
-omcb srcng m 6 7
+if eq m 0
+rg_pinned 1 7
+ret
+end
+pscr 17
+n = readin 0 rir
+mkmut 0 n sub m 1
+omcb n 6 7
 end
 
 fn buildmk to void
@@ -741,11 +751,7 @@ omcb n 8 9
 end
 
 fn buildck to void
-pset 21
-n = readin 0 rir
-pset 22
-n = add n readin n sub rir n
-omcb n 23 24
+rg_pinned 22 24
 end
 
 note runck: ngcheck.bin < fx.ir; its exit status (0 accept, else the refusal class)
@@ -930,19 +936,11 @@ ptl 0 32
 end
 
 fn buildas to void
-pset 25
-n = readin 0 rir
-pset 26
-n = add n readin n sub rir n
-omcb n 28 29
+rg_pinned 26 29
 end
 
 fn buildrun to void
-pset 2
-n = readin 0 rir
-pset 27
-n = add n readin n sub rir n
-omcb n 30 31
+rg_pinned 27 31
 end
 
 note dxas t d: ngas.bin < fixture d of list t's text > fx.ir; ngas's status
@@ -1358,7 +1356,39 @@ oflush
 ret and and eq s 0 eq c 0 and eq a 1005 eq b 1005
 end
 
+text rg_usage "usage: rgate [1/8..8/8]\n"
+text rg_label "PART "
+text rg_suffix "/8 OK"
+global rg_arg uchar 4
+
+note 0 selects the full gate. Values above 8 reject malformed selectors before opening the scratch directory.
+fn rg_select to ulong
+if eq argcnt 1
+ret 0
+end
+if ne argcnt 2
+ret 9
+end
+n = argread 1 rg_arg 0 len rg_arg
+if ne n 3
+ret 9
+end
+p = ulong get rg_arg 0
+if or lt p 49 gt p 56
+ret 9
+end
+if or ne get rg_arg 1 47 ne get rg_arg 2 56
+ret 9
+end
+ret sub p 48
+end
+
 fn main to int
+rp = rg_select
+if gt rp 8
+wr = write 2 rg_usage 0 len rg_usage
+ret 2
+end
 envinit
 rdscr
 put ex 0 17
@@ -1381,6 +1411,7 @@ put eo f get ex f
 f = add f 1
 end
 put eo 6 106
+rg_boot
 buildmk
 buildck
 buildng 0
@@ -1407,10 +1438,14 @@ frphase
 rdphase
 flphase
 okm = ulong 0
+wantm = ulong 0
 m = ulong 1
 while le m nmut bound 128
+if or eq rp 0 eq rp add 1 rem sub m 1 8
+wantm = add wantm 1
 if mutrun m
 okm = add okm 1
+end
 end
 m = add m 1
 end
@@ -1431,10 +1466,20 @@ omsg 12
 oput 32
 odec okm
 oput 47
-odec nmut
+odec wantm
 oput 10
-if and eq get fv 13 1 and and eq okf nfx eq okd ndx eq okm nmut
+if and eq get fv 13 1 and and eq okf nfx eq okd ndx and gt wantm 0 eq okm wantm
+if eq rp 0
 omsg 8
+else
+for j ulong len rg_label
+oput ulong get rg_label j
+end
+odec rp
+for j ulong len rg_suffix
+oput ulong get rg_suffix j
+end
+end
 oput 10
 oflush
 ret 0
@@ -1526,11 +1571,7 @@ end
 
 note ---- random phase (step 7): ngrand's seeded ΩIR (ng-ir, D9) against ngrun in both ng forms ----
 fn buildrd to void
-pset 2
-n = readin 0 rir
-pset 34
-n = add n readin n sub rir n
-omcb n 35 36
+rg_pinned 34 36
 end
 
 note pdec v: the decimal digits of v appended to pb

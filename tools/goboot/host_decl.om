@@ -1,0 +1,367 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Declaration expressions and type specifiers for the pinned headers.
+fn htchar c uchar to ulong
+if eq c 110
+ret 10
+end
+if eq c 116
+ret 9
+end
+if eq c 114
+ret 13
+end
+if eq c 98
+ret 8
+end
+if eq c 102
+ret 12
+end
+if eq c 97
+ret 7
+end
+if eq c 118
+ret 11
+end
+ret ulong c
+end
+
+fn htdecode sym ulong to ulong
+startp = get hr 1
+p = ulong 1
+n = sub hg sym 1 1
+while lt p n bound 9223372036854775807
+c = hchar sym p
+p = add p 1
+if ne c 92
+hbyte c
+continue
+end
+c = hchar sym p
+p = add p 1
+if or eq c 120 and ge c 48 le c 55
+base = ulong 8
+limit = ulong 3
+if eq c 120
+base = 16
+limit = n
+else
+p = sub p 1
+end
+x = ulong 0
+while and lt p n gt limit 0 bound 9223372036854775807
+d = cb_hex_val hchar sym p
+if ge d base
+break
+end
+x = add mul x base d
+p = add p 1
+limit = sub limit 1
+end
+hbyte uchar and x 255
+else
+hbyte uchar htchar c
+end
+end
+ret startp
+end
+
+fn htcval sym ulong to ulong
+if eq hkind sym H_CHAR
+p = htdecode sym
+v = ulong 0
+while lt p get hr 1 bound 4096
+v = add mul v 256 ulong hc p
+p = add p 1
+end
+ret v
+end
+if eq hkind sym H_NUM
+ret hnumber sym
+end
+def1 = htbinding sym
+if ne hg def1 2 HT_ENUMVAL
+hterror 151
+end
+ret hg def1 3
+end
+
+fn htscalar k ulong to ulong
+if eq k KW_VOID
+ret HT_VOID
+end
+if or eq k KW_CHAR eq k KW__BOOL
+ret HT_I8
+end
+if eq k KW_SHORT
+ret HT_I16
+end
+if eq k KW_LONG
+ret HT_I64
+end
+if eq k KW_FLOAT
+ret HT_F32
+end
+if eq k KW_DOUBLE
+ret HT_F64
+end
+ret HT_I32
+end
+
+fn htqual k ulong to bool
+ret and ge k KW_CONST le k KW_INLINE
+end
+
+fn htisdecl to bool
+if and ge htk KW_VOID le htk KW_EXTERN
+ret true
+end
+ret htisalias htt
+end
+
+fn htsimple to ulong
+ty = ulong 0
+un = false
+while true bound 1024
+k = htk
+if htqual k
+drop1 = httake
+continue
+end
+if and ge k KW_VOID le k KW_SIGNED
+drop2 = httake
+if eq k KW_UNSIGNED
+un = true
+end
+if or eq ty 0 and ne k KW_SIGNED and ne k KW_UNSIGNED ne k KW_INT
+ty = htscalar k
+end
+continue
+end
+if and eq ty 0 htisalias htt
+ty = hg htbinding httake 1
+continue
+end
+break
+end
+if un
+ty = add ty 8
+end
+ret ty
+end
+
+fn htsmallsize to ulong
+if htid
+binding1 = htbinding httake
+if eq binding1 0
+hterror 152
+end
+ret htsize hg binding1 1
+end
+htwant 40
+ty = htsimple
+if eq ty 0
+if or eq htk KW_STRUCT eq htk KW_UNION
+z = httake
+ty = hg hg httake 6 1
+else
+ty = hg htbinding httake 1
+end
+end
+if eq ty 0
+hterror 152
+end
+while htaccept 42 bound 1024
+ty = htptr ty
+end
+htwant 41
+ret htsize ty
+end
+
+fn htapply stack1 ulong vals ulong to void
+op1 = ha stack1 sub hn stack1 1
+if eq op1 63
+z = hpop stack1
+no1 = hpop vals
+yes1 = hpop vals
+test1 = hpop vals
+if ne test1 0
+hpush vals yes1
+else
+hpush vals no1
+end
+ret
+end
+hmapply stack1 vals
+end
+
+fn hteval to ulong
+stack1 = hvec
+vals = hvec
+operand = true
+depth = ulong 0
+while ne htt 0 bound 9223372036854775807
+t = htt
+if operand
+if eq t 40
+if htisalias htpeek
+r = httake
+ty = htsimple
+htwant 41
+if not or eq ty HT_U64 eq ty HT_I64
+hterror 159
+end
+continue
+end
+hpush stack1 httake
+depth = add depth 1
+continue
+end
+if or eq t 33 or eq t 43 eq t 45
+hpush stack1 add httake 300
+continue
+end
+if eq t 126
+r = httake
+hpush stack1 326
+continue
+end
+if eq htk KW_SIZEOF
+r = httake
+hpush vals htsmallsize
+else
+hpush vals htcval htt
+r = httake
+end
+operand = false
+continue
+end
+prec = hprec t
+if eq t 58
+prec = 4
+end
+if eq t 41
+if eq depth 0
+break
+end
+else
+if lt prec 3
+break
+end
+end
+while gt hn stack1 0 bound 9223372036854775807
+top = ha stack1 sub hn stack1 1
+if or eq top 40 lt hprec top prec
+break
+end
+htapply stack1 vals
+end
+r = httake
+if eq t 41
+drop1 = hpop stack1
+depth = sub depth 1
+else
+if ne t 58
+hpush stack1 t
+end
+operand = true
+end
+end
+if or operand ne depth 0
+hterror 153
+end
+while gt hn stack1 0 bound 9223372036854775807
+htapply stack1 vals
+end
+if ne hn vals 1
+hterror 154
+end
+ret ha vals 0
+end
+
+fn htenum to void
+if htid
+name1 = httake
+end
+if not htaccept 123
+ret
+end
+val = ulong 0
+while not htaccept 125 bound 9223372036854775807
+if not htid
+hterror 155
+end
+sym = httake
+if htaccept 61
+val = hteval
+end
+r = htbind sym HT_I32 HT_ENUMVAL val 0
+val = add val 1
+if not htaccept 44
+htwant 125
+break
+end
+end
+end
+
+fn htflags to ulong
+flags = ulong 0
+while true bound 1024
+k = htk
+if eq k KW_TYPEDEF
+flags = or flags HT_TYPEDEF
+else
+if eq k KW_EXTERN
+flags = or flags HT_EXTERN
+else
+if eq k KW_STATIC
+flags = or flags HT_STATIC
+else
+if not htqual k
+break
+end
+end
+end
+end
+r = httake
+end
+ret flags
+end
+
+fn htspec to ulong
+ty = htsimple
+if ne ty 0
+ret ty
+end
+k = htk
+if eq k KW_ENUM
+z = httake
+htenum
+ret HT_I32
+end
+if not or eq k KW_STRUCT eq k KW_UNION
+hterror 156
+end
+z = httake
+key = ulong 0
+if htid
+key = httake
+tag1 = hg key 6
+if ne tag1 0
+ty = hg tag1 1
+end
+end
+if eq ty 0
+mode = ulong HT_STRUCT
+if eq k KW_UNION
+mode = HT_UNION
+end
+ty = httype mode 0 1 0
+hs ty 6 key
+hs ty 5 hvec
+if ne key 0
+b = htbind key ty HT_TAG 0 0
+end
+end
+ret ty
+end

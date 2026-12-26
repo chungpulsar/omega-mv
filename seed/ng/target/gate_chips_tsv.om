@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/ng/target/gate_chips_tsv.om: Pure seeded OM-2 verification gate for seed/ng/target/chips_tsv.om.
 note Composes directly after seed/ng/target/target_desc.om and seed/ng/target/chips_tsv.om.
@@ -30,6 +30,7 @@ text gc_id_cri "intel-xe3p-cri"
 text gc_id_mi "amd-mi300x"
 text gc_id_halo "amd-strix-halo"
 text gc_id_rdna4 "amd-rdna4"
+text gc_id_r9700 "amd-r9700"
 text gc_id_rv64 "rv64-rvv"
 text gc_id_sm121 "sm121"
 text gc_id_apu "apu-gb10"
@@ -108,6 +109,9 @@ fn gc_test_ids to int
   end
   if ne gc_check_chip gc_id_rdna4 CT_BK_SPIRV 65536 106 8192 0
     ret gc_fail 17
+  end
+  if ne gc_check_chip gc_id_r9700 CT_BK_GFX1201 65536 106 8192 0
+    ret gc_fail 64
   end
   if ne gc_check_chip gc_id_rv64 CT_BK_RV64 0 30 512 0
     ret gc_fail 18

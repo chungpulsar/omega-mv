@@ -1,0 +1,687 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Expression trees for the selected C lexer. Store addresses explicitly:
+note a C lvalue is a load node; address-of removes exactly that load.
+const CE_LITERAL ulong 1
+const CE_LOAD ulong 2
+const CE_NEGONE ulong 3
+const CE_CALL ulong 4
+const CE_POST ulong 5
+const CE_NOT ulong 6
+const CE_NEG ulong 7
+const CE_NOP ulong 8
+const CE_CHARCAST ulong 9
+const CE_I32CAST ulong 10
+text ce_dbg "DBG print"
+text ce_diag "yyerror"
+text ce_diagl "yyerrorl"
+text ce_h "h"
+text ce_mp "xval cval fval"
+text ce_read "lc_get "
+text ce_postfn "lc_post "
+text ce_asbool "lc_true "
+text ce_aslong "long "
+text ce_chr "long uchar "
+text ce_i32 "long int "
+text ce_minus "neg "
+text ce_add "add "
+text ce_sub "sub "
+text ce_mul "mul "
+text ce_and "and "
+text ce_eq "eq "
+text ce_ne "ne "
+text ce_le "le "
+text ce_ge "ge "
+text ce_lt "lt "
+text ce_gt "gt "
+text ce_forward "lx_"
+text ce_zero " 0"
+text ce_guard1 "if ne lc_get "
+text ce_guard0 "if eq lc_get "
+text ce_bool_store " lc_true ne "
+text ce_store "lc_set "
+text ce_discard "discarded = "
+text ce_one " 1"
+text ce_n1 " -1"
+global ce_k ulong *
+global ce_a ulong *
+global ce_b ulong *
+global ce_next ulong *
+global ce_sz ulong 1
+
+fn ce_init to void
+nn = mul 4 add get ct_ix 4 1
+zz = enlarge ce_k nn
+if ne zz 0
+exit 70
+end
+zz = enlarge ce_a nn
+if ne zz 0
+exit 70
+end
+zz = enlarge ce_b nn
+if ne zz 0
+exit 70
+end
+zz = enlarge ce_next nn
+if ne zz 0
+exit 70
+end
+end
+
+fn ce_node k ulong a ulong b ulong to ulong
+j = add get ce_sz 0 1
+if ge j len ce_k
+ct_error 30
+end
+put ce_sz 0 j
+put ce_k j k
+put ce_a j a
+put ce_b j b
+put ce_next j 0
+ret j
+end
+
+fn ce_lit x ulong to ulong
+ret ce_node CE_LITERAL x 0
+end
+
+fn ce_load ptr1 ulong to ulong
+ret ce_node CE_LOAD ptr1 0
+end
+
+fn ce_addr n ulong to ulong
+if ne get ce_k n CE_LOAD
+ct_error 31
+end
+ret get ce_a n
+end
+
+fn ce_binding idx ulong to ulong
+s = ts_at idx 1
+if eq s 0
+ct_set idx
+ct_error 32
+end
+v = get ts_val s
+mode = get ts_mode s
+if eq mode 5
+ret ce_node CE_NEGONE 0 0
+end
+if eq mode 2
+ret ce_load ce_lit v
+end
+ret ce_lit v
+end
+
+fn ce_parens to void
+ct_want 40
+depth = ulong 1
+while gt depth 0 bound 9223372036854775807
+k = ct_kind
+ii = ct_pop
+if eq k 40
+depth = add depth 1
+end
+if eq k 41
+depth = sub depth 1
+end
+end
+end
+
+note Explicit continuation frames shared by the expression and statement
+note parsers. Each parser drains only frames above its own entry depth.
+global cx_frame ulong *
+global cx_sp ulong 1
+const CX_GROUP ulong 12
+const CX_APPLY ulong 13
+const CX_INDEX ulong 14
+const CX_BINARY ulong 15
+const CX_ADDR ulong 16
+const CX_WALK ulong 17
+const CX_RIGHT ulong 18
+const CX_END ulong 19
+const CX_SPACE ulong 20
+const CX_ZERO ulong 21
+const CX_POST ulong 22
+const CX_ARGS ulong 23
+
+fn cx_depth to ulong
+ret get cx_sp 0
+end
+
+fn cx_push op1 ulong a ulong b ulong c ulong to void
+pos = cx_depth
+if gt add pos 4 len cx_frame
+zz = enlarge cx_frame add 512 mul pos 2
+if ne zz 0
+exit 70
+end
+end
+put cx_frame pos op1
+put cx_frame add pos 1 a
+put cx_frame add pos 2 b
+put cx_frame add pos 3 c
+put cx_sp 0 add pos 4
+end
+
+fn cx_get off ulong to ulong
+ret get cx_frame add sub cx_depth 4 off
+end
+
+fn cx_pop to void
+put cx_sp 0 sub cx_depth 4
+end
+
+fn ce_call_end idx ulong first0 ulong to ulong
+first = first0
+note Preserve each diagnostic operand, including the explicit line in yyerrorl.
+note Only the formats used by these functions are in the scanner ABI.
+if ct_eq idx ce_diag
+if ne get ce_k first CE_LITERAL
+ct_error 33
+end
+arg1 = get ce_next first
+if eq arg1 0
+arg1 = ce_lit 0
+put ce_next first arg1
+end
+arg2 = get ce_next arg1
+if eq arg2 0
+put ce_next arg1 ce_lit 0
+else
+if ne get ce_next arg2 0
+ct_error 33
+end
+end
+end
+if ct_eq idx ce_diagl
+fmt = get ce_next first
+if or ne get ce_k fmt CE_LITERAL ne get ce_next fmt 0
+ct_error 33
+end
+end
+ret ce_node CE_CALL idx first
+end
+
+fn ce_sizeof to ulong
+wrap = ct_accept 40
+sz = ulong 0
+if ct_word ts_i32
+sz = 4
+else
+if ct_word ts_buf
+sz = 500
+else
+ct_want 42
+if ct_word ce_h
+sz = 2
+else
+note Host multiprecision storage is projected into lexical metadata.
+ct_want CT_ID
+while ct_accept 46 bound 9223372036854775807
+ct_want CT_ID
+end
+if not ts_in sub ct_pos 1 ce_mp
+ct_error 34
+end
+sz = 8
+end
+end
+end
+if wrap
+ct_want 41
+end
+ret ce_lit sz
+end
+
+fn ce_group to void
+if ts_in ct_pos ts_var
+castn = ct_pop
+pointer = ct_accept 42
+ct_want 41
+if pointer
+ret
+end
+if ct_eq castn ts_u8
+cx_push CE_CHARCAST 0 0 0
+ret
+end
+if ct_eq castn ts_i32
+cx_push CE_I32CAST 0 0 0
+ret
+end
+ct_error 35
+end
+cx_push CX_GROUP 0 0 0
+end
+
+fn ce_first to ulong
+idx = ct_pos
+if ct_accept CT_ID
+if ct_eq idx ts_size
+ret ce_sizeof
+end
+if ne ct_kind 40
+ret ce_binding idx
+end
+note DBG is disabled. The diagnostic trace printer only reads operands.
+if ts_in idx ce_dbg
+ce_parens
+ret ce_node CE_NOP 0 0
+end
+ct_want 40
+if ct_accept 41
+ret ce_call_end idx 0
+end
+cx_push CX_APPLY idx 0 0
+ret 0
+end
+if ct_accept CT_NUMBER
+ret ce_lit ct_uint idx
+end
+if ct_accept CT_CHAR
+ret ce_lit ct_char idx
+end
+if ct_accept CT_STRING
+ret ce_lit ts_string idx
+end
+if ct_accept 40
+ce_group
+ret 0
+end
+if ct_accept 42
+cx_push CE_LOAD 0 0 0
+ret 0
+end
+if ct_accept 38
+cx_push CX_ADDR 0 0 0
+ret 0
+end
+if ct_accept 33
+cx_push CE_NOT 0 0 0
+ret 0
+end
+if ct_accept 45
+cx_push CE_NEG 0 0 0
+ret 0
+end
+ct_error 36
+ret 0
+end
+
+fn ce_member val ulong k ulong to ulong
+skip = ct_pop
+member = ts_at ct_pos 4
+if eq member 0
+ct_error 37
+end
+ct_want CT_ID
+addr = val
+if eq k 46
+addr = ce_addr val
+end
+delta = get ts_val member
+if ne delta 0
+addr = ce_node 43 addr ce_lit delta
+end
+ret ce_load addr
+end
+
+fn ce_prec k ulong to ulong
+if eq k CT_OR
+ret 1
+end
+if eq k CT_AND
+ret 2
+end
+if eq k 38
+ret 3
+end
+if or eq k CT_EQ eq k CT_NE
+ret 4
+end
+if or or eq k 60 eq k 62 or eq k CT_LE eq k CT_GE
+ret 5
+end
+if or eq k 43 eq k 45
+ret 6
+end
+if eq k 42
+ret 7
+end
+ret 0
+end
+
+fn ce_reduce rhs ulong to ulong
+opval = cx_get 0
+a = cx_get 1
+b = cx_get 2
+c = cx_get 3
+cx_pop
+if eq opval CX_GROUP
+ct_want 41
+ret rhs
+end
+if eq opval CX_APPLY
+first = b
+if eq b 0
+first = rhs
+else
+put ce_next c rhs
+end
+if ct_accept 44
+cx_push CX_APPLY a first rhs
+ret 0
+end
+ct_want 41
+ret ce_call_end a first
+end
+if eq opval CX_INDEX
+ct_want 93
+ret ce_load ce_node 43 a rhs
+end
+if eq opval CX_BINARY
+ret ce_node a b rhs
+end
+if eq opval CX_ADDR
+ret ce_addr rhs
+end
+ret ce_node opval rhs 0
+end
+
+fn ce_shift rank ulong floorp ulong to bool
+if eq rank 0
+ret false
+end
+if eq cx_depth floorp
+ret true
+end
+k = cx_get 0
+if eq k CX_BINARY
+ret lt cx_get 3 rank
+end
+ret or eq k CX_GROUP or eq k CX_APPLY eq k CX_INDEX
+end
+
+fn ce_parse to ulong
+floorp = cx_depth
+lhs = ulong 0
+while true bound 9223372036854775807
+if eq lhs 0
+lhs = ce_first
+continue
+end
+k = ct_kind
+if or eq k 46 eq k CT_ARROW
+lhs = ce_member lhs k
+continue
+end
+if ct_accept 91
+cx_push CX_INDEX lhs 0 0
+lhs = 0
+continue
+end
+if or eq k CT_INC eq k CT_DEC
+skip2 = ct_pop
+lhs = ce_node CE_POST ce_addr lhs k
+continue
+end
+rank = ce_prec k
+if ce_shift rank floorp
+skip = ct_pop
+cx_push CX_BINARY k lhs rank
+lhs = 0
+continue
+end
+if eq cx_depth floorp
+ret lhs
+end
+lhs = ce_reduce lhs
+end
+ret 0
+end
+
+fn ce_op k ulong to void
+if eq k 43
+cb_wb_tx ce_add
+ret
+end
+if eq k 45
+cb_wb_tx ce_sub
+ret
+end
+if eq k 42
+cb_wb_tx ce_mul
+ret
+end
+if eq k 38
+cb_wb_tx ce_and
+ret
+end
+cb_wb_tx ce_asbool
+if eq k CT_EQ
+cb_wb_tx ce_eq
+ret
+end
+if eq k CT_NE
+cb_wb_tx ce_ne
+ret
+end
+if eq k CT_LE
+cb_wb_tx ce_le
+ret
+end
+if eq k CT_GE
+cb_wb_tx ce_ge
+ret
+end
+if eq k 60
+cb_wb_tx ce_lt
+ret
+end
+if eq k 62
+cb_wb_tx ce_gt
+ret
+end
+ct_error 38
+end
+
+fn ce_visit n ulong to void
+k = get ce_k n
+a = get ce_a n
+b = get ce_b n
+if eq k CE_LITERAL
+cb_wb_tx ce_aslong
+cb_wb_num a
+ret
+end
+if eq k CE_NEGONE
+cb_wb_tx ce_aslong
+cb_wb_tx ts_minus
+ret
+end
+if eq k CE_LOAD
+cb_wb_tx ce_read
+cx_push CX_WALK a 0 0
+ret
+end
+if eq k CE_CALL
+cb_wb_tx ce_forward
+ct_emit a
+cx_push CX_ARGS b 0 0
+ret
+end
+if eq k CE_POST
+cb_wb_tx ce_postfn
+cx_push CX_POST b 0 0
+cx_push CX_WALK a 0 0
+ret
+end
+if eq k CE_NOT
+cb_wb_tx ce_asbool
+cb_wb_tx ce_eq
+cx_push CX_ZERO 0 0 0
+cx_push CX_WALK a 0 0
+ret
+end
+if eq k CE_NEG
+cb_wb_tx ce_minus
+cx_push CX_WALK a 0 0
+ret
+end
+if eq k CE_CHARCAST
+cb_wb_tx ce_chr
+cx_push CX_WALK a 0 0
+ret
+end
+if eq k CE_I32CAST
+cb_wb_tx ce_i32
+cx_push CX_WALK a 0 0
+ret
+end
+ce_op k
+cx_push CX_WALK b 0 0
+cx_push CX_SPACE 0 0 0
+cx_push CX_WALK a 0 0
+end
+
+fn ce_emit n ulong to void
+floorp = cx_depth
+cx_push CX_WALK n 0 0
+while gt cx_depth floorp bound 9223372036854775807
+kind = cx_get 0
+q = cx_get 1
+cx_pop
+if eq kind CX_WALK
+ce_visit q
+continue
+end
+if eq kind CX_SPACE
+cb_wb_ch 32
+continue
+end
+if eq kind CX_ZERO
+cb_wb_tx ce_zero
+continue
+end
+if eq kind CX_POST
+if eq q CT_INC
+cb_wb_tx ce_one
+else
+cb_wb_tx ce_n1
+end
+continue
+end
+if ne q 0
+cb_wb_ch 32
+cx_push CX_ARGS get ce_next q 0 0
+cx_push CX_WALK q 0 0
+end
+end
+end
+
+fn ce_test_store addr ulong n ulong to void
+cb_wb_tx ce_store
+cb_wb_num addr
+cb_wb_tx ce_bool_store
+ce_emit n
+cb_wb_tx ce_zero
+cb_wb_ch 10
+end
+
+note Preserve C short-circuiting using a guarded right subtree. Never pass
+note both operands through an eager Omega boolean connective.
+fn ce_walk n ulong to void
+if eq n 0
+ret
+end
+k = get ce_k n
+a = get ce_a n
+b = get ce_b n
+if eq k CE_CALL
+cx_push CX_ARGS b 0 0
+ret
+end
+if or eq k CT_OR eq k CT_AND
+cx_push CX_RIGHT n ts_alloc_cells 1 0
+cx_push CX_WALK a 0 0
+ret
+end
+if or eq k CE_LITERAL or eq k CE_NEGONE eq k CE_NOP
+ret
+end
+if ne k CE_POST
+cx_push CX_WALK b 0 0
+end
+cx_push CX_WALK a 0 0
+end
+
+fn ce_prepare n ulong to void
+floorp = cx_depth
+cx_push CX_WALK n 0 0
+while gt cx_depth floorp bound 9223372036854775807
+mode = cx_get 0
+j = cx_get 1
+addr = cx_get 2
+cx_pop
+if eq mode CX_WALK
+ce_walk j
+continue
+end
+if eq mode CX_ARGS
+if ne j 0
+cx_push CX_ARGS get ce_next j 0 0
+cx_push CX_WALK j 0 0
+end
+continue
+end
+if eq mode CX_RIGHT
+ce_test_store addr get ce_a j
+if eq get ce_k j CT_AND
+cb_wb_tx ce_guard1
+else
+cb_wb_tx ce_guard0
+end
+cb_wb_num addr
+cb_wb_tx ce_zero
+cb_wb_ch 10
+cx_push CX_END j addr 0
+cx_push CX_WALK get ce_b j 0 0
+else
+ce_test_store addr get ce_b j
+cb_wb_tx ts_e
+put ce_k j CE_LOAD
+put ce_a j ce_lit addr
+put ce_b j 0
+end
+end
+end
+
+fn ce_statement to void
+lhs = ce_parse
+k = ct_kind
+if or eq k 61 or eq k CT_ADDSET eq k CT_SUBSET
+kk = ct_pop
+rhs = ce_parse
+if eq k CT_ADDSET
+rhs = ce_node 43 lhs rhs
+end
+if eq k CT_SUBSET
+rhs = ce_node 45 lhs rhs
+end
+ce_prepare rhs
+cb_wb_tx ce_store
+ce_emit ce_addr lhs
+cb_wb_ch 32
+ce_emit rhs
+cb_wb_ch 10
+else
+if ne get ce_k lhs CE_NOP
+ce_prepare lhs
+cb_wb_tx ce_discard
+ce_emit lhs
+cb_wb_ch 10
+end
+end
+end

@@ -1,0 +1,293 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Preprocess complete upstream source units, including nested headers.
+text hp_if "if"
+text hp_else "else"
+text hp_elseif "elif"
+text hp_endif "endif"
+text hp_ifdef "ifdef"
+text hp_ifndef "ifndef"
+text hp_include "include"
+text hp_define "define"
+text hp_undef "undef"
+text hp_line "line"
+text hp_pragma "pragma"
+text hp_root "include/"
+text hp_go "u.h libc.h bio.h utf.h fmt.h link.h ar.h"
+text hp_std "alloca.h assert.h ctype.h dirent.h errno.h fcntl.h inttypes.h libintl.h malloc.h math.h osreldate.h pthread.h sched.h setjmp.h signal.h stdarg.h stddef.h stdio.h stdlib.h string.h sys/cdefs.h sys/file.h sys/resource.h sys/stat.h sys/time.h sys/types.h sys/wait.h time.h unistd.h utime.h"
+
+fn hwordin key ulong list1 view uchar * to bool
+if lt key H_FIRST
+ret false
+end
+i = ulong 0
+while lt i len list1 bound 9223372036854775807
+a = i
+while lt i len list1 bound 9223372036854775807
+if eq get list1 i 32
+break
+end
+i = add i 1
+end
+n = sub i a
+if eq n hg key 1
+same = true
+for j ulong n bound 9223372036854775807
+if ne get list1 add a j hchar key j
+same = false
+break
+end
+end
+if same
+ret true
+end
+end
+i = add i 1
+end
+ret false
+end
+
+fn hpdir base ulong startp ulong to void
+n = hg base 1
+while gt n 0 bound 4096
+if eq hchar base sub n 1 47
+break
+end
+n = sub n 1
+end
+for j ulong n bound 4096
+hbyte hchar base j
+end
+end
+
+fn hpnorm a ulong to ulong
+stop = get hr 1
+p = a
+r = stop
+while lt p stop bound 4096
+b = p
+while lt p stop bound 4096
+if eq hc p 47
+break
+end
+p = add p 1
+end
+n = sub p b
+p = add p 1
+if or eq n 0 and eq n 1 eq hc b 46
+continue
+end
+if and eq n 2 eq hc b 46
+if eq hc add b 1 46
+if eq get hr 1 r
+hfail 130
+end
+pos = get hr 1
+while gt pos r bound 4096
+pos = sub pos 1
+if eq hc pos 47
+break
+end
+end
+put hr 1 pos
+continue
+end
+end
+if gt get hr 1 r
+hbyte 47
+end
+for j ulong n bound 4096
+hbyte hc add b j
+end
+end
+ret hintern r sub get hr 1 r H_FILE
+end
+
+fn hpinclude file1 ulong startp ulong lim ulong to ulong
+name1 = hg startp 0
+mark = get hr 1
+if eq hkind name1 H_STRING
+hpdir file1 mark
+n = sub hg name1 1 2
+for i ulong n bound 4096
+hbyte hchar name1 add i 1
+end
+ret hpnorm mark
+end
+if ne name1 60
+hfail 131
+end
+hbtxt hp_root
+b = get hr 1
+p = add startp 4
+while lt p lim bound 4096
+t = hg p 0
+if eq t 62
+break
+end
+if lt t 256
+hbyte uchar t
+else
+if lt t H_FIRST
+hfail 132
+end
+for j ulong hg t 1 bound 4096
+hbyte hchar t j
+end
+end
+p = add p 4
+end
+key = hintern b sub get hr 1 b H_FILE
+if hwordin key hp_std
+ret 0
+end
+if not hwordin key hp_go
+put hr 4 key
+hfail 133
+end
+ret hpnorm mark
+end
+
+fn hpopen files ulong file1 ulong level ulong to void
+if gt hn files 512
+hfail 134
+end
+v = hsource file1
+f = hvmore files 4
+hs f 0 ha v 1
+hs f 1 hg v 2
+hs f 2 level
+hs f 3 0
+end
+
+note Each conditional frame has parent-enabled, match-seen and else-seen.
+fn hpcond conds ulong active bool cmd ulong p ulong e ulong to bool
+if or heq cmd hp_if or heq cmd hp_ifdef heq cmd hp_ifndef
+hit = false
+if active
+if heq cmd hp_if
+hit = hmtest p e
+else
+hit = ne hmacro hg p 0 0
+if heq cmd hp_ifndef
+hit = not hit
+end
+end
+end
+k = hvmore conds 3
+hs k 0 htruth active
+hs k 1 htruth hit
+hs k 2 0
+ret hit
+end
+if eq hn conds 0
+hfail 135
+end
+f = add hg conds 2 sub hn conds 3
+parent = ne hg f 0 0
+if heq cmd hp_endif
+hs conds 0 sub hn conds 3
+ret parent
+end
+if ne hg f 2 0
+hfail 136
+end
+hit = and parent eq hg f 1 0
+if heq cmd hp_elseif
+if hit
+hit = hmtest p e
+end
+else
+hs f 2 1
+end
+if hit
+hs f 1 1
+end
+ret hit
+end
+
+fn hpunit file1 ulong to ulong
+files = hvec
+conds = hvec
+dest = hvec
+active = true
+hpopen files file1 0
+while gt hn files 0 bound 9223372036854775807
+f = add hg files 2 sub hn files 4
+p = hg f 1
+t = hg p 0
+if eq t 0
+if ne hn conds hg f 2
+hfail 137
+end
+hs files 0 sub hn files 4
+continue
+end
+if ne t 35
+q = p
+while ne hg q 0 0 bound 9223372036854775807
+if and eq hg q 0 10 eq hg q 4 35
+q = add q 4
+break
+end
+q = add q 4
+end
+if active
+hmexpand dest p q
+end
+hs f 1 q
+continue
+end
+active = hpdirective files conds f active
+end
+htoken dest 0 file1 0 0
+ret dest
+end
+
+fn hpdirective files ulong conds ulong f ulong active bool to bool
+file2 = hg f 0
+p = hg f 1
+line1 = hg p 2
+p = add p 4
+cmd = hg p 0
+if eq cmd 10
+hs f 1 add p 4
+ret active
+end
+hmark file2 line1 cmd
+p = add p 4
+e = p
+while ne hg e 0 10 bound 9223372036854775807
+e = add e 4
+end
+hs f 1 add e 4
+if or or heq cmd hp_if heq cmd hp_ifdef or heq cmd hp_ifndef or heq cmd hp_elseif or heq cmd hp_else heq cmd hp_endif
+active = hpcond conds active cmd p e
+ret active
+end
+if not active
+ret active
+end
+if heq cmd hp_define
+hmdefine p e
+ret active
+end
+if heq cmd hp_undef
+if ne hkind hg p 0 H_NAME
+hfail 138
+end
+hs hg p 0 4 0
+ret active
+end
+if heq cmd hp_include
+nextf = hpinclude file2 p e
+if ne nextf 0
+hpopen files nextf hn conds
+end
+ret active
+end
+if not or heq cmd hp_pragma heq cmd hp_line
+hfail 139
+end
+ret active
+end

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note a64: the Omega NG AArch64 back end (lane ng-a64), one unit of the ng compiler (DECISIONS.md D1b): ng is the
 note concatenation listed in seed/ng/ng.units, so this file has no fn main; its functions are a6_*, its globals a_*.
@@ -11,6 +11,8 @@ note OM-2 (hex words) comes from the unit's first line, at the top of ir.om.
 
 note ---- input and output pools ----
 global a_inlen ulong 1
+const a_ldrw ulong 72
+global a_macgrow ulong 1
 global a_cn ulong 1
 
 note a_emsg: line 0 the prefix, line k the class of refusal k (a6_die c k n)
@@ -2470,12 +2472,20 @@ end
 r = ulong get i_ors o
 d = a6_dst r
 if eq op 52
-a6_movi d get ar_m add get ar_rb 90 get i_oim o
-if eq get a_tgt 0 1
-if eq ar_c 88 get i_oim o 1
-a6_ew a_subx d 28 d 0 0
+if eq get a_tgt 0 0
+a6_movi d ar_g 90 get i_oim o
 else
-a6_ew a_addx d 28 d 0 0
+if ne ar_c 88 get i_oim o 1
+a6_pslot d get i_oim o
+else
+note A nearby Mach-O text global is slide invariant relative to this instruction.
+tpc = sub 16777216 ar_g 90 get i_oim o
+if le sub get a_cn 0 tpc 1048576
+a6_ew a_adr d sub tpc get a_cn 0 0 0 0
+else
+a6_movi d ar_g 90 get i_oim o
+a6_ew a_subx d 28 d 0 0
+end
 end
 end
 a6_fin r d
@@ -2775,9 +2785,6 @@ a6_emitw 0xd503203f
 ret
 end
 if or eq w 109 eq w 130
-if eq get a_tgt 0 1
-a6_unsup w
-end
 a6_hclk o w
 ret
 end
@@ -2805,6 +2812,15 @@ a6_mvadd 0 a6_loc a6_arg o 1
 a6_mvadd 1 17
 a6_mvadd 2 a6_loc a6_arg o 4
 a6_pmove
+a6_rw nr
+r = ulong get i_ors o
+if ne r 0
+a6_mvfrom r 0
+end
+end
+
+note Fixed arrays and pools both pass fd, checked address and count in x0..x2.
+fn a6_rw nr ulong to void
 if eq get a_tgt 0 1
 a6_ew a_movzx 16 sub nr 60 0 0 0
 a6_ew a_svc 128 0 0 0 0
@@ -2812,10 +2828,6 @@ a6_ew a_csnegx 0 0 0 3 0
 else
 a6_ew a_movzx 8 nr 0 0 0
 a6_ew a_svc 0 0 0 0 0
-end
-r = ulong get i_ors o
-if ne r 0
-a6_mvfrom r 0
 end
 end
 
@@ -2901,12 +2913,59 @@ a6_mvfrom r 0
 end
 end
 
-note monons 109 and realns 130 as omc's hclock: SVC 113 clock_gettime(CLOCK_MONOTONIC 1 / CLOCK_REALTIME 0) into a
-note 16-byte area below SP (stack floor checked, trap 6), result sec * 10^9 + nsec with omc's traps (sec above
-note 9223372036: B.HI trap 1; the add: B.VS trap 1); a failed call returns x0 (minus errno). The area is zeroed first,
-note so a failed call reads 0 and 0 and cannot trap; CSEL LT then picks x0, which omc reaches by a branch. x0..x3, x8
-note are scratch (a host word counts as a call for allocation).
+note Convert nonnegative seconds in x1 and fractional nanoseconds in x2 to a signed count in x2.
+note Check the seconds before multiplying and the sum before returning (trap 1).
+fn a6_clk_ns to void
+a6_movi 3 9223372036
+a6_ew a_subsx 31 1 3 0 0
+a6_fx a_bcond 8 add a_tlab 1
+a6_movi 3 1000000000
+a6_ew a_mulx 1 1 3 0 0
+a6_ew a_addsx 2 1 2 0 0
+a6_fx a_bcond 6 add a_tlab 1
+end
+
+note As in omc hclock, split ticks into seconds and a remainder before scaling.
+note CNTFRQ_EL0 is a nonzero 32-bit frequency, so remainder * 10^9 fits in u64.
+fn a6_mac_mono to void
+note ISB before reading CNTVCT_EL0 into x0 and CNTFRQ_EL0 into x3.
+a6_emitw 0xd5033fdf
+a6_emitw 0xd53be040
+a6_emitw 0xd53be003
+a6_ew a_udivx 1 0 3 0 0
+a6_ew a_msubx 2 1 3 0 0
+a6_movi 0 1000000000
+a6_ew a_mulx 2 2 0 0 0
+a6_ew a_udivx 2 2 3 0 0
+a6_clk_ns
+a6_mov 0 2
+end
+
+note Darwin gettimeofday writes a 64-bit tv_sec and a 32-bit tv_usec at offset 8.
+note Carry signals a positive errno. Discard both fields on error before checking the conversion.
+fn a6_mac_real to void
+a6_ew a_addxi 0 31 0 0 0
+a6_movi 1 0
+a6_movi 2 0
+a6_movi 16 116
+a6_ew a_svc 128 0 0 0 0
+a6_ew a_csnegx 0 31 0 3 0
+a6_ew a_ldrx 1 31 0 0 0
+a6_ew a_ldrw 2 31 2 0 0
+a6_ew a_cselx 1 1 31 3 0
+a6_ew a_cselx 2 2 31 3 0
+a6_movi 3 1000
+a6_ew a_mulx 2 2 3 0 0
+end
+
+note The syscall path uses a checked 16-byte stack slot. Linux clock_gettime takes
+note CLOCK_MONOTONIC 1 or CLOCK_REALTIME 0. Both targets preserve -errno in x0.
+note Host ops are calls for allocation. Only x0..x3, x8 and x16 are scratch here.
 fn a6_hclk o ulong w ulong to void
+mac = eq get a_tgt 0 1
+if and mac eq w 109
+a6_mac_mono
+else
 ck = ulong 1
 if eq w 130
 ck = ulong 0
@@ -2915,22 +2974,21 @@ a6_ew a_subxi 31 31 16 0 0
 a6_ew a_subsxe 31 31 28 3 0
 a6_fx a_bcond 3 add a_tlab 6
 a6_ew a_stpx 31 31 31 0 0
+if mac
+a6_mac_real
+else
 a6_ew a_movzx 0 ck 0 0 0
 a6_ew a_addxi 1 31 0 0 0
 a6_ew a_movzx 8 113 0 0 0
 a6_ew a_svc 0 0 0 0 0
 a6_ew a_ldrx 1 31 0 0 0
 a6_ew a_ldrx 2 31 1 0 0
-a6_movi 3 9223372036
-a6_ew a_subsx 31 1 3 0 0
-a6_fx a_bcond 8 add a_tlab 1
-a6_movi 3 1000000000
-a6_ew a_mulx 1 1 3 0 0
-a6_ew a_addsx 2 1 2 0 0
-a6_fx a_bcond 6 add a_tlab 1
+end
+a6_clk_ns
 a6_ew a_subsxi 31 0 0 0 0
 a6_ew a_cselx 0 0 2 11 0
 a6_ew a_addxi 31 31 16 0 0
+end
 r = ulong get i_ors o
 if ne r 0
 a6_mvfrom r 0
@@ -4646,10 +4704,12 @@ a6_scan
 a6_frame
 pc = get a_cn 0
 nc = get a_ncl 0
+growpc = get a_macgrow 0
 a6_fbody f
 if ne get a_fs 16 0
 put a_cn 0 pc
 put a_ncl 0 nc
+put a_macgrow 0 growpc
 a6_fbody f
 end
 end
@@ -4915,6 +4975,7 @@ a6_emitw 0xd65f03c0
 end
 
 fn a6_comp to void
+put a_macgrow 0 0
 put a_cn 0 176
 if eq get a_tgt 0 1
 put a_cn 0 16384
@@ -5280,10 +5341,23 @@ end
 
 
 note Pool operations name descriptors, never data addresses. The descriptor is loaded after operands.
-fn a6_spool o ulong op ulong to void
-if ne get a_tgt 0 0
-a6_unsup op
+note Pool descriptors use the same slid class-0 layout as ordinary writable globals.
+fn a6_pslot d ulong g ulong to void
+v = ar_g 90 g
+if and eq get a_tgt 0 1 lt v 16777216
+a6_ew a_addxi d 28 shr v 12 1 0
+if ne and v 4095 0
+a6_ew a_addxi d d and v 4095 0 0
 end
+ret
+end
+a6_movi d ar_g 90 g
+if eq get a_tgt 0 1
+a6_ew a_addx d 28 d 0 0
+end
+end
+
+fn a6_spool o ulong op ulong to void
 if eq op 111
 a6_pgrow o
 ret
@@ -5293,7 +5367,7 @@ a6_pio o op
 ret
 end
 g = get i_oim o
-a6_movi 16 ar_g 90 g
+a6_pslot 16 g
 r = ulong get i_ors o
 if eq op 112
 d = a6_dst r
@@ -5336,13 +5410,76 @@ g = get i_oim o
 a6_mvclr
 a6_mvadd 1 a6_loc a6_arg o 1
 a6_pmove
-a6_movi 0 ar_g 90 g
+a6_pslot 0 g
 a6_movi 2 a6_lsz ulong ar_u 87 g
+if ne get a_macgrow 0 0
+a6_ew a_bl a6_wd get a_cn 0 get a_macgrow 0 0 0 0 0
+a6_mvfrom ulong get i_ors o 0
+ret
+end
 note The helper is a BL target, so retain D13 even though its body is inline.
 while ne and add get a_cn 0 4 63 0
 a6_emitw 3573751839
 end
 entry = add get a_cn 0 4
+if eq get a_tgt 0 1
+put a_macgrow 0 entry
+note Darwin en_help from seed/omc/omc.om. Round to 16 KiB, mmap a zeroed
+note replacement, copy old pages and munmap. On refusal keep the slot intact.
+a6_emitw 335544373
+a6_emitw 2852127721
+a6_emitw 2852193258
+a6_emitw 4181722403
+a6_emitw 3942842719
+a6_emitw 1409287497
+a6_emitw 3531605988
+a6_emitw 3405906052
+a6_emitw 2596545861
+a6_emitw 3036677445
+a6_emitw 2596413765
+a6_emitw 2436894885
+a6_emitw 3506439333
+a6_emitw 2456994981
+a6_emitw 2596413542
+a6_emitw 2436894918
+a6_emitw 3506439366
+a6_emitw 2456995014
+a6_emitw 3943039167
+a6_emitw 1409287008
+a6_emitw 2852455400
+a6_emitw 3531603968
+a6_emitw 2852652001
+a6_emitw 3531604066
+a6_emitw 3531735107
+a6_emitw 2457862148
+a6_emitw 3531603973
+a6_emitw 3531610288
+a6_emitw 3556773889
+a6_emitw 1409286786
+a6_emitw 4181721377
+a6_emitw 3019899329
+a6_emitw 2852127714
+a6_emitw 2852193251
+a6_emitw 2852520932
+a6_emitw 4164977765
+a6_emitw 4160783429
+a6_emitw 4043317380
+a6_emitw 1426063265
+a6_emitw 2852127720
+a6_emitw 2852193248
+a6_emitw 2852520929
+a6_emitw 3531606320
+a6_emitw 3556773889
+a6_emitw 2852652000
+a6_emitw 4177527072
+a6_emitw 4177528106
+a6_emitw 3531603968
+a6_emitw 3596551104
+a6_emitw 3405775840
+a6_emitw 3596551104
+a6_emitw 2457862816
+a6_emitw 3596551104
+else
 a6_emitw 335544362
 a6_emitw 2852127721
 a6_emitw 2852193258
@@ -5385,6 +5522,7 @@ a6_emitw 3531603968
 a6_emitw 3596551104
 a6_emitw 2457862816
 a6_emitw 3596551104
+end
 off = sub entry get a_cn 0
 a6_emitw or 2483027968 and shr off 2 67108863
 a6_mvfrom ulong get i_ors o 0
@@ -5396,7 +5534,7 @@ a6_mvadd 0 a6_loc a6_arg o 1
 a6_mvadd 1 a6_loc a6_arg o 2
 a6_mvadd 2 a6_loc a6_arg o 3
 a6_pmove
-a6_movi 16 ar_g 90 get i_oim o
+a6_pslot 16 get i_oim o
 a6_ew a_ldrx 15 16 1 0 0
 a6_ew a_subsx 31 1 15 0 0
 a6_fx a_bcond 8 add a_tlab 3
@@ -5409,8 +5547,7 @@ nr = ulong 64
 if eq op 115
 nr = 63
 end
-a6_ew a_movzx 8 nr 0 0 0
-a6_ew a_svc 0 0 0 0 0
+a6_rw nr
 a6_mvfrom ulong get i_ors o 0
 end
 

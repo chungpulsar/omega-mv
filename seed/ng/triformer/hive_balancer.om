@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/ng/triformer/hive_balancer.om: Satisfactory 6->3->1 Load Balancer powered by
 note exact rational Hive, Not Swarm concurrency mathematics (core/hive-not-swarm/lib.om).

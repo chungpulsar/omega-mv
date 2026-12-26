@@ -1,12 +1,12 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# gpu/amd: the AMD gfx942 back end
+# AMD native GPU backends
 
-Seeded Omega that targets the AMD Instinct MI300X (gfx942) through the Linux KFD interface, without
-ROCr or HIP in the production path.
+Seeded Omega targets the AMD Instinct MI300X (gfx942) and adds a [gfx1201 compiler and qualification app](gfx1201/README.md) for the Radeon AI PRO R9700. Both paths use the Linux KFD interface without requiring ROCr or HIP. The R9700 path has host checks only. See the [GPU roadmap](../../docs/GPU-ROADMAP.md) for the remaining hardware work.
 
 | Path | What it is |
 | --- | --- |
+| [`gfx1201/`](gfx1201/README.md) | Wave32 kernel tables, checked FP8 conversion, host instruction replay and the direct KFD qualification app. |
 | `gfx942/hsaco.om` | Standalone CLI that writes HSA code objects (ELF, code object v5) from declarative kernel tables (`gfx942/*.isa`). |
 | `gfx942/hsaco_lib.om` | In-memory Pure OM-2 HSA v5 code-object writer library (`hs_*`, zero `memfd`/seekable fd) embedded in Rung-6 unified `seed/out/omc` (`target gfx942` / `--target gfx942` / `amd-gfx942`, `docs/evidence/omc-uni-m5-20261218/RECEIPT.md`). |
 | `gfx942/*.isa` | The kernel tables: instruction words and kernel metadata, read by `hsaco.om`. Data, not code. |

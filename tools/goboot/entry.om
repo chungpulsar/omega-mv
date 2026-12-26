@@ -1,0 +1,56 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+text x_digit "yy_isdigit"
+text x_space "yy_isspace"
+text x_alpha "yy_isalpha"
+text x_alnum "yy_isalnum"
+text x_frog "isfrog"
+text x_raw "_yylex"
+text x_line "getlinepragma"
+text x_lexer "yylex"
+text x_get "getc"
+text x_unget "ungetc"
+text x_rune "getr"
+text x_escape "escchar"
+text x_usage "usage: goboot-lex GO14_ROOT\n"
+
+fn x_write to int
+p = ulong 0
+n = get cb_n 1
+while lt p n bound 9223372036854775807
+r = write 1 cb_wb p sub n p
+if le r 0
+ret 4
+end
+p = add p ulong r
+end
+ret 0
+end
+
+fn main to int
+if ne argcnt 2
+cb_err x_usage
+ret 2
+end
+ct_scan
+ts_init
+ce_init
+bc_alloc
+cb_wb_tx scanner_runtime
+ts_tables
+bc_function x_digit
+bc_function x_space
+bc_function x_alpha
+bc_function x_alnum
+bc_function x_frog
+bc_function x_raw
+bc_function x_line
+bc_function x_lexer
+bc_function x_get
+bc_function x_unget
+bc_function x_rune
+bc_function x_escape
+ts_initdata
+ct_notice
+ret x_write
+end

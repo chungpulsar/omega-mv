@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/gate-uni-m4.sh -- Fail-closed verification gate for Unified Rung-6 omc (Milestone 4).
 # Pure POSIX /bin/sh; works on both Darwin (arm64) and Linux (aarch64) with zero Python/Perl/C.
@@ -549,20 +549,33 @@ fn main to int
   ret int next 72
 end
 EOF
-check_private_rv64() {
+build_private_rv64() {
   p="$TMP/rv_$1"
   "$OMC" --target rv64 --out "$p.elf" < "$p.om" || fail "rv64 $1 private calls"
   # A PROGRAM has a mandatory om2 line immediately after its target.
   { printf 'target rv64\nom2\n'; sed '/^om2$/d' "$p.om"; } | "$OMC" --pack-native > "$p.omg" || fail "pack $1"
   "$OMC" --native < "$p.omg" > "$p.packed" || fail "unpack $1"
   cmp -s "$p.elf" "$p.packed" || fail "rv64 $1 private call layout differs"
+}
+check_private_rv64() {
+  build_private_rv64 "$1"
   sim_rc=0
-  "$TMP/rv64_sim" "$p.elf" || sim_rc=$?
+  if [ "$#" -eq 4 ]; then
+    "$TMP/rv64_sim" "$p.elf" --replay <"$3" >"$p.sim" || sim_rc=$?
+    cmp -s "$4" "$p.sim" || fail "rv64 $1 simulator output differs"
+  else
+    "$TMP/rv64_sim" "$p.elf" || sim_rc=$?
+  fi
   [ "$sim_rc" = "$2" ] || fail "rv64 $1 returned $sim_rc, expected $2"
   if [ -n "$QEMU_RV64" ]; then
     chmod 755 "$p.elf"
     q_rc=0
-    "$QEMU_RV64" "$p.elf" || q_rc=$?
+    if [ "$#" -eq 4 ]; then
+      "$QEMU_RV64" "$p.elf" <"$3" >"$p.qemu" || q_rc=$?
+      cmp -s "$4" "$p.qemu" || fail "rv64 $1 QEMU output differs"
+    else
+      "$QEMU_RV64" "$p.elf" || q_rc=$?
+    fi
     [ "$q_rc" = "$2" ] || fail "qemu $1 returned $q_rc, expected $2"
   fi
 }
@@ -577,6 +590,131 @@ cp seed/rv64/fd_fma.om "$TMP/rv_fma_order.om"
 check_private_rv64 fma 0
 check_private_rv64 float_globals 0
 check_private_rv64 fma_order 73
+
+# The 512 literal stores exhaust the scalar register budget if emitted as
+# one function. Compare raw bytes to a native run checked against the table.
+cp seed/omc/tests/float/lit_round.om "$TMP/rv_round.om"
+build_om_standalone "$TMP/round_host" "$TMP/rv_round.om"
+"$TMP/round_host" >"$TMP/round.bin" || fail "rv64 literal reference"
+[ "$(wc -c <"$TMP/round.bin")" -eq 4096 ] || fail "rv64 literal byte count"
+# BSD od uses spaces where GNU od writes leading zeroes.
+od -An -v -tx8 "$TMP/round.bin" | tr -s '[:space:]' '\n' |
+  sed '/^$/d;s/^0*//;s/^$/0/' >"$TMP/round.hex"
+cut -d' ' -f1 seed/omc/tests/float/lit_round.want |
+  sed 's/^0*//;s/^$/0/' >"$TMP/round.want"
+cmp -s "$TMP/round.want" "$TMP/round.hex" || fail "rv64 literal oracle differs"
+check_private_rv64 round 0 /dev/null "$TMP/round.bin"
+sed 's/^put g 64 /put g 512 /' "$TMP/rv_round.om" >"$TMP/rv_round_oob.om"
+check_private_rv64 round_oob 103 /dev/null /dev/null
+pass "4a rv64 512 rounded literals, packed byte equality and bounds"
+
+# Report original lines inside and after a group, including the two
+# header lines carried by a PROGRAM. Refusal must preserve a previous file.
+for location in inside after; do
+  case "$location" in
+    inside)
+      sed 's/^put g 64 .*/put g 64 bitcast ushort f64 0.0/' "$TMP/rv_round.om" >"$TMP/round_bad.om"
+      err=7 ;;
+    after)
+      sed 's/^ret 0$/ret unknown_value/' "$TMP/rv_round.om" >"$TMP/round_bad.om"
+      err=3 ;;
+  esac
+  { printf 'target rv64\nom2\n'; cat "$TMP/round_bad.om"; } >"$TMP/round_target.om"
+  "$OMC" --pack-native <"$TMP/round_target.om" >"$TMP/round.omg" || fail "pack bad literal $location"
+  printf 'keep\n' >"$TMP/round.keep"
+  cp "$TMP/round.keep" "$TMP/round.out"
+  for route in target direct header packed; do
+    rc=0
+    case "$route" in
+      target) "$OMC" --target rv64 --out "$TMP/round.out" <"$TMP/round_bad.om" || rc=$? ;;
+      direct) "$OMC" --rv64 <"$TMP/round_bad.om" || rc=$? ;;
+      header) "$OMC" --out "$TMP/round.out" <"$TMP/round_target.om" || rc=$? ;;
+      packed) "$OMC" --native <"$TMP/round.omg" || rc=$? ;;
+    esac >"$TMP/round.stdout" 2>"$TMP/round.err"
+    case "$route" in
+      target|direct) input="$TMP/round_bad.om" ;;
+      header|packed) input="$TMP/round_target.om" ;;
+    esac
+    line=$(grep -nE '^put g 64 bitcast ushort |^ret unknown_value$' "$input" | cut -d: -f1)
+    [ "$rc" = "$err" ] && [ ! -s "$TMP/round.stdout" ] &&
+      cmp -s "$TMP/round.keep" "$TMP/round.out" &&
+      grep -q "^omc: line $line: error $err$" "$TMP/round.err" ||
+      fail "rv64 $location $route expected line $line error $err, got $rc"
+  done
+done
+pass "4a rv64 literal diagnostics preserve source lines and output"
+
+# Reused constants already fit the vreg table. Keep a near-full call
+# table valid, and force a separate long run across branches and loops.
+build_om_standalone "$TMP/store_cases" seed/omc/tests/rv64-constant-stores.om
+"$TMP/store_cases" >"$TMP/rv_repeat.om" || fail "rv64 repeated stores fixture"
+"$TMP/store_cases" flow >"$TMP/rv_flow.om" || fail "rv64 branch stores fixture"
+check_private_rv64 repeat 73
+check_private_rv64 flow 73
+pass "4a rv64 repeated constants, call capacity and conditional stores"
+
+# A global forces a second layout. Reuse the same helper across functions,
+# then check the first call returning through the private link register.
+cat > "$TMP/rv_nan_payload.om" <<'EOF'
+om2
+global keep f32 1
+fn product a f32 b f32 c f32 to f32
+  ret fma a b c
+end
+fn pair64 a f64 b f64 to f64
+  ret sub a b
+end
+fn main to int
+  q = bitcast f32 uint 0xffc00001
+  s = bitcast f32 uint 0x7f800007
+  inf = bitcast f32 uint 0x7f800000
+  put keep 0 product q 2.0f32 1.0f32
+  if ne bitcast uint get keep 0 0xffc00001
+    ret 11
+  end
+  if ne bitcast uint fma q s q 0x7fc00007
+    ret 12
+  end
+  if ne bitcast uint product s q bitcast f32 uint 0xff800002 0xffc00002
+    ret 13
+  end
+  if ne bitcast uint fma 0.0f32 inf q 0x7fc00000
+    ret 14
+  end
+  if ne bitcast uint fma inf 0.0f32 s 0x7fc00007
+    ret 15
+  end
+  if ne bitcast uint add q s 0x7fc00007
+    ret 16
+  end
+  if ne bitcast uint div q 1.0f32 0xffc00001
+    ret 17
+  end
+  wide = f64 q
+  if ne bitcast ulong wide 0xfff8000020000000
+    ret 18
+  end
+  if ne bitcast uint f32 wide 0xffc00001
+    ret 19
+  end
+  sign = bitcast f64 ulong 0x7ff0000000000080
+  if ne bitcast uint f32 sign 0x7fc00000
+    ret 20
+  end
+  if ne bitcast ulong pair64 1.0f64 wide 0xfff8000020000000
+    ret 21
+  end
+  if ne bitcast ulong mul wide sign 0x7ff8000000000080
+    ret 22
+  end
+  if ne bitcast ulong fma wide sign 1.0f64 0x7ff8000000000080
+    ret 23
+  end
+  ret int fma 8.0f64 9.0f64 1.0f64
+end
+EOF
+check_private_rv64 nan_payload 73
+pass "4a rv64 NaN selection, invalid products, payload conversion and relinking"
 "$OMC" --rv64 < "$TMP/rv_fma_order.om" > "$TMP/rv_fma.direct" || fail "rv64 direct om2 FMA"
 cmp -s "$TMP/rv_fma_order.elf" "$TMP/rv_fma.direct" || fail "rv64 direct om2 FMA differs"
 # Packed L554 programs have a mandatory om2 header and historical scalar
@@ -602,13 +740,70 @@ sim_rc=0
 "$TMP/rv64_sim" "$TMP/rv_fma_omi.elf" || sim_rc=$?
 [ "$sim_rc" = 7 ] || fail "rv64 .omi FMA returned $sim_rc"
 printf 'fn main to int\nret int fma 2.0f64 3.0f64 1.0f64\nend\n' > "$TMP/rv_only.om"
-for dst in --emit-ir --sem-id --rv64-virt --rv64-virt-uart --rv64-rtl; do
-  rc=0
-  "$OMC" "$dst" < "$TMP/rv_only.om" > "$TMP/reject.out" 2> "$TMP/reject.err" || rc=$?
-  case "$dst" in --emit-ir|--sem-id) want=7 ;; *) want=3 ;; esac
-  [ "$rc" = "$want" ] && [ ! -s "$TMP/reject.out" ] && [ -s "$TMP/reject.err" ] || fail "$dst FMA rc=$rc"
+cp seed/omc/tests/float/intrinsics.om "$TMP/rv_intrinsics.om"
+cp seed/omc/tests/float/vreg.om "$TMP/rv_vreg.om"
+check_private_rv64 intrinsics 0
+check_private_rv64 vreg 0
+# A plain RISC-V FMIN would return 3 in the first case. Omega quiets the
+# signaling operand and preserves its bits, as on the two host backends.
+cat > "$TMP/rv_nan_priority.om" <<'EOF'
+om2
+fn choose x f32 y f32 a f64 b f64 to int
+  if ne bitcast uint fmin x 3.0f32 0xffc12345
+    ret 11
+  end
+  if ne bitcast uint fmax 3.0f32 x 0xffc12345
+    ret 12
+  end
+  if ne bitcast uint fmin x y 0xffc12345
+    ret 13
+  end
+  if ne bitcast uint fmax y x 0x7fc54321
+    ret 14
+  end
+  if ne bitcast uint fsqrt x 0xffc12345
+    ret 15
+  end
+  if ne bitcast ulong fmax a b 0x7ff8000000123456
+    ret 16
+  end
+  if ne bitcast ulong fmin b a 0x7ff8000000123456
+    ret 17
+  end
+  if ne bitcast ulong fmax a neg a 0xfff8000000000678
+    ret 18
+  end
+  if ne bitcast ulong fsqrt a 0xfff8000000000678
+    ret 19
+  end
+  if ne bitcast ulong fabs a 0x7ff8000000000678
+    ret 20
+  end
+  if ne fmax a 3.0f64 3.0f64
+    ret 21
+  end
+  ret 73
+end
+fn main to int
+  x = bitcast f32 uint 0xff812345
+  y = bitcast f32 uint 0x7f854321
+  a = bitcast f64 ulong 0xfff8000000000678
+  b = bitcast f64 ulong 0x7ff0000000123456
+  ret choose x y a b
+end
+EOF
+check_private_rv64 nan_priority 73
+for name in only intrinsics; do
+  for dst in --emit-ir --sem-id --rv64-virt --rv64-virt-uart --rv64-rtl; do
+    rc=0
+    "$OMC" "$dst" < "$TMP/rv_$name.om" > "$TMP/reject.out" 2> "$TMP/reject.err" || rc=$?
+    case "$dst" in --emit-ir|--sem-id) want=7 ;; *) want=3 ;; esac
+    [ "$rc" = "$want" ] && [ ! -s "$TMP/reject.out" ] && [ -s "$TMP/reject.err" ] || fail "$dst $name rc=$rc"
+  done
 done
-for bad in fma_ir:3 fma_int:7 fma_int2:7 fma_int3:7 fma_ambig:11 fma_ambig2:11 fma_ambig3:11 fma_mix2:7 fma_mix3:7 int_put:7; do
+pass "4a rv64 sqrt, abs, min/max, signed zero and NaN priority"
+for bad in fma_ir:3 fma_int:7 fma_int2:7 fma_int3:7 fma_ambig:11 fma_ambig2:11 fma_ambig3:11 fma_mix2:7 fma_mix3:7 int_put:7 \
+  intr_int:7 intr_ambig:11 intr_mixed:7; do
   rc=0
   "$OMC" --target rv64 --out "$TMP/reject.elf" < "seed/omc/tests/float/neg_${bad%:*}.om" \
     > "$TMP/reject.out" 2> "$TMP/reject.err" || rc=$?
@@ -616,6 +811,734 @@ for bad in fma_ir:3 fma_int:7 fma_int2:7 fma_int3:7 fma_ambig:11 fma_ambig2:11 f
     || fail "rv64 negative $bad rc=$rc"
 done
 pass "4a rv64 private fused F/D, typed globals, operand order and target isolation"
+
+# Keep equal-length ulong, f32 and f64 references distinct. A nested edit
+# must preserve the caller's slots, negative zero and a noncanonical NaN.
+cp seed/omc/tests/float/arrays.om "$TMP/rv_arrays.om"
+check_private_rv64 arrays 0
+cat > "$TMP/rv_typed.om" <<'EOF'
+om2
+global calls ulong 1
+fn init32 to f32
+  put calls 0 add get calls 0 1
+  ret bitcast f32 uint 0x80000000
+end
+fn fill32 x edit f32 3 seedv view f64 3 to void
+  put x 1 f32 get seedv 2
+  put x 2 bitcast f32 uint 0xffc12345
+end
+fn inner32 x edit f32 3 y view f64 3 n ulong to bool
+  local = new f32 3 f32 n
+  fill32 x y
+  if ne get local 0 f32 n
+    ret false
+  end
+  ret eq get local 2 f32 n
+end
+fn main to int
+  a = new f32 3 init32
+  b = new f64 3 add 1.25f64 2.5f64
+  c = new ulong 3 0
+  put c 2 73
+  if ne get calls 0 1
+    ret 21
+  end
+  if not inner32 a b 3
+    ret 22
+  end
+  if ne bitcast uint get a 0 0x80000000
+    ret 23
+  end
+  if ne get a 1 3.75f32
+    ret 24
+  end
+  if ne bitcast uint get a 2 0xffc12345
+    ret 25
+  end
+  if ne get b 0 3.75f64
+    ret 26
+  end
+  ret int get c 2
+end
+EOF
+check_private_rv64 typed 73
+cat > "$TMP/rv_full32.om" <<'EOF'
+fn main to int
+  v = new f32 8192 1.5f32
+  put v 8191 71.5f32
+  ret int add get v 8191 get v 0
+end
+EOF
+check_private_rv64 full32 73
+sed 's/put v 8191/put v 8192/' "$TMP/rv_full32.om" > "$TMP/rv_past32.om"
+check_private_rv64 past32 103
+# The byte global and three singles each take one aligned 16-byte slot.
+# Exactly 4092 doubles fit after them. One more would fit without padding.
+cat > "$TMP/rv_mixedlimit.om" <<'EOF'
+om2
+global marker uchar 1
+fn touch src view f32 3 dst edit f64 4092 to void
+  put dst 4091 fma get dst 0 2.0f64 f64 get src 2
+end
+fn main to int
+  put marker 0 73
+  src = new f32 3 bitcast f32 uint 0xff812345
+  dst = new f64 4092 36.0f64
+  touch src dst
+  if ne bitcast ulong get dst 4091 0xfff82468a0000000
+    ret 18
+  end
+  if ne get dst 4090 36.0f64
+    ret 19
+  end
+  if ne bitcast uint get src 2 0xff812345
+    ret 20
+  end
+  ret int get marker 0
+end
+EOF
+check_private_rv64 mixedlimit 73
+sed 's/4092/4093/g' "$TMP/rv_mixedlimit.om" > "$TMP/rv_mixedpast.om"
+sed 's/new f32 8192/new f32 8193/' "$TMP/rv_full32.om" > "$TMP/rv_large32.om"
+sed 's/new f32 8192/new f32 0/' "$TMP/rv_full32.om" > "$TMP/rv_empty32.om"
+cat > "$TMP/rv_wrongtype.om" <<'EOF'
+fn val x view f64 3 to int
+  ret int get x 0
+end
+fn main to int
+  x = new ulong 3 0
+  ret val x
+end
+EOF
+sed 's/x = new ulong 3 0/x = new f32 3 0.0f32/' "$TMP/rv_wrongtype.om" > "$TMP/rv_wrongwidth.om"
+for bad in large32 empty32 wrongtype wrongwidth mixedpast; do
+  rc=0
+  "$OMC" --target rv64 --out "$TMP/fail_$bad.elf" < "$TMP/rv_$bad.om" > "$TMP/reject.out" 2> "$TMP/reject.err" || rc=$?
+  [ "$rc" = 61 ] && [ ! -s "$TMP/reject.out" ] && [ ! -e "$TMP/fail_$bad.elf" ] && [ -s "$TMP/reject.err" ] \
+    || fail "rv64 floating local $bad rc=$rc"
+done
+for dst in --rv64-virt --rv64-virt-uart --rv64-rtl; do
+  rc=0
+  "$OMC" "$dst" < "$TMP/rv_full32.om" > "$TMP/reject.out" 2> "$TMP/reject.err" || rc=$?
+  [ "$rc" = 61 ] && [ ! -s "$TMP/reject.out" ] && [ -s "$TMP/reject.err" ] || fail "$dst floating local rc=$rc"
+done
+pass "4a rv64 typed local arrays, one-time fill, bounds and reference checks"
+
+# Exercise signed loads and adjacent elements in both storage paths.
+cp seed/omc/tests/float/bitcast_int.om "$TMP/rv_bitcast_int.om"
+check_private_rv64 bitcast_int 0
+cat > "$TMP/rv_int_globals.om" <<'EOF'
+global x byte 4
+global y uchar 4
+global half short 4
+global word int 4
+global spare uint 4
+fn main to int
+  put x 1 byte -1
+  put x 0 byte -128
+  put y 0 uchar 255
+  put half 1 short -1
+  put half 0 short -32768
+  put word 1 int -1
+  put word 0 bitcast int uint 2147483648
+  put spare 0 uint 4294967295
+  if or ne long get x 0 -128 ne ulong get y 0 255
+    ret 21
+  end
+  if or ne long get half 0 -32768 ne long get word 0 -2147483648
+    ret 22
+  end
+  if or ne long get x 1 -1 ne long get half 1 -1
+    ret 23
+  end
+  if or ne get word 1 -1 ne ulong get spare 0 4294967295
+    ret 24
+  end
+  ret 73
+end
+EOF
+check_private_rv64 int_globals 73
+cat > "$TMP/rv_int_locals.om" <<'EOF'
+om2
+global calls ulong 1
+fn seedval to int
+  put calls 0 add get calls 0 1
+  ret -1
+end
+fn subword a edit byte 3 b view uchar 3 c edit short 3 d view ushort 3 to bool
+  if ne long get a 1 -127
+    ret false
+  end
+  if ne ulong get b 2 255
+    ret false
+  end
+  put a 2 bitcast byte get b 0
+  if ne long get c 2 -32767
+    ret false
+  end
+  put c 1 bitcast short get d 0
+  ret eq ulong get d 1 65535
+end
+fn word a edit int 3 b view uint 3 c view long 3 d edit ulong 3 to bool
+  if ne long get a 2 -1
+    ret false
+  end
+  if ne ulong get b 1 4294967295
+    ret false
+  end
+  put a 1 bitcast int uint 2147483648
+  put d 2 bitcast ulong get c 2
+  ret eq get d 1 73
+end
+fn main to int
+  a = new byte 3 byte -127
+  b = new uchar 3 uchar 255
+  c = new short 3 short -32767
+  d = new ushort 3 ushort 65535
+  e = new int 3 seedval
+  f = new uint 3 uint 4294967295
+  g = new long 3 long -1
+  h = new ulong 3 73
+  if not subword a b c d
+    ret 11
+  end
+  if ne long get a 2 -1
+    ret 12
+  end
+  if ne long get c 1 -1
+    ret 13
+  end
+  if not word e f g h
+    ret 14
+  end
+  if ne get calls 0 1
+    ret 15
+  end
+  if ne long get e 1 -2147483648
+    ret 16
+  end
+  if ne get h 2 18446744073709551615
+    ret 17
+  end
+  ret int get h 0
+end
+EOF
+check_private_rv64 int_locals 73
+sed 's/put a 2/put a 3/' "$TMP/rv_int_locals.om" >"$TMP/rv_int_past.om"
+check_private_rv64 int_past 103
+sed 's/new byte 3 byte -127/new uchar 3 uchar 127/' "$TMP/rv_int_locals.om" >"$TMP/rv_sign8.om"
+sed 's/new short 3 short -32767/new ushort 3 ushort 32767/' "$TMP/rv_int_locals.om" >"$TMP/rv_sign16.om"
+sed 's/new int 3 seedval/new uint 3 uint 1/' "$TMP/rv_int_locals.om" >"$TMP/rv_sign32.om"
+sed 's/new long 3 long -1/new ulong 3 1/' "$TMP/rv_int_locals.om" >"$TMP/rv_sign64.om"
+printf 'global b byte 3\nfn main to int\nret int write 1 b 0 3\nend\n' >"$TMP/rv_signed_io.om"
+printf 'sentinel' >"$TMP/sentinel"
+check_rv64_local_refusal() {
+  cp "$TMP/sentinel" "$TMP/untouched"
+  rc=0
+  "$OMC" --target rv64 --out "$TMP/untouched" <"$TMP/rv_$1.om" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$?
+  [ "$rc" = "${2:-61}" ] && [ ! -s "$TMP/reject.out" ] && [ -s "$TMP/reject.err" ] \
+    && cmp -s "$TMP/sentinel" "$TMP/untouched" || fail "rv64 $1 refusal rc=$rc"
+  if [ "$#" = 3 ]; then
+    printf 'omc: line %s: error %s\n' "$3" "$2" >"$TMP/expected.err"
+  else
+    printf 'omgc: unsupported RV64 source or resource limit\n' >"$TMP/expected.err"
+  fi
+  cmp -s "$TMP/expected.err" "$TMP/reject.err" || fail "rv64 $1 diagnostic differs"
+}
+check_rv64_local_refusal sign8 7 41
+check_rv64_local_refusal sign16 7 41
+check_rv64_local_refusal sign32 7 50
+check_rv64_local_refusal sign64 7 50
+check_rv64_local_refusal signed_io
+for dst in --rv64-virt --rv64-virt-uart --rv64-rtl; do
+  rc=0
+  "$OMC" "$dst" <"$TMP/rv_int_globals.om" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$?
+  [ "$rc" = 61 ] && [ ! -s "$TMP/reject.out" ] && [ -s "$TMP/reject.err" ] || fail "$dst integer globals rc=$rc"
+done
+pass "4a rv64 signed and unsigned integer arrays, checked references and byte I/O"
+
+# One typed helper handles two distinct buffers. Exercise both end offsets,
+# embedded NUL and 0xff, a writable input and read-only output references.
+cat > "$TMP/rv_bytepair.om" <<'EOF'
+fn receive dst edit uchar 8 to long
+  ret read 0 dst 2 4
+end
+fn sendbuf src view uchar 8 to long
+  ret write 1 src 1 6
+end
+fn main to int
+  data = new uchar 8 65
+  other = new uchar 8 66
+  n = receive data
+  if ne n 4
+    ret 21
+  end
+  if or ne get data 0 65 ne get data 7 65
+    ret 22
+  end
+  if ne read 0 data 8 0 0
+    ret 23
+  end
+  if ne write 1 data 8 0 0
+    ret 24
+  end
+  if ne sendbuf data 6
+    ret 25
+  end
+  if ne sendbuf other 6
+    ret 26
+  end
+  ret 73
+end
+EOF
+printf '\000\377B\012' >"$TMP/io.in"
+printf 'A\000\377B\012ABBBBBB' >"$TMP/io.want"
+: >"$TMP/io.empty"
+check_private_rv64 bytepair 73 "$TMP/io.in" "$TMP/io.want"
+sed 's/read 0 dst 2 4/read 0 dst 7 2/' "$TMP/rv_bytepair.om" >"$TMP/rv_readpast.om"
+sed 's/write 1 src 1 6/write 1 src 7 2/' "$TMP/rv_bytepair.om" >"$TMP/rv_writepast.om"
+sed 's/write 1 src 1 6/write 1 src 18446744073709551615 2/' "$TMP/rv_bytepair.om" >"$TMP/rv_wrapoff.om"
+sed 's/write 1 src 1 6/write 1 src 2 18446744073709551615/' "$TMP/rv_bytepair.om" >"$TMP/rv_wraplen.om"
+sed 's/write 1 src 1 6/write 1 src 9 0/' "$TMP/rv_bytepair.om" >"$TMP/rv_pastzero.om"
+for name in readpast writepast wrapoff wraplen pastzero; do
+  check_private_rv64 "$name" 103 "$TMP/io.in" "$TMP/io.empty"
+done
+sed 's/receive dst edit/receive dst view/' "$TMP/rv_bytepair.om" >"$TMP/rv_readonly.om"
+sed 's/uchar/byte/g' "$TMP/rv_bytepair.om" >"$TMP/rv_signedbuf.om"
+sed 's/read 0 dst/read 1 dst/' "$TMP/rv_bytepair.om" >"$TMP/rv_badfd.om"
+cat > "$TMP/rv_indirect.om" <<'EOF'
+fn fill a edit uchar 2 to long
+  ret read 0 a 0 2
+end
+fn invalid b view uchar 2 to long
+  ret fill b
+end
+fn main to int
+  buf = new uchar 2 0
+  ret int invalid buf
+end
+EOF
+for bad in readonly signedbuf badfd indirect; do
+  check_rv64_local_refusal "$bad"
+done
+pass "4a rv64 local byte I/O, exact slices, overflow and edit rights"
+
+# The private argument ABI starts at the Linux entry stack. Compare to
+# the host as well as the independent RV64 loader when QEMU is available.
+check_rv64_args() {
+  build_private_rv64 "$1"
+  "$OMC" --rv64 <"$p.om" >"$p.direct" || fail "rv64 $1 direct"
+  cmp -s "$p.elf" "$p.direct" || fail "rv64 $1 direct bytes differ"
+  arg_exit=$2
+  arg_want=$3
+  shift 3
+  rc=0
+  "$TMP/rv64_sim" "$p.elf" -- "$@" >"$p.sim" || rc=$?
+  [ "$rc" = "$arg_exit" ] && cmp -s "$arg_want" "$p.sim" || fail "rv64 $p arguments rc=$rc"
+  if [ -n "$QEMU_RV64" ]; then
+    chmod 755 "$p.elf"
+    rc=0
+    "$QEMU_RV64" "$p.elf" "$@" >"$p.qemu" || rc=$?
+    [ "$rc" = "$arg_exit" ] && cmp -s "$arg_want" "$p.qemu" || fail "QEMU $p arguments rc=$rc"
+  fi
+}
+cp seed/omc/tests/rv64-arguments.om "$TMP/rv_args.om"
+printf '##cat###tool' >"$TMP/args.want"
+build_om_standalone "$TMP/args_host" "$TMP/rv_args.om"
+rc=0
+"$TMP/args_host" cat tool '' >"$TMP/args.host" || rc=$?
+[ "$rc" = 73 ] && cmp -s "$TMP/args.want" "$TMP/args.host" || fail "argument host reference rc=$rc"
+check_rv64_args args 73 "$TMP/args.want" cat tool ''
+cat >"$TMP/rv_echoargs.om" <<'EOF'
+global buf uchar 4096
+fn main to int
+  for i ulong ulong argcnt bound 128
+    n = argread i buf 0 len buf
+    if lt n 0
+      ret 41
+    end
+    if ne write 1 buf 0 ulong n n
+      ret 42
+    end
+  end
+  ret 73
+end
+EOF
+word=$(printf 'a b\303\251')
+printf '%s--replay--%s' "$TMP/rv_echoargs.elf" "$word" >"$TMP/echo.want"
+check_rv64_args echoargs 73 "$TMP/echo.want" --replay -- "$word"
+for expression in 'ulong argcnt b 0 0' '1 b 1 2' '1 b 3 0' '1 b 0 18446744073709551615'; do
+  printf 'fn main to int\nb = new uchar 2 0\nret int argread %s\nend\n' "$expression" >"$TMP/rv_argtrap.om"
+  check_rv64_args argtrap 103 "$TMP/io.empty" abc
+done
+pass "4a rv64 Linux argument bytes, nested calls, bounds and short buffers"
+
+# Guest argument strings must never grant stdin access.
+rc=0
+"$TMP/rv64_sim" "$TMP/rv_bytepair.elf" -- --replay <"$TMP/io.in" >"$TMP/actual" 2>"$TMP/err" || rc=$?
+[ "$rc" = 92 ] && [ ! -s "$TMP/actual" ] || fail "guest option enabled replay rc=$rc"
+rc=0
+"$TMP/rv64_sim" "$TMP/rv_bytepair.elf" --replay -- guest <"$TMP/io.in" >"$TMP/actual" || rc=$?
+[ "$rc" = 73 ] && cmp -s "$TMP/io.want" "$TMP/actual" || fail "replay with guest args rc=$rc"
+printf 'fn main to int\nret int argcnt\nend\n' >"$TMP/rv_count.om"
+build_private_rv64 count
+check_guest_count() {
+  count_want=$1
+  shift
+  rc=0
+  "$TMP/rv64_sim" "$TMP/rv_count.elf" "$@" >"$TMP/actual" 2>"$TMP/err" || rc=$?
+  [ "$rc" = "$count_want" ] && [ ! -s "$TMP/actual" ] || fail "guest argument count $rc, expected $count_want"
+  if [ "$rc" = 90 ]; then
+    [ -s "$TMP/err" ] || fail "missing guest argument diagnostic"
+  fi
+}
+check_guest_limits() {
+  check_guest_count 1 --replay
+  check_guest_count 90 --unknown
+  set --
+  while [ "$#" -lt 127 ]; do set -- "$@" ''; done
+  check_guest_count 128 -- "$@"
+  check_guest_count 90 -- "$@" extra
+  long_arg=$(printf '%04095d' 0)
+  check_guest_count 2 -- "$long_arg"
+  check_guest_count 90 -- "$long_arg"x
+  set -- "$long_arg" "$long_arg" "$long_arg" "$long_arg"
+  check_guest_count 90 -- "$@" "$@" "$@" "$@"
+}
+check_guest_limits
+pass "4a rv64 simulator separates replay and bounds the Linux entry stack"
+
+sed 's/b edit uchar/b view uchar/' "$TMP/rv_args.om" >"$TMP/rv_argview.om"
+printf 'fn main to int\nbuf = new uchar 8 0\nx = ulong 1\nret int argread 1 x 0 4\nend\n' >"$TMP/rv_argscalar.om"
+sed 's/x = ulong 1/x = new ulong 4 0/' "$TMP/rv_argscalar.om" >"$TMP/rv_argwords.om"
+check_rv64_local_refusal argview 20 8
+for bad in argscalar argwords; do
+  check_rv64_local_refusal "$bad"
+done
+printf 'global b uchar 8\nfn main to int\nret int argread 1 b 0 4\nend\n' >"$TMP/rv_argonly.om"
+for source in count argonly; do
+  for dst in --rv64-virt --rv64-virt-uart --rv64-rtl --emit-ir; do
+    exp=3
+    rc=0
+    "$OMC" "$dst" <"$TMP/rv_$source.om" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$?
+    [ "$rc" = "$exp" ] && [ ! -s "$TMP/reject.out" ] && [ -s "$TMP/reject.err" ] || fail "$dst $source refusal rc=$rc"
+    # OSC1IR regions accept the global. Refuse the Linux-only argread itself.
+    if [ "$dst" = --emit-ir ] && [ "$source" = argonly ]; then
+      printf "omc: line 3: error 3\n" | cmp -s - "$TMP/reject.err" || fail "argread refusal must identify line 3"
+    fi
+  done
+done
+pass "4a rv64 arguments require writable byte arrays and Linux source"
+
+# Run the generator itself on RV64. Its output must match the exact
+# sources compiled and executed by the repeat and flow checks above.
+cp seed/omc/tests/rv64-constant-stores.om "$TMP/rv_generator.om"
+check_rv64_args generator 0 "$TMP/rv_repeat.om"
+check_rv64_args generator 0 "$TMP/rv_flow.om" flow
+check_rv64_args generator 2 "$TMP/io.empty" bad extra
+pass "4a rv64 generator reconstructs both programs byte for byte"
+
+cp seed/omc/tests/rv64-views.om "$TMP/rv_views.om"
+build_om_standalone "$TMP/views_host" "$TMP/rv_views.om"
+printf 'OK#cat#' >"$TMP/views.want"
+rc=0
+"$TMP/views_host" cat >"$TMP/views.host" || rc=$?
+[ "$rc" = 73 ] && cmp -s "$TMP/views.want" "$TMP/views.host" || fail "view host reference rc=$rc"
+check_rv64_args views 73 "$TMP/views.want" cat
+check_rv64_args views 43 "$TMP/io.empty" nope
+sed 's/get x 0/get x len x/' "$TMP/rv_views.om" >"$TMP/rv_textpast.om"
+sed 's/put p sub len p 1/put p len p/' "$TMP/rv_views.om" >"$TMP/rv_fpast.om"
+sed 's/write 1 b 0 len b/write 1 b 1 len b/' "$TMP/rv_views.om" >"$TMP/rv_iopast.om"
+for kind in textpast fpast iopast; do
+  check_rv64_args "$kind" 103 "$TMP/io.empty" cat
+done
+pass "4a rv64 eight argument slots, forwarded edits, dynamic lengths and checked views"
+
+cp seed/omc/tests/rv64-parts.om "$TMP/rv_parts.om"
+build_om_standalone "$TMP/parts_host" "$TMP/rv_parts.om"
+printf 'BC#cat#' >"$TMP/parts.want"
+rc=0
+"$TMP/parts_host" cat >"$TMP/parts.host" || rc=$?
+[ "$rc" = 73 ] && cmp -s "$TMP/parts.want" "$TMP/parts.host" || fail "part host reference rc=$rc"
+check_rv64_args parts 73 "$TMP/parts.want" cat
+check_rv64_args parts 32 "$TMP/io.empty" ''
+sed 's/part whole step 1 step 3/part whole 3 3/' "$TMP/rv_parts.om" >"$TMP/rv_partpast.om"
+check_rv64_args partpast 103 "$TMP/io.empty" cat
+
+# Use the original OM-2 examples so the backends share one language contract.
+s4=seed/omc/om2/s4
+for name in p-ok v-ok v-text-empty; do
+  cp "$s4/$name.om" "$TMP/rv_$name.om"
+  check_rv64_args "$name" 0 "$TMP/io.empty"
+done
+for name in p-o p-wrap p-tail p-text-empty v-text-empty-get v-text-empty-write; do
+  cp "$s4/$name.om" "$TMP/rv_$name.om"
+  check_rv64_args "$name" 103 "$TMP/io.empty"
+done
+cp "$s4/v-write.om" "$TMP/rv_v-write.om"
+check_rv64_args v-write 0 "$s4/v-write.out"
+cp "$s4/p-order.om" "$TMP/rv_p-order.om"
+check_rv64_args p-order 102 "$TMP/io.empty"
+for name in base fresh global local sized stmt two type viewedit vieweditkw write; do
+  cp "$s4/p-bad-$name.om" "$TMP/rv_p-bad-$name.om"
+done
+check_rv64_local_refusal p-bad-base 19 8
+check_rv64_local_refusal p-bad-fresh 27 10
+check_rv64_local_refusal p-bad-global 19 8
+check_rv64_local_refusal p-bad-local 9 5
+check_rv64_local_refusal p-bad-sized 7 8
+check_rv64_local_refusal p-bad-stmt 9 5
+check_rv64_local_refusal p-bad-two 19 8
+check_rv64_local_refusal p-bad-type 7 9
+check_rv64_local_refusal p-bad-viewedit 20 7
+check_rv64_local_refusal p-bad-vieweditkw 20 8
+check_rv64_local_refusal p-bad-write 9 5
+cp "$s4/v-bad-text-empty.om" "$TMP/rv_emptyindex.om"
+check_rv64_local_refusal emptyindex 21 5
+printf 'om2\nfn f a edit uchar 4 fresh int to int\nret 0\nend\nfn main to int\nret 0\nend\n' >"$TMP/rv_freshparam.om"
+check_rv64_local_refusal freshparam 16 2
+for word in inline fresh part unroll rotr rotl; do
+  printf 'om2\nfn f %s int to int\nret 0\nend\nfn main to int\nret 0\nend\n' "$word" >"$TMP/rv_badname.om"
+  check_rv64_local_refusal badname 16 2
+done
+# Packing adds an om2 header. Exercise the legacy spelling directly.
+"$OMC" --target rv64 --out "$TMP/part-om1" <"$s4/p-om1.om" || fail "part in OM-1"
+rc=0
+"$TMP/rv64_sim" "$TMP/part-om1" >"$TMP/legacy.out" || rc=$?
+[ "$rc" = 7 ] && [ ! -s "$TMP/legacy.out" ] || fail "OM-1 part function rc=$rc"
+pass "4a rv64 checked parts, parent extents, operand order and access rights"
+
+# Use regular files. Mixing sequential and positioned calls detects an
+# incorrect seek on either descriptor, even if the byte counts match.
+printf abcdef >"$TMP/seek.in"
+printf 'ab#bcde#!' >"$TMP/seek.want"
+cp seed/omc/tests/rv64-positioned.om "$TMP/rv_positioned.om"
+build_om_standalone "$TMP/seek_host" "$TMP/rv_positioned.om"
+rc=0
+"$TMP/seek_host" <"$TMP/seek.in" >"$TMP/seek.host" || rc=$?
+[ "$rc" = 73 ] && cmp -s "$TMP/seek.want" "$TMP/seek.host" || fail "positioned host rc=$rc"
+check_rv64_positioned() {
+  build_private_rv64 "$1"
+  "$OMC" --rv64 <"$p.om" >"$p.direct" || fail "rv64 $1 direct"
+  cmp -s "$p.elf" "$p.direct" || fail "rv64 $1 direct bytes differ"
+  rc=0
+  "$TMP/rv64_sim" "$p.elf" --replay --positioned <"$TMP/seek.in" >"$p.sim" || rc=$?
+  [ "$rc" = "$2" ] && cmp -s "$3" "$p.sim" || fail "rv64 $1 simulator rc=$rc"
+  if [ -n "$QEMU_RV64" ]; then
+    chmod 755 "$p.elf"
+    rc=0
+    "$QEMU_RV64" "$p.elf" <"$TMP/seek.in" >"$p.qemu" || rc=$?
+    [ "$rc" = "$2" ] && cmp -s "$3" "$p.qemu" || fail "rv64 $1 QEMU rc=$rc"
+  fi
+}
+check_rv64_positioned positioned 73 "$TMP/seek.want"
+# A guest argument cannot opt in, even when ordinary reads are enabled.
+rc=0
+"$TMP/rv64_sim" "$p.elf" --replay -- --positioned <"$TMP/seek.in" >"$p.denied" 2>"$p.err" || rc=$?
+[ "$rc" = 92 ] && [ ! -s "$p.denied" ] || fail "rv64 positioned permission rc=$rc"
+sed 's/pread 0 bytes len bytes 0 long 0/pread 0 bytes len bytes 1 div long 1 long 0/' "$TMP/rv_positioned.om" >"$TMP/rv_seekpast.om"
+check_rv64_positioned seekpast 103 "$TMP/seek.want"
+cp "$s4/v-pwrite-text.om" "$TMP/rv_pwrite.om"
+check_rv64_positioned pwrite 0 "$s4/v-pwrite-text.out"
+rc=0
+"$TMP/rv64_sim" "$p.elf" --positioned >"$p.alone" || rc=$?
+[ "$rc" = 0 ] && cmp -s "$s4/v-pwrite-text.out" "$p.alone" || fail "rv64 positioned alone rc=$rc"
+rc=0
+"$TMP/rv64_sim" "$p.elf" --replay >"$p.denied" 2>"$p.err" || rc=$?
+[ "$rc" = 92 ] && [ ! -s "$p.denied" ] || fail "rv64 replay allowed pwrite rc=$rc"
+# Refuse a range crossing the simulator limit before touching stdout.
+sed 's/len v 0$/len v 1048575/' "$s4/v-pwrite-text.om" >"$TMP/rv_seeklimit.om"
+build_private_rv64 seeklimit
+rc=0
+"$TMP/rv64_sim" "$p.elf" --positioned >"$p.denied" 2>"$p.err" || rc=$?
+[ "$rc" = 92 ] && [ ! -s "$p.denied" ] || fail "rv64 positioned limit rc=$rc"
+for kind in view text; do
+  cp "$s4/v-bad-pread-$kind.om" "$TMP/rv_pread-$kind.om"
+done
+check_rv64_local_refusal pread-view 20 4
+check_rv64_local_refusal pread-text 20 5
+printf 'om2\nfn main to int\nn = pread 0\nret 0\nend\n' >"$TMP/rv_missingbuf.om"
+check_rv64_local_refusal missingbuf 4 4
+printf 'om2\nfn main to int\nn = pread 0 view b 0 1 0\nret 0\nend\n' >"$TMP/rv_badbuf.om"
+check_rv64_local_refusal badbuf 3 3
+pass "4a rv64 positioned byte I/O, file offsets, bounds, permissions and opt-in"
+
+s2=seed/omc/om2/s2
+# Compare rolled and expanded programs on both RV64 runners and check the
+# ordinary source, direct source and packed PROGRAM compiler entries.
+for name in u1 u1r fold-guard fold-guard-r fold-trap fold-trap-r inner-break; do
+  cp "$s2/$name.om" "$TMP/rv_$name.om"
+  case "$name" in
+    u1|u1r) want=117 ;;
+    fold-guard*) want=150 ;;
+    fold-trap*) want=101 ;;
+    inner-break) want=8 ;;
+  esac
+  check_rv64_args "$name" "$want" "$TMP/io.empty"
+done
+cp seed/omc/tests/rv64-unroll.om "$TMP/rv_expanded.om"
+sed 's/ unroll$//;s/ inline$//' "$TMP/rv_expanded.om" >"$TMP/rv_rolled.om"
+sed 's/a = rotl a 1/a = rotl a 8/' "$TMP/rv_expanded.om" >"$TMP/rv_badrotate.om"
+check_rv64_args expanded 73 "$TMP/io.empty"
+check_rv64_args rolled 73 "$TMP/io.empty"
+check_rv64_args badrotate 107 "$TMP/io.empty"
+for name in break continue write-i k0 k65 kname growth idx; do
+  cp "$s2/bad-$name.om" "$TMP/rv_unr-$name.om"
+done
+check_rv64_local_refusal unr-break 9 4
+check_rv64_local_refusal unr-continue 9 4
+check_rv64_local_refusal unr-write-i 7 4
+check_rv64_local_refusal unr-k0 8 3
+check_rv64_local_refusal unr-k65 8 3
+check_rv64_local_refusal unr-kname 16 4
+check_rv64_local_refusal unr-growth 14 6
+check_rv64_local_refusal unr-idx 21 6
+pass "4a rv64 OM-2 unroll, rotations, guarded folds and expansion limits"
+
+cp seed/omc/tests/rv64-inline.om "$TMP/rv_inline.om"
+check_rv64_args inline 73 "$TMP/io.empty"
+# A direct JAL to ra ends in byte ef. The startup call stays, the four
+# calls inside the chain disappear and all five function bodies remain.
+cp "$s2/depth4.om" "$TMP/rv_marked.om"
+sed 's/ inline$//' "$TMP/rv_marked.om" >"$TMP/rv_ordinary.om"
+for name in marked ordinary; do
+  check_rv64_args "$name" 2 "$TMP/io.empty"
+  od -An -v -j 120 -tx4 "$TMP/rv_$name.elf" | tr -s '[:space:]' '\n' >"$TMP/$name.words"
+  grep -Ec '^[[:xdigit:]]{6}ef$' "$TMP/$name.words" >"$TMP/$name.calls" || fail "$name missing startup call"
+  [ "$(grep -c '^00008067$' "$TMP/$name.words")" = 5 ] || fail "$name dropped a function body"
+done
+[ "$(cat "$TMP/marked.calls")" = 1 ] && [ "$(cat "$TMP/ordinary.calls")" = 5 ] || fail "rv64 inline expansion"
+for name in recur recur-g new depth5; do
+  cp "$s2/bad-$name.om" "$TMP/rv_inl-$name.om"
+done
+check_rv64_local_refusal inl-recur 9 3
+check_rv64_local_refusal inl-recur-g 9 15
+check_rv64_local_refusal inl-new 9 3
+check_rv64_local_refusal inl-depth5 14 6
+pass "4a rv64 inline expansion, early returns, call graph cycles and depth"
+
+# A static descriptor must never confer write access. A scalar identical
+# to its descriptor stays a scalar. Two read-only views may share a base.
+sed 's/y view uchar/y edit uchar/' "$TMP/rv_views.om" | sed 's/msg view msg/msg msg/' >"$TMP/rv_textedit.om"
+sed 's/sizes view short/sizes edit short/' "$TMP/rv_views.om" >"$TMP/rv_globaledit.om"
+sed 's/copyword dst edit/copyword dst view/;s/copyword edit w/copyword w/' "$TMP/rv_views.om" >"$TMP/rv_viewinput.om"
+sed 's/sizes view short/sizes view ushort/' "$TMP/rv_views.om" >"$TMP/rv_viewtype.om"
+sed 's/sizes view short \* to/sizes view short * extra int to/' "$TMP/rv_views.om" >"$TMP/rv_nine.om"
+sed 's/  dumpbuf blank/  lookalike = ulong 1\
+  dumpbuf lookalike/' "$TMP/rv_views.om" >"$TMP/rv_fakehandle.om"
+printf 'om2\nfn f a view uchar 3 to int\nret 1\nend\nfn g b view uchar * to int\nret f b\nend\nfn main to int\nb = new uchar 3 0\nret g b\nend\n' >"$TMP/rv_unsizedfixed.om"
+for modes in edit-view view-edit; do
+  printf 'om2\nfn f a %s uchar * b %s uchar * to void\nend\nfn main to int\nx = new uchar 3 0\nf x x\nret 0\nend\n' \
+    "${modes%-*}" "${modes#*-}" >"$TMP/rv_mutalias-$modes.om"
+  check_rv64_local_refusal "mutalias-$modes" 19 6
+done
+cat >"$TMP/rv_readonlyalias.om" <<'EOF'
+om2
+fn both x view uchar * y edit uchar * to int
+  ret add int len x int len y
+end
+fn f a view uchar * to int
+  ret both a a
+end
+fn main to int
+  a = new uchar 4 42
+  ret f a
+end
+EOF
+check_rv64_local_refusal readonlyalias 20 6
+printf 'om2\nfn f a view uchar * to void\nput a 0 1\nend\nfn main to int\nret 0\nend\n' >"$TMP/rv_putview.om"
+printf 'om2\ntext t "a"\nfn main to int\nret int read 0 t 0 1\nend\n' >"$TMP/rv_readtext.om"
+printf 'om2\nfn main to int\nb = new ushort 2 0\nret int read 0 b 0 1\nend\n' >"$TMP/rv_readwords.om"
+printf 'om2\nfn main to int\nret int get missing 1\nend\n' >"$TMP/rv_nobuf.om"
+check_rv64_local_refusal putview 20 3
+check_rv64_local_refusal readtext 20 4
+check_rv64_local_refusal readwords 7 4
+check_rv64_local_refusal nobuf 3 3
+check_rv64_local_refusal textedit 20 50
+check_rv64_local_refusal globaledit 19 50
+check_rv64_local_refusal viewinput 20 23
+check_rv64_local_refusal viewtype 7 50
+check_rv64_local_refusal nine 9 9
+check_rv64_local_refusal fakehandle 7 69
+check_rv64_local_refusal unsizedfixed 7 6
+pass "4a rv64 view permissions, mutating aliases, scalar forgery and slot limit"
+
+# A folded literal and a nested block change instruction order. The
+# diagnostic must follow the call, including through PROGRAM headers.
+cat >"$TMP/rv_nestedcall.om" <<'EOF'
+om2
+fn sample data view uchar * to int
+  ret int get data 0
+end
+fn main to int
+  a = new ushort 2 7
+  n = int 3
+  for i ulong 2
+    if eq i 1
+      n = add n sample a
+    end
+  end
+  ret n
+end
+EOF
+sed 's/new ushort/new uchar/' "$TMP/rv_nestedcall.om" >"$TMP/rv_nestedok.om"
+check_private_rv64 nestedok 10
+printf 'om2\nfn bad a view uchar * to ulong\nret a\nend\nfn main to int\nret 0\nend\n' >"$TMP/rv_retview.om"
+printf 'om2\nfn bad a view uchar 0 to int\nret 0\nend\nfn main to int\nret 0\nend\n' >"$TMP/rv_zeroextent.om"
+for bad in nestedcall retview zeroextent; do
+  case "$bad" in
+    nestedcall) err=7; line=10 ;;
+    retview) err=7; line=3 ;;
+    zeroextent) err=8; line=2 ;;
+  esac
+  check_rv64_local_refusal "$bad" "$err" "$line"
+  src="$TMP/rv_$bad.om"
+  { printf 'target rv64\n'; cat "$src"; } >"$TMP/rv_target.om"
+  "$OMC" --pack-native <"$TMP/rv_target.om" >"$TMP/rv_program.omg" 2>"$TMP/pack.err" &&
+    [ -s "$TMP/rv_program.omg" ] && [ ! -s "$TMP/pack.err" ] || fail "pack $bad"
+  for route in direct header native; do
+    rc=0
+    expected_line="$line"
+    cp "$TMP/sentinel" "$TMP/untouched"
+    case "$route" in
+      direct) "$OMC" --rv64 <"$src" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$? ;;
+      header) "$OMC" --out "$TMP/untouched" <"$TMP/rv_target.om" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$? ;;
+      native) "$OMC" --native <"$TMP/rv_program.omg" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$? ;;
+    esac
+    if [ "$route" != direct ]; then
+      expected_line=$((line + 1))
+    fi
+    printf 'omc: line %s: error %s\n' "$expected_line" "$err" >"$TMP/expected.err"
+    [ "$rc" = "$err" ] && [ ! -s "$TMP/reject.out" ] && cmp -s "$TMP/reject.err" "$TMP/expected.err" &&
+      cmp -s "$TMP/sentinel" "$TMP/untouched" \
+      || fail "rv64 $bad $route diagnostic rc=$rc"
+  done
+done
+pass "4a rv64 reference diagnostics preserve source locations across entry points"
+
+printf 'fn leave n int to f32\nexit n\nend\nfn main to int\nret int leave -183\nend\n' >"$TMP/rv_leave.om"
+check_private_rv64 leave 73
+printf 'fn main to int\nexit 73\nend\n' >"$TMP/rv_endpath.om"
+for dst in --rv64-virt --rv64-virt-uart --rv64-rtl --emit-ir; do
+  rc=0
+  "$OMC" "$dst" <"$TMP/rv_endpath.om" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$?
+  [ "$rc" = 9 ] && [ ! -s "$TMP/reject.out" ] && [ -s "$TMP/reject.err" ] || fail "$dst exit refusal rc=$rc"
+done
+for exp in 4 5 7 17; do
+  case "$exp" in
+    4) body='exit' ;;
+    5) body='exit 1 2' ;;
+    7) body='exit uint 1' ;;
+    17) body='exit 1\nret 73' ;;
+  esac
+  printf 'fn main to int\n%b\nend\n' "$body" >"$TMP/rv_badexit.om"
+  cp "$TMP/sentinel" "$TMP/untouched"
+  rc=0
+  "$OMC" --target rv64 --out "$TMP/untouched" <"$TMP/rv_badexit.om" >"$TMP/reject.out" 2>"$TMP/reject.err" || rc=$?
+  [ "$rc" = "$exp" ] && [ ! -s "$TMP/reject.out" ] && grep -q "error $exp$" "$TMP/reject.err" &&
+    cmp -s "$TMP/sentinel" "$TMP/untouched" || fail "exit diagnostic $rc expected $exp"
+done
+pass "4a rv64 explicit exit terminates its block and stays Linux only"
 
 # Each recursive activation owns its arrays and can still edit a caller's.
 cat > "$TMP/rv_recursive.om" <<'EOF'
@@ -792,11 +1715,15 @@ patch_byte "$TMP/rv_bits.ir" 22 5 "$TMP/rv_width.ir"
 patch_byte "$TMP/rv_bits.ir" 52 1 "$TMP/rv_undef.ir"
 patch_byte "$TMP/rv_bits.ir" 49 6 "$TMP/rv_no_feature.ir"
 patch_byte "$TMP/rv_bits.ir" 49 34 "$TMP/rv_private_fma.ir"
+for op in 35 36 37 38; do
+  patch_byte "$TMP/rv_bits.ir" 49 "$op" "$TMP/rv_private_$op.ir"
+done
 patch_byte "$TMP/rv_float.ir" 45 1 "$TMP/rv_high.ir"
 patch_byte "$TMP/rv_float.ir" 22 12 "$TMP/rv_tag.ir"
 { cat "$TMP/rv_bits.ir"; printf '\000'; } > "$TMP/rv_tail.ir"
 for spec in "rv_neg_20.ir:20" "rv_neg_21.ir:21" "rv_neg_22.ir:22" "rv_neg_24.ir:24" \
   "rv_ext.ir:25" "rv_region.ir:24" "rv_width.ir:26" "rv_undef.ir:26" \
+  "rv_private_35.ir:24" "rv_private_36.ir:24" "rv_private_37.ir:24" "rv_private_38.ir:24" \
   "rv_no_feature.ir:21" "rv_private_fma.ir:24" "rv_high.ir:26" "rv_tag.ir:25" "rv_tail.ir:27"; do
   nf=${spec%%:*}
   ne=${spec#*:}

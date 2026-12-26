@@ -1,0 +1,16 @@
+note A return before a write reaches the same caller as the fallthrough path.
+om2
+fn fill t edit uchar 2 c int to void inline
+if eq c 1
+ret
+end
+put t 0 42
+end
+fn use s edit uchar 2 fresh c int to int
+fill s c
+ret int get s 0
+end
+fn main to int
+a = new uchar 2 11
+ret use a 1
+end

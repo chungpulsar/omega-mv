@@ -541,6 +541,16 @@ law-id 12
 | - Separate landed v1 wire tools (`tools/trit` and `tools/codebook` in `omega-mv`, R45 Omegese in `aien-train`) from PROPOSED extensions (R45 instruction-id slots `041-099`, unlanded codebook revisions, and Gen 3 error-resistant ternary codebooks).
 end
 
+rule fresh-verification
+date 2026-12-26
+for all watchdog generic
+order 23
+boundary human
+| ## Fresh verification
+| - For new claims and mandatory gates, rerun the exact build and workload on each claimed target. Never reuse a previous run's receipt for a current claim, even for identical bytes. Give each job a new ID and an empty output directory. Match the run ID, UTC times, revision, binary hashes, platform, device, command, exit status, checked outputs and controls to the launcher's independent log. Reject stale logs, copies and cached passes. Content lint alone cannot establish execution.
+| - For Omega support charts, release notes and handoffs, keep dated results across edits. Use Verified on YYYY-MM-DD (UTC) with the original run date and a direct evidence link. Identify the tested build, target and workload. An earlier pass never qualifies a later build or replaces a required gate. Device checkmarks require physical execution. Label emulation, code generation and host checks separately. Report failures as FAIL and keep newer regressions visible. Give reasons for NOT_RUN and BLOCKED_HARDWARE. Omit unsupported checkmarks.
+end
+
 rule audit-standards-20261128
 date 2026-11-28
 for all watchdog

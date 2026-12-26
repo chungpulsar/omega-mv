@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note tests/unit/test_pnp_zeon_scan.om -- Pure-OM-2 unit test for Paper #18 & static .om scanner.
 
 text t_ut_4cnf "p cnf 4 4\n1 2 3 4 0\n-1 0\n-2 0\n-3 0\n"
@@ -14,6 +14,14 @@ text t_ut_e9_om2 "om2\nfn f9 a view uchar * b view uchar * c view uchar * d ulon
 text t_ut_e25_mac "target a64macos\nom2\nfn main to int\n  p = fork\n  ret 0\nend\n"
 text t_ut_mac_ok "target a64macos\nom2\nfn main to int\n  t = realns\n  s = sleepns ulong 1\n  ret 0\nend\n"
 
+text t_ut_fresh "om2\nfn f a edit uchar 2 fresh k int b edit uchar 64 fresh to int\n  ret k\nend\n"
+text t_ut_fresh_om1 "fn f fresh ulong to ulong\n  ret fresh\nend\n"
+text t_ut_fresh_dup "om2\nfn f a edit uchar 1 fresh fresh to int\n  ret 1\nend\n"
+text t_ut_fresh_view "om2\nfn f a view uchar 1 fresh to int\n  ret 1\nend\n"
+text t_ut_fresh_star "om2\nfn f a edit uchar * fresh to int\n  ret 1\nend\n"
+text t_ut_fresh_name "om2\nfn f a int fresh ulong to int\n  ret a\nend\n"
+text t_ut_fresh_many "om2\nfn f a edit uchar 2 fresh b view uchar * c view uchar * d view uchar * e view uchar * to int\n  ret 1\nend\n"
+
 fn ut_copy_text s view uchar * to ulong
   n = len s
   for i ulong n bound 512
@@ -22,11 +30,45 @@ fn ut_copy_text s view uchar * to ulong
   ret n
 end
 
-fn main to int
-  rc = pz_verify_all
-  if ne rc ulong 0
-    ret int rc
+fn ut_bad_fresh s view uchar * to bool
+  n = ut_copy_text s
+  rc = pz_scan_om ulong 0 n ulong 1
+  ret and eq rc RC_RESIDUAL_RETRY and eq get pz_scan_st 28 ulong 16 eq get pz_scan_st 29 ulong 2
+end
+
+fn ut_fresh to int
+  n = ut_copy_text t_ut_fresh
+  if ne pz_scan_om ulong 0 n ulong 1 RC_OK
+    ret 64
   end
+  if or ne get pz_scan_fn_ps 0 ulong 3 ne get pz_mob_d 80 long 3
+    ret 65
+  end
+  n = ut_copy_text t_ut_fresh_om1
+  if ne pz_scan_om ulong 0 n ulong 1 RC_OK
+    ret 66
+  end
+  if not ut_bad_fresh t_ut_fresh_dup
+    ret 67
+  end
+  if not ut_bad_fresh t_ut_fresh_view
+    ret 68
+  end
+  if not ut_bad_fresh t_ut_fresh_star
+    ret 69
+  end
+  if not ut_bad_fresh t_ut_fresh_name
+    ret 70
+  end
+  n = ut_copy_text t_ut_fresh_many
+  if or ne pz_scan_om ulong 0 n ulong 1 RC_RESIDUAL_RETRY ne get pz_scan_st 28 ulong 9
+    ret 71
+  end
+  ret 0
+end
+
+fn main to int
+  note The CLI accepts a CNF before any self-test allocates scratch.
   note Test CNF buffer analyzer on 3-CNF Witt ghost fixture (t_demo_cnf)
   n = len t_demo_cnf
   for i ulong n bound 256
@@ -43,6 +85,10 @@ fn main to int
   end
   if ne get pz_np_res 3 long 1
     ret 44
+  end
+  rc = pz_verify_all
+  if ne rc ulong 0
+    ret int rc
   end
 
   note Test static .om scanner on t_help-free clean snippet vs flawed snippet
@@ -168,5 +214,5 @@ fn main to int
   if ne pz_scan_om ulong 0 n9 ulong 1 RC_OK
     ret 63
   end
-  ret 0
+  ret ut_fresh
 end

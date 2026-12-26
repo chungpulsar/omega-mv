@@ -1,0 +1,83 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pass nested slices by element. Preserve neighbors and argument order.
+om2
+text letters "ABCDE"
+global words ushort 4
+global ticks ulong 1
+
+fn step v ulong to ulong
+  put ticks 0 add mul get ticks 0 10 v
+  ret v
+end
+
+fn copyin line edit uchar * to void
+  if ne len line 3
+    exit 31
+  end
+  if ne argread 1 line 0 len line 3
+    exit 32
+  end
+end
+
+fn forward whole edit uchar * to void
+  copyin edit part whole step 1 step 3
+end
+
+fn observe prefix ulong left view uchar * right view uchar * to bool
+  if ne prefix 7
+    ret false
+  end
+  if or ne len left 3 ne len right 2
+    ret false
+  end
+  ret eq get left 2 get right 0
+end
+
+fn logline buf view uchar * to void
+  if ne write 1 buf 0 len buf long len buf
+    exit 33
+  end
+end
+
+fn replace wide edit ushort * to void
+  if ne len wide 2
+    exit 34
+  end
+  put wide 0 513
+  put wide 1 65535
+end
+
+fn sum wide view ushort * to ulong
+  ret add ulong get wide 0 ulong get wide 1
+end
+
+fn main to int
+  if not observe 7 view part letters 1 3 part letters 3 2
+    ret 41
+  end
+  x = new uchar 9 uchar 35
+  forward part x 2 5
+  if ne get ticks 0 13
+    ret 42
+  end
+  if or ne get x 2 35 ne get x 6 35
+    ret 43
+  end
+  vals = new ushort 4 7
+  replace part vals 1 2
+  if or ne get vals 0 7 ne get vals 3 7
+    ret 44
+  end
+  if ne sum part vals 1 2 66048
+    ret 45
+  end
+  put words 2 7
+  if ne sum part words 1 2 7
+    ret 46
+  end
+  logline part x len x 0
+  logline part letters 1 2
+  logline part x 2 5
+  ret 73
+end

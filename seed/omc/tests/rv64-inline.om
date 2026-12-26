@@ -1,0 +1,75 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Exercise nested returns, ordinary calls and mutable sliced arguments.
+om2
+global visits ulong 1
+
+fn step amount ulong to ulong
+  put visits 0 add mul get visits 0 10 amount
+  ret amount
+end
+
+fn bump x ulong to ulong
+  ret add x 1
+end
+
+fn search a view ulong * wanted ulong to ulong inline
+  for i ulong len a
+    if eq get a i wanted
+      ret bump i
+    end
+  end
+  ret 0
+end
+
+fn update a edit ulong * x ulong y ulong to void inline
+  if eq x y
+    ret
+  end
+  foundpos = search view part a 0 len a x
+  if ne foundpos 0
+    put a sub foundpos 1 y
+    ret
+  end
+  put a 0 x
+end
+
+fn cost x f64 y f64 to f64 inline
+  if gt x y
+    ret sub x y
+  end
+  ret add x y
+end
+
+fn main to int
+  a = new ulong 7 8
+  put a 3 2
+  x = ulong 71
+  update part a 2 3 step 2 step 5
+  if or ne get visits 0 25 ne get a 3 5
+    ret 31
+  end
+  update part a 5 1 1 1
+  if ne get a 5 8
+    ret 32
+  end
+  for i ulong 2
+    update part a i 2 7 9
+  end
+  if or ne get a 0 7 ne get a 1 7
+    ret 33
+  end
+  if or ne get a 2 8 ne get a 4 8
+    ret 34
+  end
+  if ne search part a 3 4 9 0
+    ret 35
+  end
+  if ne cost f64 2.0 f64 5.0 f64 7.0
+    ret 36
+  end
+  if ne cost f64 5.0 f64 2.0 f64 3.0
+    ret 37
+  end
+  ret int add x search part a 2 4 5
+end

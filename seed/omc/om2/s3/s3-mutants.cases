@@ -20,6 +20,10 @@ ctl-a-kept-diag emit seed/omc/om2/s3/a-kept-diag.om any file:seed/omc/om2/s3/a-k
 ctl-a-sealinl emit seed/omc/om2/s3/a-bad-sealinl.om - err:9:28 28
 ctl-a-op refuse seed/omc/om2/s3/a-bad-op.om 7
 ctl-a-rawnum refuse seed/omc/om2/s3/a-bad-rawnum.om 7
+ctl-f-early emit seed/omc/om2/s3/f-bad-inline-early.om - err:11:27 27
+ctl-f-returns emit seed/omc/om2/s3/f-bad-inline-returns.om - err:12:27 27
+ctl-f-inlret run seed/omc/om2/s3/f-inline-returns.om - - - 73
+ctl-f-nested emit seed/omc/om2/s3/f-bad-inline-nested.om - err:19:27 27
 # layout: the overlap check removed
 subst seed/omc/om2/s3/mut/ovl.from seed/omc/om2/s3/mut/ovl.to
 cc seed/omc/omc.om
@@ -87,3 +91,9 @@ m-aop refuse seed/omc/om2/s3/a-bad-op.om 7
 subst seed/omc/om2/s3/mut/araw.from seed/omc/om2/s3/mut/araw.to
 cc seed/omc/omc.om
 m-araw refuse seed/omc/om2/s3/a-bad-rawnum.om 7
+# Combining return paths by union incorrectly credits skipped writes.
+subst seed/omc/om2/s3/mut/fze.from seed/omc/om2/s3/mut/fze.to
+cc seed/omc/omc.om
+m-fze-fall emit seed/omc/om2/s3/f-bad-inline-early.om - err:11:27 27
+m-fze-ret emit seed/omc/om2/s3/f-bad-inline-returns.om - err:12:27 27
+m-fze-nested emit seed/omc/om2/s3/f-bad-inline-nested.om - err:19:27 27

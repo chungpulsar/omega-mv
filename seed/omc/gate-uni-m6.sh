@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/gate-uni-m6.sh -- Fail-closed verification gate for Unified Rung-6 omc (Milestone 6).
 # Pure POSIX /bin/sh; works on both Darwin (arm64) and Linux (aarch64) with zero Python/Perl/C.
@@ -304,6 +304,61 @@ check_mixed_single "1g_tile_a64" "$TMP/mix_a64.om" "$TMP/ref_a64.bin" "96" "0"
 } > "$TMP/mix_gfx942.om"
 check_mixed_single "1h_gfx942" "$TMP/mix_gfx942.om" "$TMP/ref_gfx942.bin" "0" "0"
 
+# Exercise RDNA and CDNA tables in both orders. These use the same code-object writer.
+"$OMC" --target gfx1201 --op vadd_f32 </dev/null > "$TMP/ref_gfx1201.bin" || fail "1i standalone gfx1201"
+{
+  printf 'om2\nkernel k0 target amd-gfx1201 chip amd-r9700\n'
+  cat gpu/amd/gfx1201/vadd.isa
+  printf '\nend\n'
+  emit_dumper_main
+} > "$TMP/mix_gfx1201.om"
+check_mixed_single "1i_gfx1201" "$TMP/mix_gfx1201.om" "$TMP/ref_gfx1201.bin" "0" "0"
+{
+  printf 'om2\nkernel k0 target gfx1201 chip amd-r9700\n  op vadd_f32\nend\n'
+  emit_dumper_main
+} > "$TMP/mix_rdna_op.om"
+check_mixed_single "1i_rdna_op" "$TMP/mix_rdna_op.om" "$TMP/ref_gfx1201.bin" "0" "0"
+for first in gfx942 gfx1201; do
+  second=gfx1201
+  [ "$first" != gfx1201 ] || second=gfx942
+  {
+    printf 'om2\n'
+    for arch in "$first" "$second"; do
+      printf 'kernel embedded_%s target %s\n' "$arch" "$arch"
+      case "$arch" in
+        gfx942) cat gpu/amd/gfx942/addnorm5120.isa ;;
+        gfx1201) cat gpu/amd/gfx1201/vadd.isa ;;
+      esac
+      printf '\nend\n'
+    done
+    cat <<'EOF'
+fn main to int
+  a = new uchar embedded_gfx942_len 0
+  b = new uchar embedded_gfx1201_len 0
+  if ne embedded_gfx942_load a embedded_gfx942_len
+    ret 1
+  end
+  if ne embedded_gfx1201_load b embedded_gfx1201_len
+    ret 2
+  end
+  if ne write 1 a 0 len a long len a
+    ret 3
+  end
+  if ne write 1 b 0 len b long len b
+    ret 4
+  end
+  ret 0
+end
+EOF
+  } > "$TMP/mixed_amd.om"
+  "$OMC" --target "$HOST_TGT" --out "$TMP/mixed_amd" < "$TMP/mixed_amd.om" || fail "1j $first mixed AMD compile"
+  chmod 755 "$TMP/mixed_amd"
+  "$TMP/mixed_amd" > "$TMP/mixed_amd.bin" || fail "1j $first mixed AMD host"
+  cat "$TMP/ref_gfx942.bin" "$TMP/ref_gfx1201.bin" > "$TMP/amd_expected"
+  cmp -s "$TMP/amd_expected" "$TMP/mixed_amd.bin" || fail "1j $first target state leaked"
+done
+pass "1j both AMD kernel orders preserve independent machine code and descriptors"
+
 # ---------------------------------------------------------------------------
 # 2. Multi-kernel single file (sm121 + intel-xe + scalar spirv in ONE .om)
 # ---------------------------------------------------------------------------
@@ -397,6 +452,10 @@ fn main to int
 end
 EOF
 check_neg "obs0" 76 "$TMP/neg_obs.om"
+sed 's/amd-r9700/amd-mi300x/' "$TMP/mix_rdna_op.om" > "$TMP/mix_rdna_bad.om"
+check_neg "rdna_chip" 2 "$TMP/mix_rdna_bad.om"
+sed 's/op vadd_f32/op vadd_f32 unexpected/' "$TMP/mix_rdna_op.om" > "$TMP/mix_rdna_extra.om"
+check_neg "rdna_extra" 4 "$TMP/mix_rdna_extra.om"
 
 cat <<'EOF' > "$TMP/neg_dom.om"
 om2

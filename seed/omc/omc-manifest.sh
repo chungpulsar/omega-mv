@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/omc-manifest.sh -- Single shared NUL-safe, fail-closed compiler
 # composition & policy manifest generator for verify-compiler.sh and install-hooks.sh.
@@ -64,7 +64,7 @@ is_hex64() {
   [[ "$1" =~ ^[0-9a-f]{64}$ ]]
 }
 
-# Fixed core compiler, shipped artifacts, consumer pins, and complete 14-stage qualification inputs.
+# Fixed core compiler, shipped artifacts, consumer pins, and qualification inputs.
 FIXED_PATHS=(
   "seed/omc/omc.om"
   "seed/omc/uni/omc-uni.units"
@@ -72,6 +72,19 @@ FIXED_PATHS=(
   "seed/omc/verify-compiler.sh"
   "seed/omc/install-hooks.sh"
   "seed/omc/omc-manifest.sh"
+  # A required tool cannot disappear by deleting its list from the glob.
+  seed/ng/{gate-ir,ng,ngas,ngbench,ngbuild,ngcheck,ngdis,ngrand,ngrun}.units
+  "seed/ng/tests/ngbuild/gate.om"
+  # Executed by M8 on Linux and Darwin. Pin missing and changed fixtures.
+  tests/dagsim/fixtures/{valid_tie_80,m1_spark_subset,needs_arch244_trace,capacity_two_80,inverted_lone}.oev
+  # Standalone inputs opened by the M2, M3 and M4 reference gates.
+  "docs/evidence/intel-xe-investigation-202612/xe_swsb_rules.omev2"
+  "core/physis/graph.om"
+  "realizer/dsl/dsl_fuse.om"
+  "seed/stablehlo/proofs/shlo_rsi_gate.evp"
+  "seed/stablehlo/proofs/shlo_rsi_gate.omev2"
+  "seed/rv64/fd_fma.om"
+  "seed/rv64/fd_scalar.om"
   "seed/omc/gate-corpus.sh"
   "seed/omc/gate_diff.om"
   "seed/omc/gate_enc.om"
@@ -102,6 +115,8 @@ FIXED_PATHS=(
   "si/directives/om2.om"
   "si/directives/target-x86linux.om"
   "gpu/amd/gfx942/vadd.isa"
+  "gpu/amd/gfx1201/qualify.units"
+  "gpu/amd/gfx1201/queue_test.units"
   "gpu/amd/gfx942/addnorm5120.isa"
   "gpu/amd/gfx942/hsaco.om"
   "seed/build/common.om"
@@ -151,6 +166,7 @@ is_monitored_prefix() {
     seed/kflow/kpack.om|\
     seed/modules/rm6/gate_rm6.om|\
     seed/ng/a64/tests/macho/lib/*|\
+    seed/ng/*.units|\
     seed/ng/ngas.om|\
     seed/ng/ngcheck.om|\
     seed/ng/ngcheck_core.om|\
@@ -173,6 +189,7 @@ is_monitored_prefix() {
     docs/evidence/om3-m2/native_witness_theorems.omev|\
     docs/evidence/om4-m5/sample_w4_add.om4cap|\
     gpu/amd/gfx942/*.isa|\
+    gpu/amd/gfx1201/*.isa|\
     gpu/amd/gfx942/hsaco.om|\
     gpu/intel/gate.sh|\
     gpu/intel/xe/*|\
@@ -268,23 +285,52 @@ for fp in "${FIXED_PATHS[@]}"; do
   printf '%s\0' "$fp" >> "$TMP/raw_paths.nul"
 done
 
-# Extract every unit path listed in seed/omc/uni/omc-uni.units.
-if [ "$MODE" = "worktree" ]; then
-  [ -f "seed/omc/uni/omc-uni.units" ] && [ -r "seed/omc/uni/omc-uni.units" ] \
-    || { echo "omc-manifest: missing worktree seed/omc/uni/omc-uni.units" >&2; exit 1; }
-  awk '!/^[[:space:]]*#/ && NF>=2 { printf "%s%c", $2, 0 }' seed/omc/uni/omc-uni.units >> "$TMP/raw_paths.nul"
-else
-  git cat-file -e :seed/omc/uni/omc-uni.units 2>/dev/null \
-    || { echo "omc-manifest: missing staged :seed/omc/uni/omc-uni.units" >&2; exit 1; }
-  git show :seed/omc/uni/omc-uni.units > "$TMP/units.txt" \
-    || { echo "omc-manifest: git show :seed/omc/uni/omc-uni.units failed" >&2; exit 1; }
-  awk '!/^[[:space:]]*#/ && NF>=2 { printf "%s%c", $2, 0 }' "$TMP/units.txt" >> "$TMP/raw_paths.nul"
-fi
+# Bind the compiler and both host programs exercised by gate-uni-m5.
+for units in seed/omc/uni/omc-uni.units gpu/amd/gfx1201/qualify.units gpu/amd/gfx1201/queue_test.units; do
+  if [ "$MODE" = "worktree" ]; then
+    [ -f "$units" ] && [ -r "$units" ] \
+      || { echo "omc-manifest: missing worktree $units" >&2; exit 1; }
+    unit_input=$units
+  else
+    unit_input="$TMP/units.txt"
+    git show ":$units" > "$unit_input" \
+      || { echo "omc-manifest: git show :$units failed" >&2; exit 1; }
+  fi
+  awk '!/^[[:space:]]*#/ && NF>=2 { printf "%s%c", $2, 0 }' "$unit_input" >> "$TMP/raw_paths.nul"
+done
 
 # Include every tracked/staged path matching monitored prefixes (NUL-safe, incl. non-ASCII & nested).
 for rpath in "${!IDX_MODE[@]}"; do
   if is_monitored_prefix "$rpath"; then
     printf '%s\0' "$rpath" >> "$TMP/raw_paths.nul"
+  fi
+  # Strict release checks read the copy, examples and inspector inputs too.
+  # Bind them to a compiler pass without triggering a compiler rebuild for
+  # a standalone documentation edit.
+  if [ "$ACTION" = digest ]; then
+    case "$rpath" in
+      README.md|docs/COMPATIBILITY.md|docs/PROMPT-KIT.md|docs/SPARK-GPU-DRIVER.md|\
+      docs/releases/*.md|si/release/CURRENT.tsv|si/harness/prompts/OMEGA-SYSTEM-PROMPT.md|\
+      gpu/spark/*|examples/spark/*)
+        printf '%s\0' "$rpath" >> "$TMP/raw_paths.nul" ;;
+    esac
+  fi
+  # Follow the same top-level NG tool lists the Linux verifier builds. Read
+  # from the selected tree, never a worktree copy when checking the index.
+  if [[ "$rpath" == seed/ng/*.units && "$rpath" != seed/ng/*/* ]]; then
+    if [ "$MODE" = index ]; then
+      git show ":$rpath" > "$TMP/ng.units"
+    else
+      cp "$rpath" "$TMP/ng.units"
+    fi
+    # ngbuild owns the pin format. Only admit repository-relative sources
+    # into the stamp (64 hex digits, one space, then the entire path).
+    LC_ALL=C awk '{
+      path = substr($0, 66)
+      if (path == "" || path ~ /^\/|(^|\/)\.\.?($|\/)/) exit 1
+      printf "%s%c", path, 0
+    }' "$TMP/ng.units" >> "$TMP/raw_paths.nul" \
+      || { echo "omc-manifest: invalid NG source path in $rpath" >&2; exit 1; }
   fi
 done
 

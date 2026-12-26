@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # ng a64: ΩIR to AArch64 Linux ELF (design, ng-a64 lane)
 
@@ -103,11 +103,12 @@ fib38), so any future codegen A/B reports an aligned control.
      move, `MOVZ X8, #63/64; SVC #0`, result (count or minus errno) from x0. The SVC preserves every register but x0;
      the arguments use x0..x2, so a host word counts as a call for allocation (values live across it take x19..x27)
      without saving x30. cpufence (199) is `DSB SY` and cpurelax (200) `YIELD`, omc's words. monons (109) and realns
-     (130) are omc's hclock (`a6_hclk`, clock id 1 or 0 as omc's): `SUB SP, #16` with the stack-floor check (trap 6),
-     `STP XZR, XZR, [SP]`, SVC 113 clock_gettime into that area, `sec > 9223372036` B.HI trap 1, `sec * 10^9 + nsec`
-     by MUL and ADDS (B.VS trap 1), then `CMP X0, #0; CSEL X0, X0, X2, LT` returns minus errno for a failed call where
-     omc branches (the zeroed area makes the failed path compute 0 without trapping). Every other host word is refused
-     (exit 5, `a64: unsupported` with the word id).
+     (130) on Linux use omc's hclock sequence (`a6_hclk`, clock id 1 or 0). The emitter reserves 16 bytes, checks
+     the stack floor (trap 6) and clears the slot with `STP XZR, XZR, [SP]` before SVC 113 (clock_gettime).
+     B.HI traps on seconds above 9223372036. MUL and ADDS compute `sec * 10^9 + nsec`, with B.VS trapping on
+     overflow. Both traps exit 101. After CMP, CSEL returns minus errno on failure. Section 11 describes the
+     Mach-O clocks. See also the Linux process environment section for envcnt and envread. Unsupported host
+     words exit 5 with `a64: unsupported` and the word id.
    - fill r v (51) on a REF to ARRAY (count from the type) or a SLICE (count from its length wire), of integer,
      f32 or f64 elements: a 64-bit pattern, 16-byte blocks of it from the end down, then 8/4/2/1-byte tails
      (section 10).
@@ -197,7 +198,14 @@ bits there (multiply, two-source, float). The selector never asks for these; the
   objdump (referee) and compares each case's text. Negative control: a wrong-bit mutant must fail cases. Then each
   line of `tests/enc-refuse.cases` runs alone: ng must exit 5, write no word and print exactly the line's stderr
   text; mutant M-A (`a6_fld` masks instead of refusing) must fail at least one of them.
-- `rgate.om` (back end): builds mkir (`tests/mkir.om`), ngcheck, ngas, ngrun and ng. For every mkir fixture (fib,
+- `rgate.om` builds ngbuild from its two bootstrap units and checks the pinned rebuild against both the source
+  and the binary. It uses ngbuild to check and build ngcheck, ngas, ngrun, ngrand and ng. Each mutant starts
+  from a fresh copy of the checked `ng.bin.src`. The default invocation runs all mutants. To split the work,
+  run `./rgate 1/8` through `./rgate 8/8` from the repository root. Give each process its own empty scratch
+  directory path on stdin. Part p runs every baseline and mutants p, p+8, p+16 and so on. A successful part
+  ends in `PART p/8 OK`. Check all eight parts on the same tree and executable and every mutant number exactly
+  once before reporting full coverage. Only an unsplit invocation prints the final `PASS`.
+  The gate also builds mkir (`tests/mkir.om`). For every mkir fixture (fib,
   deep, press, rot, ck, ar, tsum, mem, oob, zf, wid, bcopy, sort, lv) ngcheck must accept the ΩIR, `@ng a64` and
   `@ng a64 split` must exit with the expected status (computed with Wolfram, or the check's trap code), the omc build of
   `tests/ref/N.om` with its omc expectation (the same, except tsum: omc traps 6 a million calls deep, ng's loop does
@@ -244,9 +252,8 @@ bits there (multiply, two-source, float). The selector never asks for these; the
   4194652) and `f-fills` (a run-time-length u32 slice filled through a call, a zero-length slice, five read-backs;
   Wolfram: 30) cover fill. `h-real` (front-generated the same way: realns between 2023-11-14 and 2100-01-01 in
   nanoseconds, above monons, not decreasing; Wolfram: UnixTime of those dates times 10^9 = 1700000000000000000 and
-  4102444800000000000; exit 9) covers realns, and fails if it reads the monotonic clock. The clock traps (seconds
-  above 9223372036, the add overflowing) and the failed-call path cannot be reached by a live clock; they are checked
-  by reading the encoded sequence (objdump) against omc's hclock, not by a fixture.
+  4102444800000000000; exit 9) covers realns, and fails if it reads the monotonic clock. Live samples do not exercise
+  the upper bound. The Mach-O controls in section 11 inject inputs for both traps in the shared conversion.
 
   `r-rot` (u8 181 and u16 46531 rotated left and right by 12 amounts each, many past the width; every result printed
   and folded into the exit status; Wolfram on two rows: rotl/rotr u8 by 23 = da/6b, u16 by 2731 = 1dae/b876) and
@@ -451,8 +458,12 @@ The same code generator with one switch, `a_tgt` 1. Three things differ from the
 2. **Calls into the system.** Darwin numbers and convention: number in x16, `SVC #0x80`, carry set on failure with
    errno in x0. exit is 1 (the trap tail, the exit op and the start code share `a6_exit`), read 3, write 4; after
    read and write `CSNEG X0, X0, X0, CC` gives the count or minus errno, the shape the Linux words return (the
-   errno numbers are those of Darwin). monons 109 and realns 130 are refused (class 5, `unsupported`): Darwin has
-   no clock_gettime call. The other refused words are the ones the ELF refuses.
+   errno numbers are those of Darwin). For `monons` (109), an ISB precedes the virtual counter read. Dividing the
+   ticks by the nonzero 32-bit counter frequency gives seconds. MSUB recovers the remainder before scaling it
+   by a billion and dividing by the frequency. For `realns` (130), Darwin gettimeofday (116) writes 64-bit seconds
+   and 32-bit microseconds into a checked 16-byte stack slot. The conversion multiplies microseconds by 1000.
+   On failure the emitter discards both fields and returns minus errno. Both clocks use the Linux emitter's
+   checked conversion to signed nanoseconds. Seconds above 9223372036 or signed addition overflow trap 1.
 3. **Container** (`a6_macho`; section 13 changes the __DATA start and __LINKEDIT). A 16 KiB header page (mach_header_64, 12 load commands, 680 bytes: __PAGEZERO 4 GiB,
    __TEXT with one section, __DATA zero-filled, __LINKEDIT, empty DYLD_INFO_ONLY, empty SYMTAB with a 16-byte
    string table, DYSYMTAB, LOAD_DYLINKER, LOAD_DYLIB libSystem, BUILD_VERSION macOS 11.0, a fixed UUID, MAIN), the
@@ -463,12 +474,24 @@ The same code generator with one switch, `a_tgt` 1. Three things differ from the
    `codesign --force --sign -`; the header page leaves room for its load command. That signing step is a disclosed
    host dependency: ng does not compute it.
 
-Check: `sh seed/ng/a64/tests/macho/run.sh bundle NG DIR` on Linux AArch64, then `sh run.sh run DIR` on an arm64 Mac.
-The bundle step compiles every `seed/ng/tests/ir/x-*.om`, `a64/tests/front/*.om` and `a64/tests/macho/*.om` both
-ways (a unit one target refuses must be refused by both with the same line), runs each ELF and records its status
-and stdout. The run step signs and runs each Mach-O and compares. Its two negative controls are mutant compilers the
-bundle step builds: without the CSNEG a write to a closed descriptor (`badfd.om`) must change status; with a class-1
-global address added instead of subtracted `gtext.om` must lose its output.
+Run `sh seed/ng/a64/tests/macho/run.sh bundle NG DIR` on Linux AArch64 with a fresh DIR. Copy the bundle and
+the script to an arm64 Mac and run `sh run.sh run DIR`. The bundle compiles every `seed/ng/tests/ir/x-*.om`,
+`a64/tests/front/*.om` and `a64/tests/macho/*.om` both ways. The `refused.txt` table pins the opcode for each
+common refusal. Mach-O pools use writable descriptors relative to x28, one shared Darwin growth helper
+per image and the same checked read and write calls as fixed buffers. The pool fixtures check bounds,
+element widths, relocation, zero fill, failed growth and I/O against expected Linux results and on Mac.
+The `linux-only.txt` table pins the Mach-O refusal and Linux exit for the environment
+fixtures. Each of those ELF programs also runs against the seeded compiler under the same fixed environment.
+All refusals require exit 5, no binary and the exact diagnostic. Other programs require a clean build for both
+targets. The Mac run signs and checks each executable before comparing its exit status and stdout to Linux.
+
+Removing CSNEG must change the result of `badfd.om`. Adding the class-1 global address instead of subtracting
+it must change `gtext.om`. The clock fixture returns 73 when both clocks work. A frozen counter returns 2 and
+discarding seconds returns 4. Three controls supply the largest signed nanosecond count, the next nanosecond
+and the next whole second. The first returns 8 and both overflows exit 101. A fourth supplies carry, errno 14
+and an invalid seconds field in place of the system call. Returning the expected negative errno gives exit 9.
+Two fixed readings check the fractional conversions. The first injects 2 seconds and 123456 microseconds with
+nonzero padding above the 32-bit field (exit 10). The second injects 11 ticks at 4 ticks per second (exit 11).
 
 Measured 2026-11-10 (HOST_TESTED on a MacBook, macOS 26.6.2, arm64; ELF side on the Spark): 22 of 22 fixtures equal
 their ELF in exit status and stdout bytes (statuses 0, 3, 5, 7, 9, 17, 42, 158, 224, 243, 255 and traps 101, 103,

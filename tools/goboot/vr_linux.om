@@ -1,0 +1,243 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Linux host services for the pinned compiler tools. Paths and data
+note pass through Omega arrays. Convert kernel failures to C -1 and errno.
+
+fn vl_error r long to ulong
+if lt r 0
+if ne get vr_state 6 0
+vr_store get vr_state 6 4 ulong neg r
+end
+ret not ulong 0
+end
+ret ulong r
+end
+
+fn vl_stop to void
+z = write 2 vl_bad 0 len vl_bad
+exit 78
+end
+
+fn vl_realloc old ulong nn ulong to ulong
+if eq old 0
+ret vr_malloc nn
+end
+if eq nn 0
+ret vr_free old
+end
+if lt old get vr_state 5
+exit 76
+end
+cap = shl ulong 1 vr_q sub old 8
+if le nn cap
+ret old
+end
+p = vr_malloc nn
+copy1 = vr_memmove p old cap
+z = vr_free old
+ret p
+end
+
+fn vl_calloc n ulong size1 ulong to ulong
+if ne size1 0
+if gt n div VR_LIMIT size1
+ret 0
+end
+end
+nn = mul n size1
+ret vr_memset vr_malloc nn 0 nn
+end
+
+fn vl_pathname name1 ulong to ulong
+for i ulong len vr_path
+b = vr_b add name1 i
+put vr_path i uchar b
+if eq b 0
+ret i
+end
+end
+exit 74
+end
+
+fn vl_open name1 ulong mode ulong perm ulong create1 bool to ulong
+n = vl_pathname name1
+flags = int and mode 3
+if create1
+flags = or flags 576
+if ne and mode 4096 0
+flags = or flags 128
+end
+end
+if ne and mode 16 0
+flags = or flags 512
+end
+if ne and mode 16384 0
+flags = or flags 1024
+end
+fd = fopen vr_path 0 n flags int and perm 511
+ret vl_error fd
+end
+
+fn vl_unlink name1 ulong to ulong
+n = vl_pathname name1
+ret vl_error unlink vr_path 0 n
+end
+
+fn vl_access name1 ulong mode ulong to ulong
+n = vl_pathname name1
+ret vl_error faccess vr_path 0 n int mode
+end
+
+fn vl_fd n ulong to int
+ret bitcast int uint and n 4294967295
+end
+
+fn vl_seek fd ulong off ulong how ulong to ulong
+ret vl_error fseek vl_fd fd bitcast long off int how
+end
+
+fn vl_read fd ulong dest ulong count ulong to ulong
+n = count
+if gt n len vl_buffer
+n = len vl_buffer
+end
+nr = read vl_fd fd vl_buffer 0 n
+if le nr 0
+ret vl_error nr
+end
+for j ulong ulong nr bound 65536
+vr_w add dest j ulong get vl_buffer j
+end
+ret ulong nr
+end
+
+fn vl_write fd ulong src ulong count ulong to ulong
+pos = ulong 0
+while lt pos count bound 9223372036854775807
+n = sub count pos
+if gt n len vl_buffer
+n = len vl_buffer
+end
+for j ulong n bound 65536
+put vl_buffer j uchar vr_b add add src pos j
+end
+nw = write vl_fd fd vl_buffer 0 n
+if le nw 0
+if gt pos 0
+ret pos
+end
+ret vl_error nw
+end
+pos = add pos ulong nw
+end
+ret pos
+end
+
+fn vl_env name1 ulong to ulong
+n = vl_pathname name1
+for i ulong ulong envcnt bound 65536
+r = envread i vl_buffer 0 len vl_buffer
+if le r long n
+continue
+end
+if ne get vl_buffer n 61
+continue
+end
+same = true
+for j ulong n bound 4096
+if ne get vl_buffer j get vr_path j
+same = false
+break
+end
+end
+if same
+start1 = add n 1
+nn = sub ulong r start1
+p = vr_malloc add nn 1
+for j ulong nn bound 65536
+vr_w add p j ulong get vl_buffer add start1 j
+end
+vr_w add p nn 0
+ret p
+end
+end
+ret 0
+end
+
+fn vl_cwd addr ulong size1 ulong to ulong
+n = size1
+if gt n len vr_path
+n = len vr_path
+end
+nr = cwd vr_path 0 n
+if lt nr 0
+z = vl_error nr
+ret 0
+end
+for j ulong ulong nr bound 4096
+vr_w add addr j ulong get vr_path j
+end
+ret addr
+end
+
+fn vl_lstat name1 ulong addr ulong to ulong
+n = vl_pathname name1
+r = lstat vr_path 0 n vl_stat 0 128
+if lt r 0
+ret vl_error r
+end
+note Omega normalizes stat to asm-generic. Only st_mode is used by 6l.
+for j ulong 4
+vr_w add add addr 24 j ulong get vl_stat add 16 j
+end
+ret 0
+end
+
+fn vl_werrstr src ulong to ulong
+put vr_state 8 src
+ret 0
+end
+
+fn vl_rerrstr dest ulong n ulong to ulong
+if eq n 0
+ret 0
+end
+size1 = sub n 1
+if ne get vr_state 8 0
+z = vr_strncpy dest get vr_state 8 size1
+vr_w add dest size1 0
+ret 0
+end
+if gt size1 len vl_failure
+size1 = len vl_failure
+end
+for j ulong size1 bound 256
+vr_w add dest j ulong get vl_failure j
+end
+vr_w add dest size1 0
+ret 0
+end
+
+fn vl_atexit proc1 ulong to ulong
+n = get vl_n 0
+if ge n len vl_exit
+z = enlarge vl_exit add n 32
+if ne z 0
+exit 70
+end
+end
+put vl_exit n proc1
+put vl_n 0 add n 1
+ret 0
+end
+
+fn vl_final to ulong
+n = get vl_n 0
+if eq n 0
+ret 0
+end
+put vl_n 0 sub n 1
+put vr_state 3 0
+put vr_state 1 get vr_state 7
+ret get vl_exit sub n 1
+end

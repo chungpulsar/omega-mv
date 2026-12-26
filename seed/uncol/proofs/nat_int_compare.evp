@@ -1,0 +1,84 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+; Replay on top of nat_power_sign.omev2 for Nat, Eq, PS.Z and PS.ofNat.
+; Compare magnitudes by removing matching successors. The result encodes
+; less, equal, greater as minus one, zero and one.
+
+def MC.nat (forall n Nat (forall m Nat PS.Z))
+  (Nat.rec@1 (fun _ Nat (forall m Nat PS.Z))
+    (fun m Nat (Nat.rec@1 (fun _ Nat PS.Z) PS.Z.zero
+      (fun _ Nat (fun _ PS.Z PS.minusOne)) m))
+    (fun _ Nat (fun prev (forall m Nat PS.Z)
+      (fun m Nat (Nat.rec@1 (fun _ Nat PS.Z) PS.one
+        (fun k Nat (fun _ PS.Z (prev k))) m)))))
+
+; The signed reference compares constructors, then the predecessors of
+; positive magnitudes. Negative magnitudes have the opposite order.
+def MC.integer (forall x PS.Z (forall y PS.Z PS.Z))
+  (fun x PS.Z (fun y PS.Z
+    (PS.Z.rec@1 (fun _ PS.Z PS.Z)
+      (PS.Z.rec@1 (fun _ PS.Z PS.Z) PS.Z.zero
+        (fun _ Nat PS.minusOne) (fun _ Nat PS.one) y)
+      (fun p Nat (PS.Z.rec@1 (fun _ PS.Z PS.Z) PS.one
+        (fun q Nat (MC.nat p q)) (fun _ Nat PS.one) y))
+      (fun p Nat (PS.Z.rec@1 (fun _ PS.Z PS.Z) PS.minusOne
+        (fun _ Nat PS.minusOne) (fun q Nat (MC.nat q p)) y))
+      x)))
+def MC.neg (forall z PS.Z PS.Z)
+  (fun z PS.Z (PS.Z.rec@1 (fun _ PS.Z PS.Z) PS.Z.zero
+    (fun n Nat (PS.Z.neg n)) (fun n Nat (PS.Z.pos n)) z))
+
+; u_cmpni returns greater immediately for a negative Int. Otherwise it
+; compares the original Nat against the unsigned magnitude of the Int.
+def MC.mixed (forall n Nat (forall i PS.Z PS.Z))
+  (fun n Nat (fun i PS.Z
+    (PS.Z.rec@1 (fun _ PS.Z PS.Z)
+      (MC.nat n Nat.zero)
+      (fun p Nat (MC.nat n (Nat.succ p))) (fun _ Nat PS.one) i)))
+def MC.forward (forall n Nat (forall i PS.Z Prop))
+  (fun n Nat (fun i PS.Z
+    (Eq@1 PS.Z (MC.mixed n i) (MC.integer (PS.ofNat n) i))))
+
+theorem MC.cmpNI (forall n Nat (forall i PS.Z (MC.forward n i)))
+  by intro n intro i exact
+    (Nat.rec@0 (fun k Nat (MC.forward k i))
+      (PS.Z.rec@0 (fun z PS.Z (MC.forward Nat.zero z))
+        (Eq.refl@1 PS.Z PS.Z.zero)
+        (fun _ Nat (Eq.refl@1 PS.Z PS.minusOne))
+        (fun _ Nat (Eq.refl@1 PS.Z PS.one)) i)
+      (fun p Nat (fun _ (MC.forward p i)
+        (PS.Z.rec@0 (fun z PS.Z (MC.forward (Nat.succ p) z))
+          (Eq.refl@1 PS.Z PS.one)
+          (fun q Nat (Eq.refl@1 PS.Z (MC.nat p q)))
+          (fun _ Nat (Eq.refl@1 PS.Z PS.one)) i))) n)
+
+def MC.swap (forall n Nat (forall m Nat Prop))
+  (fun n Nat (fun m Nat
+    (Eq@1 PS.Z (MC.neg (MC.nat n m)) (MC.nat m n))))
+theorem MC.swapNat (forall n Nat (forall m Nat (MC.swap n m)))
+  by intro n exact
+    (Nat.rec@0 (fun k Nat (forall m Nat (MC.swap k m)))
+      (Nat.rec@0 (fun m Nat (MC.swap Nat.zero m))
+        (Eq.refl@1 PS.Z PS.Z.zero)
+        (fun q Nat (fun _ (MC.swap Nat.zero q) (Eq.refl@1 PS.Z PS.one))))
+      (fun p Nat (fun ih (forall q Nat (MC.swap p q))
+        (Nat.rec@0 (fun m Nat (MC.swap (Nat.succ p) m))
+          (Eq.refl@1 PS.Z PS.minusOne)
+          (fun q Nat (fun _ (MC.swap (Nat.succ p) q) (ih q)))))) n)
+
+; u_cmpin reverses the result without ever negating the signed input.
+def MC.reverse (forall n Nat (forall i PS.Z Prop))
+  (fun n Nat (fun i PS.Z
+    (Eq@1 PS.Z (MC.neg (MC.mixed n i)) (MC.integer i (PS.ofNat n)))))
+theorem MC.cmpIN (forall n Nat (forall i PS.Z (MC.reverse n i)))
+  by intro n intro i exact
+    (Nat.rec@0 (fun k Nat (MC.reverse k i))
+      (PS.Z.rec@0 (fun z PS.Z (MC.reverse Nat.zero z))
+        (Eq.refl@1 PS.Z PS.Z.zero)
+        (fun _ Nat (Eq.refl@1 PS.Z PS.one))
+        (fun _ Nat (Eq.refl@1 PS.Z PS.minusOne)) i)
+      (fun p Nat (fun _ (MC.reverse p i)
+        (PS.Z.rec@0 (fun z PS.Z (MC.reverse (Nat.succ p) z))
+          (Eq.refl@1 PS.Z PS.minusOne)
+          (fun q Nat (MC.swapNat p q))
+          (fun _ Nat (Eq.refl@1 PS.Z PS.minusOne)) i))) n)

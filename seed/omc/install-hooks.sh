@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/install-hooks.sh -- Opt-in git pre-commit installer so non-Antigravity
 # agents (Codex, omp, Claude, pi) hit the exact same omc-gate-stamp verification.
@@ -158,13 +158,27 @@ elif [ "$OS" = "Darwin" ]; then
   require_stamp_exact omc_bin_sha256 "$WANT_BIN"
 fi
 
-REQ="corpus diff enc suites crucible uni_m1 uni_m2 uni_m3 uni_m4 uni_m5 uni_m6 uni_m7 uni_m8"
+REQ="ng_pins corpus diff enc suites crucible uni_m1 uni_m2 uni_m3 uni_m4 uni_m5 uni_m6 uni_m7 uni_m8"
 if [ "$OS" = "Linux" ]; then
-  REQ="$REQ strict_release"
+  REQ="$REQ ng_tools omega_201 strict_release"
 fi
 for k in $REQ; do
   require_stamp_exact "$k" PASS
 done
+# A previous successful run is history once any newer attempt starts.
+# Check this after hashing the index, including the run's final exit status.
+RUNS=$(git rev-parse --git-path omc-gate-runs)
+RUN_ID=$(cat "$RUNS/latest") || exit 1
+case "$RUN_ID" in
+  ""|.*|*[!a-zA-Z0-9.]*) echo "BLOCKED: invalid verification run ID." >&2; exit 1 ;;
+esac
+require_stamp_exact run_id "$RUN_ID"
+require_stamp_exact revision "$(git rev-parse --verify HEAD)"
+require_stamp_exact host "$OS-$(uname -m)"
+if [ "$(cat "$RUNS/$RUN_ID/exit")" != 0 ] || ! cmp -s "$STAMP" "$RUNS/$RUN_ID/receipt"; then
+  echo "BLOCKED: the latest compiler verification did not produce this pass." >&2
+  exit 1
+fi
 exit 0
 EOF
 chmod 755 "$HOOK"

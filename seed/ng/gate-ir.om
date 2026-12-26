@@ -1,12 +1,12 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/ng/gate-ir.om: the M0 gate of the ΩIR spec and its tools (seed/ng/IR.md). Owner: ng-ir lane.
 note Build: cat seed/ng/sha256.om seed/ng/gate-ir.om | seed/out/omc > gate-ir
 note Run from the repository root: gate-ir OMC SCRATCH   (SCRATCH is created if absent)
 note    or one part: gate-ir OMC SCRATCH N/K, or the partition proof: gate-ir OMC SCRATCH parts K N1 N2 ...
 note    (PART; see the PART notes before main)
-note 1. builds ngbuild, ngcheck, ngas, ngdis, ngrun and ngrand with OMC, then ng through `ngbuild build`
-note    (pins of ng.units)
+note 1. bootstraps ngbuild with OMC, then builds ngcheck, ngas, ngdis, ngrun, ngrand and ng through
+note    `ngbuild build` with each tool's own .units file. Mutants use those same checked sources.
 note 2. `ngcheck --table` must equal seed/ng/hostwords.tsv byte for byte
 note 3. ngbuild refuses a units file with a wrong pin (exit 3, the exact mismatch line) before compiling
 note 4. every line of seed/ng/tests/ir/cases (format in that file): text round trip ngdis(ngas(t)) == t,
@@ -22,12 +22,13 @@ note    shrink step (ngrand shrink with ngrun as the predicate: accepted, still 
 note    tape replays it); ngrun alone on units with no omc counterpart (N: exit, empty stdout, the
 note    step-limit or outside-storage line); and the optimizer (O and L cases, and every Q seed): `@ng opt` exits 0 with
 note    empty stderr, ngcheck's whole ACCEPT line on its output, ngas(ngdis(out)) == out, ngrun before
-note    and after equal (exit status, stdout, and stderr; for L kernels only, one decimal line on each side
-note    is the elapsed-time clock and counts as equal), and `@ng opt-count` of the output reports nothing left
+note    and after equal (exit status, stdout, empty stderr except for a pair of L clocks). O must also
+note    return the recorded status and stdout. L must exit 0 and reproduce bench/kernels/want/NAME.out.
+note    `@ng opt-count` of the output reports nothing left
 note    to move (a fixed point); each O or L case prints the row "ok O NAME fns=.. loops=.. inloop=A->B
 note    ..." of `@ng opt-count` on its input (A, B: ops in loop blocks before and after), which must equal
-note    the row written on its case line when there is one ("opt counts differ" otherwise)
-note 5. negative controls of the gate itself: a wrong exit, a wrong offset and a wrong round-trip text
+note    the row written on its case line ("opt counts differ" otherwise)
+note 5. A wrong exit, offset, round trip or fixture answer, matching refusals and matching empty successes
 note    must each trip their named check ("FAIL negative control N" otherwise).
 note 6. three tool mutants of ngcheck (gt_msel: load/store typing away, witness prefix, class name), one
 note    of ngrun (chk.fuel one pass late), eight more of ngrun (q_np: rem MIN/-1, u64 chk.add and chk.mul,
@@ -44,8 +45,8 @@ note    fail its run check.
 note Output: one line per failure, then "NGIRGATE PASS cases=N" (exit 0) or "NGIRGATE FAIL failed=K
 note cases=N" (exit 1); usage or scratch failure exit 2, a tool that does not build exit 3.
 note Globals q_*, functions gt_*; sha256.om supplies sh_dat, sh_all, sh_dig.
-text q_w "seed/ng/ ngbuild ngcheck ngas ngdis ng sha256.om ngbuild.om ngcheck.om ngtxt.om ngas.om ngdis.om ng.units hostwords.tsv tests/ir/ cases .oir build --table src.om out err in bin txt tests/ir unit bad.units nope must src/ir.om ngrun ngrun.om .om ref rout rerr ngrand ngrand.om rbin rtxt rbin2 kbin shrink kbin.tape tape tests/opt/ obin otxt obin2 ocnt src/opt.om src/main.om oin tests/ir/float-oracle.om foracle foracle.ir tests/ir/intcv-oracle.om intcv intcv.ir tests/ir/host-audit.om host-audit tests/ir/host-oracle.om host-oracle host.ir tests/ir/host-refusals.om host-refusals policy.ir host-root- child ../omc/omc.om "
-text q_m "FAIL |build|table|case|: ngas exit|: ngdis exit|: round trip text differs|: ngcheck exit|: offset|: ACCEPT digest|: ir-copy exit|: ir-copy bytes differ|: ngas syntax line|: malformed case|negative control |NGIRGATE PASS cases=|NGIRGATE FAIL failed=| cases=|usage: gate-ir OMC SCRATCH|scratch unusable|: ngdis exit|: unreadable fixture|mutant ngcheck: |survived every case|not built|killed by=|ok |ngcheck: |ngdis: refused class |ng: refused class |ngas: syntax error at line |ngas: limit at line | at |ACCEPT | fns=| blocks=| ops=|: witness line differs|: refusal line differs|: refusal wrote stdout|: ng exit|bad pin: |not refused before compiling, exit|mutant ngcheck ACCEPT prefix: |mutant ngcheck class name: |: unknown generator|ngbuild: sha256 mismatch seed/ng/src/ir.om have |named failure never fired, other failures=|fn |export |kernel |block |end|omegair 1\n|type %t| = array u8 |type %t32 = array u8 1\n|global @g| %t32 zero\n|fn @f| flags 0 -> void\nblock ^0\nret %0\nend\n|fn @f0 flags 0 -> void\nblock ^0\n|ret %0\n|block ^| %|:tok\nret %|fn @f0 flags 0|:u32| -> void\nblock ^0\nret %0\nend\n|br ^1 %0\nblock ^1 %1:tok|\nret %1\nend\n|end\n|full|over|types|ty65536|ty65537|gl65537|fn65537|bl65537|fp65537|bp65537|: generated input differs|OSC1IR|omega.ng.ir.v1|: named check never fired|mutant ngrun: |: run exits differ, ngrun |, reference |: run stdout differs|: run stderr differs|: reference build|ngrun: refused class |: ngrand failed at seed|: random unit refused at seed|: random unit refused TOKEN at seed|: random round trip differs at seed|: random run did not end cleanly at seed|: ngrand not deterministic|: shrink exit|: shrunk unit not smaller|: shrunk run exit|mutant ngrand token edge: |ok random seeds=| normal=| exit=| trap=|: shrunk tape does not replay|pattern not unique, matches=|: opt exit|: opt output refused|: opt round trip differs|: opt run differs|: opt not at a fixed point| at seed |mutant opt load hoisted: |mutant opt check hoisted: |mutant opt merge ignores imm: |: ngrun exit|: ngrun stdout not empty|: ngrun stderr line differs|ngrun: step limit at |ngrun: access outside storage at |mutant ngrun rem MIN/-1: |mutant ngrun u64 chk.add: |mutant ngrun u64 chk.mul: |mutant ngrun chk.shl low side: |mutant ngrun conv low bound: |mutant ngrun chk.bounds e=0: |mutant ngrun narrow neg: |mutant ngrun depth cap: |mutant opt bce bound: |: opt counts differ, got |mutant ngrun step budget: |mutant opt convergent: |mutant ngrun float bitcast: |mutant ngrun float RTZ: |mutant ngrun f32 FMA: |mutant ngrun f64 FMA: |mutant ngrun unsigned signed conv: |mutant ngrun f32 widened FMA: |mutant ngrun f32 RTZ predecessor: |mutant ngrun path refusal class: |mutant ngrun min/max one quiet NaN: |mutant ngrun min/max signaling NaN: |mutant ngrun min/max two NaNs: |mutant ngrun min signed zero: |mutant ngrun pool stored byte: |mutant ngrun pool zero tail: |mutant ngrun pool moved base: |"
+text q_w "seed/ng/ ngbuild ngcheck ngas ngdis ng sha256.om ngbuild.om ngcheck.om ngtxt.om ngas.om ngdis.om ng.units hostwords.tsv tests/ir/ cases .oir build --table src.om out err in bin txt tests/ir unit bad.units nope must src/ir.om ngrun ngrun.om .om ref rout rerr ngrand ngrand.om rbin rtxt rbin2 kbin shrink kbin.tape tape tests/opt/ obin otxt obin2 ocnt src/opt.om src/main.om oin tests/ir/float-oracle.om foracle foracle.ir tests/ir/intcv-oracle.om intcv intcv.ir tests/ir/host-audit.om host-audit tests/ir/host-oracle.om host-oracle host.ir tests/ir/host-refusals.om host-refusals policy.ir host-root- child ../omc/omc.om .units .src bench/kernels/want/ .out "
+text q_m "FAIL |build|table|case|: ngas exit|: ngdis exit|: round trip text differs|: ngcheck exit|: offset|: ACCEPT digest|: ir-copy exit|: ir-copy bytes differ|: ngas syntax line|: malformed case|negative control |NGIRGATE PASS cases=|NGIRGATE FAIL failed=| cases=|usage: gate-ir OMC SCRATCH|scratch unusable|: ngdis exit|: unreadable fixture|mutant ngcheck: |survived every case|not built|killed by=|ok |ngcheck: |ngdis: refused class |ng: refused class |ngas: syntax error at line |ngas: limit at line | at |ACCEPT | fns=| blocks=| ops=|: witness line differs|: refusal line differs|: refusal wrote stdout|: ng exit|bad pin: |not refused before compiling, exit|mutant ngcheck ACCEPT prefix: |mutant ngcheck class name: |: unknown generator|ngbuild: sha256 mismatch seed/ng/src/ir.om have |named failure never fired, other failures=|fn |export |kernel |block |end|omegair 1\n|type %t| = array u8 |type %t32 = array u8 1\n|global @g| %t32 zero\n|fn @f| flags 0 -> void\nblock ^0\nret %0\nend\n|fn @f0 flags 0 -> void\nblock ^0\n|ret %0\n|block ^| %|:tok\nret %|fn @f0 flags 0|:u32| -> void\nblock ^0\nret %0\nend\n|br ^1 %0\nblock ^1 %1:tok|\nret %1\nend\n|end\n|full|over|types|ty65536|ty65537|gl65537|fn65537|bl65537|fp65537|bp65537|: generated input differs|OSC1IR|omega.ng.ir.v1|: named check never fired|mutant ngrun: |: run exits differ, ngrun |, reference |: run stdout differs|: run stderr differs|: reference build|ngrun: refused class |: ngrand failed at seed|: random unit refused at seed|: random unit refused TOKEN at seed|: random round trip differs at seed|: random run did not end cleanly at seed|: ngrand not deterministic|: shrink exit|: shrunk unit not smaller|: shrunk run exit|mutant ngrand token edge: |ok random seeds=| normal=| exit=| trap=|: shrunk tape does not replay|pattern not unique, matches=|: opt exit|: opt output refused|: opt round trip differs|: opt run differs|: opt not at a fixed point| at seed |mutant opt load hoisted: |mutant opt check hoisted: |mutant opt merge ignores imm: |: ngrun exit|: ngrun stdout not empty|: ngrun stderr line differs|ngrun: step limit at |ngrun: access outside storage at |mutant ngrun rem MIN/-1: |mutant ngrun u64 chk.add: |mutant ngrun u64 chk.mul: |mutant ngrun chk.shl low side: |mutant ngrun conv low bound: |mutant ngrun chk.bounds e=0: |mutant ngrun narrow neg: |mutant ngrun depth cap: |mutant opt bce bound: |: opt counts differ, got |mutant ngrun step budget: |mutant opt convergent: |mutant ngrun float bitcast: |mutant ngrun float RTZ: |mutant ngrun f32 FMA: |mutant ngrun f64 FMA: |mutant ngrun unsigned signed conv: |mutant ngrun f32 widened FMA: |mutant ngrun f32 RTZ predecessor: |mutant ngrun path refusal class: |mutant ngrun min/max one quiet NaN: |mutant ngrun min/max signaling NaN: |mutant ngrun min/max two NaNs: |mutant ngrun min signed zero: |mutant ngrun pool stored byte: |mutant ngrun pool zero tail: |mutant ngrun pool moved base: |: unexpected exit|: missing or wrong benchmark output|: expected a decimal exit status from 0 through 255|: wrong fixture stdout|"
 note the ngrun float mutants 20..26 (main's 15..21, numbered after the opt mutants since ham/ng-opt-phi-2 merged
 note main 82e536e1; q_fp/q_fr patterns, lengths may differ; each also runs the native float or intcv oracle):
 note 20 float bitcast sign erased, 21 RTZ refused, 22 f32 FMA unfused, 23 f64 FMA unfused, 24 unsigned-to-signed
@@ -131,6 +132,7 @@ note mutant 19: LICM may move shfl (dropped from op_canh's convergent list; o-sh
 text q_mv0 "eq op 44 eq op 45 or"
 text q_mv1 "eq op 44 eq op 44 or"
 text q_om "@ng opt\n@ng opt-count\n"
+text q_oh "opt fns="
 note the fixed-point tail of a second `@ng opt-count`, from phi= on (PHI's count comes right before bce=)
 text q_fx " phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0\n"
 note the ngrun mutants 9..16 (review of f73dc66d, P3-3), the i-th pattern of q_np to the i-th of q_nr (fields
@@ -142,6 +144,9 @@ text q_np "if eq b sub ulong 0 1\nret 0\n|\nret lt r a\n|\nret ne div r a b\n|\n
 text q_nr "if eq b sub ulong 0 1\nret a\n|\nret lt r r\n|\nret gt and a 0 a\n|\nif lt sa add mn 00\n|lo = sub neg hi 0.0\n|ret or lt x 0 or gt b n gt x sub n b\n|ret add 000 sub ulong 0 a\n|if ge d 70000\n|if gt get r_s 6 get r_s 5\n|"
 note the step budget of N cases
 text q_stp "1000000"
+note Small negative controls built as scratch ref. Never overwrite the pinned interpreter.
+text q_refuse "fn main to int\nret 125\nend\n"
+text q_blank "fn main to int\nret 0\nend\n"
 note the IR.md s11 class names of exits 10..30, in order (the gate's own copy)
 text q_cn "MAGIC VERSION TRUNCATED NONCANONICAL TRAILING UNKNOWN_OP TYPE USE_BEFORE_DEF DOMINANCE BLOCK_ARITY UNTERMINATED CHECK_CODE EFFECT LIMIT REF UNCHECKED UNREACHABLE IO TOKEN FACT ENTRY "
 text q_irc "@ng ir-copy\n"
@@ -165,7 +170,6 @@ global q_cl uint 32
 global q_fk ulong 256
 global q_ex uchar 4096
 global q_ma uchar 128
-global q_un uchar 65536
 global q_mb uchar 128
 note q_n: 0 path length, 1 omc length, 2 scratch length (with '/'), 3 argv bytes, 4 argc,
 note 5 b1 length, 6 b2 length, 7 cases length, 8 cases cursor, 9 out length, 10 cases run,
@@ -419,16 +423,17 @@ gt_apa
 end
 note run the argument list with stdin, stdout, stderr fds; the exit code, 256 + signal byte otherwise
 fn gt_spawn fi int fo int fe int to ulong
+ret gt_join gt_launch fi fo fe
+end
+note Close the parent's descriptors on every path. A failed launch has no child to wait for.
+fn gt_launch fi int fo int fe int to long
 if or lt fi 0 or lt fo 0 lt fe 0
 gt_fclo fi
 gt_fclo fo
 gt_fclo fe
-ret 512
+ret -1
 end
 pid = fork
-if lt pid 0
-exit 2
-end
 if eq pid 0
 gt_redir fi 0
 gt_redir fo 1
@@ -444,9 +449,18 @@ end
 gt_fclo fi
 gt_fclo fo
 gt_fclo fe
+ret pid
+end
+fn gt_join pid long to ulong
+if le pid 0
+ret 512
+end
 r = waitpid int pid q_stb 0 len q_stb 0
+while eq r -4 bound 64
+r = waitpid int pid q_stb 0 len q_stb 0
+end
 if ne r pid
-exit 2
+ret 512
 end
 x = ulong get q_stb 0
 if ne x 0
@@ -499,12 +513,6 @@ for j ulong m bound 16777216
 put q_b1 add n j get q_b2 j
 end
 total = add n m
-if ne get q_n 20 0
-if not gt_mutate total
-ret false
-end
-total = get q_n 5
-end
 gt_ps 19
 if not gt_spill total
 ret false
@@ -855,22 +863,25 @@ fn gt_tools to bool
 if not gt_build 6 7 1
 ret false
 end
-if not gt_build 6 8 2
+if not gt_pinned 2
 ret false
 end
-if not gt_build 9 10 3
+if not gt_pinned 3
 ret false
 end
-if not gt_build 9 11 4
+if not gt_pinned 4
 ret false
 end
-if not gt_build 30 32 31
+if not gt_pinned 31
 ret false
 end
-if not gt_build 30 38 37
+if not gt_pinned 37
 ret false
 end
-note ng through ngbuild: ngbuild build OMC seed/ng/ng.units SCRATCH/ng
+ret gt_pinned 5
+end
+note ngbuild build OMC seed/ng/<tool>.units SCRATCH/<tool> also saves the checked <tool>.src
+fn gt_pinned tool ulong to bool
 gt_aclr
 gt_ps 1
 gt_apa
@@ -880,11 +891,13 @@ for j ulong get q_n 1 bound 4096
 gt_pc ulong get q_omc j
 end
 gt_apa
-gt_pr 12
+gt_pr tool
+gt_pw 71
 gt_apa
-gt_ps 5
+gt_ps tool
 gt_apa
-gt_pr 12
+gt_pr tool
+gt_pw 71
 fi = gt_rdonly
 gt_ps 20
 fo = gt_wronly
@@ -1455,6 +1468,9 @@ end
 note run scratch tool t with the one argument scratch word i, stdin the same file, stdout and stderr
 note to scratch words o and e; its exit code (gt_spawn)
 fn gt_run t ulong i ulong o ulong e ulong to ulong
+ret gt_join gt_start t i o e
+end
+fn gt_start t ulong i ulong o ulong e ulong to long
 gt_ps i
 fi = gt_rdonly
 gt_aclr
@@ -1466,7 +1482,7 @@ gt_ps o
 fo = gt_wronly
 gt_ps e
 fe = gt_wronly
-ret gt_spawn fi fo fe
+ret gt_launch fi fo fe
 end
 note R NAME: NAME.oir assembled, accepted by ngcheck and run by ngrun; NAME.om compiled by OMC and run;
 note exit status, stdout and stderr must be equal (D9 differential)
@@ -1489,7 +1505,7 @@ ret
 end
 x = gt_run 31 23 20 21
 y = gt_run 34 23 35 36
-if ne x y
+if or ge x 256 ne x y
 gt_fail 87
 if eq get q_n 14 0
 gt_num x
@@ -1508,15 +1524,33 @@ gt_fail0 90
 end
 end
 note ---- the optimizer (seed/ng/src/opt.om through ng's `@ng opt` and `@ng opt-count`) ------------------
-note O NAME, L NAME: fixture seed/ng/tests/opt/NAME.oir assembled into scratch rbin, then gt_oone, then the
+note O NAME EXIT STDOUT or L NAME: fixture seed/ng/tests/opt/NAME.oir assembled into scratch rbin, then gt_oone, then the
 note row "ok O NAME fns=.. loops=.. inloop=A->B hoisted=.. merged=.. rotated=.. preheaders=.." of
 note `@ng opt-count` on it. L marks a long-running unit: skipped under a mutant.
-fn gt_ocase k ulong to void
-if and eq k 76 ne get q_n 14 0
-ret
+fn gt_status k ulong to bool
+put q_n 15 0
+if eq k 76
+ret true
 end
+gt_skip
+first = get q_n 8
+code = gt_dec
+if or eq get q_n 17 0 gt code 255
+ret false
+end
+if and ne gt_pk 32 ne gt_pk 10
+ret false
+end
+put q_n 15 code
+ret le sub get q_n 8 first 3
+end
+fn gt_ocase k ulong runner ulong to void
 a = gt_name
 b = get q_n 19
+if not gt_status k
+gt_fail0 152
+ret
+end
 gt_pclr
 gt_pw 0
 gt_pw 46
@@ -1529,9 +1563,21 @@ if ne x 0
 gt_failv 4 x
 ret
 end
-if not gt_oone 0 eq k 76
+if not gt_oone 0 eq k 76 runner
 ret
 end
+if eq k 76
+if not gt_golden a b
+gt_fail0 151
+ret
+end
+else
+if not gt_oout
+gt_fail0 153
+ret
+end
+end
+row = get q_n 8
 if not gt_omode 39 1
 gt_fail0 109
 ret
@@ -1543,14 +1589,68 @@ if or ne x 0 not gt_slurp 2
 gt_fail0 109
 ret
 end
-gt_orpr
+gt_orpr row
+end
+note The two runs agreed. Consume the required stdout field, '-' or exact lowercase hex.
+fn gt_oout to bool
+gt_skip
+gt_ps 35
+if not gt_slurp 2
+ret false
+end
+n = get q_n 6
+if gt n 128
+ret false
+end
+if eq n 0
+if ne gt_pk 45
+ret false
+end
+gt_adv
+end
+for j ulong n bound 128
+x = ulong get q_b2 j
+if ne gt_pk ulong get q_hex shr x 4
+ret false
+end
+gt_adv
+if ne gt_pk ulong get q_hex and x 15
+ret false
+end
+gt_adv
+end
+ret or eq gt_pk 32 eq gt_pk 10
+end
+note Both stdout streams matched. Compare one with the independent, nonempty benchmark answer.
+fn gt_golden a ulong b ulong to bool
+gt_pr 73
+for j ulong sub b a bound 256
+gt_pc ulong get q_cs add a j
+end
+gt_pw 74
+if not gt_slurp 1
+ret false
+end
+if eq get q_n 5 0
+ret false
+end
+gt_ps 35
+if not gt_slurp 2
+ret false
+end
+ret gt_same
 end
 note the opt-count row in q_b2 against the case line: "ok O NAME" and the row, or the failure with the row got;
 note under a mutant only the failure is counted (silent), so a mutant that changes what a pass does is seen
-fn gt_orpr to void
-if not gt_orow
+fn gt_orpr row ulong to void
+if not gt_orow row
 gt_fail 132
 if eq get q_n 14 0
+n = get q_n 6
+if or le n 4 gt n 4096
+gt_nl
+ret
+end
 for j ulong sub get q_n 6 4 bound 4096
 gt_c ulong get q_b2 add j 4
 end
@@ -1569,22 +1669,26 @@ for j ulong sub get q_n 6 3 bound 4096
 gt_c ulong get q_b2 add j 3
 end
 end
-note the case line after NAME (nothing, or the expected " fns=.. preheaders=..") equals the `@ng opt-count`
-note row in q_b2 after its "opt"
-fn gt_orow to bool
-p = get q_n 19
-z = get q_n 7
-if ge p z
-ret true
-end
-if eq get q_cs p 10
-ret true
-end
+note A count report starts with the full prefix and ends with a newline.
+fn gt_ohead to bool
 n = get q_n 6
-if lt n 4
+if or le n len q_oh gt n 4096
 ret false
 end
-m = sub n 4
+for j ulong len q_oh
+if ne get q_b2 j get q_oh j
+ret false
+end
+end
+ret eq get q_b2 sub n 1 10
+end
+note Require the complete row after the expected result, including every optimizer count.
+fn gt_orow p ulong to bool
+if not gt_ohead
+ret false
+end
+z = get q_n 7
+m = sub get q_n 6 4
 if gt add p m z
 ret false
 end
@@ -1602,8 +1706,11 @@ note the optimizer on the unit in scratch rbin (s its seed, 0 for a fixture): ng
 note `@ng opt` (obin) exits 0, stderr empty; ngcheck's whole ACCEPT line on obin; ngas(ngdis(obin)) ==
 note obin; ngrun after equal (gt_osame; ck: an L kernel, whose stderr is its clock line); `@ng opt-count` on
 note obin reports a fixed point (gt_ofix)
-fn gt_oone s ulong ck bool to bool
-xb = gt_run 31 39 35 36
+fn gt_oone s ulong ck bool runner ulong to bool
+xb = ulong 0
+if not ck
+xb = gt_run runner 39 35 36
+end
 if not gt_omode 39 0
 gt_ofail 109 s
 ret false
@@ -1623,9 +1730,22 @@ if or ne x 0 not gt_fcmp 47 49
 gt_ofail 111 s
 ret false
 end
-xa = gt_run 31 47 20 21
+note Only the long, independent benchmarks can overlap. Both files are now complete and
+note each child has its own input, output and error file. Always wait for both children.
+pid = long 0
+if ck
+pid = gt_start runner 39 35 36
+end
+xa = gt_run runner 47 20 21
+if ck
+xb = gt_join pid
+end
 if not gt_osame xb xa ck
 gt_ofail 112 s
+ret false
+end
+if and eq s 0 ne xb get q_n 15
+gt_failv 150 xb
 ret false
 end
 if not gt_omode 47 1
@@ -1707,17 +1827,17 @@ gt_ps 53
 ret gt_spill t
 end
 note runs before (exit xb, rout, rerr) and after (exit xa, out, err) are equal: exits, stdout bytes, and
-note stderr bytes; for an L kernel (ck) one decimal line on each side also counts as equal (its elapsed-time
-note clock), so a changed decimal stderr line of a Q unit or an O fixture is a difference (bay 4 P3-5)
+note stderr must be empty, except that an L kernel may write one elapsed-time line on each side.
+note A matched pair of child signals, missing streams or diagnostics is never a successful run.
 fn gt_osame xb ulong xa ulong ck bool to bool
-if ne xb xa
+if or ge xb 256 ne xb xa
 ret false
 end
 if not gt_fcmp 35 20
 ret false
 end
-if gt_fcmp 36 21
-ret true
+if gt_nil 36
+ret gt_nil 21
 end
 if not ck
 ret false
@@ -1734,7 +1854,7 @@ if not gt_slurp 2
 ret false
 end
 n = get q_n 6
-if lt n 2
+if or lt n 2 gt n 65
 ret false
 end
 if ne get q_b2 sub n 1 10
@@ -1754,6 +1874,9 @@ gt_ps 50
 if not gt_slurp 2
 ret false
 end
+if not gt_ohead
+ret false
+end
 n = get q_n 6
 k = len q_fx
 if lt n k
@@ -1766,63 +1889,24 @@ end
 end
 ret true
 end
-note build ng (scratch ng) from the units listed in seed/ng/ng.units, in order, with mutant q_n 20 applied
-note (gt_mutate) when one is set
-fn gt_bng to bool
-gt_pr 12
-fd = gt_rdonly
-if lt fd 0
+note Always mutate a fresh copy of the exact source ngbuild compiled. Keep <tool>.src intact
+note for the clean rebuild after each mutant, even when a unit is added or reordered.
+fn gt_variant tool ulong to bool
+gt_ps tool
+gt_pw 72
+if not gt_slurp 1
 ret false
 end
-k = read fd q_un 0 len q_un
-r = fclose fd
-if le k 0
-ret false
-end
-put q_n 5 0
-s = ulong 0
-for p ulong ulong k bound 65536
-if eq get q_un p 10
-if not gt_bunit s p
-ret false
-end
-s = add p 1
-end
-end
-n = get q_n 5
 if ne get q_n 20 0
-if not gt_mutate n
+if not gt_mutate get q_n 5
 ret false
 end
 end
 gt_ps 19
-if not gt_spill n
+if not gt_spill get q_n 5
 ret false
 end
-ret gt_bodyb 5
-end
-note append the unit of the ng.units line q_un[s, e) ("HEX PATH", the path from the repository root) to b1
-fn gt_bunit s ulong e ulong to bool
-if lt e add s 66
-ret false
-end
-gt_pclr
-for j ulong sub e add s 65 bound 4096
-gt_pc ulong get q_un add add s 65 j
-end
-if not gt_slurp 2
-ret false
-end
-n = get q_n 5
-m = get q_n 6
-if gt add n m len q_b1
-ret false
-end
-for j ulong m bound 16777216
-put q_b1 add n j get q_b2 j
-end
-put q_n 5 add n m
-ret true
+ret gt_bodyb tool
 end
 note N NAME EXIT OFF: NAME.oir assembled and run by `ngrun FILE 1000000`: exit EXIT, empty stdout, and an
 note empty stderr, or for EXIT 124 (step limit) and 126 (access outside storage) the exact line naming OFF
@@ -1888,7 +1972,10 @@ gt_ncase
 ret
 end
 if or eq k 79 eq k 76
-gt_ocase k
+if and eq k 76 ne get q_n 14 0
+ret
+end
+gt_ocase k 31
 ret
 end
 if eq k 81
@@ -1992,7 +2079,7 @@ end
 if not gt_qrun s
 ret false
 end
-ret gt_oone s false
+ret gt_oone s false 31
 end
 note the unit in scratch word w: ngdis gives its text (scratch rtxt) and ngcheck the whole ACCEPT line with
 note the counts of that text (gt_tcount, gt_witok); ngcheck exit 28 (TOKEN) is the ngrand mutant's check
@@ -2335,7 +2422,7 @@ gt_gs 67
 end
 gt_gs 70
 end
-note read up to m bytes of fd into b1 (k 1) or b2 (k 2); the count (short only at end of file)
+note Read up to m bytes into b1 (k 1) or b2 (k 2). A short count means EOF and m+1 means a read error.
 fn gt_rdn fd int k ulong m ulong to ulong
 n = ulong 0
 while lt n m bound 1048577
@@ -2345,7 +2432,10 @@ x = read fd q_b1 n sub m n
 else
 x = read fd q_b2 n sub m n
 end
-if le x 0
+if lt x 0
+ret add m 1
+end
+if eq x 0
 ret n
 end
 n = add n ulong x
@@ -2363,7 +2453,7 @@ dn = false
 while and ok not dn bound 4096
 a = gt_rdn f1 1 1048576
 b = gt_rdn f2 2 1048576
-if ne a b
+if or gt a 1048576 ne a b
 ok = false
 else
 if eq a 0
@@ -2374,7 +2464,7 @@ end
 end
 gt_fclo f1
 gt_fclo f2
-ret ok
+ret and ok dn
 end
 fn gt_eqn n ulong to bool
 for j ulong n bound 1048576
@@ -2515,13 +2605,33 @@ gt_eol
 ret true
 end
 note ---- negative controls of the gate ----------------------------------------------------------------
-note run the first T line of cases again with a broken expectation (mode 1 exit + 1, mode 2 offset + 1,
-note mode 3 a round-trip text the fixture does not equal); the case must fail
+note A control only succeeds if it trips the intended check. Build or setup failures do not count.
 fn gt_ctl md ulong to void
 gt_fkclr
 put q_n 14 1
 put q_n 12 0
 put q_n 8 0
+if le md 3
+gt_tctl md
+else
+if eq md 6
+gt_octl
+else
+gt_lctl md
+end
+end
+put q_n 14 0
+if eq get q_fk gt_ctlm md 0
+put q_n 11 add get q_n 11 1
+gt_say 0
+gt_say 14
+gt_num md
+gt_say 85
+gt_nl
+end
+end
+note Run the T fixtures with a broken expectation (1 exit + 1, 2 offset + 1, 3 wrong text).
+fn gt_tctl md ulong to void
 while ne gt_pk 84 bound 1048576
 gt_eol
 end
@@ -2542,18 +2652,71 @@ end
 if eq md 3
 gt_ctl3 a b
 end
-put q_n 14 0
-if eq get q_fk gt_ctlm md 0
-put q_n 11 add get q_n 11 1
-gt_say 0
-gt_say 14
-gt_num md
-gt_say 85
-gt_nl
+end
+note Run the first L through the actual optimizer and result checks, using a broken runner
+note both times. Mode 4 refuses both inputs. Mode 5 exits successfully without running either.
+fn gt_lctl md ulong to void
+while and lt get q_n 8 get q_n 7 ne gt_pk 76 bound 65536
+gt_eol
+end
+if ne gt_pk 76
+ret
+end
+put q_n 13 get q_n 8
+gt_adv
+n = len q_blank
+if eq md 4
+n = len q_refuse
+for j ulong n bound 64
+put q_b1 j get q_refuse j
+end
+else
+for j ulong n bound 64
+put q_b1 j get q_blank j
 end
 end
-note the check each control must trip: 1 ngcheck exit, 2 refusal line, 3 round trip text
+gt_ps 19
+if not gt_spill n
+ret
+end
+if gt_bodyb 34
+gt_ocase 76 34
+end
+end
+note A broken stdout expectation in the first O case must be noticed even when both runs agree.
+fn gt_octl to void
+while and lt get q_n 8 get q_n 7 ne gt_pk 79 bound 65536
+gt_eol
+end
+if ne gt_pk 79
+ret
+end
+put q_n 13 get q_n 8
+gt_adv
+start = get q_n 8
+a = gt_name
+if not gt_status 79
+ret
+end
+gt_skip
+p = get q_n 8
+if eq gt_pk 10
+ret
+end
+save = get q_cs p
+put q_cs p 33
+put q_n 8 start
+gt_ocase 79 31
+put q_cs p save
+end
+note 1 ngcheck exit, 2 refusal line, 3 round trip text, 4 benchmark exit, 5 benchmark answer, 6 O stdout
 fn gt_ctlm md ulong to ulong
+if eq md 6
+ret 153
+end
+if ge md 4
+ret add 150 sub md 4
+end
 if eq md 1
 ret 7
 end
@@ -3170,27 +3333,27 @@ gt_nl
 end
 fn gt_mbuild id ulong to bool
 if ge id 20
-ret gt_build 30 32 31
+ret gt_variant 31
 end
 if eq id 18
-ret gt_build 30 32 31
+ret gt_variant 31
 end
 if ge id 17
-ret gt_bng
+ret gt_variant 5
 end
 if ge id 9
-ret gt_build 30 32 31
+ret gt_variant 31
 end
 if ge id 6
-ret gt_bng
+ret gt_variant 5
 end
 if eq id 4
-ret gt_build 30 32 31
+ret gt_variant 31
 end
 if eq id 5
-ret gt_build 30 38 37
+ret gt_variant 37
 end
-ret gt_build 6 8 2
+ret gt_variant 2
 end
 fn gt_mlab id ulong to ulong
 if ge id 27
@@ -3267,7 +3430,7 @@ end
 note ---- PART (ham/ngrun-gate-part) --------------------------------------------------------------
 note gate-ir OMC SCRATCH N/K runs part N of K (1 <= N <= K <= 64). The full gate is one ordered walk of
 note items: the ngcheck table, the bad pin, each case line that is not a comment or blank line, the
-note float, intcv, host table and host policy groups, the three negative controls and the 31 mutants.
+note float, intcv, host table and host policy groups, the six negative controls and the 34 mutants.
 note A part runs item i (0-based) only when rem i K + 1 = N; the tools are built in every part, and a
 note mutant still reruns every case. A part ends "NGIRGATE PASS part=N/K items=I cases=C" (exit 0) or
 note the FAIL line followed by " part=N/K" (exit 1).
@@ -3540,12 +3703,16 @@ fd = gt_rdonly
 if lt fd 0
 ret 2
 end
-k = read fd q_cs 0 len q_cs
+note Never plan or run only a prefix of the case list after a short read or overflow.
+k = gt_rdn fd 1 add len q_cs 1
 r = fclose fd
-if le k 0
+if or eq k 0 gt k len q_cs
 ret 2
 end
-put q_n 7 ulong k
+for j ulong k bound 1048576
+put q_cs j get q_b1 j
+end
+put q_n 7 k
 if gt_sel true
 gt_badpin
 end
@@ -3564,7 +3731,7 @@ end
 if gt_sel true
 gt_hosts
 end
-for md ulong 3
+for md ulong 6
 if gt_sel false
 gt_ctl add md 1
 end

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/rv64/rv64_lib.om: Pure Seeded OM-2 RISC-V 64 backend for unified omc.
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed rv_ / RV_, locals u_*).
@@ -33,6 +33,7 @@ const RV_R_A0 ulong 10
 const RV_R_A7 ulong 17
 const RV_R_T3 ulong 28
 const RV_R_T4 ulong 29
+const RV_R_T5 ulong 30
 const RV_R_T6 ulong 31
 
 note Public dynamic I/O buffers matching @portable-emit contract
@@ -42,9 +43,18 @@ global rv_out uchar *
 global rv_out_len ulong 1
 global rv_last_err ulong 1
 global rv_allow_rec ulong 1
-note Private Linux source capture only. Public OSC1IR never admits FMADD.
-global rv_allow_fma ulong 1
+note Only the Linux source compiler exchanges these operations. The
+note standalone OSC1IR reader and public wire formats never enable them.
+global rv_allow_math ulong 1
 const RV_OP_FMA ulong 34
+const RV_OP_SQRT ulong 35
+const RV_OP_ABS ulong 36
+const RV_OP_MIN ulong 37
+const RV_OP_MAX ulong 38
+const RV_NAN_BINARY ulong 0
+const RV_NAN_FMA ulong 1
+const RV_NAN_CAST ulong 2
+global rv_nan_pc ulong 6
 
 note Compact state slots. The public IR cap stays at 32. The private
 note omgc program can include up to 128 functions with internal helpers.
@@ -472,6 +482,20 @@ end
 
 note ---- OSC IR v1 instruction decoder & validator ----
 
+note Use the same operand count when writing, checking and linking private IR.
+fn rv_math_arity u_op ulong to ulong
+  if eq u_op RV_OP_FMA
+    ret 3
+  end
+  if or eq u_op RV_OP_SQRT eq u_op RV_OP_ABS
+    ret 1
+  end
+  if or eq u_op RV_OP_MIN eq u_op RV_OP_MAX
+    ret 2
+  end
+  ret 0
+end
+
 fn rv_dec_insn u_i ulong u_fi ulong to void
   u_o = rv_rd 1
   if ne get rv_last_err 0 0
@@ -504,12 +528,17 @@ fn rv_dec_insn u_i ulong u_fi ulong to void
     put rv_arg0 u_i rv_vr
     ret
   end
-  if and eq u_o RV_OP_FMA and eq get rv_st 14 7 eq get rv_allow_fma 0 1
+  u_arity = rv_math_arity u_o
+  if and ne u_arity 0 and eq get rv_st 14 7 eq get rv_allow_math 0 1
     put rv_dest u_i rv_vr
     put rv_arg0 u_i rv_vr
-    put rv_arg1 u_i rv_vr
-    note The addend is a register index, never a literal.
-    put rv_immed u_i rv_vr
+    if ge u_arity 2
+      put rv_arg1 u_i rv_vr
+    end
+    if eq u_arity 3
+      note The addend is a register index, never a literal.
+      put rv_immed u_i rv_vr
+    end
     ret
   end
   if or eq u_o 2 eq u_o 6
@@ -696,10 +725,15 @@ fn rv_chk_insn u_i ulong u_fi ulong to void
   if eq u_o 32
     rv_need and ge u_t 2 eq rv_width u_t rv_width u_u
   end
-  if eq u_o RV_OP_FMA
+  u_arity = rv_math_arity u_o
+  if ne u_arity 0
     rv_need and rv_isflt u_t eq u_t u_u
-    rv_need eq u_t get rv_types u_b
-    rv_need eq u_t get rv_types get rv_immed u_i
+    if ge u_arity 2
+      rv_need eq u_t get rv_types u_b
+    end
+    if eq u_arity 3
+      rv_need eq u_t get rv_types get rv_immed u_i
+    end
   end
   if eq u_o 14
     rv_need eq u_t 1
@@ -887,10 +921,15 @@ fn rv_transfer u_b ulong u_ver bool to void
       if or eq u_o 3 eq u_o 5
         rv_use get rv_arg1 u_i
       end
-      if eq u_o RV_OP_FMA
+      u_arity = rv_math_arity u_o
+      if ne u_arity 0
         rv_use get rv_arg0 u_i
-        rv_use get rv_arg1 u_i
-        rv_use get rv_immed u_i
+        if ge u_arity 2
+          rv_use get rv_arg1 u_i
+        end
+        if eq u_arity 3
+          rv_use get rv_immed u_i
+        end
       end
       if or eq u_o 14 eq u_o 15
         rv_use get rv_arg0 u_i
@@ -1469,19 +1508,167 @@ fn rv_add_fix u_at ulong u_blk ulong to void
 end
 
 note All vregs and call arguments carry scalar bits in integer slots. Only
-note ft0 through ft2 are live inside a floating operation. FMV.W.X NaN-boxes
+note ft0 through ft3 are live inside a floating operation. FMV.W.X NaN-boxes
 note single precision and FMV.X.W sign-extends it, so clear the upper word.
 fn rv_fget u_v ulong u_ft ulong u_fmt ulong to void
   rv_ld_vreg RV_R_T0 u_v
   rv_emit rv_enc_r add 0x78 u_fmt 0 RV_R_T0 0 u_ft 0x53
 end
 
-fn rv_fput u_d ulong u_fmt ulong to void
-  rv_emit rv_enc_r add 0x70 u_fmt 0 0 0 RV_R_T2 0x53
+fn rv_store_float_bits u_d ulong u_fmt ulong to void
   if eq u_fmt 0
     rv_norm_u RV_R_T2 13
   end
   rv_st_vreg u_d RV_R_T2
+end
+
+fn rv_fput u_d ulong u_fmt ulong to void
+  rv_emit rv_enc_r add 0x70 u_fmt 0 0 0 RV_R_T2 0x53
+  rv_store_float_bits u_d u_fmt
+end
+
+note RISC-V arithmetic canonicalizes NaNs. Preserve them as in xfnans and
+note usf_special: quiet the selected input without losing its sign or payload.
+note Six shared entries cover the three operation families at two precisions.
+fn rv_reset_nan to void
+  for u_k ulong 6
+    put rv_nan_pc u_k 0
+  end
+end
+
+note A class is one-hot. Bit 8 selects signaling, bit 9 quiet. Earlier
+note operands win ties, so test the right source first, then the left.
+fn rv_nan_take u_fmt ulong u_ft ulong u_class ulong u_mask ulong to void
+  rv_emit rv_enc_i u_mask u_class 7 RV_R_T4 0x13
+  rv_emit rv_enc_b 8 RV_R_ZERO RV_R_T4 0
+  rv_emit rv_enc_r add 0x70 u_fmt 0 u_ft 0 RV_R_T2 0x53
+end
+
+fn rv_nan_pick u_fmt ulong u_fused bool u_mask ulong to void
+  rv_nan_take u_fmt 1 RV_R_T1 u_mask
+  rv_nan_take u_fmt 0 RV_R_T0 u_mask
+  if u_fused
+    rv_nan_take u_fmt 2 RV_R_T3 u_mask
+  end
+end
+
+fn rv_quiet_mask u_fmt ulong to void
+  rv_li RV_R_T4 0x400000
+  if eq u_fmt 1
+    rv_emit rv_enc_i 29 RV_R_T4 1 RV_R_T4 0x13
+  end
+end
+
+fn rv_nan_arith u_fmt ulong u_fused bool to void
+  u_code = add 0x70 u_fmt
+  rv_emit rv_enc_r u_code 0 0 1 RV_R_T0 0x53
+  rv_emit rv_enc_r u_code 0 1 1 RV_R_T1 0x53
+  if u_fused
+    rv_emit rv_enc_r u_code 0 2 1 RV_R_T3 0x53
+  end
+  rv_nan_pick u_fmt u_fused 512
+  if u_fused
+    note If the two factors are zero and infinity in either order, keep
+    note the default NaN unless a signaling operand has higher priority.
+    rv_emit rv_enc_r 0 RV_R_T1 RV_R_T0 6 RV_R_T4 0x33
+    rv_emit rv_enc_i 129 RV_R_T4 7 RV_R_T5 0x13
+    rv_emit rv_enc_b 16 RV_R_ZERO RV_R_T5 0
+    rv_emit rv_enc_i 24 RV_R_T4 7 RV_R_T4 0x13
+    rv_emit rv_enc_b 8 RV_R_ZERO RV_R_T4 0
+    rv_emit rv_enc_r u_code 0 3 0 RV_R_T2 0x53
+  end
+  rv_nan_pick u_fmt u_fused 256
+  rv_quiet_mask u_fmt
+  rv_emit rv_enc_r 0 RV_R_T4 RV_R_T2 6 RV_R_T2 0x33
+end
+
+note FCVT has already supplied the all-ones exponent and the quiet bit.
+note Align the source sign and high fraction bits with the new precision.
+fn rv_nan_convert u_fmt ulong to void
+  u_src = sub 1 u_fmt
+  rv_emit rv_enc_r add 0x70 u_src 0 0 0 RV_R_T0 0x53
+  u_in = ulong 63
+  u_out = ulong 31
+  u_left = ulong 12
+  u_right = ulong 41
+  if eq u_fmt 1
+    u_in = 31
+    u_out = 63
+    u_left = 41
+    u_right = 12
+  end
+  rv_emit rv_enc_i u_in RV_R_T0 5 RV_R_T1 0x13
+  rv_emit rv_enc_i u_out RV_R_T1 1 RV_R_T1 0x13
+  rv_emit rv_enc_i u_left RV_R_T0 1 RV_R_T0 0x13
+  rv_emit rv_enc_i u_right RV_R_T0 5 RV_R_T0 0x13
+  rv_emit rv_enc_r 0 RV_R_T1 RV_R_T2 6 RV_R_T2 0x33
+  rv_emit rv_enc_r 0 RV_R_T0 RV_R_T2 6 RV_R_T2 0x33
+end
+
+note ft3 is the rounded result. Its class is 512 only for a NaN. Use t6
+note as the local return register, after operand loads and before spills.
+note The first site embeds the helper behind a jump. Later sites reuse it.
+fn rv_nan_result u_d ulong u_fmt ulong u_kind ulong to void
+  u_code = add 0x70 u_fmt
+  rv_emit rv_enc_r u_code 0 3 0 RV_R_T2 0x53
+  rv_emit rv_enc_r u_code 0 3 1 RV_R_T3 0x53
+  rv_emit rv_enc_i 512 RV_R_T3 7 RV_R_T3 0x13
+  rv_emit rv_enc_b 8 RV_R_ZERO RV_R_T3 0
+  u_slot = add mul u_kind 2 u_fmt
+  u_at = get rv_nan_pc u_slot
+  if ne u_at 0
+    rv_emit_jal_to RV_R_T6 u_at
+  else
+    rv_emit rv_enc_j 8 RV_R_T6
+    u_skip = get rv_st 7
+    rv_emit 0
+    put rv_nan_pc u_slot get rv_st 7
+    if eq u_kind RV_NAN_CAST
+      rv_nan_convert u_fmt
+    else
+      rv_nan_arith u_fmt eq u_kind RV_NAN_FMA
+    end
+    rv_emit rv_enc_i 0 RV_R_T6 0 RV_R_ZERO 0x67
+    if ne get rv_last_err 0 0
+      ret
+    end
+    rv_patch_jal u_skip RV_R_ZERO get rv_st 7
+  end
+  rv_store_float_bits u_d u_fmt
+end
+
+note If a selected operand is a NaN, copy its bits and set the quiet bit.
+note The two instructions following BEQ are always one word each.
+fn rv_select_nan u_fmt ulong u_ft ulong u_flag ulong to void
+  rv_emit rv_enc_b 12 RV_R_ZERO u_flag 0
+  rv_emit rv_enc_r add 0x70 u_fmt 0 u_ft 0 RV_R_T2 0x53
+  rv_emit rv_enc_r 0 RV_R_T4 RV_R_T2 6 RV_R_T2 0x33
+end
+
+note FSQRT canonicalizes NaNs. FMIN/MAX prefer a number even over a
+note signaling NaN. Use the instruction result in ft2 for ordinary cases,
+note then restore the host language's payload and signaling priority.
+fn rv_math_result u_d ulong u_fmt ulong u_pair bool to void
+  u_class = add 0x70 u_fmt
+  rv_emit rv_enc_r u_class 0 2 0 RV_R_T2 0x53
+  rv_quiet_mask u_fmt
+  note FCLASS gives bit 8 for a signaling NaN and bit 9 for a quiet NaN.
+  rv_emit rv_enc_r u_class 0 0 1 RV_R_T0 0x53
+  if u_pair
+    rv_emit rv_enc_r u_class 0 1 1 RV_R_T1 0x53
+    rv_emit rv_enc_r 0 RV_R_T1 RV_R_T0 7 RV_R_T3 0x33
+    rv_emit rv_enc_i 512 RV_R_T3 7 RV_R_T3 0x13
+    rv_emit rv_enc_i 256 RV_R_T0 7 RV_R_T0 0x13
+    rv_emit rv_enc_r 0 RV_R_T3 RV_R_T0 6 RV_R_T0 0x33
+    rv_emit rv_enc_i 256 RV_R_T1 7 RV_R_T1 0x13
+    note Select the right signaling operand first. A left signaling NaN
+    note or two quiet NaNs select the left operand in the final step.
+    rv_select_nan u_fmt 1 RV_R_T1
+  else
+    rv_emit rv_enc_i 768 RV_R_T0 7 RV_R_T0 0x13
+  end
+  rv_select_nan u_fmt 0 RV_R_T0
+  rv_store_float_bits u_d u_fmt
 end
 
 fn rv_emit_bits u_i ulong to void
@@ -1565,7 +1752,9 @@ fn rv_emit_fcast u_i ulong to void
   u_fmt = sub u_u 13
   if rv_isflt u_t
     rv_fget u_a 0 sub u_t 13
-    rv_emit rv_enc_r add 0x20 u_fmt sub u_t 13 0 0 0 0x53
+    rv_emit rv_enc_r add 0x20 u_fmt sub u_t 13 0 0 3 0x53
+    rv_nan_result u_d u_fmt RV_NAN_CAST
+    ret
   else
     u_kind = ulong 3
     if rv_sgn u_t
@@ -1583,21 +1772,39 @@ fn rv_emit_float u_i ulong to void
   u_t = get rv_types u_a
   u_fmt = sub u_t 13
   u_o = get rv_ops u_i
-  if eq u_o 4
-    note Flip just the sign bit. Preserve NaN payloads and signed zero.
+  if or eq u_o 4 eq u_o RV_OP_ABS
+    note Negate flips the sign. Absolute value clears it. Neither operation
+    note rounds a signaling NaN or changes the payload.
     rv_ld_vreg RV_R_T0 u_a
-    rv_li RV_R_T1 shl ulong 1 sub rv_width u_t 1
-    rv_emit rv_enc_r 0 RV_R_T1 RV_R_T0 4 RV_R_T2 0x33
+    u_sign = shl ulong 1 sub rv_width u_t 1
+    if eq u_o RV_OP_ABS
+      rv_li RV_R_T1 sub u_sign 1
+      rv_emit rv_enc_r 0 RV_R_T1 RV_R_T0 7 RV_R_T2 0x33
+    else
+      rv_li RV_R_T1 u_sign
+      rv_emit rv_enc_r 0 RV_R_T1 RV_R_T0 4 RV_R_T2 0x33
+    end
     rv_st_vreg u_d RV_R_T2
     ret
   end
   rv_fget u_a 0 u_fmt
+  if eq u_o RV_OP_SQRT
+    note FSQRT.S/D, static RNE with rs2 fixed to zero.
+    rv_emit rv_enc_r add 0x2c u_fmt 0 0 0 2 0x53
+    rv_math_result u_d u_fmt false
+    ret
+  end
   rv_fget get rv_arg1 u_i 1 u_fmt
+  if or eq u_o RV_OP_MIN eq u_o RV_OP_MAX
+    rv_emit rv_enc_r add 0x14 u_fmt 1 0 sub u_o RV_OP_MIN 2 0x53
+    rv_math_result u_d u_fmt true
+    ret
+  end
   if eq u_o RV_OP_FMA
     rv_fget get rv_immed u_i 2 u_fmt
     note R4 combines rs3=ft2 and fmt in the high seven bits. Static RNE.
-    rv_emit rv_enc_r add shl ulong 2 2 u_fmt 1 0 0 0 0x43
-    rv_fput u_d u_fmt
+    rv_emit rv_enc_r add shl ulong 2 2 u_fmt 1 0 0 3 0x43
+    rv_nan_result u_d u_fmt RV_NAN_FMA
     ret
   end
   u_s = get rv_subs u_i
@@ -1608,8 +1815,8 @@ fn rv_emit_float u_i ulong to void
   end
   note ADD, SUB, MUL and DIV are consecutive OP-FP groups. Use static RNE.
   u_f7 = add mul sub u_s 1 4 u_fmt
-  rv_emit rv_enc_r u_f7 1 0 0 0 0x53
-  rv_fput u_d u_fmt
+  rv_emit rv_enc_r u_f7 1 0 0 3 0x53
+  rv_nan_result u_d u_fmt RV_NAN_BINARY
 end
 
 fn rv_emit_insn u_i ulong u_fi ulong to void
@@ -1631,7 +1838,7 @@ fn rv_emit_insn u_i ulong u_fi ulong to void
     rv_emit_bits u_i
     ret
   end
-  if or eq u_o RV_OP_FMA and ge u_o 3 le u_o 5
+  if or ne rv_math_arity u_o 0 and ge u_o 3 le u_o 5
     if rv_isflt get rv_types get rv_arg0 u_i
       rv_emit_float u_i
       ret
@@ -1845,6 +2052,7 @@ fn rv_run_bounded u_limit ulong to ulong
   put rv_st 0 0
   put rv_st 1 u_n
   put rv_st 7 0
+  rv_reset_nan
   if gt u_n RV_MAX_INPUT
     rv_refuse RV_ERR_CAPACITY
     ret get rv_last_err 0

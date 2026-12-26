@@ -1,0 +1,5 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+; A negative integer cannot outrank zero by unsigned reinterpretation.
+theorem MC.badUnsigned (Eq@1 PS.Z (MC.mixed Nat.zero PS.minusOne) PS.minusOne)
+  by exact (Eq.refl@1 PS.Z PS.minusOne)

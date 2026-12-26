@@ -1,0 +1,361 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Control flow is explicit. A branch names a label in the current
+note function. Preserve C case fallthrough and the distinct continue target
+note of a for loop. The work stack holds unfinished syntactic statements.
+const HL_LABEL ulong 1
+const HL_JUMP ulong 2
+const HL_FALSE ulong 3
+const HL_TRUE ulong 4
+const HL_SWITCH ulong 5
+const HL_EXPR ulong 6
+const HL_RETURN ulong 7
+const HL_LOCAL ulong 8
+const HL_ONE ulong 9
+const HL_SEQUENCE ulong 10
+const HL_IFEND ulong 11
+const HL_DOEND ulong 12
+const HL_RESTORE ulong 13
+const HL_SCOPE ulong 14
+
+fn hlrecord v ulong op1 ulong a ulong b ulong c ulong to void
+p = hvmore v 4
+hs p 0 op1
+hs p 1 a
+hs p 2 b
+hs p 3 c
+end
+
+fn hlout op1 ulong a ulong b ulong to void
+hlrecord get hr 19 op1 a b htpos
+end
+
+fn hlpush op1 ulong a ulong b ulong to void
+hlrecord get hr 20 op1 a b 0
+end
+
+fn hllabel to ulong
+i = add get hr 21 1
+put hr 21 i
+ret i
+end
+
+fn hlnamed t ulong to ulong
+v = get hr 22
+p = hg v 2
+lim = add p hn v
+while lt p lim bound 9223372036854775807
+if eq hg p 0 t
+ret hg p 1
+end
+p = add p 2
+end
+id = hllabel
+hpush v t
+hpush v id
+ret id
+end
+
+fn hlscope to void
+hlpush HL_SCOPE htscope get hr 14
+put hr 14 add get hr 14 1
+end
+
+fn hllocal to void
+flags = htflags
+base = htfull
+if htaccept 59
+ret
+end
+while true bound 9223372036854775807
+ty = htdeclarator base
+key = get hr 15
+if eq key 0
+hterror 174
+end
+if ne and flags HT_TYPEDEF 0
+r = htbind key ty HT_ALIAS 0 flags
+else
+if or ne and flags HT_EXTERN 0 eq htkind ty HT_FUNCTION
+r = htbind key ty HT_GLOBAL 0 HT_EXTERN
+else
+if ne and flags HT_STATIC 0
+r = htbind key ty HT_GLOBAL 0 HT_STATIC
+entry = hnew 8
+hzero entry 8
+hs entry 0 r
+hs r 6 entry
+hpush get hr 17 entry
+if htaccept 61
+hs entry 1 htpos
+hs entry 3 hiinit ty
+hs entry 2 htpos
+end
+else
+r = htbind key ty HT_LOCAL 0 0
+hpush get hr 26 r
+if htaccept 61
+hlout HL_LOCAL r hiinit ty
+end
+end
+end
+end
+if not htaccept 44
+break
+end
+end
+htwant 59
+end
+
+fn hlcond to ulong
+htwant 40
+n = heexpr 1
+htwant 41
+ret n
+end
+
+fn hlloops k ulong to void
+start1 = hllabel
+done1 = hllabel
+more = start1
+if eq k KW_FOR
+hlscope
+htwant 40
+if htisdecl
+hllocal
+else
+if ne htt 59
+hlout HL_EXPR heexpr 1 0
+end
+htwant 59
+end
+end
+hlrecord get hr 20 HL_RESTORE get hr 23 get hr 24 get hr 25
+hlpush HL_LABEL done1 0
+if eq k KW_SWITCH
+cases = hvec
+match1 = hlcond
+sw = hnew 2
+hs sw 0 cases
+hs sw 1 done1
+hlout HL_SWITCH match1 sw
+put hr 25 sw
+more = get hr 24
+else
+hlout HL_LABEL start1 0
+if eq k KW_DO
+more = hllabel
+hlpush HL_DOEND start1 0
+hlpush HL_LABEL more 0
+else
+hlpush HL_JUMP start1 0
+if eq k KW_FOR
+if ne htt 59
+hlout HL_FALSE heexpr 1 done1
+end
+htwant 59
+if ne htt 41
+hlpush HL_EXPR heexpr 1 0
+end
+htwant 41
+more = hllabel
+hlpush HL_LABEL more 0
+else
+hlout HL_FALSE hlcond done1
+end
+end
+end
+put hr 23 done1
+put hr 24 more
+hlpush HL_ONE 0 0
+end
+
+fn hlcase k ulong to void
+sw = get hr 25
+if eq sw 0
+hterror 175
+end
+lab = hllabel
+hlout HL_LABEL lab 0
+if eq k KW_CASE
+v = hg sw 0
+hpush v heexpr 2
+hpush v lab
+else
+hs sw 1 lab
+end
+htwant 58
+hlpush HL_ONE 0 0
+end
+
+fn hlone to void
+if htaccept 59
+ret
+end
+if htaccept 123
+hlscope
+hlpush HL_SEQUENCE 0 0
+ret
+end
+if and htid eq htpeek 58
+hlout HL_LABEL hlnamed httake 0
+htwant 58
+hlpush HL_ONE 0 0
+ret
+end
+if htisdecl
+hllocal
+ret
+end
+k = htk
+if or lt k KW_IF gt k KW_GOTO
+hlout HL_EXPR heexpr 1 0
+htwant 59
+ret
+end
+z = httake
+if eq k KW_IF
+other = hllabel
+hlout HL_FALSE hlcond other
+hlpush HL_IFEND other 0
+hlpush HL_ONE 0 0
+ret
+end
+if or or eq k KW_FOR eq k KW_WHILE or eq k KW_DO eq k KW_SWITCH
+hlloops k
+ret
+end
+if or eq k KW_CASE eq k KW_DEFAULT
+hlcase k
+ret
+end
+if eq k KW_RETURN
+n = ulong 0
+if ne htt 59
+n = heexpr 1
+end
+hlout HL_RETURN n 0
+htwant 59
+ret
+end
+lab = ulong 0
+if eq k KW_BREAK
+lab = get hr 23
+end
+if eq k KW_CONTINUE
+lab = get hr 24
+end
+if eq k KW_GOTO
+lab = hlnamed httake
+end
+if eq lab 0
+hterror 176
+end
+hlout HL_JUMP lab 0
+htwant 59
+end
+
+fn hlbody to void
+stack1 = get hr 20
+hlpush HL_ONE 0 0
+while gt hn stack1 0 bound 9223372036854775807
+j = sub hn stack1 4
+hs stack1 0 j
+p = add hg stack1 2 j
+op1 = hg p 0
+a = hg p 1
+b = hg p 2
+if lt op1 HL_ONE
+hlout op1 a b
+continue
+end
+if eq op1 HL_ONE
+hlone
+continue
+end
+if eq op1 HL_SEQUENCE
+if not htaccept 125
+hlpush HL_SEQUENCE 0 0
+hlpush HL_ONE 0 0
+end
+continue
+end
+if eq op1 HL_IFEND
+if eq htk KW_ELSE
+z = httake
+lab = hllabel
+hlout HL_JUMP lab 0
+hlpush HL_LABEL lab 0
+hlpush HL_ONE 0 0
+end
+hlout HL_LABEL a 0
+continue
+end
+if eq op1 HL_DOEND
+if ne htk KW_WHILE
+hterror 177
+end
+z = httake
+hlout HL_TRUE hlcond a
+htwant 59
+continue
+end
+if eq op1 HL_RESTORE
+put hr 23 a
+put hr 24 b
+put hr 25 hg p 3
+continue
+end
+if eq op1 HL_SCOPE
+htleave a
+put hr 14 b
+continue
+end
+hterror 178
+end
+end
+
+fn hlfunction e ulong ty ulong to void
+params = htparams ty
+mark = htscope
+put hr 18 e
+put hr 19 hvec
+put hr 20 hvec
+put hr 21 0
+put hr 22 hvec
+put hr 23 0
+put hr 24 0
+put hr 25 0
+put hr 26 hvec
+hs e 3 get hr 19
+hs e 4 get hr 26
+put hr 14 1
+j = ulong 0
+while lt j hn params bound 8192
+key = ha params j
+paramty = ha params add j 1
+r = htbind key paramty HT_LOCAL 0 0
+hpush get hr 26 r
+j = add j 2
+end
+htset hg e 1
+hlbody
+hlout HL_RETURN 0 0
+if ne htpos hg e 2
+hterror 179
+end
+hs e 5 get hr 21
+htleave mark
+put hr 14 0
+end
+
+fn hlall entries ulong to void
+put hr 17 entries
+for i ulong hn entries bound 9223372036854775807
+e = ha entries i
+ty = hg hg e 0 1
+if and ne hg e 1 0 eq htkind ty HT_FUNCTION
+hlfunction e ty
+end
+end
+end

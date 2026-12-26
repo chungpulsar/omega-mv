@@ -1,0 +1,269 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Read a declarator from its identifier outward, then apply the
+note collected pointer, array and function constructors in reverse.
+fn htdeclarator base ulong to ulong
+stack1 = hvec
+mods = hvec
+sym = ulong 0
+while true bound 4096
+stars = ulong 0
+while true bound 4096
+if htaccept 42
+stars = add stars 1
+continue
+end
+if not htqual htk
+break
+end
+x = httake
+end
+hpush stack1 stars
+if and eq htt 40 or eq htpeek 42 eq htpeek 40
+x = httake
+continue
+end
+if htid
+sym = httake
+end
+break
+end
+while gt hn stack1 0 bound 4096
+while or eq htt 91 eq htt 40 bound 4096
+if htaccept 91
+n = ulong 0
+if ne htt 93
+n = hteval
+end
+htwant 93
+hpush mods HT_ARRAY
+hpush mods n
+else
+hpush mods HT_FUNCTION
+hpush mods add htpos 4
+htskipgroup 40 41
+end
+end
+stars = hpop stack1
+for j ulong stars bound 4096
+hpush mods HT_PTR
+hpush mods 0
+end
+if gt hn stack1 0
+htwant 41
+end
+end
+put hr 15 sym
+ret htapplymods base mods
+end
+
+fn htapplymods base ulong mods ulong to ulong
+ty = base
+while gt hn mods 0 bound 4096
+val = hpop mods
+kind = hpop mods
+if eq kind HT_PTR
+ty = htptr ty
+end
+if eq kind HT_ARRAY
+ty = htarray ty val
+end
+if eq kind HT_FUNCTION
+ty = httype HT_FUNCTION 1 1 ty
+hs ty 6 val
+end
+end
+ret ty
+end
+
+fn htfield agg ulong name1 ulong ty ulong to void
+size1 = htsize ty
+al = htal ty
+if gt al htal agg
+hs agg 2 al
+end
+offset = ulong 0
+if eq htkind agg HT_STRUCT
+offset = htalign htsize agg al
+end
+if gt add offset size1 htsize agg
+hs agg 1 add offset size1
+end
+fields = hg agg 5
+r = hvmore fields 3
+hs r 0 name1
+hs r 1 ty
+hs r 2 offset
+end
+
+fn htfields agg ulong ty ulong to void
+if htaccept 59
+if or eq htkind ty HT_STRUCT eq htkind ty HT_UNION
+htfield agg 0 ty
+end
+ret
+end
+while true bound 9223372036854775807
+member = htdeclarator ty
+key = get hr 15
+if eq key 0
+hterror 157
+end
+htfield agg key member
+if not htaccept 44
+break
+end
+end
+htwant 59
+end
+
+fn htfull to ulong
+root = htspec
+if ne htt 123
+ret root
+end
+if not or eq htkind root HT_STRUCT eq htkind root HT_UNION
+ret root
+end
+stack1 = hvec
+hpush stack1 root
+htwant 123
+while gt hn stack1 0 bound 9223372036854775807
+agg = ha stack1 sub hn stack1 1
+if htaccept 125
+pop1 = hpop stack1
+hs agg 1 htalign htsize agg htal agg
+if gt hn stack1 0
+outer = ha stack1 sub hn stack1 1
+htfields outer agg
+end
+continue
+end
+if htaccept 59
+continue
+end
+flags = htflags
+ty = htspec
+if htaccept 123
+hpush stack1 ty
+continue
+end
+htfields agg ty
+end
+ret root
+end
+
+fn htfieldref agg ulong key ulong to ulong
+v = hg agg 5
+if eq v 0
+ret 0
+end
+q = hg v 2
+endp = add q hn v
+while lt q endp bound 9223372036854775807
+if eq hg q 0 key
+ret q
+end
+q = add q 3
+end
+ret 0
+end
+
+fn htparams ty ulong to ulong
+if ne hg ty 5 0
+ret hg ty 5
+end
+saved = htpos
+htset hg ty 6
+params = hvec
+hs ty 5 params
+if and eq htk KW_VOID eq htpeek 41
+x = httake
+end
+while ne htt 41 bound 9223372036854775807
+if htaccept H_ELL
+hs ty 4 1
+break
+end
+flags = htflags
+base = htfull
+param = htdecay htdeclarator base
+hpush params get hr 15
+hpush params param
+if not htaccept 44
+break
+end
+end
+htwant 41
+htset saved
+ret params
+end
+
+note Retain ranges for initializers and bodies. Their declarations are
+note now available to subsequent entries and the second pass.
+fn htrange to void
+while not or eq htt 44 eq htt 59 bound 9223372036854775807
+if eq htt 123
+htskipgroup 123 125
+continue
+end
+if eq htt 40
+htskipgroup 40 41
+continue
+end
+if eq htt 91
+htskipgroup 91 93
+continue
+end
+z = httake
+end
+end
+
+fn httop entries ulong to void
+while ne htt 0 bound 9223372036854775807
+if htaccept 59
+continue
+end
+flags = htflags
+base = htfull
+if htaccept 59
+continue
+end
+while true bound 9223372036854775807
+ty = htdeclarator base
+name1 = get hr 15
+if eq name1 0
+hterror 158
+end
+if ne and flags HT_TYPEDEF 0
+r = htbind name1 ty HT_ALIAS 0 flags
+else
+r = htbind name1 ty HT_GLOBAL 0 flags
+entry = hnew 8
+hzero entry 8
+hs entry 0 r
+hs r 6 entry
+hpush entries entry
+if eq htkind ty HT_FUNCTION
+args = htparams ty
+if eq htt 123
+hs entry 1 htpos
+htskipgroup 123 125
+hs entry 2 htpos
+break
+end
+else
+if htaccept 61
+hs entry 1 htpos
+htrange
+hs entry 2 htpos
+end
+end
+end
+if not htaccept 44
+htwant 59
+break
+end
+end
+end
+end

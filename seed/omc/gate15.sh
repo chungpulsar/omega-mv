@@ -1,9 +1,9 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-# gate15.sh -- refusal-code conformance and the error-code registry (issue #797).
-# Every emitted or io code in seed/omc/error-codes.reg has at least one minimal case here: codes 1..25
-# and 27..30 (26 has no emitting site), including the IR-mode contract refusal (#791). Each case must
+# gate15.sh [OMC] -- refusal-code conformance and the error-code registry (issue #797).
+# Every emitted or I/O code in seed/omc/error-codes.reg has at least one minimal case here:
+# codes 1..30 including the IR-mode contract refusal (#791). Each case must
 # exit with exactly its code and print exactly `omc: line L: error C` on stderr; a valid control must
 # compile. Each refusal appends `NAME CODE` to a ran-log. seed/omc/codereg.om, compiled by the same
 # omc, then checks the registry against omc.om, irwasm.om, the docs/one_layer/OMEGESE.md tables
@@ -11,8 +11,9 @@
 # changed OMEGESE row, a dropped ran-log case) must each make codereg fail.
 set -eu
 R=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+S=${1:-$R/seed/out/omc}
+case "$S" in /*) ;; *) S=$PWD/$S ;; esac
 cd "$R"
-S=seed/out/omc
 [ -x "$S" ] || { printf 'FAIL: %s missing; run sh seed/omega-from-seed.sh first\n' "$S" >&2; exit 1; }
 mkdir -p build/seed/r15
 T=$(mktemp -d build/seed/r15/codes.XXXXXX)

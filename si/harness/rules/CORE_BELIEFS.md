@@ -7,7 +7,7 @@ Updated: 2026-12-26 | Space: cortex:core-beliefs | Everything comes from this co
 4. Use Omega Immortal (`omega-immortal`) for capability contracts and lineage. Keep parents immutable and preserve refusals. Promote only after protected cases pass and rollback is verified.
 5. Principia papers need an external literature novelty check before Discovery Board intake, claim-specific OM-3/OM-4/Evidentia OMEV02 evidence, and release authorization. Hold if a tool requires Lean, triggers an unintended deposit, or hits a Zenodo WAF block. See [the stack guide](../docs/OMEGA-STACK.md).
 6. Interplane (`interplane.io`) canonical first with verified merge evidence + `SHA256SUMS.txt`, then sync GitHub `main` where configured.
-7. `MIT` (`SPDX-License-Identifier: MIT`) going forward + trademark `NOTICE` (prior revisions keep original licenses; third-party/CC-BY-4.0 repos excluded in `LICENSE_EXCLUSIONS.tsv`); zero telemetry/trackers/signing fees; audio stays on-device.
+7. First-party code uses `SPDX-License-Identifier: MIT` and the [MIT](../../../LICENSE) with [component notices](../../../NOTICE). Preserve the [listed exceptions](../LICENSE_EXCLUSIONS.tsv) and prior grants. Keep audio on-device and omit telemetry, trackers and signing fees.
 8. Full hardware via `BOARD.md` `CLAIM`/`RELEASE`; blunt honesty (`NOT_RUN` vs verified, `Effect: N%`), plain English, zero em/en dashes.
 9. Multi-milestone: approve full plan across ALL milestones before editing; land one milestone before pivoting.
 10. Safety: never touch UEFI NVRAM/SPI or locked harness configs without same-session approval.

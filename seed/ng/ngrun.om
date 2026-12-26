@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/ng/ngrun.om: the ΩIR reference interpreter (lane ng-ir). Build:
 note   cat seed/ng/src/ir.om seed/ng/ngrun.om | seed/out/omc > ngrun
@@ -108,44 +108,49 @@ rn_nl
 exit 125
 end
 note ---- values -----------------------------------------------------------------------------------
-fn rn_g h uint to ulong
+fn rn_g h uint to ulong inline
 ret get r_v add get r_s 0 ulong h
 end
-fn rn_gw h uint to ulong
+fn rn_gw h uint to ulong inline
 ret get r_w add get r_s 0 ulong h
 end
-fn rn_p h uint x ulong to void
+fn rn_p h uint x ulong to void inline
 put r_v add get r_s 0 ulong h x
 end
-fn rn_pw h uint x ulong to void
+fn rn_pw h uint x ulong to void inline
 put r_w add get r_s 0 ulong h x
 end
+note Resolve a frame slot once for both words. The index is the same as ir_arg in src/ir.om.
+note Keep the frame offset unsigned here, just as in rn_g and rn_gw.
+fn rn_slot o uint k uint to ulong inline
+ret add get r_s 0 ulong get i_arg add ulong get i_oa0 o ulong k
+end
 note value and type of operand slot k of op o
-fn rn_a o uint k uint to ulong
-ret rn_g ir_arg o k
+fn rn_a o uint k uint to ulong inline
+ret get r_v rn_slot o k
 end
-fn rn_aw o uint k uint to ulong
-ret rn_gw ir_arg o k
+fn rn_aw o uint k uint to ulong inline
+ret get r_w rn_slot o k
 end
-fn rn_at o uint k uint to uint
+fn rn_at o uint k uint to uint inline
 ret get i_vty ir_arg o k
 end
 note set op o's result (both words)
-fn rn_r o uint x ulong to void
+fn rn_r o uint x ulong to void inline
 h = get i_ors o
 if ne h 0
 rn_p h x
 rn_pw h 0
 end
 end
-fn rn_rw o uint y ulong to void
+fn rn_rw o uint y ulong to void inline
 h = get i_ors o
 if ne h 0
 rn_pw h y
 end
 end
 note ---- scalar types -----------------------------------------------------------------------------
-fn rn_w t uint to ulong
+fn rn_w t uint to ulong inline
 if eq t 1
 ret 1
 end
@@ -160,17 +165,17 @@ ret 32
 end
 ret 64
 end
-fn rn_sg t uint to bool
+fn rn_sg t uint to bool inline
 ret and ge t 6 le t 9
 end
 fn rn_isi t uint to bool
 ret and ge t 2 le t 9
 end
-fn rn_isf t uint to bool
+fn rn_isf t uint to bool inline
 ret or eq t 13 eq t 14
 end
 note the canonical form of x as type t: zero-extended when unsigned, sign-extended when signed
-fn rn_cn t uint x ulong to ulong
+fn rn_cn t uint x ulong to ulong inline
 w = rn_w t
 if eq w 64
 ret x
@@ -185,7 +190,7 @@ end
 fn rn_min t uint to ulong
 ret rn_cn t shl ulong 1 sub rn_w t 1
 end
-fn rn_lt t uint a ulong b ulong to bool
+fn rn_lt t uint a ulong b ulong to bool inline
 if rn_sg t
 ret lt bitcast long a bitcast long b
 end
@@ -227,7 +232,7 @@ s = sub w s
 end
 ret rn_cn t or shl a s shr a sub w s
 end
-fn rn_ia op uint t uint a ulong b ulong to ulong
+fn rn_ia op uint t uint a ulong b ulong to ulong inline
 if eq op 10
 ret rn_cn t add a b
 end
@@ -285,7 +290,7 @@ ret b
 end
 ret a
 end
-fn rn_icmp op uint t uint a ulong b ulong to bool
+fn rn_icmp op uint t uint a ulong b ulong to bool inline
 if eq op 30
 ret eq a b
 end
@@ -431,7 +436,7 @@ ret gt x y
 end
 ret ge x y
 end
-fn rn_b2u c bool to ulong
+fn rn_b2u c bool to ulong inline
 if c
 ret 1
 end
@@ -583,7 +588,7 @@ y = bitcast f64 b
 z = bitcast f64 c
 ret bitcast ulong fma x y z
 end
-fn rn_isvf t uint to bool
+fn rn_isvf t uint to bool inline
 if ne get i_tk t 1
 ret false
 end
@@ -833,7 +838,7 @@ ret ge v shl ulong 1 sub w 1
 end
 ret ne rn_cn t v v
 end
-fn rn_len o uint k uint to ulong
+fn rn_len o uint k uint to ulong inline
 h = ir_arg o k
 rt = get i_vty h
 if eq get i_tk rt 5
@@ -923,7 +928,7 @@ put r_m add p j uchar and shr x s 255
 end
 end
 note element type of a REF to ARRAY or a SLICE
-fn rn_elt rt uint to uint
+fn rn_elt rt uint to uint inline
 if eq get i_tk rt 5
 ret get i_t1 rt
 end
@@ -931,14 +936,14 @@ ret get i_t1 get i_t1 rt
 end
 note address of element i of operand slot k of op o; refuses non-scalar elements and an i outside the
 note object (rn_oob)
-fn rn_ea o uint k uint i ulong to ulong
+fn rn_ea o uint k uint i ulong to ulong inline
 if ge i rn_len o k
 rn_oob o
 end
 ret rn_eau o k i
 end
 note element i's address without the extent test (i may be the object's end)
-fn rn_eau o uint k uint i ulong to ulong
+fn rn_eau o uint k uint i ulong to ulong inline
 et = rn_elt rn_at o k
 if ge et 32
 rn_uns o
@@ -1111,7 +1116,7 @@ rn_safehost o
 end
 note ---- control (60..67) ---------------------------------------------------------------------------
 note values handed to a list of parameter values starting at v (block or function parameters)
-fn rn_pars v0 uint n ulong to void
+fn rn_pars v0 uint n ulong to void inline
 v = v0
 for k ulong n bound 64
 if eq v 0
@@ -1122,12 +1127,12 @@ rn_pw v get r_tw k
 v = get i_vnx v
 end
 end
-fn rn_take o uint k0 uint to ulong
+fn rn_take o uint k0 uint to ulong inline
 n = sub ulong get i_ona o ulong k0
 for k ulong n bound 64
-h = ir_arg o uint add ulong k0 k
-put r_tv k rn_g h
-put r_tw k rn_gw h
+idx = rn_slot o uint add ulong k0 k
+put r_tv k get r_v idx
+put r_tw k get r_w idx
 end
 ret n
 end

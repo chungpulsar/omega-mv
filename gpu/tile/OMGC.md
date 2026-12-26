@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # One Omega compiler for native hosts, SM121 and RV64
 
@@ -134,8 +134,9 @@ Build with `make -f gpu/tile/omgc.mk`. The
 four modes.
 
 * `--rv64` emits a static Linux ELF with a single read-execute segment.
-  It uses standard input, standard output and exit only. Integer programs
-  use RV64IM. Scalar floating-point instructions require the F/D extensions.
+  It reads arguments from the Linux entry stack and uses system calls for
+  standard input, standard output and exit. Integer programs use RV64IM.
+  Scalar floating-point instructions require the F/D extensions.
   The [RV64 backend](../../seed/rv64/README.md) describes the supported IR.
 * `--rv64-virt` emits a freestanding ELF for QEMU's RISC-V virt machine,
   one CPU, 128 MiB RAM and no BIOS. This image boots at the RAM base.
@@ -151,15 +152,94 @@ four modes.
 Start with scalar source and a parameterless `main`. Linux accepts scalar
 OSC1IR v1 and the v7 subset with floats and bitcasts. The virt, UART and
 RTL paths use the integer profile and refuse floating-point source.
-Linux source also accepts fixed `f32` and `f64` globals and scalar `fma`.
+Linux source accepts fixed globals and local arrays of `byte`, `uchar`,
+`short`, `ushort`, `int`, `uint`, `long`, `ulong`, `f32` and `f64`.
+For example, `x = new int 16 -1` evaluates the initializer once and fills
+all 16 slots. Passing `x` to `view int 16` or `edit int 16` preserves its
+signed values. Both element type and count must match, including signedness.
+Each element occupies its natural width and each array starts on a 16-byte
+boundary.
+
+In Linux `om2` source, use `view T *` or `edit T *` for an array whose
+length can vary between calls. `len` returns its actual element count.
+The element type still has to match. A function can pass an unsized
+parameter to another unsized parameter. Passing it to a fixed parameter
+is rejected. A text or global argument can only go to a view. OM-2
+allows the same array in two read-only positions. An argument with
+write access must be distinct from every other array in the call.
+The private backend accepts up to six arguments and up to eight OM-2
+program slots. Each unsized parameter counts as two slots.
+
+Use `part a offset count` in an unsized argument position to pass a
+subrange. The two `ulong` expressions run from left to right. Both use
+element units, including for wide elements. The runtime checks the offset
+against the current length and the count against the remaining length.
+A range can be empty at the end. A nested range cannot extend beyond
+its parent. An invalid range traps with status 103 before the call.
+Aliasing is checked against the original array, even for disjoint ranges.
+
+For Linux OM-2, `for i ulong 8 unroll` expands the body at compile time.
+Use a literal count from 1 through 64. The counter is read-only. A
+`break` or `continue` must target an ordinary inner loop. Operations on
+constants in expanded expressions use the host compiler's integer rules.
+A division by zero still traps only if execution reaches it. In an
+expanded body an out-of-range constant index into a sized array reports
+error 21. Dynamic indices and unsized parameters keep their bounds checks.
+The private IR still limits each function to 480 scalar registers,
+512 blocks and 4096 instructions including literals.
+
+`rotl` and `rotr` take two values of the same unsigned integer type.
+Zero leaves the input unchanged. A count at least as large as the bit
+width traps with status 107.
+
+Linux OM-2 source also accepts `fn ... to T inline`. The linker keeps the
+standalone function and emits its body at every call. Its scalar locals
+have their own stack slots. An early return resumes the caller. A fifth
+nested expansion reports error 14. A local `new` or a call cycle through
+an inline function reports error 9. The private IR does not implement
+`fresh` initialization proofs and rejects that modifier.
+
+The Linux statement `exit n` takes an `int` and terminates the program
+from any function. The OS sees the low eight bits. Further statements
+in that block are rejected with error 17.
+
+On Linux, `read 0` accepts a global or local `uchar` array or an `edit uchar`
+parameter. `write 1` also accepts `view uchar` parameters and text literals.
+Offsets and counts are in bytes. A zero-byte request may start at the end
+of the buffer. A slice outside the buffer traps with status 103 before
+the system call. For example, `n = read 0 buf 2 4` can fill slots 2 through
+5 of an eight-byte buffer without changing the surrounding bytes.
+
+Use `pread fd buf offset count position` or `pwrite fd buf offset count position`
+for positioned byte transfers. The descriptor is an `int`. Offset and
+count are `ulong` values within the named buffer. The program checks this
+range before evaluating the signed `long` file position. The same buffer
+permissions apply as for `read` and `write`. Each call returns a `long`
+with the byte count or a negative OS error. Linux uses the supplied
+descriptor. The [simulator](../../seed/rv64/README.md#positioned-io)
+requires an explicit option and accepts only standard input for reading
+and standard output for writing.
+
+Linux source also supports `argcnt` and `argread index buf offset capacity`.
+The count includes argument zero. The destination follows the same access
+rules as `read 0`. The program checks the slice and index before copying
+any bytes. It returns the length without a terminator, or `-105` without
+writing if the argument is too long for the slice. An invalid index or
+slice traps with status 103. The simulator takes guest arguments after
+`--`. See the [command line example](../../seed/rv64/README.md#compiling-rv64-linux-programs).
+The board modes and public OSC1IR have no Linux argument interface.
+
 The compiler lowers `fma` to a single FMADD.S or FMADD.D with round-to-nearest,
-ties-to-even. The private instruction stays inside the source compiler.
-Public binary IR, explicit `ir`, `--emit-ir` and `--sem-id` refuse it.
+ties-to-even. Linux also supports `fsqrt`, `fabs`, `fmin` and `fmax` on
+typed floating operands. The [RV64 guide](../../seed/rv64/README.md)
+describes rounding and NaN selection. The five operations stay inside
+the source compiler. Public binary IR, explicit `ir`, `--emit-ir` and
+`--sem-id` refuse these operations.
 An `om2` line enables lowercase hexadecimal scalar literals in Linux
 source. The packed PROGRAM header keeps the scalar keyword set so that
 existing programs can still use identifiers such as `field`.
 
-Use LF or CRLF and a space or tab between tokens. The added operations
+Use LF or CRLF and a space or tab between tokens. All targets
 cover fixed `global` arrays of `uchar` and `ulong`, `get`, `put`, byte
 `read 0` and `write 1`, `text` literals, `len`, and fixed `new ulong N 0`
 local arrays passed to `view ulong N` or `edit ulong N` parameters.
@@ -168,8 +248,12 @@ with `ogv` belong to the compiler. Source is limited to 1 MiB. There are
 64 descriptors, a 32 KiB aligned arena and 128 private functions including
 up to 31 internal helpers. Decoded literals share a 4 KiB limit and
 cannot be written or used as input buffers. The private linker checks
-up to 256 virtual registers per function. The ledger's host build remains the source type
-check. This restricted front end is intended for reviewed Omega units.
+up to 480 virtual registers per function. Linux may move groups of 64
+literal stores to fixed globals into private functions when the original
+function would exceed that limit. These functions count toward the same
+128-function limit. Calls stay in their original branches and loops.
+The ledger's host build remains the source type check. This restricted
+front end is intended for reviewed Omega units.
 
 The `omgc-core` composition mode wraps the shared expression parser so
 nested calls save and restore the enclosing call's six argument registers.
@@ -182,10 +266,15 @@ The [front end](omgc_rv64_front.om) emits typed internal calls with
 trapping bodies. The [linker](omgc_rv64.om) uses the existing OSC1IR
 validator, then emits the RV64 implementations and re-emits the validated
 callers. It resolves calls after the final layout, including calls to array
-helpers. Globals occupy the low end of the arena. Each active call reserves
+helpers. A private handle identifies an allocation and its offset. The
+identifier selects the element count from the compiler's table. A slice
+retains this identity and carries its own element offset and count. The
+compiler records static arguments in separate registers so an integer
+with the same value cannot stand in for a buffer. Globals occupy the low
+end of the arena. Each active call reserves
 its own local arrays from the high end and releases them on return. Each
-`new` clears its array. A reference identifies the array and its offset so
-a nested call can still access a caller's array. Exhausting the arena
+`new` fills its array. A nested call can still access a caller's array.
+Exhausting the arena
 traps with status 103 before any live storage is overwritten. Before writing an
 image, the linker checks reference origins, shapes, edit rights and aliasing
 against the decoded calls. It rejects scalar arguments in array positions,
@@ -316,6 +405,7 @@ bytes against the original Omega LLM sampler. These fixtures exercise the
 inference path and have no trained language ability. The second checks both
 Qwen profiles, graph counts, native strand replay and backend rejection.
 
-The compiler is LicenseRef-SRCL-1.3. Both model backends include
-LicenseRef-SRCL-1.3 code. Retain the source, license information and NOTICE when
-packaging the resulting model programs. Checkpoint terms are separate.
+The compiler and first-party model backend code use the [MIT License](../../LICENSE).
+Keep the copyright and license text with redistributed copies. See the
+[component notices](../../NOTICE) for separately licensed material. Checkpoint
+terms are separate.

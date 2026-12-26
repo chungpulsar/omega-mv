@@ -9,6 +9,45 @@ English is the coordination layer. Specify the program, contract, receipt or sou
 
 ## Claim ladder
 
+### Dated support records
+
+Keep an existing result when updating a support chart, release note or
+handoff. Use **Verified on YYYY-MM-DD (UTC)** with the run date.
+Link directly to the original result. Prefer a permanent revision URL.
+For a graphic, make each row clickable or pair it with a linked index.
+If the record is private, share a sanitized copy with the intended audience
+or omit the public checkmark.
+
+Check that the link opens and the record identifies the build, target,
+workload, outcome and applicable controls. Show which build ran. A device
+checkmark requires recorded physical execution. Label emulation, code
+generation, host checks and language subsets by their actual scope.
+Preserve later failures and known regressions beside any older pass.
+A chart refresh alone needs no hardware rerun.
+
+### Fresh verification
+
+Never reuse a previous run's receipt for a current claim. This includes a
+passing result for the same commit, binary, machine or device. Keep the old
+record intact for historical reference. A new filename, timestamp, checksum
+or successful lint of an old receipt cannot establish a new execution.
+
+1. Assign a new run ID and empty output directory before launching checks.
+   Give parallel workers separate directories under that run ID.
+2. Run the exact build and workload on each claimed target. Record UTC start and end,
+   source revision, binary hashes, OS, device, command, exit status, checked
+   output, required controls and fault counters. Check the result against
+   the expected value. Keep the logs and their hashes.
+3. Match each claim, including badges and graphics, to the run ID, target,
+   workload and output in the launcher's independent log. Reject cached
+   passes, missing output and results from other jobs. Rerun affected checks
+   after changes.
+4. Report a failed test as `FAIL`. Use `NOT_RUN` or `BLOCKED_HARDWARE`
+   with a reason for missing runs. Keep any dated result distinct from
+   the new run. Earlier results cannot satisfy a required gate.
+
+### Evidence levels
+
 Use the narrowest true state:
 
 | State | Required support |

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/uncol/uncol_front.om: Pure Seeded OM-2 Data-Driven UNCOL Multi-Language Front-End Lifter.
 note Library unit for Unified Rung-6 omc (no om2 header, no fn main; all top-level symbols
@@ -111,6 +111,9 @@ const UF_T_UCHAR ulong 11
 const UF_T_BYTE ulong 12
 const UF_T_USHORT ulong 13
 const UF_T_SHORT ulong 14
+note Internal expression tag only. A checked Nat uses ulong storage and
+note remains distinguishable from modular UInt64 until code generation.
+const UF_NTY_NAT ulong 15
 
 note Token kinds
 const UF_TK_EOF ulong 0
@@ -199,6 +202,9 @@ const UF_N_CHAIN ulong 12
 const UF_N_BIGINT ulong 13
 const UF_N_PY_PENDING_SHL ulong 14
 const UF_N_POW_BASE_SIGN ulong 15
+const UF_N_GO_PENDING ulong 16
+note A wrapped numeral keeps its source token, sign and signed width.
+const UF_N_FWNUM ulong 17
 global uf_py_pending ulong 1
 
 note Expression operator IDs
@@ -287,6 +293,13 @@ const UF_OP_GI16M ulong 74
 const UF_OP_GI16D ulong 75
 const UF_OP_GI16R ulong 76
 const UF_OP_GI16N ulong 77
+note Keep signed power width on the operation while its operands become temporaries.
+const UF_OP_HI32P ulong 90
+const UF_OP_HI64P ulong 91
+const UF_OP_CMPNI ulong 92
+const UF_OP_CMPIN ulong 93
+note Distinguish exact Int or Nat from every scalar fixed-width type.
+const UF_POW_EXACT ulong 16
 
 note Block frame kinds
 const UF_BLK_FN ulong 1
@@ -416,6 +429,7 @@ global uf_var_ty uchar 256
 global uf_var_maybe uchar 256
 global uf_var_scope uchar 256
 global uf_var_mut uchar 256
+global uf_go_const_node uint 256
 global uf_var_active uchar 256
 global uf_var_shadow uint 256
 global uf_cur_scope ulong 1
@@ -423,6 +437,8 @@ note JS TDZ: token positions distinguish sibling blocks at equal depth.
 global uf_js_start ulong 256
 global uf_js_use ulong 256
 global uf_blk_vslot uint 128
+global uf_blk_go_body uchar 128
+global uf_blk_go_keep uint 128
 
 note Active target name hook populated by uni_uncol.om and rich diagnostic state
 global uf_tgt_name uchar 32
@@ -447,9 +463,13 @@ global uf_bi_tmp ulong 16
 note Top-level function signature table (name tok + ret type + arity + 6 param types)
 global uf_fnt_tok uint 256
 global uf_fnt_shadow uint 256
+global uf_fnt_use uint 256
 global uf_fnt_ret uchar 256
 global uf_fnt_ar uchar 256
 global uf_fnt_pty uchar 1536
+note Int and Int64 share a storage type. Retain the signed width per formal.
+global uf_fnt_pfw uchar 1536
+global uf_fnt_pnat uchar 1536
 
 note Per-function Python/control state: 0=py_signed, 1=emitted_ret, 2=shared_uk_plus1, 3=py_has_ret_val
 global uf_py_fn_st ulong 4
@@ -503,10 +523,11 @@ global uf_evp_ln ulong 1
 global uf_var_nat uchar 256
 global uf_fnt_rnat uchar 256
 global uf_nat_fn_ret ulong 1
+global uf_lean_decl_ret ulong 1
 global uf_last_nat ulong 1
 global uf_var_fw uchar 256
 global uf_fnt_rfw uchar 256
-note Identifies a complete, side-effect-free Int x Nat -> Int power definition.
+note A complete power definition. 1 allows exact sign projection, 2 is modular.
 global uf_fnt_pow uchar 256
 global uf_lean_def_name ulong 1
 global uf_fw_fn_ret ulong 1
@@ -516,6 +537,7 @@ global uf_var_bi uint 256
 global uf_lean_hlp ulong 1
 global uf_go_shifts ulong 1
 global uf_go_wrap ulong 1
+global uf_go_main_ty ulong 1
 global uf_thm_tok uint 256
 global uf_thm_cnt ulong 1
 
@@ -560,7 +582,15 @@ text uf_s_void "void"
 text uf_s_main "main"
 text uf_s_uv "u_v"
 text uf_s_gof "u_gof"
+note Go bindings can also shadow the names of generated integer helpers.
+text uf_go_helper_prefix "|u_gl|u_gr|u_hi|u_gi|u_gshl|u_gshr|"
+text uf_py_helpers "|u_pfdiv|u_pfmod|u_pshr|u_prtshift|"
+text uf_js_helpers "|u_ju32|u_ji32|u_jshl|u_jshr|u_jushr|u_jand|u_jor|u_jxor|u_jbnot|u_jbool|u_jb2f|u_jb2i|u_jrem|"
+text uf_int_helpers "|u_hi32a|u_hi32d|u_hi32m|u_hi32m2|u_hi32n|u_hi32r|u_hi32s|u_hi32u|u_hi64a|u_hi64d|u_hi64m|u_hi64m2|u_hi64n|u_hi64r|u_hi64s|u_hi64u|u_cmpni|u_cmpin|u_natadd|u_natmul|"
 text uf_go_om_types "|byte|bool|uint|int|"
+note Source identifiers that the OM-2 lexer reads as words (see tkw1 and
+note tkw2 in semhash.om). Source-language and operation bans still apply.
+text uf_src_om_words "|bool|short|int|long|void|true|false|inline|uchar|u8|ushort|u16|uint|u32|ulong|u64|byte|i8|i16|i32|i64|add|sub|mul|div|rem|and|or|xor|shl|shr|eq|ne|lt|le|gt|ge|neg|not|fn|to|end|ret|global|own|f32|f64|fsqrt|fabs|fmin|fmax|fsync|fchmod|fseek|socknew|listen|accept|dupfd|monons|unlink|makedir|getdnts|connect|bind|waitpid|fstat|recv|send|sleepns|argcnt|argread|waitio|renames|rmdir|killpid|pipefds|getpid|realns|sockname|cwd|readlnk|sockopt|random|envcnt|envread|chdir|ftrunc|stat|link|symlnk|chmod|faccess|getuid|geteuid|getgid|getegid|lstat|truncate|chown|fchdir|getppid|umask|fdsync|memfd|setsid|getpgid|setpgid|pread|pwrite|getsid|syncfs|shutdown|devctl|mapnew|mapdrop|mapread|mapwrite|devcall|uvmctl|mapaddr|mapget|mapset|maphold|mapbind|flock|peercred|pollfds|sendmsg|qty|cpufence|cpurelax|peername|fma|vfioctl|vfiomap|vfiomapw|eventfd|vfioirq|prlimit|cpuset|cpuget|cpunow|setprio|getprio|kfdctl|kfdmap|kfdres|sendfd|recvfd|rotr|rotl|open|at|little|big|out|export|ops|dit|scrub|"
 text uf_s_ops "add|sub|mul|div|rem|and|or|xor|shl|shr|eq|ne|lt|le|gt|ge|and|or|neg|not|not|"
 
 note Spec enum literals
@@ -661,6 +691,7 @@ text uf_kw_fabs "fabs"
 
 note Allowlisted C/CUDA standard scalar headers
 text uf_inc_allow "|stdint.h|stdbool.h|stddef.h|cuda_runtime.h|math.h|"
+text uf_c_int_sfxs "|u|U|l|L|ll|LL|ul|uL|Ul|UL|lu|lU|Lu|LU|ull|uLL|Ull|ULL|llu|llU|LLu|LLU|"
 text uf_int_sfxs "|u|U|l|L|ul|UL|uL|Ul|ll|LL|ull|ULL|uLL|Ull|lu|LU|llu|LLU|u32|u64|i32|i64|usize|isize|"
 
 note Scalar type tables (delimited by |)
@@ -745,6 +776,11 @@ text uf_ed_zig_shadow "declaration shadows an active binding"
 text uf_ed_bool_op "invalid boolean operands for binary operator"
 text uf_ed_semi "expected semicolon after C statement"
 text uf_ed_unknown_var "unknown identifier"
+text uf_ed_go_range "untyped Go constant overflows int"
+text uf_ed_go_width "Go constant overflows integer type"
+text uf_ed_go_mixed "mismatched Go integer types"
+text uf_ed_go_count "invalid constant Go shift count"
+text uf_ed_go_bool "Go bool and integer values are distinct"
 text uf_ed_const_asg "reassignment to immutable/const binding"
 text uf_ed_uninit_const "uninitialized const declaration"
 text uf_ed_uninit_js "uninitialized JS binding (undefined)"
@@ -764,6 +800,9 @@ text uf_fn_prtshift "u_prtshift"
 text uf_ed_py_ovf "Python integer exceeds 64-bit range"
 text uf_ed_py_shl "unbounded Python left shift (arbitrary-precision result)"
 text uf_ed_py_not "invalid Python not operand position"
+text uf_ed_py_local "local name used before assignment"
+text uf_ed_ln_range "Int literal outside the signed 64-bit range"
+text uf_ed_c_range "decimal literal outside the signed 64-bit range, use a U suffix for unsigned values"
 text uf_ed_flt_bit "bitwise or modulo operation on float"
 text uf_ed_rs_path "unsupported Rust path operator ::"
 text uf_ed_rs_macro "unsupported Rust macro invocation"
@@ -772,6 +811,8 @@ text uf_ed_rs_tail "unsupported Rust tail expression (use explicit return)"
 text uf_ed_ptr "unsupported pointer/address/array/struct construct"
 text uf_ed_preproc "unsupported preprocessor directive"
 text uf_ed_unk_fn "unknown or unsupported function call"
+text uf_ed_c_call "called object is not a function"
+text uf_ed_c_init "object used in its own initializer"
 text uf_ed_assign_expr "assignment or side effect inside expression is unsupported"
 
 note Runtime helper OM-2 definitions (all names <= 7 bytes for OSC IR v7 & WASM compatibility)
@@ -825,6 +866,11 @@ text uf_s_ln_ifmin "if and eq "
 text uf_s_ln_eqm1 " eq "
 text uf_s_ln_m1 " -1\n"
 text uf_s_ln_trap1 "trap 1\n"
+note Test the signed operand before converting it. This also covers a
+note positive natural too large to fit in long. Keep source argument order.
+text uf_s_ln_cmpni "u_cmpni"
+text uf_s_ln_cmpin "u_cmpin"
+text uf_s_ln_mixed "fn u_cmpni n ulong i long to long\nif lt i 0\nret 1\nend\nm = ulong i\nif lt n m\nret neg long 1\nend\nif gt n m\nret 1\nend\nret 0\nend\nfn u_cmpin i long n ulong to long\nret neg u_cmpni n i\nend\n"
 text uf_s_ln_div " = div "
 text uf_s_ln_rem " = rem "
 text uf_s_ln_lt0 "if lt "
@@ -834,6 +880,9 @@ text uf_s_ln_add1 "add "
 text uf_s_ln_1 " 1\n"
 text uf_s_ln_add "add "
 text uf_s_ln_mul "mul "
+text uf_s_ln_natadd "u_natadd"
+text uf_s_ln_natmul "u_natmul"
+text uf_s_ln_natops "fn u_natadd x ulong y ulong to ulong\nif gt y sub ulong 18446744073709551615 x\ntrap 1\nend\nret add x y\nend\nfn u_natmul x ulong y ulong to ulong\nif ne y 0\nif gt x div ulong 18446744073709551615 y\ntrap 1\nend\nend\nret mul x y\nend\n"
 text uf_s_ln_iftrue "if true\n"
 text uf_s_ln_whpow "while gt "
 text uf_s_ln_bd65 " 0 bound 65\n"
@@ -2049,8 +2098,14 @@ fn uf_lex_int_sfx u_q ulong u_ln ulong to ulong
       uf_fail_d UF_ERR_UNSUP u_ln 0 uf_ed_js_bigint
       ret u_q
     end
-    if not uf_in_tbl uf_int_sfxs u_s u_sl
-      uf_fail UF_ERR_NUM u_ln
+    if eq get uf_st 3 UF_LANG_C
+      if not uf_in_tbl uf_c_int_sfxs u_s u_sl
+        uf_fail UF_ERR_NUM u_ln
+      end
+    else
+      if not uf_in_tbl uf_int_sfxs u_s u_sl
+        uf_fail UF_ERR_NUM u_ln
+      end
     end
   end
   ret u_q
@@ -2084,7 +2139,7 @@ fn uf_lex_num_hex u_p ulong u_ln ulong to ulong
       u_q = add u_q 1
       u_d = add u_d 1
     else
-      if eq u_ch 95
+      if and eq u_ch 95 ne get uf_st 3 UF_LANG_C
         u_q = add u_q 1
       else
         break
@@ -2129,7 +2184,7 @@ fn uf_lex_num_bin u_p ulong u_ln ulong to ulong
       u_q = add u_q 1
       u_d = add u_d 1
     else
-      if eq u_ch 95
+      if and eq u_ch 95 ne get uf_st 3 UF_LANG_C
         u_q = add u_q 1
       else
         break
@@ -2290,7 +2345,7 @@ fn uf_lex_num_dec u_p ulong u_ln ulong to ulong
       u_q = add u_q 1
       u_dc = add u_dc 1
     else
-      if eq u_ch 95
+      if and eq u_ch 95 ne get uf_st 3 UF_LANG_C
         u_q = add u_q 1
       else
         break
@@ -2366,7 +2421,7 @@ fn uf_lex_num u_p ulong u_ln ulong to ulong
   if and eq u_c0 48 or eq u_c1 98 eq u_c1 66
     ret uf_lex_num_bin u_p u_ln
   end
-  if and eq u_c0 48 or eq u_c1 111 eq u_c1 79
+  if and ne get uf_st 3 UF_LANG_C and eq u_c0 48 or eq u_c1 111 eq u_c1 79
     ret uf_lex_num_oct u_p u_ln
   end
   ret uf_lex_num_dec u_p u_ln
@@ -3054,11 +3109,69 @@ fn uf_go_value_name u_idx ulong to bool
   ret false
 end
 
-fn uf_go_cast_name u_idx ulong to bool
+fn uf_go_needs_alias u_idx ulong to bool
   if ne get uf_st 3 UF_LANG_GO
     ret false
   end
-  ret uf_in_tbl uf_go_om_types uf_tp u_idx uf_tl u_idx
+  if uf_in_tbl uf_go_om_types uf_tp u_idx uf_tl u_idx
+    ret true
+  end
+  note Internal names use a prefix followed by the bit width and operation.
+  u_p = uf_tp u_idx
+  if gt uf_tl u_idx 4
+    if and uf_in_tbl uf_go_helper_prefix u_p 4 uf_is_digit uf_byte add u_p 4
+      ret true
+    end
+  end
+  if gt uf_tl u_idx 6
+    ret and uf_in_tbl uf_go_helper_prefix u_p 6 uf_is_digit uf_byte add u_p 6
+  end
+  ret false
+end
+
+note The Go oracle has 64-bit int and uint. Keep typed operands and explicit
+note widths, and use the same default for inference and literal emission.
+fn uf_default_integer to ulong
+  if or eq get uf_st 3 UF_LANG_GO ne get uf_py_fn_st 0 0
+    ret UF_T_LONG
+  end
+  ret UF_T_ULONG
+end
+
+fn uf_alias_ident u_idx ulong to bool
+  u_lg = get uf_st 3
+  if eq u_lg UF_LANG_CUDA
+    ret false
+  end
+  u_p = uf_tp u_idx
+  u_n = uf_tl u_idx
+  if and ge u_n 2 le u_n 8
+    if uf_in_tbl uf_src_om_words u_p u_n
+      ret true
+    end
+  end
+  if and ge u_n 5 eq uf_byte u_p 117
+    if eq u_lg UF_LANG_JS
+      ret uf_in_tbl uf_js_helpers u_p u_n
+    end
+    if eq u_lg UF_LANG_PYTHON
+      ret uf_in_tbl uf_py_helpers u_p u_n
+    end
+    if eq u_lg UF_LANG_LEAN
+      ret uf_in_tbl uf_int_helpers u_p u_n
+    end
+  end
+  ret uf_go_needs_alias u_idx
+end
+
+note The OM-2 function table and scalar locals share a namespace.
+fn uf_alias_var u_tok ulong to bool
+  if ne get uf_st 3 UF_LANG_CUDA
+    if ne uf_fn_find u_tok 0
+      ret true
+    end
+  end
+  ret or uf_var_has_prior u_tok uf_alias_ident u_tok
 end
 
 fn uf_type_of_tok u_idx ulong to ulong
@@ -3113,6 +3226,12 @@ fn uf_type_of_tok u_idx ulong to ulong
   if eq get uf_st 3 UF_LANG_GO
     if uf_go_value_name u_idx
       ret UF_T_UNKNOWN
+    end
+    if uf_tok_eq u_idx uf_s_int
+      ret uf_default_integer
+    end
+    if uf_tok_eq u_idx uf_s_uint
+      ret UF_T_ULONG
     end
     if uf_tok_eq u_idx uf_ty_go_rune
       ret UF_T_INT
@@ -3418,6 +3537,7 @@ fn uf_var_reset to void
     put uf_var_fw u_zi uchar 0
     put uf_var_lmut u_zi uchar 0
     put uf_var_bi u_zi uint 0
+    put uf_fnt_use u_zi uint 0
     u_zi = add u_zi 1
   end
 end
@@ -3513,6 +3633,15 @@ fn uf_var_emit_slot u_slot ulong to void
   uf_otok ulong get uf_var_tok u_slot
 end
 
+fn uf_emit_bound_name u_tok ulong to void
+  u_f = uf_var_find u_tok
+  if eq u_f 0
+    uf_fail_d UF_ERR_SYNTAX ulong get uf_tline u_tok add u_tok 1 uf_ed_undecl
+    ret
+  end
+  uf_var_emit_slot sub u_f 1
+end
+
 fn uf_var_type u_tok ulong to ulong
   u_f = uf_var_find u_tok
   if eq u_f 0
@@ -3576,6 +3705,33 @@ fn uf_var_set_maybe u_tok ulong u_flag ulong to void
   end
 end
 
+note A local binding also hides an earlier function call in a JavaScript
+note block or in the whole Python function. Do not redirect it to a global.
+fn uf_check_hidden_fn u_tok ulong u_lg ulong to bool
+  u_f = uf_fn_find u_tok
+  if eq u_f 0
+    ret true
+  end
+  if eq u_lg UF_LANG_ZIG
+    uf_fail_d UF_ERR_SYNTAX ulong get uf_tline u_tok add u_tok 1 uf_ed_zig_shadow
+    ret false
+  end
+  u_call = ulong get uf_fnt_use sub u_f 1
+  if ne u_call 0
+    if eq u_lg UF_LANG_JS
+      if ge u_call get uf_js_start get uf_cur_scope 0
+        uf_fail_d UF_ERR_UNSUP ulong get uf_tline u_call add u_call 1 uf_ed_js_tdz
+        ret false
+      end
+    end
+    if eq u_lg UF_LANG_PYTHON
+      uf_fail_d UF_ERR_UNSUP ulong get uf_tline u_call add u_call 1 uf_ed_py_local
+      ret false
+    end
+  end
+  ret true
+end
+
 fn uf_var_decl u_tok ulong u_ty ulong u_is_mut ulong u_forbid_dup bool to ulong
   u_lg = get uf_st 3
   if eq u_lg UF_LANG_ZIG
@@ -3611,14 +3767,15 @@ fn uf_var_decl u_tok ulong u_ty ulong u_is_mut ulong u_forbid_dup bool to ulong
     ret 255
   end
   u_sh = ulong 0
-  if ne get uf_ls_flags 0 UF_BS_INDENT
-    if or uf_var_has_prior u_tok uf_go_cast_name u_tok
-      u_vid = uf_alloc_tmp uf_s_uv
-      if not uf_ok
-        ret 255
-      end
-      u_sh = add u_vid 1
+  if uf_alias_var u_tok
+    if not uf_check_hidden_fn u_tok u_lg
+      ret 255
     end
+    u_vid = uf_alloc_tmp uf_s_uv
+    if not uf_ok
+      ret 255
+    end
+    u_sh = add u_vid 1
   end
   if eq u_lg UF_LANG_JS
     note A new binding hides the outer slot from block entry through its initializer.
@@ -3636,6 +3793,7 @@ fn uf_var_decl u_tok ulong u_ty ulong u_is_mut ulong u_forbid_dup bool to ulong
   put uf_var_ty u_n uchar u_ty
   put uf_var_scope u_n uchar get uf_cur_scope 0
   put uf_var_mut u_n uchar u_is_mut
+  put uf_go_const_node u_n uint 0
   put uf_var_active u_n uchar 1
   put uf_var_shadow u_n uint u_sh
   put uf_var_bi u_n uint 0
@@ -3675,8 +3833,11 @@ fn uf_fn_add u_tok ulong u_ret ulong u_ar ulong to ulong
   end
   put uf_fnt_tok u_n uint u_tok
   put uf_fnt_shadow u_n 0
-  if uf_go_cast_name u_tok
+  if uf_alias_ident u_tok
     u_fid = uf_alloc_tmp uf_s_gof
+    if not uf_ok
+      ret 255
+    end
     put uf_fnt_shadow u_n uint add u_fid 1
   end
   put uf_fnt_ret u_n uchar u_ret
@@ -3687,6 +3848,8 @@ fn uf_fn_add u_tok ulong u_ret ulong u_ar ulong to ulong
   u_j = ulong 0
   while lt u_j 6 bound 8
     put uf_fnt_pty add mul u_n 6 u_j uchar UF_T_UNKNOWN
+    put uf_fnt_pfw add mul u_n 6 u_j uchar 0
+    put uf_fnt_pnat add mul u_n 6 u_j uchar 0
     u_j = add u_j 1
   end
   put uf_st 15 add u_n 1
@@ -3716,7 +3879,11 @@ fn uf_node_ty u_id ulong to ulong
   if ge u_id len uf_nty
     ret UF_T_UNKNOWN
   end
-  ret ulong get uf_nty u_id
+  u_ty = ulong get uf_nty u_id
+  if eq u_ty UF_NTY_NAT
+    ret UF_T_ULONG
+  end
+  ret u_ty
 end
 
 fn uf_set_nty u_id ulong u_ty ulong to void
@@ -4643,8 +4810,38 @@ fn uf_node_to_bi u_nid ulong to ulong
   ret 65535
 end
 
+note Preserve the difference between UInt64 and Nat, and between an
+note explicitly signed negative literal and a bare one that can inherit width.
+fn uf_lean_keep_pow_width u_to ulong u_ch ulong to bool
+  if ne get uf_st 3 UF_LANG_LEAN
+    ret false
+  end
+  u_k = ulong get uf_nkind u_ch
+  if eq u_to UF_T_LONG
+    ret or eq u_k UF_N_NUM or eq u_k UF_N_UNOP eq u_k UF_N_BINOP
+  end
+  note Keep the annotation even on a literal that just inherited its type.
+  ret uf_is_unsigned_ty u_to
+end
+
 fn uf_mk_cast_imp u_to ulong u_ch ulong u_imp ulong to ulong
+  if and eq get uf_st 3 UF_LANG_GO eq u_imp 0
+    u_ch = uf_go_shift_context u_ch u_to
+  end
   u_ct0 = uf_node_ty u_ch
+  note An Int observes the value of a Nat. Keep the unsigned expression
+  note together so cast folding cannot remove the checked conversion.
+  if and eq get uf_st 3 UF_LANG_LEAN and eq u_to UF_T_LONG eq u_ct0 UF_T_ULONG
+    if uf_lean_expr_has_nat u_ch
+      u_int = uf_mk_node UF_N_CAST u_to u_ch u_imp
+      uf_set_nty u_int u_to
+      ret u_int
+    end
+  end
+  if and eq get uf_st 3 UF_LANG_GO and eq u_ct0 UF_T_BOOL uf_is_int_ty u_to
+    uf_fail_cur_d UF_ERR_UNSUP uf_ed_go_bool
+    ret 0
+  end
   note In a typed Rust binding or return, invert an unsuffixed literal at
   note the destination width. Explicit as-casts still convert the result.
   if and eq get uf_st 3 UF_LANG_RUST and ne u_imp 0 uf_is_int_ty u_to
@@ -4668,6 +4865,10 @@ fn uf_mk_cast_imp u_to ulong u_ch ulong u_imp ulong to ulong
       if ne ulong get uf_nkind u_cur UF_N_CAST
         break
       end
+      note A narrower result still has to observe a checked Nat conversion.
+      if uf_lean_checked_int u_cur
+        break
+      end
       u_it = ulong get uf_na u_cur
       if not uf_is_int_ty u_it
         break
@@ -4680,7 +4881,9 @@ fn uf_mk_cast_imp u_to ulong u_ch ulong u_imp ulong to ulong
   end
   u_ct = uf_node_ty u_cur
   if and u_nc and uf_is_int_ty u_to eq u_to u_ct
-    ret u_cur
+    if or ne u_imp 0 not uf_lean_keep_pow_width u_to u_cur
+      ret u_cur
+    end
   end
   u_nd = uf_mk_node UF_N_CAST u_to u_cur u_imp
   uf_set_nty u_nd u_to
@@ -4688,6 +4891,12 @@ fn uf_mk_cast_imp u_to ulong u_ch ulong u_imp ulong to ulong
 end
 
 fn uf_mk_cast u_to ulong u_ch ulong to ulong
+  if and eq get uf_st 3 UF_LANG_GO uf_is_int_ty u_to
+    u_lit = uf_go_const_base u_ch
+    if ne u_lit 4294967295
+      ret uf_go_typed_const u_lit u_to
+    end
+  end
   ret uf_mk_cast_imp u_to u_ch 0
 end
 
@@ -5419,12 +5628,19 @@ fn uf_set_var_lmut u_tok ulong u_flag ulong to void
   end
 end
 
+fn uf_lean_is_pow u_op ulong to bool
+  ret or eq u_op UF_OP_POW or eq u_op UF_OP_HI32P eq u_op UF_OP_HI64P
+end
+
 fn uf_lean_node_fw u_nid ulong to ulong
   if ge u_nid len uf_nkind
     ret 0
   end
   u_k = ulong get uf_nkind u_nid
   u_a = ulong get uf_na u_nid
+  if eq u_k UF_N_FWNUM
+    ret ulong get uf_nc u_nid
+  end
   if eq u_k UF_N_IDENT
     u_vf = uf_var_find u_a
     if ne u_vf 0
@@ -5440,10 +5656,10 @@ fn uf_lean_node_fw u_nid ulong to ulong
     ret 0
   end
   if eq u_k UF_N_BINOP
-    if and ge u_a UF_OP_HI32A le u_a UF_OP_HI32R
+    if or eq u_a UF_OP_HI32P and ge u_a UF_OP_HI32A le u_a UF_OP_HI32R
       ret 1
     end
-    if and ge u_a UF_OP_HI64A le u_a UF_OP_HI64R
+    if or eq u_a UF_OP_HI64P and ge u_a UF_OP_HI64A le u_a UF_OP_HI64R
       ret 2
     end
     ret 0
@@ -5460,6 +5676,164 @@ fn uf_lean_node_fw u_nid ulong to ulong
     ret shr ulong get uf_nc u_nid 2
   end
   ret 0
+end
+
+note Only resolve a bare numeral or its unary minus. Explicit casts and
+note expressions keep their own semantics. The node fields are 32 bits,
+note so reread the magnitude from its token instead of storing it in na.
+fn uf_lean_signed_lit u_id ulong u_ty ulong u_fw ulong to void
+  if and eq u_fw 0 ne u_ty UF_T_LONG
+    ret
+  end
+  u_ch = u_id
+  u_neg = ulong 0
+  if eq ulong get uf_nkind u_id UF_N_UNOP
+    if ne ulong get uf_na u_id UF_OP_NEG
+      ret
+    end
+    u_ch = ulong get uf_nb u_id
+    u_neg = ulong 1
+  end
+  if ne ulong get uf_nkind u_ch UF_N_NUM
+    ret
+  end
+  u_t = ulong get uf_na u_ch
+  if uf_num_is_float u_t
+    ret
+  end
+  u_v = uf_num_tok_val u_t
+  if eq u_fw 0
+    if gt u_v add ulong 9223372036854775807 u_neg
+      uf_fail_d UF_ERR_NUM ulong get uf_tline u_t add u_t 1 uf_ed_ln_range
+    end
+    ret
+  end
+  u_rt = UF_T_LONG
+  if eq u_fw 1
+    if lt u_v 2147483648
+      uf_set_nty u_id UF_T_INT
+      ret
+    end
+    u_rt = UF_T_INT
+  else
+    if lt u_v 9223372036854775808
+      uf_set_nty u_id UF_T_LONG
+      ret
+    end
+  end
+  put uf_nkind u_id uchar UF_N_FWNUM
+  put uf_na u_id uint u_t
+  put uf_nb u_id uint u_neg
+  put uf_nc u_id uint u_fw
+  uf_set_nty u_id u_rt
+end
+
+note A bare negative operand may still be inside a wider ascription.
+note Resolve the sign for parsing, then check literals at the destination.
+fn uf_lean_pair_signed u_typed ulong u_arg ulong to void
+  if or ne uf_node_ty u_typed UF_T_LONG ne uf_node_ty u_arg UF_T_ULONG
+    ret
+  end
+  if uf_lean_bare_math u_typed
+    uf_lean_num_context u_arg UF_T_LONG 0 2
+  else
+    uf_lean_num_context u_arg UF_T_LONG 0 1
+  end
+end
+
+note A machine integer can give its width to a bare operand. Neither
+note a natural number nor the provisional ulong of bare math does so.
+fn uf_lean_machine_width u_typed ulong to ulong
+  u_ty = uf_node_ty u_typed
+  if not uf_is_unsigned_ty u_ty
+    ret UF_T_UNKNOWN
+  end
+  if eq u_ty UF_T_ULONG
+    if not uf_lean_expr_has_nonnat u_typed
+      ret UF_T_UNKNOWN
+    end
+  end
+  ret u_ty
+end
+
+fn uf_lean_pair_unsigned u_typed ulong u_arg ulong u_op ulong u_left bool to bool
+  u_ty = uf_lean_machine_width u_typed
+  if eq u_ty UF_T_UNKNOWN
+    ret false
+  end
+  if uf_lean_bare_ops u_arg UF_OP_XOR
+    note A shift count does not set the width of the shifted value.
+    if or u_left or lt u_op UF_OP_SHL gt u_op UF_OP_SHR
+      uf_lean_unsigned_math u_arg u_ty
+    end
+    ret true
+  end
+  if not uf_is_unsigned_ty uf_node_ty u_arg
+    ret false
+  end
+  note Nat and UInt64 share storage. Only remainder admits a natural
+  note right operand alongside a typed unsigned dividend.
+  u_other = uf_lean_machine_width u_arg
+  if eq u_other UF_T_UNKNOWN
+    if and u_left eq u_op UF_OP_REM
+      ret true
+    end
+    if not uf_lean_expr_has_nat u_arg
+      ret false
+    end
+  end
+  if ne u_ty u_other
+    uf_lean_fail_op UF_ERR_UNSUP
+  end
+  ret true
+end
+
+fn uf_lean_pair_lits u_lhs ulong u_rhs ulong u_op ulong to void
+  if uf_lean_pair_unsigned u_lhs u_rhs u_op true
+    ret
+  end
+  if uf_lean_pair_unsigned u_rhs u_lhs u_op false
+    ret
+  end
+  if and ge u_op UF_OP_AND le u_op UF_OP_SHR
+    ret
+  end
+  u_lfw = uf_lean_node_fw u_lhs
+  u_rfw = uf_lean_node_fw u_rhs
+  note Only the unconstrained side needs a walk. Revisiting a typed chain
+  note at every operator would make a long sum quadratic.
+  if ne u_lfw 0
+    if eq u_rfw 0
+      uf_lean_num_context u_rhs UF_T_LONG u_lfw 1
+    else
+      if ne u_lfw u_rfw
+        uf_lean_fail_op UF_ERR_UNSUP
+      end
+    end
+    ret
+  end
+  if ne u_rfw 0
+    uf_lean_num_context u_lhs UF_T_LONG u_rfw 1
+    ret
+  end
+  note A later ascription may give the entire expression a fixed width.
+  if le u_op UF_OP_REM
+    note A compound literal defaults to ulong while its type is unresolved.
+    note Resolve it before checking the two operands of signed division.
+    uf_lean_pair_signed u_lhs u_rhs
+    uf_lean_pair_signed u_rhs u_lhs
+    ret
+  end
+  if and ne uf_node_ty u_lhs UF_T_LONG ne uf_node_ty u_rhs UF_T_LONG
+    note Bare numerals in a comparison default to Nat.
+    if and not uf_lean_expr_has_nonnat u_lhs not uf_lean_expr_has_nonnat u_rhs
+      uf_lean_nat_context u_lhs
+      uf_lean_nat_context u_rhs
+    end
+    ret
+  end
+  uf_lean_num_context u_lhs UF_T_LONG 0 1
+  uf_lean_num_context u_rhs UF_T_LONG 0 1
 end
 
 fn uf_lean_fw_op u_op ulong u_fw ulong to ulong
@@ -5584,7 +5958,7 @@ end
 fn uf_lean_expr_has_nat u_root ulong to bool
   put uf_em_sp 0 0
   uf_em_push u_root 0
-  while uf_ok bound 4096
+  while uf_ok bound 1048577
     u_sp = get uf_em_sp 0
     if eq u_sp 0
       ret false
@@ -5619,7 +5993,12 @@ fn uf_lean_expr_has_nat u_root ulong to bool
       if eq u_a UF_OP_NSUB
         ret true
       end
-      if or eq u_a UF_OP_ADD or eq u_a UF_OP_MUL or eq u_a UF_OP_DIV or eq u_a UF_OP_REM eq u_a UF_OP_POW
+      note A natural exponent does not determine the type of a power.
+      if eq u_a UF_OP_POW
+        uf_em_push ulong get uf_nb u_id 0
+        continue
+      end
+      if or eq u_a UF_OP_ADD or eq u_a UF_OP_MUL or eq u_a UF_OP_DIV eq u_a UF_OP_REM
         uf_em_push ulong get uf_nc u_id 0
         uf_em_push ulong get uf_nb u_id 0
       end
@@ -5637,7 +6016,7 @@ end
 fn uf_lean_expr_has_nonnat u_root ulong to bool
   put uf_em_sp 0 0
   uf_em_push u_root 0
-  while uf_ok bound 4096
+  while uf_ok bound 1048577
     u_sp = get uf_em_sp 0
     if eq u_sp 0
       ret false
@@ -5695,6 +6074,375 @@ fn uf_lean_expr_has_nonnat u_root ulong to bool
   ret false
 end
 
+fn uf_lean_pow_op u_fw ulong to ulong
+  if eq u_fw 0
+    ret UF_OP_POW
+  end
+  uf_lean_hlp_mark u_fw
+  if eq u_fw 1
+    ret UF_OP_HI32P
+  end
+  ret UF_OP_HI64P
+end
+
+note Only bare integer arithmetic can inherit the enclosing type. A
+note named or explicitly typed value constrains the expression. The
+note exponent always has its own domain and does not constrain the base.
+fn uf_lean_bare_math u_root ulong to bool
+  ret uf_lean_bare_ops u_root UF_OP_REM
+end
+
+fn uf_lean_bare_ops u_root ulong u_last ulong to bool
+  put uf_em_sp 0 0
+  uf_em_push u_root 0
+  while uf_ok bound 1048577
+    u_sp = get uf_em_sp 0
+    if eq u_sp 0
+      ret true
+    end
+    u_i = sub u_sp 1
+    u_id = ulong get uf_em_n u_i
+    put uf_em_sp 0 u_i
+    if uf_lean_is_simple_const u_id
+      continue
+    end
+    u_k = ulong get uf_nkind u_id
+    u_op = ulong get uf_na u_id
+    if and eq u_k UF_N_UNOP eq u_op UF_OP_NEG
+      uf_em_push ulong get uf_nb u_id 0
+      continue
+    end
+    if ne u_k UF_N_BINOP
+      ret false
+    end
+    if and ge u_op UF_OP_ADD le u_op u_last
+      uf_em_push ulong get uf_nc u_id 0
+    else
+      if ne u_op UF_OP_POW
+        ret false
+      end
+    end
+    uf_em_push ulong get uf_nb u_id 0
+  end
+  ret false
+end
+
+note A Nat operand does not force a subtraction to saturate if the
+note enclosing arithmetic has an Int destination. Stop at type annotations,
+note arguments and exponent boundaries. Nonnegative arithmetic alone can
+note remain unsigned until its result is consumed.
+fn uf_lean_context_sub u_root ulong to bool
+  if ne ulong get uf_nkind u_root UF_N_BINOP
+    ret false
+  end
+  if ne uf_node_ty u_root UF_T_ULONG
+    ret false
+  end
+  if uf_lean_expr_has_nonnat u_root
+    ret false
+  end
+  put uf_em_sp 0 0
+  uf_em_push u_root 0
+  while uf_ok bound 1048577
+    u_sp = get uf_em_sp 0
+    if eq u_sp 0
+      ret false
+    end
+    u_i = sub u_sp 1
+    u_id = ulong get uf_em_n u_i
+    put uf_em_sp 0 u_i
+    if ne ulong get uf_nkind u_id UF_N_BINOP
+      continue
+    end
+    u_op = ulong get uf_na u_id
+    if or eq u_op UF_OP_NSUB eq u_op UF_OP_SUB
+      ret true
+    end
+    if and ge u_op UF_OP_ADD le u_op UF_OP_REM
+      uf_em_push ulong get uf_nc u_id 0
+    else
+      if ne u_op UF_OP_POW
+        continue
+      end
+    end
+    uf_em_push ulong get uf_nb u_id 0
+  end
+  ret false
+end
+
+note Called only inside a natural arithmetic tree. Avoid the shared
+note expression stack while the surrounding walk is active.
+fn uf_lean_signed_term u_id ulong to ulong
+  u_k = ulong get uf_nkind u_id
+  if or eq u_k UF_N_CAST or eq u_k UF_N_IDENT eq u_k UF_N_CALL
+    u_int = uf_mk_node UF_N_CAST UF_T_LONG u_id 1
+    uf_set_nty u_int UF_T_LONG
+    ret u_int
+  end
+  ret u_id
+end
+
+note Fold only after the width is known. Untyped subtraction might
+note saturate, and exact Nat arithmetic must keep its overflow checks.
+note An ICONST holds a 32-bit magnitude. Leave wider results intact.
+fn uf_lean_fold_unsigned u_id ulong u_ty ulong to void
+  u_l = uf_try_const_i64 ulong get uf_nb u_id
+  u_r = uf_try_const_i64 ulong get uf_nc u_id
+  if or eq u_l UF_STEP_UNSUP eq u_r UF_STEP_UNSUP
+    ret
+  end
+  if or lt u_l 0 lt u_r 0
+    ret
+  end
+  u_op = ulong get uf_na u_id
+  u_value = ulong 0
+  if eq u_op UF_OP_ADD
+    u_value = add ulong u_l ulong u_r
+  else
+    if eq u_op UF_OP_SUB
+      u_value = sub ulong u_l ulong u_r
+    else
+      u_value = mul ulong u_l ulong u_r
+    end
+  end
+  if eq u_ty UF_T_UINT
+    u_value = and u_value 4294967295
+  end
+  if le u_value 4294967295
+    put uf_nkind u_id uchar UF_N_ICONST
+    put uf_na u_id uint u_value
+    put uf_nb u_id 0
+    put uf_nc u_id 0
+  end
+end
+
+note Resolve bare UInt32 and UInt64 arithmetic before division, negation
+note or power is emitted. The exponent has its own natural context.
+fn uf_lean_unsigned_math u_root ulong u_ty ulong to void
+  put uf_em_sp 0 0
+  uf_em_push u_root 0
+  note Each node has at most one visit after its children.
+  while uf_ok bound 2097153
+    u_sp = get uf_em_sp 0
+    if eq u_sp 0
+      ret
+    end
+    u_i = sub u_sp 1
+    u_id = ulong get uf_em_n u_i
+    put uf_em_sp 0 u_i
+    if ne get uf_em_s u_i 0
+      uf_lean_fold_unsigned u_id u_ty
+      continue
+    end
+    uf_set_nty u_id u_ty
+    u_k = ulong get uf_nkind u_id
+    if eq u_k UF_N_BINOP
+      if le ulong get uf_na u_id UF_OP_MUL
+        uf_em_push u_id 1
+      end
+      if ne ulong get uf_na u_id UF_OP_POW
+        uf_em_push ulong get uf_nc u_id 0
+      end
+    else
+      if ne u_k UF_N_UNOP
+        continue
+      end
+    end
+    uf_em_push ulong get uf_nb u_id 0
+  end
+end
+
+note Numeric annotations can follow the whole expression. Resolve its
+note arithmetic before emission, including signed division and remainder.
+note Calls, bindings and explicit types have their own context. A power
+note inherits a width through its base only, never through its exponent.
+note A sign-only power can observe a Nat before conversion to Int. Pass
+note zero for materialization on its base so a full-width Nat remains valid.
+note One commits the type. Two provisionally gives a bare expression a
+note sign until the closing annotation or destination fixes its width.
+fn uf_lean_num_context u_root ulong u_ty ulong u_fw ulong u_mat ulong to void
+  if and eq u_fw 0 ne u_ty UF_T_LONG
+    if uf_is_unsigned_ty u_ty
+      if uf_lean_bare_ops u_root UF_OP_XOR
+        uf_lean_unsigned_math u_root u_ty
+      end
+    end
+    ret
+  end
+  u_rt = UF_T_LONG
+  if eq u_fw 1
+    u_rt = UF_T_INT
+  end
+  u_bare = uf_lean_bare_math u_root
+  u_late = and eq u_mat 2 u_bare
+  u_sub = false
+  if and eq u_fw 0 not u_bare
+    u_sub = uf_lean_context_sub u_root
+    if u_sub
+      u_mat = 1
+    else
+      note A natural operand of a mixed comparison can still need its
+      note full magnitude. Projecting a power to its sign happens later.
+      if and eq uf_node_ty u_root UF_T_ULONG eq ulong get uf_nkind u_root UF_N_BINOP
+        uf_lean_nat_context u_root
+      end
+    end
+  end
+  put uf_em_sp 0 0
+  uf_em_push u_root u_mat
+  while uf_ok bound 1048577
+    u_sp = get uf_em_sp 0
+    if eq u_sp 0
+      ret
+    end
+    u_i = sub u_sp 1
+    u_id = ulong get uf_em_n u_i
+    u_mat = ulong get uf_em_s u_i
+    put uf_em_sp 0 u_i
+    u_k = ulong get uf_nkind u_id
+    u_op = ulong get uf_na u_id
+    u_ch = ulong get uf_nb u_id
+    if eq u_k UF_N_NUM
+      if not u_late
+        uf_lean_signed_lit u_id u_ty u_fw
+      end
+      if and or u_bare u_sub and eq u_fw 0 ne u_mat 0
+        uf_set_nty u_id u_rt
+      end
+      continue
+    end
+    if eq u_k UF_N_CAST
+      if and ne u_mat 0 and eq u_fw 0 eq ulong get uf_nc u_id 2
+        uf_lean_signed_lit u_ch u_ty 0
+      end
+      continue
+    end
+    if eq u_k UF_N_UNOP
+      if ne u_op UF_OP_NEG
+        continue
+      end
+      if eq ulong get uf_nkind u_ch UF_N_NUM
+        if not u_late
+          uf_lean_signed_lit u_id u_ty u_fw
+        end
+        continue
+      end
+      if ne u_fw 0
+        uf_lean_hlp_mark u_fw
+        if eq u_fw 1
+          put uf_na u_id uint UF_OP_HI32N
+        else
+          put uf_na u_id uint UF_OP_HI64N
+        end
+        uf_set_nty u_id u_rt
+      else
+        if and u_bare ne u_mat 0
+          uf_set_nty u_id u_rt
+        end
+      end
+      uf_em_push u_ch u_mat
+      continue
+    end
+    if ne u_k UF_N_BINOP
+      continue
+    end
+    if u_sub
+      if eq u_op UF_OP_NSUB
+        u_op = UF_OP_SUB
+        put uf_na u_id uint u_op
+      end
+      u_ch = uf_lean_signed_term u_ch
+      put uf_nb u_id uint u_ch
+      if ne u_op UF_OP_POW
+        put uf_nc u_id uint uf_lean_signed_term ulong get uf_nc u_id
+      end
+      uf_set_nty u_id UF_T_LONG
+    end
+    if eq u_op UF_OP_POW
+      if eq u_fw 0
+        if and or u_bare u_sub ne u_mat 0
+          uf_set_nty u_id u_rt
+          if not uf_lean_is_simple_const u_ch
+            uf_em_push u_ch u_mat
+            continue
+          end
+        end
+        uf_em_push u_ch 0
+      else
+        if or u_bare uf_lean_is_simple_const u_ch
+          put uf_na u_id uint uf_lean_pow_op u_fw
+          uf_set_nty u_id u_rt
+          uf_em_push u_ch 0
+        else
+          note A typed natural base cannot acquire a machine power from
+          note its destination. Typed machine powers already have an opcode.
+          uf_lean_fail_op UF_ERR_UNSUP
+          ret
+        end
+      end
+      continue
+    end
+    if and ge u_op UF_OP_ADD le u_op UF_OP_REM
+      if ne u_fw 0
+        uf_lean_hlp_mark u_fw
+        put uf_na u_id uint uf_lean_fw_op u_op u_fw
+        uf_set_nty u_id u_rt
+      else
+        if and u_bare ne u_mat 0
+          uf_set_nty u_id u_rt
+        end
+      end
+    else
+      if or eq u_fw 0 or ne uf_lean_node_fw u_id u_fw uf_lean_is_pow u_op
+        continue
+      end
+    end
+    uf_em_push ulong get uf_nc u_id u_mat
+    uf_em_push u_ch u_mat
+  end
+end
+
+note A signed literal power is checked after its enclosing type is known.
+note Include subexpressions even in branches that will never execute.
+fn uf_lean_check_powers u_next ulong to void
+  u_end = get uf_st 12
+  while lt u_next u_end bound 1048577
+    u_id = u_next
+    u_next = add u_next 1
+    if ne ulong get uf_nkind u_id UF_N_BINOP
+      continue
+    end
+    if ne ulong get uf_na u_id UF_OP_POW
+      continue
+    end
+    u_lhs = ulong get uf_nb u_id
+    if eq uf_node_ty u_lhs UF_T_LONG
+      u_inner = uf_lean_pow_core u_lhs UF_T_LONG
+      if eq ulong get uf_nkind u_inner UF_N_UNOP
+        u_lhs = u_inner
+      end
+      if uf_lean_pow_const_ovf u_lhs ulong get uf_nc u_id
+        uf_lean_fail_op UF_ERR_UNSUP
+        ret
+      end
+    end
+  end
+end
+
+note A machine remainder with a Nat divisor returns the dividend type.
+note Widen the dividend first so a large divisor cannot wrap or become
+note zero. The result fits the dividend width even for a zero divisor.
+fn uf_lean_nat_divisor u_lhs ulong u_rhs ulong u_ty ulong to ulong
+  uf_lean_nat_context u_rhs
+  if not uf_ok
+    ret 0
+  end
+  u_wide = uf_mk_cast_imp UF_T_ULONG u_lhs 1
+  u_rem = uf_mk_node UF_N_BINOP UF_OP_REM u_wide u_rhs
+  uf_set_nty u_rem UF_T_ULONG
+  ret uf_mk_cast u_ty u_rem
+end
+
 fn uf_lean_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
   u_lt = uf_node_ty u_lhs
   u_rt = uf_node_ty u_rhs
@@ -5718,13 +6466,6 @@ fn uf_lean_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
       uf_set_nty u_nnd UF_T_ULONG
       ret u_nnd
     end
-    if ne get uf_nat_fn_ret 0 0
-      if and not uf_lean_expr_has_nonnat u_lhs not uf_lean_expr_has_nonnat u_rhs
-        u_nnd2 = uf_mk_node UF_N_BINOP UF_OP_NSUB u_lhs u_rhs
-        uf_set_nty u_nnd2 UF_T_ULONG
-        ret u_nnd2
-      end
-    end
     ret 0
   end
   if eq u_op UF_OP_POW
@@ -5736,19 +6477,32 @@ fn uf_lean_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
       uf_lean_fail_op UF_ERR_UNSUP
       ret 0
     end
-    u_pt = UF_T_ULONG
-    if ne u_lt UF_T_UNKNOWN
-      u_pt = u_lt
-    end
-    if eq u_pt UF_T_LONG
-      if uf_lean_pow_const_ovf u_lhs u_rhs
+    note Subtraction in a natural exponent saturates even if the base is signed.
+    if uf_lean_expr_has_nonnat u_rhs
+      note Keep the existing UInt64 x UInt64 extension for unsigned powers.
+      if or ne u_rt UF_T_ULONG or ne u_lt UF_T_ULONG not uf_lean_expr_has_nonnat u_lhs
+        uf_lean_fail_op UF_ERR_UNSUP
+        ret 0
+      end
+    else
+      if not uf_lean_nat_sat_sub u_rhs
         uf_lean_fail_op UF_ERR_UNSUP
         ret 0
       end
     end
-    u_pnd = uf_mk_node UF_N_BINOP UF_OP_POW u_lhs u_rhs
+    u_pt = UF_T_ULONG
+    if ne u_lt UF_T_UNKNOWN
+      u_pt = u_lt
+    end
+    u_fw = uf_lean_node_fw u_lhs
+    u_pnd = uf_mk_node UF_N_BINOP uf_lean_pow_op u_fw u_lhs u_rhs
     uf_set_nty u_pnd u_pt
     ret u_pnd
+  end
+  if and eq u_op UF_OP_REM and eq u_rt UF_T_ULONG uf_is_unsigned_ty u_lt
+    if and ne uf_lean_machine_width u_lhs UF_T_UNKNOWN uf_lean_expr_has_nat u_rhs
+      ret uf_lean_nat_divisor u_lhs u_rhs u_lt
+    end
   end
   if and eq u_lt UF_T_INT and eq u_rt UF_T_LONG and uf_lean_is_neg_lit u_rhs uf_lean_lit_fits_i32 u_rhs
     uf_set_nty u_rhs UF_T_INT
@@ -5795,10 +6549,6 @@ fn uf_lean_try_fw_bin u_op ulong u_lhs ulong u_rhs ulong u_lt ulong u_rt ulong t
   if eq u_fwt 0
     if or eq u_lt UF_T_INT eq u_rt UF_T_INT
       u_fwt = ulong 1
-    else
-      if and eq u_lt UF_T_UNKNOWN eq u_rt UF_T_UNKNOWN
-        u_fwt = get uf_fw_fn_ret 0
-      end
     end
   end
   if eq u_fwt 0
@@ -5818,14 +6568,237 @@ fn uf_lean_try_fw_bin u_op ulong u_lhs ulong u_rhs ulong u_lt ulong u_rt ulong t
   ret u_fwr
 end
 
+note An untyped constant shift has no machine width. Reuse the bounded
+note integer pool until the expression is assigned, compared or converted.
+fn uf_go_mag_fits_u64 u_id ulong to bool
+  u_base = mul u_id 8
+  for u_i ulong 7
+    if ne get uf_bi_limbs add add u_base 1 u_i 0
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uf_go_untyped_int u_n ulong to bool
+  if eq ulong get uf_nkind u_n UF_N_BIGINT
+    ret true
+  end
+  if eq uf_node_ty u_n UF_T_UNKNOWN
+    ret uf_node_is_pos_lit u_n
+  end
+  ret and eq uf_node_ty u_n UF_T_LONG uf_lean_is_neg_lit u_n
+end
+
+fn uf_go_integer_id u_n ulong to ulong
+  if eq ulong get uf_nkind u_n UF_N_UNOP
+    ret uf_bi_from_u64 uf_num_tok_val ulong get uf_na ulong get uf_nb u_n 1
+  end
+  ret uf_node_to_bi u_n
+end
+
+note An integer conversion of a constant is still a constant. The cast node
+note carries its type, while its child holds the exact value.
+fn uf_go_const_base u_n ulong to ulong
+  if and eq ulong get uf_nkind u_n UF_N_CAST uf_is_int_ty uf_node_ty u_n
+    u_n = ulong get uf_nb u_n
+  end
+  if uf_go_untyped_int u_n
+    ret u_n
+  end
+  ret 4294967295
+end
+
+fn uf_go_const_fits u_n ulong u_ty ulong to bool
+  u_mark = get uf_bi_cnt 0
+  u_b = uf_go_integer_id u_n
+  if eq u_b 65535
+    ret false
+  end
+  u_mag = get uf_bi_limbs mul u_b 8
+  u_neg = ne ulong get uf_bi_neg u_b 0
+  u_ok = uf_go_mag_fits_u64 u_b
+  put uf_bi_cnt 0 u_mark
+  if not u_ok
+    ret false
+  end
+  u_w = uf_int_width u_ty
+  if eq u_w 0
+    ret false
+  end
+  if or uf_is_signed_ty u_ty or eq u_ty UF_T_BYTE eq u_ty UF_T_SHORT
+    u_top = shl ulong 1 sub u_w 1
+    if u_neg
+      ret le u_mag u_top
+    end
+    ret lt u_mag u_top
+  end
+  if u_neg
+    ret false
+  end
+  if eq u_w 64
+    ret true
+  end
+  ret lt u_mag shl ulong 1 u_w
+end
+
+fn uf_go_typed_const u_n ulong u_ty ulong to ulong
+  if not uf_go_const_fits u_n u_ty
+    uf_fail_cur_d UF_ERR_NUM uf_ed_go_width
+    ret 0
+  end
+  u_t = uf_mk_node UF_N_CAST u_ty u_n 0
+  uf_set_nty u_t u_ty
+  ret u_t
+end
+
+fn uf_go_const_eval u_op ulong u_a ulong u_b ulong to ulong
+  if or eq u_op UF_OP_ADD eq u_op UF_OP_SUB
+    ret uf_bi_add_signed u_a u_b eq u_op UF_OP_SUB
+  end
+  if eq u_op UF_OP_MUL
+    ret uf_bi_mul u_a u_b
+  end
+  if and ge u_op UF_OP_AND le u_op UF_OP_XOR
+    note Leave a sign bit for the fixed-capacity two's-complement operation.
+    u_top = or get uf_bi_limbs add mul u_a 8 7 get uf_bi_limbs add mul u_b 8 7
+    if ne shr u_top 63 0
+      ret 65535
+    end
+    ret uf_bi_bit u_op u_a u_b
+  end
+  u_n = get uf_bi_limbs mul u_b 8
+  if or eq u_op UF_OP_DIV eq u_op UF_OP_REM
+    if or eq u_n 0 or not uf_go_mag_fits_u64 u_a not uf_go_mag_fits_u64 u_b
+      uf_fail_cur UF_ERR_UNSUP
+      ret 65535
+    end
+    u_v = get uf_bi_limbs mul u_a 8
+    if eq u_op UF_OP_REM
+      ret uf_bi_from_u64 rem u_v u_n ulong get uf_bi_neg u_a
+    end
+    ret uf_bi_from_u64 div u_v u_n xor ulong get uf_bi_neg u_a ulong get uf_bi_neg u_b
+  end
+  if or ne ulong get uf_bi_neg u_b 0 not uf_go_mag_fits_u64 u_b
+    uf_fail_cur UF_ERR_UNSUP
+    ret 65535
+  end
+  if eq u_op UF_OP_SHR
+    ret uf_bi_shr_arith u_a u_n
+  end
+  if ne u_op UF_OP_SHL
+    uf_fail_cur UF_ERR_UNSUP
+    ret 65535
+  end
+  u_id = uf_bi_copy u_a
+  if eq u_id 65535
+    ret 65535
+  end
+  if not uf_bi_shl_bits u_id u_n
+    ret 65535
+  end
+  ret u_id
+end
+
+note Keep only the result in the pool. Common small constants need no slot.
+fn uf_go_fold_untyped u_op ulong u_lhs ulong u_rhs ulong to ulong
+  if or lt u_op UF_OP_ADD gt u_op UF_OP_GE
+    ret 0
+  end
+  if not and uf_go_untyped_int u_lhs uf_go_untyped_int u_rhs
+    ret 0
+  end
+  u_mark = get uf_bi_cnt 0
+  u_a = uf_go_integer_id u_lhs
+  u_b = uf_go_integer_id u_rhs
+  if or eq u_a 65535 eq u_b 65535
+    uf_fail_cur UF_ERR_CAP
+    ret 0
+  end
+  if ge u_op UF_OP_EQ
+    u_bool = uf_mk_node UF_N_BOOL uf_bi_cmp u_op u_a u_b 0 0
+    uf_set_nty u_bool UF_T_BOOL
+    put uf_bi_cnt 0 u_mark
+    ret u_bool
+  end
+  u_id = uf_go_const_eval u_op u_a u_b
+  if eq u_id 65535
+    uf_fail_cur_d UF_ERR_NUM uf_ed_go_range
+    ret 0
+  end
+  u_neg = get uf_bi_neg u_id
+  u_v = get uf_bi_limbs mul u_id 8
+  if and le u_v 1000000000 uf_bi_fits_i64 u_id
+    put uf_bi_cnt 0 u_mark
+    if ne u_neg 0
+      ret uf_mk_iconst neg long u_v UF_T_LONG
+    end
+    ret uf_mk_iconst long u_v UF_T_UNKNOWN
+  end
+  if ne u_mark u_id
+    for u_i ulong 8
+      put uf_bi_limbs add mul u_mark 8 u_i get uf_bi_limbs add mul u_id 8 u_i
+    end
+    put uf_bi_neg u_mark u_neg
+  end
+  put uf_bi_cnt 0 add u_mark 1
+  u_result = uf_mk_node UF_N_BIGINT u_mark 0 0
+  if ne u_neg 0
+    note The emitter spells a negative large integer as a signed long.
+    uf_set_nty u_result UF_T_LONG
+  end
+  ret u_result
+end
+
+note Only the left operand gives a constant shift its type. For ordinary
+note operations, either typed operand determines the common type.
+fn uf_go_fold_constants u_op ulong u_lhs ulong u_rhs ulong to ulong
+  u_l = uf_go_const_base u_lhs
+  u_r = uf_go_const_base u_rhs
+  if or eq u_l 4294967295 eq u_r 4294967295
+    ret 0
+  end
+  u_ty = UF_T_UNKNOWN
+  if ne u_l u_lhs
+    u_ty = uf_node_ty u_lhs
+  end
+  if and ne u_op UF_OP_SHL ne u_op UF_OP_SHR
+    if ne u_r u_rhs
+      if and ne u_ty UF_T_UNKNOWN ne u_ty uf_node_ty u_rhs
+        uf_fail_cur_d UF_ERR_UNSUP uf_ed_go_mixed
+        ret 0
+      end
+      u_ty = uf_node_ty u_rhs
+    end
+    if ne u_ty UF_T_UNKNOWN
+      if or not uf_go_const_fits u_l u_ty not uf_go_const_fits u_r u_ty
+        uf_fail_cur_d UF_ERR_NUM uf_ed_go_width
+        ret 0
+      end
+    end
+  end
+  u_n = uf_go_fold_untyped u_op u_l u_r
+  if or eq u_n 0 or eq u_ty UF_T_UNKNOWN eq uf_node_ty u_n UF_T_BOOL
+    ret u_n
+  end
+  ret uf_go_typed_const u_n u_ty
+end
+
 note Preserve a wide shift count until the range check. A helper call evaluates
 note each argument once and never executes a trapping out-of-range shift.
 fn uf_go_shift u_op ulong u_lhs ulong u_rhs ulong u_lt ulong u_rt ulong to ulong
-  if eq u_rt UF_T_UNKNOWN
-    if uf_lean_is_neg_lit u_rhs
-      uf_fail_cur UF_ERR_UNSUP
+  if not uf_is_int_ty u_lt
+    uf_fail_cur UF_ERR_UNSUP
+    ret 0
+  end
+  u_count = uf_go_const_base u_rhs
+  if ne u_count 4294967295
+    if not uf_go_const_fits u_count UF_T_ULONG
+      uf_fail_cur_d UF_ERR_NUM uf_ed_go_count
       ret 0
     end
+  end
+  if eq u_rt UF_T_UNKNOWN
     if and eq ulong get uf_nkind u_rhs UF_N_NUM or uf_is_unsigned_ty u_lt eq u_op UF_OP_SHR
       if and ne u_lt UF_T_UCHAR and ne u_lt UF_T_USHORT and ne u_lt UF_T_BYTE ne u_lt UF_T_SHORT
         if lt uf_num_tok_val ulong get uf_na u_rhs uf_int_width u_lt
@@ -5835,10 +6808,6 @@ fn uf_go_shift u_op ulong u_lhs ulong u_rhs ulong u_lt ulong u_rt ulong to ulong
     end
   else
     if not uf_is_int_ty u_rt
-      uf_fail_cur UF_ERR_UNSUP
-      ret 0
-    end
-    if uf_lean_is_neg_lit u_rhs
       uf_fail_cur UF_ERR_UNSUP
       ret 0
     end
@@ -5888,25 +6857,126 @@ fn uf_go_shift u_op ulong u_lhs ulong u_rhs ulong u_lt ulong u_rt ulong to ulong
   ret u_node
 end
 
-fn uf_go_i32_operand u_n ulong to bool
-  u_ty = uf_node_ty u_n
-  if or eq u_ty UF_T_INT eq u_ty UF_T_UNKNOWN
-    ret true
+note A nonconstant shift of an untyped literal takes its type from the
+note enclosing expression. Resolve only the untyped part of the tree. A
+note shift count has its own context and is resolved before the shift.
+fn uf_go_pending u_n ulong to bool
+  ret eq ulong get uf_nkind u_n UF_N_GO_PENDING
+end
+
+fn uf_go_needs_context u_n ulong to bool
+  ret or uf_go_pending u_n uf_go_untyped_int u_n
+end
+
+fn uf_go_finish_op u_n ulong u_ty ulong to void
+  u_op = ulong get uf_na u_n
+  u_l = ulong get uf_nb u_n
+  u_r = ulong get uf_nc u_n
+  if uf_go_untyped_int u_l
+    u_l = uf_go_typed_const u_l u_ty
+    if not uf_ok
+      ret
+    end
   end
-  if and eq u_ty UF_T_LONG uf_lean_is_neg_lit u_n
-    if eq ulong get uf_nkind u_n UF_N_ICONST
-      if gt ulong get uf_na u_n 2147483648
-        ret false
-      end
+  u_res = ulong 0
+  if or eq u_op UF_OP_SHL eq u_op UF_OP_SHR
+    u_res = uf_go_shift u_op u_l u_r u_ty uf_node_ty u_r
+  else
+    if uf_go_untyped_int u_r
+      u_r = uf_go_typed_const u_r u_ty
+    end
+    u_res = uf_go_wrap_bin u_op u_l u_r u_ty u_ty
+  end
+  if not uf_ok
+    ret
+  end
+  if ne u_res 0
+    u_op = ulong get uf_na u_res
+    u_l = ulong get uf_nb u_res
+    u_r = ulong get uf_nc u_res
+  end
+  put uf_nkind u_n uchar UF_N_BINOP
+  put uf_na u_n uint u_op
+  put uf_nb u_n uint u_l
+  put uf_nc u_n uint u_r
+  uf_set_nty u_n u_ty
+end
+
+fn uf_go_shift_context u_n ulong u_ty ulong to ulong
+  if not uf_go_pending u_n
+    ret u_n
+  end
+  if not uf_is_int_ty u_ty
+    uf_fail_cur UF_ERR_UNSUP
+    ret 0
+  end
+  put uf_em_sp 0 0
+  uf_em_push u_n 0
+  note Visit each node at most twice, plus the final empty stack check.
+  while uf_ok bound 2097153
+    u_sp = get uf_em_sp 0
+    if eq u_sp 0
+      ret u_n
+    end
+    u_top = sub u_sp 1
+    u_id = ulong get uf_em_n u_top
+    put uf_em_sp 0 u_top
+    if ne get uf_em_s u_top 0
+      uf_go_finish_op u_id u_ty
     else
-      if not uf_lean_lit_fits_i32 u_n
-        ret false
+      uf_em_push u_id 1
+      u_l = ulong get uf_nb u_id
+      u_r = ulong get uf_nc u_id
+      if uf_go_pending u_l
+        uf_em_push u_l 0
+      end
+      if uf_go_pending u_r
+        uf_em_push u_r 0
       end
     end
-    uf_set_nty u_n UF_T_INT
-    ret true
   end
-  ret false
+  ret 0
+end
+
+note Give each use of a constant its own checked conversion. Narrowing the
+note stored literal in place can change the type seen by another use.
+fn uf_go_int_context u_n ulong u_ty ulong to ulong
+  if not uf_is_int_ty u_ty
+    ret u_n
+  end
+  if uf_go_untyped_int u_n
+    note OM infers nonnegative word literals from their unsigned operand.
+    note Keep literal masks visible to the existing range analysis.
+    if and or eq u_ty UF_T_ULONG eq u_ty UF_T_UINT uf_node_is_pos_lit u_n
+      if uf_go_const_fits u_n u_ty
+        ret u_n
+      end
+    end
+    ret uf_go_typed_const u_n u_ty
+  end
+  ret uf_go_shift_context u_n u_ty
+end
+
+note Check assignments, arguments and returns before the generic emitter
+note can narrow a value or treat a typed operand as a literal.
+fn uf_go_assign_value u_n ulong u_ty ulong to ulong
+  if not uf_is_int_ty u_ty
+    ret u_n
+  end
+  if uf_go_untyped_int u_n
+    if not uf_go_const_fits u_n u_ty
+      uf_fail_cur_d UF_ERR_NUM uf_ed_go_width
+      ret 0
+    end
+    ret u_n
+  end
+  u_n = uf_go_shift_context u_n u_ty
+  u_from = uf_node_ty u_n
+  if and ne u_from u_ty uf_is_int_ty u_from
+    uf_fail_cur_d UF_ERR_UNSUP uf_ed_go_mixed
+    ret 0
+  end
+  ret u_n
 end
 
 note Check the source types before algebraic folds or numeric promotion can erase them.
@@ -5929,57 +6999,8 @@ fn uf_bool_op_ok u_lg ulong u_op ulong u_lt ulong u_rt ulong to bool
   ret false
 end
 
-fn uf_go_neg_lit_fit u_n ulong u_ty ulong to bool
-  u_t = uf_node_ty u_n
-  if eq u_t u_ty
-    ret true
-  end
-  if eq u_t UF_T_UNKNOWN
-    ret true
-  end
-  if and eq u_t UF_T_LONG uf_lean_is_neg_lit u_n
-    if eq ulong get uf_nkind u_n UF_N_ICONST
-      u_mv = ulong get uf_na u_n
-      if and eq u_ty UF_T_BYTE gt u_mv 128
-        ret false
-      end
-      if and eq u_ty UF_T_SHORT gt u_mv 32768
-        ret false
-      end
-      if and eq u_ty UF_T_INT gt u_mv 2147483648
-        ret false
-      end
-      uf_set_nty u_n u_ty
-      ret true
-    end
-  end
-  ret false
-end
-
-fn uf_go_wrap_bin u_op ulong u_lhs ulong u_rhs ulong u_lt ulong u_rt ulong to ulong
-  if and ne u_op UF_OP_ADD and ne u_op UF_OP_SUB and ne u_op UF_OP_MUL and ne u_op UF_OP_DIV ne u_op UF_OP_REM
-    ret 0
-  end
-  u_ty = UF_T_UNKNOWN
-  if or eq u_lt UF_T_BYTE eq u_rt UF_T_BYTE
-    u_ty = UF_T_BYTE
-  else
-    if or eq u_lt UF_T_SHORT eq u_rt UF_T_SHORT
-      u_ty = UF_T_SHORT
-    else
-      if or eq u_lt UF_T_INT eq u_rt UF_T_INT
-        u_ty = UF_T_INT
-      else
-        if or eq u_lt UF_T_LONG eq u_rt UF_T_LONG
-          u_ty = UF_T_LONG
-        end
-      end
-    end
-  end
-  if eq u_ty UF_T_UNKNOWN
-    ret 0
-  end
-  if or not uf_go_neg_lit_fit u_lhs u_ty not uf_go_neg_lit_fit u_rhs u_ty
+fn uf_go_wrap_bin u_op ulong u_lhs ulong u_rhs ulong u_ty ulong u_rt ulong to ulong
+  if or ne u_ty u_rt or lt u_op UF_OP_ADD gt u_op UF_OP_REM
     ret 0
   end
   u_wop = ulong 0
@@ -6062,7 +7083,57 @@ fn uf_go_wrap_bin u_op ulong u_lhs ulong u_rhs ulong u_lt ulong u_rt ulong to ul
   ret u_wnd
 end
 
+note A mixed comparison does not have to materialize the Nat as an Int.
+note Compute a three-way result once and apply the original relation.
+fn uf_lean_cmp_mixed u_op ulong u_lhs ulong u_rhs ulong u_cmp ulong to ulong
+  u_i = u_rhs
+  if eq u_cmp UF_OP_CMPIN
+    u_i = u_lhs
+  end
+  if uf_lean_is_neg_lit u_i
+    uf_lean_fail_op UF_ERR_UNSUP
+    ret 0
+  end
+  put uf_lean_hlp 0 or get uf_lean_hlp 0 4
+  u_nd = uf_mk_node UF_N_BINOP u_cmp u_lhs u_rhs
+  uf_set_nty u_nd UF_T_LONG
+  u_res = uf_mk_node UF_N_BINOP u_op u_nd uf_mk_iconst 0 UF_T_LONG
+  uf_set_nty u_res UF_T_BOOL
+  ret u_res
+end
+
 fn uf_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
+  if and eq get uf_st 3 UF_LANG_LEAN le u_op UF_OP_GE
+    uf_lean_pair_lits u_lhs u_rhs u_op
+    if not uf_ok
+      ret 0
+    end
+  end
+  if and eq get uf_st 3 UF_LANG_LEAN and ge u_op UF_OP_EQ le u_op UF_OP_GE
+    u_rhs = uf_lean_pow_cmp_zero u_lhs u_rhs
+    u_lhs = uf_lean_pow_cmp_zero u_rhs u_lhs
+  end
+  if eq get uf_st 3 UF_LANG_LEAN
+    note Mixed typed division and remainder remain outside the subset.
+    if or le u_op UF_OP_MUL and ge u_op UF_OP_EQ le u_op UF_OP_GE
+      if and eq uf_node_ty u_lhs UF_T_ULONG eq uf_node_ty u_rhs UF_T_LONG
+        if and eq uf_lean_node_fw u_rhs 0 uf_lean_expr_has_nat u_lhs
+          if ge u_op UF_OP_EQ
+            ret uf_lean_cmp_mixed u_op u_lhs u_rhs UF_OP_CMPNI
+          end
+          u_lhs = uf_mk_cast_imp UF_T_LONG u_lhs 1
+        end
+      end
+      if and eq uf_node_ty u_rhs UF_T_ULONG eq uf_node_ty u_lhs UF_T_LONG
+        if and eq uf_lean_node_fw u_lhs 0 uf_lean_expr_has_nat u_rhs
+          if ge u_op UF_OP_EQ
+            ret uf_lean_cmp_mixed u_op u_lhs u_rhs UF_OP_CMPIN
+          end
+          u_rhs = uf_mk_cast_imp UF_T_LONG u_rhs 1
+        end
+      end
+    end
+  end
   u_lt = uf_node_ty u_lhs
   u_rt = uf_node_ty u_rhs
   if or eq u_lt UF_T_VOID or eq u_rt UF_T_VOID or eq u_lt UF_T_RANGE eq u_rt UF_T_RANGE
@@ -6088,18 +7159,46 @@ fn uf_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
     end
   end
   if eq u_lg UF_LANG_GO
-    if or eq u_op UF_OP_SHR eq u_op UF_OP_SHL
-      if uf_is_int_ty u_lt
-        u_pf = uf_go_shift u_op u_lhs u_rhs u_lt u_rt
-        if or ne u_pf 0 not uf_ok
-          ret u_pf
-        end
-      else
-        if and eq u_lt UF_T_UNKNOWN ne u_rt UF_T_UNKNOWN
-          u_pf = uf_go_shift u_op uf_mk_cast UF_T_INT u_lhs u_rhs UF_T_INT u_rt
-          if or ne u_pf 0 not uf_ok
-            ret u_pf
+    u_pf = uf_go_fold_constants u_op u_lhs u_rhs
+    if or ne u_pf 0 not uf_ok
+      ret u_pf
+    end
+    if and or uf_is_int_ty u_lt eq u_lt UF_T_UNKNOWN or eq u_op UF_OP_SHL eq u_op UF_OP_SHR
+      if uf_go_pending u_rhs
+        u_rhs = uf_go_shift_context u_rhs uf_default_integer
+        u_rt = uf_node_ty u_rhs
+      end
+      if uf_go_needs_context u_lhs
+        ret uf_mk_node UF_N_GO_PENDING u_op u_lhs u_rhs
+      end
+      u_pf = uf_go_shift u_op u_lhs u_rhs u_lt u_rt
+      if or ne u_pf 0 not uf_ok
+        ret u_pf
+      end
+    else
+      if or uf_go_pending u_lhs uf_go_pending u_rhs
+        if and uf_go_needs_context u_lhs uf_go_needs_context u_rhs
+          if le u_op UF_OP_XOR
+            ret uf_mk_node UF_N_GO_PENDING u_op u_lhs u_rhs
           end
+          note With no typed operand a comparison defaults both sides to int.
+          u_lhs = uf_go_shift_context u_lhs uf_default_integer
+          u_rhs = uf_go_shift_context u_rhs uf_default_integer
+          u_lt = uf_node_ty u_lhs
+          u_rt = uf_node_ty u_rhs
+        end
+      end
+      if ne u_lt u_rt
+        u_lhs = uf_go_int_context u_lhs u_rt
+        u_rhs = uf_go_int_context u_rhs u_lt
+        if not uf_ok
+          ret 0
+        end
+        u_lt = uf_node_ty u_lhs
+        u_rt = uf_node_ty u_rhs
+        if and ne u_lt u_rt and uf_is_int_ty u_lt uf_is_int_ty u_rt
+          uf_fail_cur_d UF_ERR_UNSUP uf_ed_go_mixed
+          ret 0
         end
       end
     end
@@ -6263,11 +7362,7 @@ fn uf_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
         if eq get uf_ls_flags 2 UF_TY_C
           uf_set_nty u_nd UF_T_INT
         else
-          if ne get uf_py_fn_st 0 0
-            uf_set_nty u_nd UF_T_LONG
-          else
-            uf_set_nty u_nd UF_T_ULONG
-          end
+          uf_set_nty u_nd uf_default_integer
         end
       end
     end
@@ -6349,7 +7444,18 @@ fn uf_e_reduce_unary u_op ulong u_a ulong u_rhs ulong to bool
     uf_e_push_val u_nd
     ret true
   end
-  if and eq get uf_st 3 UF_LANG_PYTHON or eq u_op UF_OP_NEG eq u_op UF_OP_BNOT
+  if and eq get uf_st 3 UF_LANG_GO eq u_op UF_OP_NEG
+    if uf_go_pending u_rhs
+      uf_e_push_val uf_mk_node UF_N_GO_PENDING UF_OP_SUB uf_mk_iconst 0 UF_T_UNKNOWN u_rhs
+      ret true
+    end
+    if ne uf_go_const_base u_rhs 4294967295
+      note Negation preserves the constant type, including untyped zero.
+      uf_e_push_val uf_go_fold_constants UF_OP_SUB uf_mk_iconst 0 UF_T_UNKNOWN u_rhs
+      ret true
+    end
+  end
+  if and or eq get uf_st 3 UF_LANG_PYTHON eq get uf_st 3 UF_LANG_GO or eq u_op UF_OP_NEG eq u_op UF_OP_BNOT
     if eq ulong get uf_nkind u_rhs UF_N_BIGINT
       u_bi0 = ulong get uf_na u_rhs
       u_bi1 = ulong 65535
@@ -6362,7 +7468,9 @@ fn uf_e_reduce_unary u_op ulong u_a ulong u_rhs ulong to bool
         ret false
       end
       u_nd = uf_mk_node UF_N_BIGINT u_bi1 0 0
-      uf_set_nty u_nd UF_T_LONG
+      if eq get uf_st 3 UF_LANG_PYTHON
+        uf_set_nty u_nd UF_T_LONG
+      end
       uf_e_push_val u_nd
       ret true
     end
@@ -6401,10 +7509,21 @@ fn uf_e_reduce_unary u_op ulong u_a ulong u_rhs ulong to bool
   end
   if and eq u_op UF_OP_NEG eq get uf_ls_flags 4 1
     if uf_lean_expr_has_nat u_rhs
-      uf_fail_cur UF_ERR_UNSUP
-      ret false
+      note An explicit Nat ascription fixes the operand type. The subset
+      note requires an Int ascription before negating that expression.
+      if eq ulong get uf_nkind u_rhs UF_N_CAST
+        uf_fail_cur UF_ERR_UNSUP
+        ret false
+      end
+      uf_lean_num_context u_rhs UF_T_LONG 0 1
+      u_rhs = uf_mk_cast_imp UF_T_LONG u_rhs 1
+      u_rt0 = UF_T_LONG
     end
     if uf_lean_promote_neg_pow u_rhs
+      u_rt0 = UF_T_LONG
+    end
+    if and eq u_rt0 UF_T_ULONG uf_lean_bare_math u_rhs
+      uf_lean_num_context u_rhs UF_T_LONG 0 2
       u_rt0 = UF_T_LONG
     end
   end
@@ -6646,12 +7765,44 @@ fn uf_cast_call_args u_fidx ulong u_astart ulong u_cnt ulong to void
     u_pos = add u_astart u_ai
     if lt u_pos len uf_args
       u_an = ulong get uf_args u_pos
+      u_pty = ulong get uf_fnt_pty add mul u_fidx 6 u_ai
+      if eq get uf_st 3 UF_LANG_LEAN
+        u_mat = ulong 1
+        if and eq u_ai 0 eq ulong get uf_fnt_pow u_fidx 1
+          u_mat = ulong 0
+        end
+        if ne get uf_fnt_pnat add mul u_fidx 6 u_ai 0
+          uf_lean_nat_context u_an
+        else
+          uf_lean_num_context u_an u_pty ulong get uf_fnt_pfw add mul u_fidx 6 u_ai u_mat
+        end
+        if not uf_ok
+          ret
+        end
+        if not uf_lean_pow_arg_ok u_fidx u_ai u_an
+          uf_fail_cur UF_ERR_UNSUP
+          ret
+        end
+        if and eq u_pty UF_T_LONG eq ulong get uf_fnt_pfw add mul u_fidx 6 u_ai 0
+          if and eq uf_node_ty u_an UF_T_ULONG uf_lean_expr_has_nat u_an
+            u_an = uf_mk_cast_imp UF_T_LONG u_an 1
+            put uf_args u_pos uint u_an
+          end
+        end
+      end
       u_at = uf_node_ty u_an
       if or eq u_at UF_T_VOID eq u_at UF_T_RANGE
         uf_fail_cur UF_ERR_UNSUP
         ret
       end
-      u_pty = ulong get uf_fnt_pty add mul u_fidx 6 u_ai
+      if eq get uf_st 3 UF_LANG_GO
+        u_an = uf_go_assign_value u_an u_pty
+        if not uf_ok
+          ret
+        end
+        put uf_args u_pos uint u_an
+        u_at = uf_node_ty u_an
+      end
       if uf_value_needs_cast u_pty u_at
         if eq get uf_ls_flags 4 1
           if and eq u_pty UF_T_INT eq u_at UF_T_LONG
@@ -6744,6 +7895,9 @@ fn uf_e_finish_call u_ftok ulong u_saved ulong to void
   u_fi = uf_fn_find u_ftok
   if ne u_fi 0
     u_fidx = sub u_fi 1
+    if gt u_ftok ulong get uf_fnt_use u_fidx
+      put uf_fnt_use u_fidx uint u_ftok
+    end
     uf_set_nty u_cn ulong get uf_fnt_ret u_fidx
     uf_cast_call_args u_fidx u_astart u_cnt
   else
@@ -6893,7 +8047,7 @@ fn uf_e_handle_ident to ulong
       ret 2
     end
   end
-  if eq get uf_ls_flags 4 1
+  if and eq get uf_ls_flags 4 1 eq uf_var_find u_id 0
     u_fi = uf_fn_find u_id
     if ne u_fi 0
       u_ar = ulong get uf_fnt_ar sub u_fi 1
@@ -6920,13 +8074,19 @@ fn uf_e_handle_ident to ulong
   end
   if and not u_skip_lp eq u_nx UF_TK_LPAREN
     uf_drop
-    if eq get uf_st 3 UF_LANG_GO
-      if ne uf_var_find u_id 0
-        uf_fail UF_ERR_UNSUP ulong get uf_tline u_id
-        ret 0
+    if ne uf_var_find u_id 0
+      if eq get uf_st 3 UF_LANG_C
+        uf_fail_d UF_ERR_SYNTAX ulong get uf_tline u_id add u_id 1 uf_ed_c_call
+      else
+        uf_fail_d UF_ERR_UNSUP ulong get uf_tline u_id add u_id 1 uf_ed_c_call
       end
+      ret 0
     end
-    u_ty = uf_type_of_tok u_id
+    note A function may share the spelling of a type in a different namespace.
+    u_ty = UF_T_UNKNOWN
+    if eq uf_fn_find u_id 0
+      u_ty = uf_type_of_tok u_id
+    end
     if ne u_ty UF_T_UNKNOWN
       if eq get uf_st 3 UF_LANG_PYTHON
         if uf_tok_eq u_id uf_s_int
@@ -6990,12 +8150,17 @@ fn uf_e_handle_ident to ulong
       ret 0
     end
   end
-  if and eq u_vf 0 eq get uf_st 3 UF_LANG_C
+  if and eq u_vf 0 or eq get uf_st 3 UF_LANG_C eq get uf_st 3 UF_LANG_GO
     uf_fail_d UF_ERR_SYNTAX ulong get uf_tline u_id add u_id 1 uf_ed_unknown_var
     ret 0
   end
   if uf_py_try_bi_ident u_vf
     ret 1
+  end
+  if and eq get uf_st 3 UF_LANG_GO ne u_vf 0
+    if uf_go_push_const sub u_vf 1
+      ret 1
+    end
   end
   u_n = uf_mk_node UF_N_IDENT u_id u_vf 0
   if ne u_vf 0
@@ -7050,6 +8215,11 @@ fn uf_c_num_ty u_tok ulong to ulong
       ret UF_T_ULONG
     end
     ret UF_T_UINT
+  end
+  note Decimal literals without U have only signed candidates in scalar C.
+  if and eq get uf_st 3 UF_LANG_C and not u_nd gt u_v 9223372036854775807
+    uf_fail_d UF_ERR_NUM ulong get uf_tline u_tok add u_tok 1 uf_ed_c_range
+    ret UF_T_UNKNOWN
   end
   if u_hl
     if and u_nd gt u_v 9223372036854775807
@@ -7185,10 +8355,28 @@ fn uf_e_val_step to ulong
   ret 0
 end
 
+note A function return type constrains the returned expression only. Bind
+note natural subtraction at each actual Nat destination, including calls.
+fn uf_lean_nat_context u_root ulong to void
+  note A typed Nat destination cannot accept a signed result. Check this
+  note before the early return for explicit unsigned machine arithmetic.
+  u_ty = uf_node_ty u_root
+  if or uf_lean_is_neg_lit u_root or uf_is_signed_ty u_ty or eq u_ty UF_T_BOOL uf_is_float_ty u_ty
+    uf_fail_cur UF_ERR_UNSUP
+    ret
+  end
+  if uf_lean_expr_has_nonnat u_root
+    ret
+  end
+  if not uf_lean_nat_sat_sub u_root
+    uf_fail_cur UF_ERR_UNSUP
+  end
+end
+
 fn uf_lean_nat_sat_sub u_root ulong to bool
   put uf_em_sp 0 0
   uf_em_push u_root 0
-  while uf_ok bound 4096
+  while uf_ok bound 1048577
     u_sp = get uf_em_sp 0
     if eq u_sp 0
       ret true
@@ -7239,6 +8427,9 @@ fn uf_lean_nat_sat_sub u_root ulong to bool
         uf_em_push ulong get uf_nc u_id 0
         uf_em_push ulong get uf_nb u_id 0
         continue
+      end
+      if or eq u_a UF_OP_ADD or eq u_a UF_OP_MUL eq u_a UF_OP_POW
+        put uf_nty u_id uchar UF_NTY_NAT
       end
       if or eq u_a UF_OP_NSUB or eq u_a UF_OP_ADD or eq u_a UF_OP_MUL or eq u_a UF_OP_DIV or eq u_a UF_OP_REM eq u_a UF_OP_POW
         uf_em_push ulong get uf_nc u_id 0
@@ -7291,6 +8482,16 @@ fn uf_lean_ascribe to ulong
   end
   u_ch = ulong get uf_eval_n sub u_vsp 1
   put uf_esp 0 sub u_vsp 1
+  if ne u_fl 2
+    uf_lean_num_context u_ch u_a shr u_fl 2 1
+  end
+  if not uf_ok
+    ret 0
+  end
+  if not uf_lean_pow_compatible u_ch u_a u_fl
+    uf_fail_cur UF_ERR_UNSUP
+    ret 0
+  end
   u_ct0 = uf_node_ty u_ch
   if eq u_fl 0
     if eq u_a UF_T_BOOL
@@ -7501,6 +8702,11 @@ fn uf_e_op_step to ulong
 end
 
 fn uf_parse_expr to ulong
+  ret uf_parse_expr_width 0
+end
+
+fn uf_parse_expr_width u_fw ulong to ulong
+  u_start = get uf_st 12
   put uf_py_pending 0 0
   put uf_esp 0 0
   put uf_eosp 0 0
@@ -7552,6 +8758,10 @@ fn uf_parse_expr to ulong
   if ne get uf_py_pending 0 0
     uf_fail_cur_d UF_ERR_UNSUP uf_ed_py_shl
     ret 0
+  end
+  if eq get uf_st 3 UF_LANG_LEAN
+    uf_lean_num_context ulong get uf_eval_n 0 UF_T_UNKNOWN u_fw 1
+    uf_lean_check_powers u_start
   end
   ret ulong get uf_eval_n 0
 end
@@ -7693,7 +8903,11 @@ fn uf_emit_num u_tok ulong u_nty ulong to void
     ret
   end
   if not uf_num_is_float u_tok
-    uf_ou64 uf_num_tok_val u_tok
+    u_value = uf_num_tok_val u_tok
+    if and eq get uf_st 3 UF_LANG_LEAN eq u_nty UF_T_UINT
+      u_value = and u_value 4294967295
+    end
+    uf_ou64 u_value
     ret
   end
   u_p = uf_tp u_tok
@@ -7745,7 +8959,7 @@ end
 
 note Use the same collision-free name for the function and its forward calls.
 fn uf_emit_fn_ident u_tok ulong to void
-  if uf_go_cast_name u_tok
+  if uf_alias_ident u_tok
     u_fi = uf_fn_find u_tok
     if ne u_fi 0
       u_sh = ulong get uf_fnt_shadow sub u_fi 1
@@ -7931,6 +9145,18 @@ fn uf_cast_needs_hoist u_to ulong u_from ulong u_ch ulong to bool
   ret true
 end
 
+note OM-2 long checks the unsigned range directly. Keep that operation
+note inline to evaluate the operand once and respect short-circuiting.
+fn uf_lean_checked_int u_id ulong to bool
+  if ne get uf_st 3 UF_LANG_LEAN
+    ret false
+  end
+  if or ne ulong get uf_nkind u_id UF_N_CAST gt ulong get uf_nc u_id 1
+    ret false
+  end
+  ret and eq ulong get uf_na u_id UF_T_LONG eq uf_node_ty ulong get uf_nb u_id UF_T_ULONG
+end
+
 fn uf_emit_cast_step u_id ulong u_st ulong u_a ulong u_b ulong to void
   if eq u_st 0
     u_ct = uf_node_ty u_b
@@ -8012,6 +9238,12 @@ fn uf_emit_cast_step u_id ulong u_st ulong u_a ulong u_b ulong to void
       ret
     end
     if and eq u_a UF_T_LONG eq u_ct UF_T_ULONG
+      if uf_lean_checked_int u_id
+        uf_os uf_s_long
+        uf_osp
+        uf_em_push u_b 0
+        ret
+      end
       uf_os uf_s_u2l_a
       uf_em_push u_id 7
       uf_em_push u_b 0
@@ -8062,6 +9294,16 @@ fn uf_emit_cast_step u_id ulong u_st ulong u_a ulong u_b ulong to void
 end
 
 fn uf_emit_bigint u_bi ulong to void
+  if eq get uf_st 3 UF_LANG_GO
+    if and eq get uf_bi_neg u_bi 0 uf_go_mag_fits_u64 u_bi
+      uf_ou64 get uf_bi_limbs mul u_bi 8
+      ret
+    end
+    if not uf_bi_fits_i64 u_bi
+      uf_fail_cur_d UF_ERR_NUM uf_ed_go_range
+      ret
+    end
+  end
   if not uf_bi_fits_i64 u_bi
     uf_fail_cur_d UF_ERR_UNSUP uf_ed_py_ovf
     ret
@@ -8082,6 +9324,10 @@ fn uf_emit_bigint u_bi ulong to void
   uf_os uf_s_long
   uf_osp
   uf_ou64 u_v
+end
+
+fn uf_is_go_shift u_op ulong to bool
+  ret or and ge u_op UF_OP_GSHL32 le u_op UF_OP_GSHR64 and ge u_op UF_OP_GSHL8 le u_op UF_OP_GR16S
 end
 
 fn uf_emit_binop_hdr u_op ulong to void
@@ -8203,6 +9449,32 @@ fn uf_emit_binop_hdr u_op ulong to void
   uf_emit_op_word u_op
 end
 
+note Fixed widths count modulo 2^w. Form the signed spelling from unsigned
+note bits, including the exact minimum that cannot be negated as a long.
+fn uf_emit_fw_num u_tok ulong u_neg ulong u_fw ulong to void
+  u_x = uf_num_tok_val u_tok
+  if ne u_neg 0
+    u_x = sub ulong 0 u_x
+  end
+  if eq u_fw 1
+    uf_os uf_s_int
+    uf_osp
+    u_x = and u_x 4294967295
+    if ge u_x 2147483648
+      uf_oc 45
+      u_x = sub ulong 4294967296 u_x
+    end
+  else
+    uf_os uf_s_long
+    uf_osp
+    if ge u_x 9223372036854775808
+      uf_oc 45
+      u_x = sub ulong 0 u_x
+    end
+  end
+  uf_ou64 u_x
+end
+
 fn uf_emit_iconst u_id ulong u_a ulong u_b ulong to void
   u_nt = uf_node_ty u_id
   if ne u_b 0
@@ -8236,6 +9508,9 @@ fn uf_node_is_pos_lit u_nid ulong to bool
   end
   if eq u_k UF_N_ICONST
     ret eq ulong get uf_nb u_nid 0
+  end
+  if and eq u_k UF_N_BIGINT eq get uf_st 3 UF_LANG_GO
+    ret eq ulong get uf_bi_neg ulong get uf_na u_nid 0
   end
   ret false
 end
@@ -8271,6 +9546,14 @@ fn uf_emit_neg_min u_ut0 ulong u_b ulong to bool
 end
 
 fn uf_emit_fw_op u_op ulong to bool
+  if eq u_op UF_OP_CMPNI
+    uf_os uf_s_ln_cmpni
+    ret true
+  end
+  if eq u_op UF_OP_CMPIN
+    uf_os uf_s_ln_cmpin
+    ret true
+  end
   if eq u_op UF_OP_HI32A
     uf_os uf_s_ln_h32a
     ret true
@@ -8416,6 +9699,12 @@ fn uf_insert_lean_hlp to void
   if eq u_m 0
     ret
   end
+  if ne and u_m 4 0
+    uf_insert_bytes_at4 uf_s_ln_mixed
+  end
+  if ne and u_m 8 0
+    uf_insert_bytes_at4 uf_s_ln_natops
+  end
   if ne and u_m 2 0
     uf_insert_bytes_at4 uf_s_ln_hi64
   end
@@ -8444,6 +9733,11 @@ fn uf_emit_expr u_root ulong to void
     u_a = ulong get uf_na u_id
     u_b = ulong get uf_nb u_id
     u_c = ulong get uf_nc u_id
+    if eq u_k UF_N_GO_PENDING
+      note No partially typed expression is valid OM output.
+      uf_fail_cur UF_ERR_UNSUP
+      ret
+    end
     if eq u_k UF_N_IDENT
       if ne u_b 0
         uf_var_emit_slot sub u_b 1
@@ -8459,6 +9753,10 @@ fn uf_emit_expr u_root ulong to void
     end
     if eq u_k UF_N_ICONST
       uf_emit_iconst u_id u_a u_b
+      continue
+    end
+    if eq u_k UF_N_FWNUM
+      uf_emit_fw_num u_a u_b u_c
       continue
     end
     if eq u_k UF_N_BIGINT
@@ -8603,22 +9901,35 @@ fn uf_emit_expr u_root ulong to void
         continue
       end
       if eq u_st 0
-        if not uf_emit_fw_op u_a
-          uf_emit_binop_hdr u_a
+        if eq ulong get uf_nty u_id UF_NTY_NAT
+          put uf_lean_hlp 0 or get uf_lean_hlp 0 8
+          if eq u_a UF_OP_ADD
+            uf_os uf_s_ln_natadd
+          else
+            if ne u_a UF_OP_MUL
+              uf_fail_cur UF_ERR_UNSUP
+              ret
+            end
+            uf_os uf_s_ln_natmul
+          end
+        else
+          if not uf_emit_fw_op u_a
+            uf_emit_binop_hdr u_a
+          end
         end
         uf_osp
         if eq uf_node_ty u_b UF_T_UNKNOWN
           if uf_node_is_pos_lit u_b
             u_ct0 = uf_node_ty u_c
+            note The count never supplies the width or sign of a Go shift.
+            if uf_is_go_shift u_a
+              u_ct0 = uf_node_ty u_id
+            end
             if eq u_ct0 UF_T_UNKNOWN
               if eq get uf_ls_flags 2 UF_TY_C
                 uf_emit_type UF_T_INT
               else
-                if ne get uf_py_fn_st 0 0
-                  uf_emit_type UF_T_LONG
-                else
-                  uf_emit_type UF_T_ULONG
-                end
+                uf_emit_type uf_default_integer
               end
               uf_osp
             else
@@ -8634,7 +9945,7 @@ fn uf_emit_expr u_root ulong to void
       else
         uf_osp
         note A negative signed count must trap, not wrap to a large unsigned count.
-        if or and ge u_a UF_OP_GSHL32 le u_a UF_OP_GSHR64 and ge u_a UF_OP_GSHL8 le u_a UF_OP_GR16S
+        if uf_is_go_shift u_a
           uf_emit_type UF_T_ULONG
           uf_osp
         end
@@ -8900,6 +10211,9 @@ fn uf_hoist_one_cast u_nid ulong to void
   if ge u_nid len uf_nkind
     ret
   end
+  if uf_lean_checked_int u_nid
+    ret
+  end
   u_to = ulong get uf_na u_nid
   u_ch = ulong get uf_nb u_nid
   u_from = uf_node_ty u_ch
@@ -8963,11 +10277,14 @@ end
 fn uf_expr_has_sc_hazard u_root ulong to bool
   put uf_em_sp 0 0
   uf_em_push u_root 0
-  while uf_ok bound 4096
+  note A shallow expression can still visit every allocated node.
+  u_left = get uf_st 12
+  while and uf_ok gt u_left 0 bound 1048576
     u_sp = get uf_em_sp 0
     if eq u_sp 0
       ret false
     end
+    u_left = sub u_left 1
     u_top = sub u_sp 1
     u_id = ulong get uf_em_n u_top
     put uf_em_sp 0 u_top
@@ -8980,6 +10297,15 @@ fn uf_expr_has_sc_hazard u_root ulong to bool
     u_c = ulong get uf_nc u_id
     if eq u_k UF_N_CALL
       ret true
+    end
+    note Checked arithmetic can trap before the left operand decides
+    note whether to evaluate this branch. Inspect the raw tag because
+    note uf_node_ty maps checked Nat arithmetic to modular ulong.
+    if or and eq u_k UF_N_UNOP eq u_a UF_OP_NEG and eq u_k UF_N_BINOP and ge u_a UF_OP_ADD le u_a UF_OP_MUL
+      u_math_ty = ulong get uf_nty u_id
+      if not or uf_is_unsigned_ty u_math_ty uf_is_float_ty u_math_ty
+        ret true
+      end
     end
     if eq u_k UF_N_CAST
       u_cf0 = uf_node_ty u_b
@@ -9002,7 +10328,13 @@ fn uf_expr_has_sc_hazard u_root ulong to bool
       ret true
     end
     if eq u_k UF_N_BINOP
-      if or eq u_a UF_OP_DIV or eq u_a UF_OP_REM or eq u_a UF_OP_FLOORDIV or eq u_a UF_OP_FLOORMOD or eq u_a UF_OP_JSDIV or eq u_a UF_OP_JSREM or eq u_a UF_OP_POW or eq u_a UF_OP_NSUB or eq u_a UF_OP_SHL or eq u_a UF_OP_SHR or eq u_a UF_OP_USHR or eq u_a UF_OP_LAND eq u_a UF_OP_LOR
+      if or uf_is_go_shift u_a and ge u_a UF_OP_GI32D le u_a UF_OP_GI64R
+        ret true
+      end
+      if or and ge u_a UF_OP_GI8D le u_a UF_OP_GI8R and ge u_a UF_OP_GI16D le u_a UF_OP_GI16R
+        ret true
+      end
+      if or eq u_a UF_OP_DIV or eq u_a UF_OP_REM or eq u_a UF_OP_FLOORDIV or eq u_a UF_OP_FLOORMOD or eq u_a UF_OP_JSDIV or eq u_a UF_OP_JSREM or uf_lean_is_pow u_a or eq u_a UF_OP_NSUB or eq u_a UF_OP_SHL or eq u_a UF_OP_SHR or eq u_a UF_OP_USHR or eq u_a UF_OP_LAND eq u_a UF_OP_LOR
         ret true
       end
       uf_em_push u_c 0
@@ -9010,11 +10342,16 @@ fn uf_expr_has_sc_hazard u_root ulong to bool
       continue
     end
   end
-  ret false
+  note If sharing leaves work pending, preserve short-circuit evaluation.
+  ret or not uf_ok ne get uf_em_sp 0 0
 end
 
 fn uf_emit_bool_expr u_nid ulong to void
   if ne uf_node_ty u_nid UF_T_BOOL
+    if eq get uf_st 3 UF_LANG_GO
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_go_bool
+      ret
+    end
     if eq get uf_st 3 UF_LANG_JS
       uf_os uf_fn_jbool
       uf_osp
@@ -9128,12 +10465,19 @@ fn uf_hs_push_sum_args u_b ulong to void
   end
 end
 
+fn uf_py_builtin_sum u_tok ulong to bool
+  if not uf_tok_eq u_tok uf_kw_sum
+    ret false
+  end
+  ret eq uf_fn_find u_tok 0
+end
+
 fn uf_hoist_py_sum_range u_nid ulong to void
   if ge u_nid len uf_nkind
     ret
   end
   u_ab = ulong get uf_na u_nid
-  if not uf_tok_eq u_ab uf_kw_sum
+  if not uf_py_builtin_sum u_ab
     ret
   end
   u_ap = ulong get uf_nb u_nid
@@ -9249,6 +10593,12 @@ fn uf_emit_lean_op_val u_nid ulong u_ty ulong to void
     ret
   end
   u_k = ulong get uf_nkind u_nid
+  note Unsigned negation is modular subtraction. A minus sign on an
+  note unsigned OM2 literal would be rejected by the typed reader.
+  if and eq u_k UF_N_UNOP uf_is_unsigned_ty u_ty
+    uf_emit_expr u_nid
+    ret
+  end
   if or eq u_k UF_N_IDENT eq u_k UF_N_TMP
     uf_emit_simple_val u_nid
     ret
@@ -9429,7 +10779,25 @@ fn uf_emit_lean_srem u_rid ulong u_a ulong u_b ulong u_ty ulong to void
   uf_os uf_s_end
 end
 
-fn uf_emit_lean_pow u_rid ulong u_a ulong u_b ulong u_bty ulong to void
+fn uf_emit_lean_pow_mul u_fw ulong u_nat bool to void
+  if u_nat
+    put uf_lean_hlp 0 or get uf_lean_hlp 0 8
+    uf_os uf_s_ln_natmul
+    uf_osp
+    ret
+  end
+  if eq u_fw 0
+    uf_os uf_s_ln_mul
+  else
+    if not uf_emit_fw_op uf_lean_fw_op UF_OP_MUL u_fw
+      uf_fail_cur UF_ERR_UNSUP
+      ret
+    end
+    uf_osp
+  end
+end
+
+fn uf_emit_lean_pow u_rid ulong u_a ulong u_b ulong u_bty ulong u_fw ulong u_nat bool to void
   u_ety = uf_node_ty u_b
   if eq u_ety UF_T_UNKNOWN
     u_ety = UF_T_ULONG
@@ -9461,7 +10829,7 @@ fn uf_emit_lean_pow u_rid ulong u_a ulong u_b ulong u_bty ulong to void
   uf_ou64 u_pe
   uf_os uf_s_ln_eq1
   uf_emit_ut_hdr u_rid
-  uf_os uf_s_ln_mul
+  uf_emit_lean_pow_mul u_fw u_nat
   uf_os uf_s_ut
   uf_ou64 u_rid
   uf_osp
@@ -9479,7 +10847,7 @@ fn uf_emit_lean_pow u_rid ulong u_a ulong u_b ulong u_bty ulong to void
   uf_ou64 u_pe
   uf_os uf_s_ln_ne0
   uf_emit_ut_hdr u_pb
-  uf_os uf_s_ln_mul
+  uf_emit_lean_pow_mul u_fw u_nat
   uf_os uf_s_ut
   uf_ou64 u_pb
   uf_osp
@@ -9675,7 +11043,7 @@ fn uf_hoist_lean_op u_id ulong to void
     ret
   end
   u_ety = u_ty
-  if eq u_op UF_OP_POW
+  if uf_lean_is_pow u_op
     u_ety = uf_node_ty u_b
     if eq u_ety UF_T_UNKNOWN
       u_ety = UF_T_ULONG
@@ -9696,8 +11064,8 @@ fn uf_hoist_lean_op u_id ulong to void
   if eq u_op UF_OP_NSUB
     uf_emit_lean_nsub u_rid u_a u_b
   else
-    if eq u_op UF_OP_POW
-      uf_emit_lean_pow u_rid u_a u_b u_ty
+    if uf_lean_is_pow u_op
+      uf_emit_lean_pow u_rid u_a u_b u_ty uf_lean_node_fw u_id eq ulong get uf_nty u_id UF_NTY_NAT
     else
       if uf_is_signed_ty u_ty
         if eq u_op UF_OP_DIV
@@ -9749,19 +11117,26 @@ fn uf_hoist_lean_op u_id ulong to void
   put uf_nty u_id uchar u_ty
 end
 
-note Only an unwrapped expression over the two formal parameters qualifies.
-note A let, branch, conversion, swapped formal, or fixed-width type is a boundary.
+note A redundant Int annotation on an Int power preserves the same value.
+note A let, branch, conversion or swapped formal is a boundary.
 fn uf_lean_record_pow u_root ulong to void
-  if or ne get uf_st 14 2 ne get uf_st 6 UF_T_LONG
+  if or ne get uf_st 14 2 eq get uf_var_nat 1 0
     ret
   end
-  if or ne get uf_fw_fn_ret 0 0 ne get uf_var_fw 0 0
+  if ne get uf_fw_fn_ret 0 ulong get uf_var_fw 0
     ret
   end
-  if or ne ulong get uf_var_ty 0 UF_T_LONG eq get uf_var_nat 1 0
+  u_ty = get uf_st 6
+  if ne ulong get uf_var_ty 0 u_ty
     ret
   end
-  if or ne ulong get uf_nkind u_root UF_N_BINOP ne ulong get uf_na u_root UF_OP_POW
+  if ne get uf_nat_fn_ret 0 ulong get uf_var_nat 0
+    ret
+  end
+  if and eq u_ty UF_T_LONG eq get uf_fw_fn_ret 0 0
+    u_root = uf_lean_pow_core u_root u_ty
+  end
+  if or ne ulong get uf_nkind u_root UF_N_BINOP not uf_lean_is_pow ulong get uf_na u_root
     ret
   end
   u_base = ulong get uf_nb u_root
@@ -9776,45 +11151,304 @@ fn uf_lean_record_pow u_root ulong to void
   if eq u_f 0
     ret
   end
-  put uf_fnt_pow sub u_f 1 1
+  if or ne get uf_nat_fn_ret 0 0 and eq u_ty UF_T_LONG eq get uf_fw_fn_ret 0 0
+    put uf_fnt_pow sub u_f 1 1
+  else
+    put uf_fnt_pow sub u_f 1 2
+  end
 end
 
-note For mathematical Int and a natural exponent, a^e has the same sign as
+note Int and Nat have compatible comparisons. A bare integer can still
+note acquire a type. Every fixed-width integer keeps its own type.
+fn uf_lean_value_domain u_id ulong to ulong
+  if uf_lean_is_simple_const u_id
+    ret UF_T_UNKNOWN
+  end
+  u_ty = uf_node_ty u_id
+  if and eq u_ty UF_T_LONG eq uf_lean_node_fw u_id 0
+    ret UF_POW_EXACT
+  end
+  if eq u_ty UF_T_ULONG
+    if not uf_lean_expr_has_nonnat u_id
+      if uf_lean_expr_has_nat u_id
+        ret UF_POW_EXACT
+      end
+      ret UF_T_UNKNOWN
+    end
+  end
+  ret u_ty
+end
+
+fn uf_lean_pow_arg_ok u_f ulong u_pos ulong u_id ulong to bool
+  u_kind = ulong get uf_fnt_pow u_f
+  if eq u_kind 0
+    ret true
+  end
+  if or eq u_pos 1 ne get uf_fnt_rnat u_f 0
+    if uf_lean_expr_has_nonnat u_id
+      ret false
+    end
+    ret uf_lean_nat_sat_sub u_id
+  end
+  u_actual = uf_lean_value_domain u_id
+  if eq u_actual UF_T_UNKNOWN
+    ret true
+  end
+  if eq u_kind 1
+    ret eq u_actual UF_POW_EXACT
+  end
+  ret eq u_actual ulong get uf_fnt_ret u_f
+end
+
+note Return a constraint only for a power with a known base or result type.
+fn uf_lean_pow_domain u_id ulong to ulong
+  u_p = u_id
+  for u_depth ulong 64 bound 64
+    if ne ulong get uf_nkind u_p UF_N_CAST
+      break
+    end
+    u_p = ulong get uf_nb u_p
+  end
+  u_k = ulong get uf_nkind u_p
+  u_a = ulong get uf_na u_p
+  if eq u_k UF_N_CALL
+    u_f = uf_fn_find u_a
+    if eq u_f 0
+      ret UF_T_UNKNOWN
+    end
+    if eq get uf_fnt_pow sub u_f 1 0
+      ret UF_T_UNKNOWN
+    end
+  else
+    if or ne u_k UF_N_BINOP not uf_lean_is_pow u_a
+      ret UF_T_UNKNOWN
+    end
+    if and eq u_id u_p eq u_a UF_OP_POW
+      ret uf_lean_value_domain ulong get uf_nb u_p
+    end
+  end
+  ret uf_lean_value_domain u_id
+end
+
+fn uf_lean_pow_compatible u_id ulong u_ty ulong u_fl ulong to bool
+  u_actual = uf_lean_pow_domain u_id
+  if eq u_actual UF_T_UNKNOWN
+    ret true
+  end
+  if or eq u_fl 2 and eq u_ty UF_T_LONG eq u_fl 0
+    ret eq u_actual UF_POW_EXACT
+  end
+  ret eq u_actual u_ty
+end
+
+note A type annotation for Int or Nat can surround a power or zero.
+note Preserve a fixed-width cast, even when its storage type is identical.
+fn uf_lean_pow_core u_p ulong u_ty ulong to ulong
+  for u_depth ulong 64 bound 64
+    if ne ulong get uf_nkind u_p UF_N_CAST
+      break
+    end
+    if ne ulong get uf_na u_p u_ty
+      break
+    end
+    if eq u_ty UF_T_ULONG
+      if ne get uf_nc u_p 2
+        break
+      end
+    else
+      if or ne u_ty UF_T_LONG ne get uf_nc u_p 0
+        break
+      end
+    end
+    u_p = ulong get uf_nb u_p
+  end
+  ret u_p
+end
+
+note Allow negated literal zero, never a computed zero or a conversion.
+fn uf_lean_pow_zero u_id ulong u_ty ulong to bool
+  for u_i ulong 64 bound 64
+    u_id = uf_lean_pow_core u_id u_ty
+    if or ne u_ty UF_T_LONG ne ulong get uf_nkind u_id UF_N_UNOP
+      ret uf_lean_is_zero_lit u_id
+    end
+    if ne ulong get uf_na u_id UF_OP_NEG
+      ret false
+    end
+    u_id = ulong get uf_nb u_id
+  end
+  ret false
+end
+
+note Resolve an exact zero before general integer promotion erases whether
+note the source says Nat, Int or UInt64. Only a bare base can inherit Int.
+fn uf_lean_pow_cmp_zero u_p ulong u_z ulong to ulong
+  u_pt = uf_node_ty u_p
+  u_zt = uf_node_ty u_z
+  u_need = uf_lean_pow_domain u_p
+  if ne u_need UF_T_UNKNOWN
+    u_got = uf_lean_value_domain u_z
+    if and ne u_got UF_T_UNKNOWN ne u_got u_need
+      uf_lean_fail_op UF_ERR_UNSUP
+      ret u_z
+    end
+  end
+  if or eq u_pt u_zt eq u_zt UF_T_UNKNOWN
+    ret u_z
+  end
+  u_orig = u_p
+  u_p = uf_lean_pow_core u_p u_pt
+  u_k = ulong get uf_nkind u_p
+  u_a = ulong get uf_na u_p
+  if eq u_k UF_N_CALL
+    u_f = uf_fn_find u_a
+    if eq u_f 0
+      ret u_z
+    end
+    if ne get uf_fnt_pow sub u_f 1 1
+      ret u_z
+    end
+  else
+    if or ne u_k UF_N_BINOP ne u_a UF_OP_POW
+      ret u_z
+    end
+  end
+  if and eq u_pt UF_T_LONG eq u_zt UF_T_ULONG
+    if eq u_k UF_N_BINOP
+      if ne uf_lean_node_fw ulong get uf_nb u_p 0
+        ret u_z
+      end
+    end
+    if uf_lean_pow_zero u_z UF_T_ULONG
+      ret uf_mk_iconst 0 UF_T_LONG
+    end
+  end
+  if and eq u_pt UF_T_ULONG eq u_zt UF_T_LONG
+    if not uf_lean_pow_zero u_z UF_T_LONG
+      ret u_z
+    end
+    if uf_lean_expr_has_nonnat u_p
+      ret u_z
+    end
+    if or eq u_k UF_N_CALL ne u_orig u_p
+      ret uf_mk_iconst 0 UF_T_ULONG
+    end
+    if uf_lean_expr_has_nat ulong get uf_nb u_p
+      ret uf_mk_iconst 0 UF_T_ULONG
+    end
+    uf_set_nty u_p UF_T_LONG
+  end
+  ret u_z
+end
+
+note A compound base made solely of bare integer literals can inherit Int
+note from a wrapper parameter or the enclosing comparison. Keep any nested
+note exponent natural. Never reinterpret a named value or an explicit cast.
+fn uf_lean_signed_base u_root ulong to bool
+  if uf_is_float_ty uf_node_ty u_root
+    ret false
+  end
+  if or eq uf_node_ty u_root UF_T_LONG uf_lean_is_simple_const u_root
+    ret true
+  end
+  if or uf_lean_expr_has_nat u_root uf_lean_expr_has_nonnat u_root
+    ret false
+  end
+  put uf_em_sp 0 0
+  uf_em_push u_root 0
+  while uf_ok bound 1048577
+    u_sp = get uf_em_sp 0
+    if eq u_sp 0
+      ret true
+    end
+    u_top = sub u_sp 1
+    u_id = ulong get uf_em_n u_top
+    put uf_em_sp 0 u_top
+    uf_set_nty u_id UF_T_LONG
+    if eq ulong get uf_nkind u_id UF_N_BINOP
+      uf_em_push ulong get uf_nb u_id 0
+      if ne ulong get uf_na u_id UF_OP_POW
+        uf_em_push ulong get uf_nc u_id 0
+      end
+    end
+  end
+  ret false
+end
+
+note For mathematical Int or Nat and a natural exponent, a^e has the same sign as
 note sign(a)^e, including 0^0. Preserve the original exponentiation, its
 note argument order and its type checks. Scalar arithmetic remains checked.
-fn uf_lean_project_pow u_p ulong to void
-  if ne uf_node_ty u_p UF_T_LONG
+fn uf_lean_observe_pow u_p ulong u_zero ulong to void
+  u_ty = uf_node_ty u_p
+  if and ne u_ty UF_T_LONG ne u_ty UF_T_ULONG
     ret
   end
+  if uf_lean_pow_zero u_zero u_ty
+    uf_lean_project_pow u_p u_ty
+  end
+end
+
+fn uf_lean_project_pow u_p ulong u_ty ulong to void
+  u_p = uf_lean_pow_core u_p u_ty
   u_k = ulong get uf_nkind u_p
   u_a = ulong get uf_na u_p
   u_b = ulong get uf_nb u_p
   u_base = u_b
+  u_exp = ulong get uf_nc u_p
   if eq u_k UF_N_CALL
     u_f = uf_fn_find u_a
     if or eq u_f 0 ne get uf_nc u_p 2
       ret
     end
-    if eq get uf_fnt_pow sub u_f 1 0
+    if or ne get uf_fnt_pow sub u_f 1 1 ne uf_node_ty u_p u_ty
       ret
     end
     u_base = ulong get uf_args u_b
+    u_exp = ulong get uf_args add u_b 1
+    note A sign-only call consumes the original Nat before coercion.
+    if and eq ulong get uf_nc u_base 1 uf_lean_checked_int u_base
+      u_base = ulong get uf_nb u_base
+    end
   else
     if or ne u_k UF_N_BINOP ne u_a UF_OP_POW
       ret
     end
   end
-  if ne uf_lean_node_fw u_base 0
+  if or ne uf_lean_node_fw u_base 0 ne uf_lean_node_fw u_p 0
     ret
   end
-  if and ne uf_node_ty u_base UF_T_LONG not uf_lean_is_simple_const u_base
+  if uf_lean_expr_has_nonnat u_exp
     ret
   end
+  if not uf_lean_nat_sat_sub u_exp
+    ret
+  end
+  u_xt = u_ty
+  if and eq uf_node_ty u_base UF_T_ULONG uf_lean_expr_has_nat u_base
+    u_xt = UF_T_ULONG
+  end
+  if eq u_xt UF_T_ULONG
+    if uf_lean_expr_has_nonnat u_base
+      ret
+    end
+    if not uf_lean_nat_sat_sub u_base
+      ret
+    end
+  else
+    if not uf_lean_signed_base u_base
+      ret
+    end
+  end
+  uf_set_nty u_p u_ty
   u_x = uf_mk_node UF_N_POW_BASE_SIGN u_base 0 0
   if not uf_ok
     ret
   end
-  uf_set_nty u_x UF_T_LONG
+  uf_set_nty u_x u_xt
+  if ne u_xt u_ty
+    note A Nat base can exceed signed range. Convert only the observed unit.
+    u_x = uf_mk_cast u_ty u_x
+  end
   if eq u_k UF_N_CALL
     put uf_args u_b uint u_x
   else
@@ -9823,29 +11457,32 @@ fn uf_lean_project_pow u_p ulong to void
 end
 
 fn uf_lean_emit_sign u_id ulong u_base ulong to void
+  u_ty = uf_node_ty u_id
   u_t = uf_alloc_tmp uf_s_ut
   if not uf_ok
     ret
   end
   uf_emit_ut_hdr u_t
-  uf_emit_lean_op_val u_base UF_T_LONG
+  uf_emit_lean_op_val u_base u_ty
   uf_onl
   uf_os uf_s_ln_ifgt0
   uf_os uf_s_ut
   uf_ou64 u_t
   uf_os uf_s_ln_ne0
   uf_emit_ut_hdr u_t
-  uf_os uf_s_long
+  uf_emit_type u_ty
   uf_os uf_s_ln_1
   uf_os uf_s_end
-  uf_os uf_s_ln_lt0
-  uf_os uf_s_ut
-  uf_ou64 u_t
-  uf_os uf_s_ln_ne0
-  uf_emit_ut_hdr u_t
-  uf_os uf_s_long
-  uf_os uf_s_ln_m1
-  uf_os uf_s_end
+  if eq u_ty UF_T_LONG
+    uf_os uf_s_ln_lt0
+    uf_os uf_s_ut
+    uf_ou64 u_t
+    uf_os uf_s_ln_ne0
+    uf_emit_ut_hdr u_t
+    uf_os uf_s_long
+    uf_os uf_s_ln_m1
+    uf_os uf_s_end
+  end
   put uf_nkind u_id uchar UF_N_TMP
   put uf_na u_id uint u_t
 end
@@ -9876,6 +11513,11 @@ fn uf_hoist_casts u_root ulong to void
     end
     if eq u_k UF_N_POW_BASE_SIGN
       if eq u_st 0
+        note A nested Nat base is still observed only for zero. A signed
+        note argument must continue to trap when it cannot be materialized.
+        if and eq uf_node_ty u_id UF_T_ULONG eq uf_node_ty u_a UF_T_ULONG
+          uf_lean_project_pow u_a UF_T_ULONG
+        end
         uf_hs_push u_id 1
         uf_hs_push u_a 0
       else
@@ -9933,14 +11575,10 @@ fn uf_hoist_casts u_root ulong to void
       end
       if eq get uf_ls_flags 4 1
         if and ge u_a UF_OP_EQ le u_a UF_OP_GE
-          if uf_lean_is_zero_lit u_c
-            uf_lean_project_pow u_b
-          end
-          if uf_lean_is_zero_lit u_b
-            uf_lean_project_pow u_c
-          end
+          uf_lean_observe_pow u_b u_c
+          uf_lean_observe_pow u_c u_b
         end
-        if or eq u_a UF_OP_DIV or eq u_a UF_OP_REM or eq u_a UF_OP_POW eq u_a UF_OP_NSUB
+        if or eq u_a UF_OP_DIV or eq u_a UF_OP_REM or uf_lean_is_pow u_a eq u_a UF_OP_NSUB
           if eq u_st 0
             uf_hs_push u_id 1
             uf_hs_push u_c 0
@@ -9971,7 +11609,7 @@ fn uf_hoist_casts u_root ulong to void
     end
     if eq u_k UF_N_CALL
       if eq get uf_ls_flags 0 UF_BS_INDENT
-        if uf_tok_eq u_a uf_kw_sum
+        if uf_py_builtin_sum u_a
           if eq u_st 0
             uf_hs_push u_id 1
             uf_hs_push_sum_args u_b
@@ -10030,7 +11668,7 @@ fn uf_expr_needs_hoist u_root ulong to bool
         ret true
       end
       if eq get uf_ls_flags 4 1
-        if or eq u_a UF_OP_DIV or eq u_a UF_OP_REM or eq u_a UF_OP_POW eq u_a UF_OP_NSUB
+        if or eq u_a UF_OP_DIV or eq u_a UF_OP_REM or uf_lean_is_pow u_a eq u_a UF_OP_NSUB
           ret true
         end
       end
@@ -10045,7 +11683,7 @@ fn uf_expr_needs_hoist u_root ulong to bool
     end
     if eq u_k UF_N_CALL
       if eq get uf_ls_flags 0 UF_BS_INDENT
-        if uf_tok_eq u_a uf_kw_sum
+        if uf_py_builtin_sum u_a
           ret true
         end
       end
@@ -10184,6 +11822,13 @@ fn uf_blk_push u_k ulong u_var ulong u_sop ulong u_sn ulong to bool
   put uf_blk_k u_sp uchar u_k
   put uf_blk_var u_sp uint u_var
   put uf_blk_vslot u_sp uint 0
+  put uf_blk_go_body u_sp uchar 0
+  if eq get uf_st 3 UF_LANG_GO
+    if eq u_sp 0
+      put uf_bi_cnt 0 0
+    end
+    put uf_blk_go_keep u_sp uint get uf_bi_cnt 0
+  end
   put uf_blk_sop u_sp uchar u_sop
   put uf_blk_snode u_sp uint u_sn
   put uf_blk_elif u_sp uchar 0
@@ -10254,10 +11899,13 @@ fn uf_emit_step_slot u_slot ulong u_var ulong u_sop ulong u_sn ulong to void
     uf_onl
     ret
   end
-  if or uf_is_narrow_int u_vty and eq get uf_st 3 UF_LANG_GO eq u_vty UF_T_INT
+  if or uf_is_narrow_int u_vty and eq get uf_st 3 UF_LANG_GO uf_is_signed_ty u_vty
     u_ln2 = uf_mk_node UF_N_IDENT u_var add u_slot 1 0
     uf_set_nty u_ln2 u_vty
     u_one = uf_mk_iconst 1 UF_T_INT
+    if eq get uf_st 3 UF_LANG_GO
+      uf_set_nty u_one u_vty
+    end
     u_bin2 = uf_build_binop u_sop u_ln2 u_one
     if not uf_ok
       ret
@@ -10326,6 +11974,22 @@ fn uf_emit_step_blk u_slot ulong to void
 end
 
 fn uf_emit_assign_slot u_slot ulong u_vty ulong u_rhs ulong to void
+  if eq get uf_st 3 UF_LANG_GO
+    u_rhs = uf_go_assign_value u_rhs u_vty
+    if not uf_ok
+      ret
+    end
+  end
+  if eq get uf_st 3 UF_LANG_LEAN
+    if ne get uf_var_nat u_slot 0
+      uf_lean_nat_context u_rhs
+    else
+      uf_lean_num_context u_rhs u_vty ulong get uf_var_fw u_slot 1
+    end
+    if not uf_ok
+      ret
+    end
+  end
   u_rt = uf_node_ty u_rhs
   if or eq u_rt UF_T_VOID eq u_rt UF_T_RANGE
     uf_fail_cur UF_ERR_UNSUP
@@ -10411,6 +12075,51 @@ fn uf_emit_assign u_var ulong u_vty ulong u_rhs ulong to void
 end
 
 fn uf_emit_ret u_e ulong to void
+  if eq get uf_st 3 UF_LANG_GO
+    u_src_ty = get uf_st 6
+    note Existing UNCOL entry points can return a preconverted i32 status.
+    if and ne get uf_st 7 0 ne uf_node_ty u_e u_src_ty
+      u_src_ty = get uf_go_main_ty 0
+    end
+    u_e = uf_go_assign_value u_e u_src_ty
+    if not uf_ok
+      ret
+    end
+    if and ne get uf_st 7 0 ne u_src_ty get uf_st 6
+      note Narrow a wide constant only after it has passed the source check.
+      u_base = uf_go_const_base u_e
+      if ne u_base 4294967295
+        if not uf_go_const_fits u_base get uf_st 6
+          u_wide = uf_go_typed_const u_base u_src_ty
+          u_e = uf_mk_node UF_N_CAST get uf_st 6 u_wide 1
+          uf_set_nty u_e get uf_st 6
+        end
+      end
+    end
+  end
+  if eq get uf_st 3 UF_LANG_LEAN
+    if ne get uf_nat_fn_ret 0 0
+      uf_lean_nat_context u_e
+    else
+      uf_lean_num_context u_e get uf_lean_decl_ret 0 get uf_fw_fn_ret 0 1
+    end
+    if not uf_ok
+      ret
+    end
+    note The host entry returns int even when the source returns a wider type.
+    if and ne get uf_st 7 0 eq get uf_lean_decl_ret 0 UF_T_LONG
+      if and eq get uf_fw_fn_ret 0 0 eq uf_node_ty u_e UF_T_ULONG
+        if uf_lean_expr_has_nat u_e
+          u_e = uf_mk_cast_imp UF_T_LONG u_e 1
+        end
+      end
+    end
+    if and ne get uf_st 7 0 eq ulong get uf_nkind u_e UF_N_NUM
+      if and eq uf_node_ty u_e UF_T_UNKNOWN gt uf_num_tok_val ulong get uf_na u_e 2147483647
+        uf_set_nty u_e get uf_lean_decl_ret 0
+      end
+    end
+  end
   u_et = uf_node_ty u_e
   if or eq u_et UF_T_VOID eq u_et UF_T_RANGE
     uf_fail_cur UF_ERR_UNSUP
@@ -11067,7 +12776,7 @@ fn uf_emit_range_indep u_var ulong u_st ulong u_en ulong u_lty ulong u_nargs ulo
   end
   if eq uf_var_find u_var 0
     uf_var_add u_var u_lty
-    uf_otok u_var
+    uf_emit_bound_name u_var
     uf_osp
     uf_oc 61
     uf_osp
@@ -11107,7 +12816,7 @@ fn uf_emit_range_while u_var ulong u_pair ulong u_lty ulong u_neg bool u_bidp ul
   uf_emit_rng_tmp u_tid
   uf_os uf_s_bound
   u_vty = uf_var_type u_var
-  uf_otok u_var
+  uf_emit_bound_name u_var
   uf_osp
   uf_oc 61
   uf_osp
@@ -11511,7 +13220,7 @@ end
 
 fn uf_emit_range_direct u_var ulong u_en ulong to void
   uf_var_add u_var UF_T_ULONG
-  uf_otok u_var
+  uf_emit_bound_name u_var
   uf_osp
   uf_oc 61
   uf_osp
@@ -11522,7 +13231,7 @@ fn uf_emit_range_direct u_var ulong u_en ulong to void
   uf_os uf_s_while
   uf_emit_op_word UF_OP_LT
   uf_osp
-  uf_otok u_var
+  uf_emit_bound_name u_var
   uf_osp
   uf_emit_expr u_en
   uf_os uf_s_bound
@@ -11844,7 +13553,7 @@ fn uf_predecl_py_blk u_start ulong u_is_if bool to void
               end
               uf_var_add u_j u_pty
               uf_var_set_maybe u_j 1
-              uf_otok u_j
+              uf_emit_bound_name u_j
               uf_osp
               uf_oc 61
               uf_osp
@@ -12049,6 +13758,12 @@ end
 fn uf_parse_for_range u_var ulong to void
   uf_drop
   if uf_tok_eq get uf_st 11 uf_kw_range
+    if eq get uf_st 3 UF_LANG_PYTHON
+      if or ne uf_fn_find get uf_st 11 0 ne uf_var_find get uf_st 11 0
+        uf_fail_cur UF_ERR_UNSUP
+        ret
+      end
+    end
     uf_drop
     if ne uf_peek UF_TK_LPAREN
       uf_fail_cur UF_ERR_SYNTAX
@@ -12138,7 +13853,7 @@ fn uf_parse_for_range u_var ulong to void
   uf_os uf_s_while
   uf_emit_op_word u_cmp
   uf_osp
-  uf_otok u_var
+  uf_emit_bound_name u_var
   uf_osp
   if u_dir
     uf_emit_expr u_en
@@ -12225,7 +13940,7 @@ fn uf_parse_for_lua to void
     uf_emit_op_word UF_OP_LE
   end
   uf_osp
-  uf_otok u_v
+  uf_emit_bound_name u_v
   uf_osp
   if u_dir
     uf_emit_expr u_e0
@@ -12298,7 +14013,9 @@ end
 
 fn uf_parse_for_go_cond to bool
   u_save = get uf_st 11
-  if eq uf_peek_at 1 UF_TK_COLONEQ
+  note Classify both forms before parsing. Speculatively reading an
+  note assignment as a condition would clear the already emitted prefix.
+  if or eq uf_peek_at 1 UF_TK_COLONEQ eq uf_peek_at 1 UF_TK_ASSIGN
     ret false
   end
   u_c = uf_parse_expr
@@ -12330,15 +14047,53 @@ fn uf_parse_for_go_cond to bool
   ret false
 end
 
-fn uf_parse_for_3clause u_has_p bool to void
-  u_vty = UF_T_ULONG
-  if eq get uf_st 3 UF_LANG_JS
-    u_vty = UF_T_F64
-  else
-    if ne get uf_py_fn_st 0 0
-      u_vty = UF_T_LONG
+note C scope starts after the declarator, before the initializer. The
+note scalar subset cannot read or call that object while initializing it.
+note Inspect only the consumed expression and leave assignments unchanged.
+fn uf_parse_init u_name ulong u_decl bool u_fw ulong to ulong
+  u_i = get uf_st 11
+  u_e = uf_parse_expr_width u_fw
+  if and u_decl eq get uf_st 3 UF_LANG_C
+    while and uf_ok lt u_i get uf_st 11 bound 1048577
+      if and eq uf_tk u_i UF_TK_IDENT uf_tok_same u_i u_name
+        uf_fail_d UF_ERR_SYNTAX ulong get uf_tline u_i add u_i 1 uf_ed_c_init
+        ret 0
+      end
+      u_i = add u_i 1
     end
   end
+  ret u_e
+end
+
+
+note Only inferred bindings default to int. An explicit uint64 destination
+note may accept a positive constant that would overflow a signed int.
+fn uf_go_default_overflow u_e ulong to bool
+  if uf_go_untyped_int u_e
+    ret not uf_go_const_fits u_e uf_default_integer
+  end
+  ret false
+end
+
+fn uf_infer_binding u_e ulong to ulong
+  if eq get uf_st 3 UF_LANG_GO
+    if uf_go_default_overflow u_e
+      uf_fail_cur_d UF_ERR_NUM uf_ed_go_range
+      ret UF_T_UNKNOWN
+    end
+  end
+  u_ty = uf_node_ty u_e
+  if ne u_ty UF_T_UNKNOWN
+    ret u_ty
+  end
+  if eq get uf_st 3 UF_LANG_JS
+    ret UF_T_F64
+  end
+  ret uf_default_integer
+end
+
+fn uf_parse_for_3clause u_has_p bool to void
+  u_vty = UF_T_UNKNOWN
   u_has_t = false
   u_cur = get uf_st 11
   u_is_const = false
@@ -12394,7 +14149,7 @@ fn uf_parse_for_3clause u_has_p bool to void
   end
   u_is_decl = or u_is_let or u_has_t eq uf_peek UF_TK_COLONEQ
   uf_drop
-  u_e = uf_parse_expr
+  u_e = uf_parse_init u_iv u_is_decl 0
   if not uf_ok
     ret
   end
@@ -12417,8 +14172,8 @@ fn uf_parse_for_3clause u_has_p bool to void
     u_vty = ulong get uf_var_ty u_vsl
     u_has_t = true
   else
-    if and not u_has_t ne uf_node_ty u_e UF_T_UNKNOWN
-      u_vty = uf_node_ty u_e
+    if not u_has_t
+      u_vty = uf_infer_binding u_e
     end
     u_im = ulong 1
     if u_is_const
@@ -12468,6 +14223,13 @@ fn uf_parse_for_3clause u_has_p bool to void
   u_ctrl = uf_body_scan_ctrl
   if not uf_open_block_hdr UF_BLK_FOR
     ret
+  end
+  note Go gives the header a scope outside the brace-delimited body.
+  if eq get uf_st 3 UF_LANG_GO
+    put uf_blk_go_body u_slot uchar 1
+    note The deferred post expression must live until the loop closes.
+    put uf_blk_go_keep u_slot uint get uf_bi_cnt 0
+    uf_scope_enter
   end
   if ne and u_ctrl 1 0
     uf_enter_cwrap u_slot u_ctrl 0
@@ -12594,7 +14356,7 @@ fn uf_lean_apply_var_meta u_v ulong u_e ulong u_has_e bool u_fl ulong to void
   u_lmut = ne and u_fl 16 0
   if u_has_e
     if not u_vann
-      if uf_lean_expr_has_nat u_e
+      if not uf_lean_expr_has_nonnat u_e
         u_vn = ulong 1
       end
       u_vfw = uf_lean_node_fw u_e
@@ -12605,6 +14367,61 @@ fn uf_lean_apply_var_meta u_v ulong u_e ulong u_has_e bool u_fl ulong to void
   if u_lmut
     uf_set_var_lmut u_v 1
   end
+end
+
+note Conversion hoisting can replace a literal with a temporary. Copy the
+note leaf and its optional type wrapper for each reference.
+fn uf_go_push_const u_slot ulong to bool
+  u_id = ulong get uf_go_const_node u_slot
+  if eq u_id 0
+    ret false
+  end
+  u_id = sub u_id 1
+  u_lit = uf_go_const_base u_id
+  if eq u_lit 4294967295
+    uf_fail_cur UF_ERR_UNSUP
+    ret true
+  end
+  u_n = uf_mk_node ulong get uf_nkind u_lit ulong get uf_na u_lit ulong get uf_nb u_lit ulong get uf_nc u_lit
+  uf_set_nty u_n uf_node_ty u_lit
+  if ne u_lit u_id
+    u_n = uf_mk_node UF_N_CAST uf_node_ty u_id u_n 0
+    uf_set_nty u_n uf_node_ty u_id
+  end
+  uf_e_push_val u_n
+  ret true
+end
+
+note A named constant is evaluated at its use site. Keep its exact value
+note alive across statements in the declaring block, including nested loops.
+fn uf_go_declare_const u_v ulong u_ty ulong u_e ulong to bool
+  u_lit = uf_go_const_base u_e
+  if eq u_lit 4294967295
+    if or uf_go_pending u_e uf_is_int_ty uf_node_ty u_e
+      uf_fail_cur UF_ERR_UNSUP
+      ret true
+    end
+    ret false
+  end
+  if ne u_ty UF_T_UNKNOWN
+    if not uf_is_int_ty u_ty
+      ret false
+    end
+    if and ne u_lit u_e ne uf_node_ty u_e u_ty
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_go_mixed
+      ret true
+    end
+    u_e = uf_go_typed_const u_lit u_ty
+    if not uf_ok
+      ret true
+    end
+  end
+  u_slot = uf_var_decl u_v uf_node_ty u_e 0 true
+  if ne u_slot 255
+    put uf_go_const_node u_slot uint add u_e 1
+    put uf_blk_go_keep sub get uf_blk_sp 0 1 uint get uf_bi_cnt 0
+  end
+  ret true
 end
 
 fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
@@ -12693,23 +14510,18 @@ fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
   end
   if or eq uf_peek UF_TK_ASSIGN eq uf_peek UF_TK_COLONEQ
     uf_drop
-    u_e = uf_parse_expr
+    u_e = uf_parse_init u_v true and shr u_vf 1 3
     if not uf_ok
       ret
     end
-    if eq u_vty UF_T_UNKNOWN
-      u_vty = uf_node_ty u_e
-      if eq u_vty UF_T_UNKNOWN
-        if eq u_lg UF_LANG_JS
-          u_vty = UF_T_F64
-        else
-          if ne get uf_py_fn_st 0 0
-            u_vty = UF_T_LONG
-          else
-            u_vty = UF_T_ULONG
-          end
-        end
+    if and eq u_lg UF_LANG_GO eq u_is_mut 0
+      if uf_go_declare_const u_v u_vty u_e
+        uf_end_simple_stmt
+        ret
       end
+    end
+    if eq u_vty UF_T_UNKNOWN
+      u_vty = uf_infer_binding u_e
     end
     u_sl = uf_var_decl u_v u_vty u_is_mut u_forbid_dup
     if eq u_sl 255
@@ -13306,6 +15118,16 @@ fn uf_py_scan_fn u_start ulong to void
   end
 end
 
+fn uf_parse_assign_expr u_var ulong to ulong
+  if eq get uf_st 3 UF_LANG_LEAN
+    u_f = uf_var_find u_var
+    if ne u_f 0
+      ret uf_parse_expr_width ulong get uf_var_fw sub u_f 1
+    end
+  end
+  ret uf_parse_expr
+end
+
 fn uf_parse_ident_stmt to void
   u_v = uf_take
   if uf_is_banned_tok u_v
@@ -13324,7 +15146,7 @@ fn uf_parse_ident_stmt to void
     end
     u_is_ceq = eq u_k UF_TK_COLONEQ
     uf_drop
-    u_e = uf_parse_expr
+    u_e = uf_parse_assign_expr u_v
     if not uf_ok
       ret
     end
@@ -13368,10 +15190,7 @@ fn uf_parse_ident_stmt to void
       end
     else
       if and u_is_ceq ne get uf_ls_flags 4 1
-        u_vty = uf_node_ty u_e
-        if eq u_vty UF_T_UNKNOWN
-          u_vty = UF_T_ULONG
-        end
+        u_vty = uf_infer_binding u_e
         u_sl = uf_var_decl u_v u_vty 1 true
         if eq u_sl 255
           ret
@@ -13725,6 +15544,10 @@ fn uf_close_block to bool
     ret false
   end
   if or eq u_bk UF_BLK_FOR eq u_bk UF_BLK_WHILE
+    note Restore the header binding for the post statement, then pop it.
+    if ne get uf_blk_go_body u_top 0
+      uf_scope_leave
+    end
     uf_close_loop_blk u_top u_bk u_dead
     uf_scope_leave
     ret true
@@ -13904,6 +15727,10 @@ fn uf_parse_if_stmt to void
 end
 
 fn uf_parse_fn_stmt u_bs ulong to void
+  note A completed Go statement no longer owns its constant temporaries.
+  if eq get uf_st 3 UF_LANG_GO
+    put uf_bi_cnt 0 ulong get uf_blk_go_keep sub get uf_blk_sp 0 1
+  end
   u_k = uf_peek
   if eq u_k UF_TK_LBRACE
     if eq u_bs UF_BS_BRACES
@@ -14202,7 +16029,7 @@ fn uf_parse_lean_do_body to void
     end
     if uf_tok_eq u_cur uf_kw_return
       uf_drop
-      u_c = uf_parse_expr
+      u_c = uf_parse_expr_width get uf_fw_fn_ret 0
       if not uf_ok
         ret
       end
@@ -14278,7 +16105,7 @@ fn uf_parse_lean_def_body to void
       continue
     end
     u_start = get uf_st 11
-    u_e = uf_parse_expr
+    u_e = uf_parse_expr_width get uf_fw_fn_ret 0
     if not uf_ok
       ret
     end
@@ -14359,7 +16186,7 @@ fn uf_parse_lean_params to ulong
       put uf_var_nat u_vi uchar get uf_last_nat 0
       put uf_var_fw u_vi uchar get uf_last_fw 0
       uf_osp
-      uf_otok ulong get uf_var_tok u_vi
+      uf_var_emit_slot u_vi
       uf_osp
       uf_emit_type u_ty
       u_i = add u_i 1
@@ -14725,6 +16552,24 @@ fn uf_js_scan_fn_ret u_pos ulong to ulong
   ret UF_T_F64
 end
 
+note Preserve the status-returning main() int convention (including wasm i32).
+note Explicit fixed-width main results still use their declared width.
+fn uf_result_type u_main bool to ulong
+  u_tok = get uf_st 11
+  u_ty = uf_parse_type_span
+  if and u_main eq get uf_st 3 UF_LANG_GO
+    note The process ABI conversion follows the source-level return check.
+    put uf_go_main_ty 0 u_ty
+    if and eq u_ty UF_T_LONG uf_tok_eq u_tok uf_s_int
+      ret UF_T_INT
+    end
+    if and eq u_ty UF_T_ULONG uf_tok_eq u_tok uf_s_uint
+      ret UF_T_UINT
+    end
+  end
+  ret u_ty
+end
+
 fn uf_prescan_sig u_fi ulong u_lp ulong u_is_main bool to void
   if ge u_fi UF_MAX_FNS
     ret
@@ -14824,7 +16669,7 @@ fn uf_prescan_sig u_fi ulong u_lp ulong u_is_main bool to void
     u_has_ann = true
   else
     if or eq u_ts UF_TY_GO eq u_ts UF_TY_COLON
-      u_rt = uf_parse_type_span
+      u_rt = uf_result_type u_is_main
       if ne u_rt UF_T_UNKNOWN
         if or not u_is_main and u_keep_m uf_is_int_ty u_rt
           put uf_fnt_ret u_fi uchar u_rt
@@ -14905,11 +16750,22 @@ fn uf_prescan_lean_at u_i ulong u_n ulong to void
       u_j = add u_j 1
     end
     u_pt = UF_T_UNKNOWN
+    u_pfw = ulong 0
+    u_pnat = ulong 0
     if lt u_j u_n
       if eq uf_tk u_j UF_TK_COLON
         u_j = add u_j 1
         if lt u_j u_n
           u_pt = uf_type_of_tok u_j
+          if uf_tok_eq u_j uf_kw_i32
+            u_pfw = ulong 1
+          end
+          if uf_tok_eq u_j uf_kw_i64
+            u_pfw = ulong 2
+          end
+          if uf_tok_eq u_j uf_kw_nat
+            u_pnat = ulong 1
+          end
         end
       end
     end
@@ -14924,6 +16780,8 @@ fn uf_prescan_lean_at u_i ulong u_n ulong to void
         u_pk = u_p0
         while and lt u_pk u_ar lt u_pk 6 bound 8
           put uf_fnt_pty add mul u_fi 6 u_pk uchar u_pt
+          put uf_fnt_pfw add mul u_fi 6 u_pk uchar u_pfw
+          put uf_fnt_pnat add mul u_fi 6 u_pk uchar u_pnat
           u_pk = add u_pk 1
         end
       end
@@ -18095,7 +19953,7 @@ fn uf_parse_one_fn to void
       u_has_ann = true
     else
       if or eq u_ts UF_TY_GO eq u_ts UF_TY_COLON
-        u_pc = uf_parse_type_span
+        u_pc = uf_result_type u_is_main
         if not uf_ok
           ret
         end
@@ -18115,6 +19973,9 @@ fn uf_parse_one_fn to void
         u_rty = UF_T_VOID
       end
     end
+  end
+  if u_is_lean
+    put uf_lean_decl_ret 0 u_rty
   end
   if u_is_main
     if or or u_is_lean or eq u_lg UF_LANG_PYTHON eq u_lg UF_LANG_JS or not or u_has_ann eq u_ts UF_TY_C not uf_is_int_ty u_rty
@@ -18343,6 +20204,7 @@ fn uf_reset_run to void
   put uf_last_fw 0 0
   put uf_lean_hlp 0 0
   put uf_go_shifts 0 0
+  put uf_go_main_ty 0 UF_T_UNKNOWN
   put uf_go_wrap 0 0
   put uf_thm_cnt 0 0
 end

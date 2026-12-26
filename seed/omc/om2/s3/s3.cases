@@ -77,3 +77,8 @@ s3-a-bad-sizeof refuse seed/omc/om2/s3/a-bad-sizeof.om 7
 s3-a-bad-struct refuse seed/omc/om2/s3/a-bad-struct.om 7
 s3-a-bad-op refuse seed/omc/om2/s3/a-bad-op.om 7
 s3-a-bad-rawnum refuse seed/omc/om2/s3/a-bad-rawnum.om 7
+## Caller-visible writes at inlined returns
+s3-f-early emit seed/omc/om2/s3/f-bad-inline-early.om - err:11:27 27
+s3-f-returns emit seed/omc/om2/s3/f-bad-inline-returns.om - err:12:27 27
+s3-f-inlret run seed/omc/om2/s3/f-inline-returns.om - - - 73
+s3-f-nested emit seed/omc/om2/s3/f-bad-inline-nested.om - err:19:27 27
