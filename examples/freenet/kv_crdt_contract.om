@@ -1,0 +1,412 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note examples/freenet/kv_crdt_contract.om: Pure-Omega Bounded KV Max-Version Map CRDT Freenet 1.0 Contract.
+note
+note Concatenated after examples/freenet/freenet_abi.om and compiled with:
+note   cat examples/freenet/freenet_abi.om examples/freenet/kv_crdt_contract.om \
+note     | build/freenet-omc --target wasm --out contract.wasm
+note
+note Wire format of CRDT blobs (little-endian):
+note   State   ("OMFC"): [4B "OMFC"] [u16 count <= 64] [count * (u64 key, u64 val)] strictly sorted keys
+note   Summary ("OMFS"): [4B "OMFS"] [u16 count <= 64] [count * (u64 key, u64 val)] strictly sorted keys
+note   Delta   ("OMFD"): 0 bytes when converged, else [4B "OMFD"] [u16 count <= 64] [count * (u64 key, u64 val)]
+note
+note CRDT join-semilattice merge:
+note   key union (bounded <= 64) with element-wise max(val_a, val_b).
+note   Idempotent, commutative, and associative for all valid states within capacity.
+note
+note Scratch workspace inside heap[64..4160) (disjoint from bump-allocated host buffers >= 4160):
+note   SCR_CUR =   64 (1024 B: up to 64 (u64, u64) pairs)
+note   SCR_TMP = 1088 (1024 B: up to 64 (u64, u64) pairs)
+note   SCR_OUT = 2112 (1024 B: up to 64 (u64, u64) pairs)
+
+const KV_MAX ulong 64
+const KV_BAD ulong 65535
+const KV_SCR_CUR ulong 64
+const KV_SCR_TMP ulong 1088
+const KV_SCR_OUT ulong 2112
+const KV_MAX_UPDATES ulong 256
+
+const KV_MAG_O ulong 79
+const KV_MAG_M ulong 77
+const KV_MAG_F ulong 70
+const KV_MAG_C ulong 67
+const KV_MAG_S ulong 83
+const KV_MAG_D ulong 68
+
+note Validate magic "OMF"<m3>, exact byte length 6+16*count, count <= 64, strictly increasing u64 keys.
+note Returns entry count (0..64) on valid blob, or KV_BAD (65535) on invalid blob.
+fn kv_check_magic ptr ulong blen ulong m3 ulong to ulong
+  if lt blen 6
+    ret KV_BAD
+  end
+  if ne ulong get heap ptr KV_MAG_O
+    ret KV_BAD
+  end
+  if ne ulong get heap add ptr 1 KV_MAG_M
+    ret KV_BAD
+  end
+  if ne ulong get heap add ptr 2 KV_MAG_F
+    ret KV_BAD
+  end
+  if ne ulong get heap add ptr 3 m3
+    ret KV_BAD
+  end
+  cnt = frnt_r16 add ptr 4
+  if gt cnt KV_MAX
+    ret KV_BAD
+  end
+  need = add ulong 6 mul cnt 16
+  if ne blen need
+    ret KV_BAD
+  end
+  prev = ulong 0
+  for i ulong cnt bound 65
+    k = frnt_r64 add ptr add 6 mul i 16
+    if gt i 0
+      if le k prev
+        ret KV_BAD
+      end
+    end
+    prev = k
+  end
+  ret cnt
+end
+
+note Load cnt (key, val) pairs from blob at heap[src+6..] into scratch heap[dst..].
+fn kv_load src ulong cnt ulong dst ulong to void
+  for i ulong cnt bound 65
+    so = add src add 6 mul i 16
+    doff = add dst mul i 16
+    frnt_w64 doff frnt_r64 so
+    frnt_w64 add doff 8 frnt_r64 add so 8
+  end
+end
+
+note Copy cnt (key, val) pairs between two scratch tables in heap.
+fn kv_copy_scr src ulong dst ulong cnt ulong to void
+  for i ulong cnt bound 65
+    so = add src mul i 16
+    doff = add dst mul i 16
+    frnt_w64 doff frnt_r64 so
+    frnt_w64 add doff 8 frnt_r64 add so 8
+  end
+end
+
+note Write magic "OMF"<m3> + u16 cnt + cnt (key, val) pairs from scratch src_off into heap[dst..].
+fn kv_write_blob dst ulong m3 ulong src_off ulong cnt ulong to void
+  put heap dst uchar 79
+  put heap add dst 1 uchar 77
+  put heap add dst 2 uchar 70
+  put heap add dst 3 uchar and m3 255
+  frnt_w16 add dst 4 cnt
+  for i ulong cnt bound 65
+    so = add src_off mul i 16
+    doff = add dst add 6 mul i 16
+    frnt_w64 doff frnt_r64 so
+    frnt_w64 add doff 8 frnt_r64 add so 8
+  end
+end
+
+note Merge two sorted scratch maps A and B into out_off with element-wise max(va, vb).
+note Returns merged count (0..64) or KV_BAD (65535) if union exceeds KV_MAX (64).
+fn kv_merge_scr a_off ulong a_cnt ulong b_off ulong b_cnt ulong out_off ulong to ulong
+  i = ulong 0
+  j = ulong 0
+  oc = ulong 0
+  while or lt i a_cnt lt j b_cnt bound 130
+    if ge oc KV_MAX
+      ret KV_BAD
+    end
+    take_a = ulong 0
+    take_b = ulong 0
+    if eq i a_cnt
+      take_b = ulong 1
+    else
+      if eq j b_cnt
+        take_a = ulong 1
+      else
+        ka = frnt_r64 add a_off mul i 16
+        kb = frnt_r64 add b_off mul j 16
+        if lt ka kb
+          take_a = ulong 1
+        else
+          if lt kb ka
+            take_b = ulong 1
+          else
+            take_a = ulong 1
+            take_b = ulong 1
+          end
+        end
+      end
+    end
+    dst = add out_off mul oc 16
+    if and eq take_a 1 eq take_b 1
+      k = frnt_r64 add a_off mul i 16
+      va = frnt_r64 add add a_off mul i 16 8
+      vb = frnt_r64 add add b_off mul j 16 8
+      vm = va
+      if gt vb vm
+        vm = vb
+      end
+      frnt_w64 dst k
+      frnt_w64 add dst 8 vm
+      i = add i 1
+      j = add j 1
+    else
+      if eq take_a 1
+        k = frnt_r64 add a_off mul i 16
+        va = frnt_r64 add add a_off mul i 16 8
+        frnt_w64 dst k
+        frnt_w64 add dst 8 va
+        i = add i 1
+      else
+        k = frnt_r64 add b_off mul j 16
+        vb = frnt_r64 add add b_off mul j 16 8
+        frnt_w64 dst k
+        frnt_w64 add dst 8 vb
+        j = add j 1
+      end
+    end
+    oc = add oc 1
+  end
+  ret oc
+end
+
+note Compute delta entries from sorted local map vs sorted peer summary:
+note emits every (lk, lv) where lk is absent from peer OR lv > peer[lk].
+fn kv_diff_scr loc_off ulong loc_cnt ulong peer_off ulong peer_cnt ulong out_off ulong to ulong
+  i = ulong 0
+  j = ulong 0
+  oc = ulong 0
+  while lt i loc_cnt bound 130
+    lk = frnt_r64 add loc_off mul i 16
+    lv = frnt_r64 add add loc_off mul i 16 8
+    if eq j peer_cnt
+      dst = add out_off mul oc 16
+      frnt_w64 dst lk
+      frnt_w64 add dst 8 lv
+      oc = add oc 1
+      i = add i 1
+    else
+      pk = frnt_r64 add peer_off mul j 16
+      if lt pk lk
+        j = add j 1
+      else
+        if lt lk pk
+          dst = add out_off mul oc 16
+          frnt_w64 dst lk
+          frnt_w64 add dst 8 lv
+          oc = add oc 1
+          i = add i 1
+        else
+          pv = frnt_r64 add add peer_off mul j 16 8
+          if gt lv pv
+            dst = add out_off mul oc 16
+            frnt_w64 dst lk
+            frnt_w64 add dst 8 lv
+            oc = add oc 1
+          end
+          i = add i 1
+          j = add j 1
+        end
+      end
+    end
+  end
+  ret oc
+end
+
+note Validate and merge an incoming State ("OMFC") or Delta ("OMFD" / empty 0B) into KV_SCR_CUR.
+fn kv_merge_blob cur_cnt ulong blob_ptr ulong blob_len ulong m3 ulong to ulong
+  if and eq m3 KV_MAG_D eq blob_len 0
+    ret cur_cnt
+  end
+  tmp_cnt = kv_check_magic blob_ptr blob_len m3
+  if eq tmp_cnt KV_BAD
+    ret KV_BAD
+  end
+  kv_load blob_ptr tmp_cnt KV_SCR_TMP
+  nxt_cnt = kv_merge_scr KV_SCR_CUR cur_cnt KV_SCR_TMP tmp_cnt KV_SCR_OUT
+  if eq nxt_cnt KV_BAD
+    ret KV_BAD
+  end
+  kv_copy_scr KV_SCR_OUT KV_SCR_CUR nxt_cnt
+  ret nxt_cnt
+end
+
+note Mandatory Freenet 1.0 export: validate_state(params, state, related) -> ContractInterfaceResult(kind=0).
+fn validate_state params_ptr long state_ptr long related_ptr long to long
+  p_len = frnt_buf_len params_ptr
+  r_len = frnt_buf_len related_ptr
+  s_ptr = frnt_buf_start state_ptr
+  s_len = frnt_buf_len state_ptr
+  cnt = kv_check_magic s_ptr s_len KV_MAG_C
+  pout = frnt_alloc 8
+  frnt_w32 pout 0
+  if eq cnt KV_BAD
+    frnt_w32 add pout 4 1
+  else
+    frnt_w32 add pout 4 0
+  end
+  ret frnt_result FRNT_KIND_VALIDATE pout 8
+end
+
+note Mandatory Freenet 1.0 export: update_state(params, state, update_data) -> ContractInterfaceResult(kind=2).
+note Parses bincode 1.3 fixint Vec<UpdateData> (0=State, 1=Delta, 2=StateAndDelta).
+fn update_state params_ptr long state_ptr long update_data_ptr long to long
+  p_len = frnt_buf_len params_ptr
+  s_ptr = frnt_buf_start state_ptr
+  s_len = frnt_buf_len state_ptr
+  u_ptr = frnt_buf_start update_data_ptr
+  u_len = frnt_buf_len update_data_ptr
+  cur_cnt = kv_check_magic s_ptr s_len KV_MAG_C
+  if eq cur_cnt KV_BAD
+    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_STATE
+  end
+  kv_load s_ptr cur_cnt KV_SCR_CUR
+  if lt u_len 8
+    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+  end
+  n_upd = frnt_r64 u_ptr
+  if gt n_upd KV_MAX_UPDATES
+    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+  end
+  pos = ulong 8
+  for idx ulong n_upd bound 257
+    if gt 4 sub u_len pos
+      ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+    end
+    tag = frnt_r32 add u_ptr pos
+    pos = add pos 4
+    if eq tag 0
+      if gt 8 sub u_len pos
+        ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+      end
+      blen = frnt_r64 add u_ptr pos
+      pos = add pos 8
+      if gt blen sub u_len pos
+        ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+      end
+      cur_cnt = kv_merge_blob cur_cnt add u_ptr pos blen KV_MAG_C
+      if eq cur_cnt KV_BAD
+        ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+      end
+      pos = add pos blen
+    else
+      if eq tag 1
+        if gt 8 sub u_len pos
+          ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+        end
+        blen = frnt_r64 add u_ptr pos
+        pos = add pos 8
+        if gt blen sub u_len pos
+          ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+        end
+        cur_cnt = kv_merge_blob cur_cnt add u_ptr pos blen KV_MAG_D
+        if eq cur_cnt KV_BAD
+          ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+        end
+        pos = add pos blen
+      else
+        if eq tag 2
+          if gt 8 sub u_len pos
+            ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+          end
+          slen = frnt_r64 add u_ptr pos
+          pos = add pos 8
+          if gt slen sub u_len pos
+            ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+          end
+          cur_cnt = kv_merge_blob cur_cnt add u_ptr pos slen KV_MAG_C
+          if eq cur_cnt KV_BAD
+            ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+          end
+          pos = add pos slen
+          if gt 8 sub u_len pos
+            ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+          end
+          dlen = frnt_r64 add u_ptr pos
+          pos = add pos 8
+          if gt dlen sub u_len pos
+            ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+          end
+          cur_cnt = kv_merge_blob cur_cnt add u_ptr pos dlen KV_MAG_D
+          if eq cur_cnt KV_BAD
+            ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+          end
+          pos = add pos dlen
+        else
+          ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+        end
+      end
+    end
+  end
+  if ne pos u_len
+    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+  end
+  blob_len = add ulong 6 mul cur_cnt 16
+  pay_len = add ulong 21 blob_len
+  pout = frnt_alloc pay_len
+  frnt_w32 pout 0
+  put heap add pout 4 uchar 1
+  frnt_w64 add pout 5 blob_len
+  kv_write_blob add pout 13 KV_MAG_C KV_SCR_CUR cur_cnt
+  frnt_w64 add pout add 13 blob_len 0
+  ret frnt_result FRNT_KIND_UPDATE pout pay_len
+end
+
+note Mandatory Freenet 1.0 export: summarize_state(params, state) -> ContractInterfaceResult(kind=3).
+fn summarize_state params_ptr long state_ptr long to long
+  p_len = frnt_buf_len params_ptr
+  s_ptr = frnt_buf_start state_ptr
+  s_len = frnt_buf_len state_ptr
+  cnt = kv_check_magic s_ptr s_len KV_MAG_C
+  if eq cnt KV_BAD
+    ret frnt_err FRNT_KIND_SUMMARIZE FRNT_ERR_INVALID_STATE
+  end
+  kv_load s_ptr cnt KV_SCR_CUR
+  blob_len = add ulong 6 mul cnt 16
+  pay_len = add ulong 12 blob_len
+  pout = frnt_alloc pay_len
+  frnt_w32 pout 0
+  frnt_w64 add pout 4 blob_len
+  kv_write_blob add pout 12 KV_MAG_S KV_SCR_CUR cnt
+  ret frnt_result FRNT_KIND_SUMMARIZE pout pay_len
+end
+
+note Mandatory Freenet 1.0 export: get_state_delta(params, state, summary) -> ContractInterfaceResult(kind=4).
+note Returns 0-byte StateDelta when peer summary already dominates local state.
+fn get_state_delta params_ptr long state_ptr long summary_ptr long to long
+  p_len = frnt_buf_len params_ptr
+  s_ptr = frnt_buf_start state_ptr
+  s_len = frnt_buf_len state_ptr
+  sum_ptr = frnt_buf_start summary_ptr
+  sum_len = frnt_buf_len summary_ptr
+  loc_cnt = kv_check_magic s_ptr s_len KV_MAG_C
+  if eq loc_cnt KV_BAD
+    ret frnt_err FRNT_KIND_DELTA FRNT_ERR_INVALID_STATE
+  end
+  kv_load s_ptr loc_cnt KV_SCR_CUR
+  peer_cnt = ulong 0
+  if ne sum_len 0
+    peer_cnt = kv_check_magic sum_ptr sum_len KV_MAG_S
+    if eq peer_cnt KV_BAD
+      ret frnt_err FRNT_KIND_DELTA FRNT_ERR_INVALID_DELTA
+    end
+    kv_load sum_ptr peer_cnt KV_SCR_TMP
+  end
+  diff_cnt = kv_diff_scr KV_SCR_CUR loc_cnt KV_SCR_TMP peer_cnt KV_SCR_OUT
+  if eq diff_cnt 0
+    out0 = frnt_alloc 12
+    frnt_w32 out0 0
+    frnt_w64 add out0 4 0
+    ret frnt_result FRNT_KIND_DELTA out0 12
+  end
+  blob_len = add ulong 6 mul diff_cnt 16
+  pay_len = add ulong 12 blob_len
+  pout = frnt_alloc pay_len
+  frnt_w32 pout 0
+  frnt_w64 add pout 4 blob_len
+  kv_write_blob add pout 12 KV_MAG_D KV_SCR_OUT diff_cnt
+  ret frnt_result FRNT_KIND_DELTA pout pay_len
+end

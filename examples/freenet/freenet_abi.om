@@ -1,0 +1,225 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note examples/freenet/freenet_abi.om: Reusable Pure-Omega Freenet 1.0 WASM Contract ABI unit.
+note
+note Verified against freenet/freenet-core main:
+note   crates/core/src/wasm_runtime/{contract.rs,guest_mem.rs,runtime.rs,engine/wasmtime_engine.rs}
+note   freenet-stdlib 0.12.4 rust/src/{memory/buf.rs,contract_interface/{wasm_interface,error,update,state}.rs}
+note
+note Linear memory layout (region 0 starts at linear address 0 under OSC1IR v7 irwasm):
+note   [0..8)       bump allocator cursor (u64 LE; 0 means uninitialized -> starts at 4160)
+note   [8..64)      reserved zero guard (never handed out)
+note   [64..4160)   4096-byte contract scratch arena (disjoint from all host buffers/results)
+note   [4160..262144) bump-allocated host BufferBuilders, bincode payloads, and ContractInterfaceResults
+note
+note Exports provided by this unit:
+note   memory                          (exported automatically by irwasm for OSC1IR v7 region 0)
+note   __frnt__initiate_buffer(u32)->i64
+note   __frnt__update_validates()->i32
+note
+note Zero host imports: freenet-core detects supports_streaming == false and uses the
+note direct non-streaming buffer protocol (init_buf + buf.write).
+
+global heap uchar 262144
+
+const FRNT_HEAP_START ulong 4160
+const FRNT_KIND_VALIDATE int 0
+const FRNT_KIND_UPDATE int 2
+const FRNT_KIND_SUMMARIZE int 3
+const FRNT_KIND_DELTA int 4
+
+const FRNT_ERR_INVALID_UPDATE ulong 1
+const FRNT_ERR_INVALID_STATE ulong 3
+const FRNT_ERR_INVALID_DELTA ulong 4
+
+fn frnt_r16 off ulong to ulong
+  v = ulong 0
+  for i ulong 2
+    b = ulong get heap add off i
+    v = or v shl b mul i 8
+  end
+  ret v
+end
+
+fn frnt_r32 off ulong to ulong
+  v = ulong 0
+  for i ulong 4
+    b = ulong get heap add off i
+    v = or v shl b mul i 8
+  end
+  ret v
+end
+
+fn frnt_r64 off ulong to ulong
+  v = ulong 0
+  for i ulong 8
+    b = ulong get heap add off i
+    v = or v shl b mul i 8
+  end
+  ret v
+end
+
+fn frnt_w16 off ulong v ulong to void
+  for i ulong 2
+    b = uchar and shr v mul i 8 255
+    put heap add off i b
+  end
+end
+
+fn frnt_w32 off ulong v ulong to void
+  for i ulong 4
+    b = uchar and shr v mul i 8 255
+    put heap add off i b
+  end
+end
+
+fn frnt_w64 off ulong v ulong to void
+  for i ulong 8
+    b = uchar and shr v mul i 8 255
+    put heap add off i b
+  end
+end
+
+note 8-byte aligned bump allocator inside heap[4160..len heap). Traps 11 (ARENA_FULL) on OOM.
+fn frnt_alloc sz ulong to ulong
+  hsz = len heap
+  cur = frnt_r64 0
+  if eq cur 0
+    cur = FRNT_HEAP_START
+  end
+  alrem = and cur 7
+  if ne alrem 0
+    pad = sub ulong 8 alrem
+    if gt cur hsz
+      trap 11
+    end
+    if gt pad sub hsz cur
+      trap 11
+    end
+    cur = add cur pad
+  end
+  if gt cur hsz
+    trap 11
+  end
+  if gt sz sub hsz cur
+    trap 11
+  end
+  nxt = add cur sz
+  nrem = and nxt 7
+  if ne nrem 0
+    npad = sub ulong 8 nrem
+    if gt npad sub hsz nxt
+      trap 11
+    end
+    nxt = add nxt npad
+  end
+  frnt_w64 0 nxt
+  ret cur
+end
+
+note Validate a host-passed BufferBuilder offset and return its data start offset.
+fn frnt_buf_start bptr long to ulong
+  if lt bptr 64
+    trap 3
+  end
+  b = ulong bptr
+  hsz = len heap
+  if gt b hsz
+    trap 3
+  end
+  if ne and b 7 0
+    trap 3
+  end
+  if gt 32 sub hsz b
+    trap 3
+  end
+  s = frnt_r64 b
+  if gt s hsz
+    trap 3
+  end
+  ret s
+end
+
+note Validate a host-passed BufferBuilder offset and return *last_write (bytes written by host).
+fn frnt_buf_len bptr long to ulong
+  if lt bptr 64
+    trap 3
+  end
+  b = ulong bptr
+  hsz = len heap
+  if gt b hsz
+    trap 3
+  end
+  if ne and b 7 0
+    trap 3
+  end
+  if gt 32 sub hsz b
+    trap 3
+  end
+  s = frnt_r64 b
+  cap = frnt_r32 add b 8
+  lwp = frnt_r64 add b 24
+  if gt lwp hsz
+    trap 3
+  end
+  if ne and lwp 3 0
+    trap 3
+  end
+  if gt 4 sub hsz lwp
+    trap 3
+  end
+  lw = frnt_r32 lwp
+  if gt lw cap
+    trap 3
+  end
+  if gt s hsz
+    trap 3
+  end
+  if gt lw sub hsz s
+    trap 3
+  end
+  ret lw
+end
+
+note Allocate and populate an 8-byte-aligned 16-byte ContractInterfaceResult descriptor:
+note   +0: ptr (i64 LE), +8: kind (i32 LE), +12: size (u32 LE)
+fn frnt_result kind int ptr ulong sz ulong to long
+  if gt sz 4294967295
+    trap 11
+  end
+  r = frnt_alloc 16
+  frnt_w64 r ptr
+  frnt_w32 add r 8 ulong kind
+  frnt_w32 add r 12 sz
+  ret long r
+end
+
+note Return bincode Result::Err(ContractError::<unit_variant>) wrapped in ContractInterfaceResult.
+fn frnt_err kind int err_tag ulong to long
+  p = frnt_alloc 8
+  frnt_w32 p 1
+  frnt_w32 add p 4 err_tag
+  ret frnt_result kind p 8
+end
+
+note Mandatory Freenet 1.0 allocator export: __frnt__initiate_buffer(cap: u32) -> i64.
+note Allocates pairwise-disjoint BufferBuilder [b, b+32), last_read [b+32, b+36),
+note last_write [b+36, b+40), and data [b+40, b+40+cap), all inside heap.
+fn __frnt__initiate_buffer cap uint to long
+  ucap = ulong cap
+  need = add ulong 40 ucap
+  b = frnt_alloc need
+  frnt_w64 b add b 40
+  frnt_w32 add b 8 ucap
+  frnt_w32 add b 12 0
+  frnt_w64 add b 16 add b 32
+  frnt_w64 add b 24 add b 36
+  frnt_w32 add b 32 0
+  frnt_w32 add b 36 0
+  ret long b
+end
+
+note Optional Freenet 1.0 export declaring that update_state validates its input and output.
+fn __frnt__update_validates to int
+  ret 1
+end

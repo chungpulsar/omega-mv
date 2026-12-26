@@ -32861,6 +32861,17 @@ global ir_fts ulong 1
 global ir_ftl ulong 1
 global ir_for_s ulong 1
 global ir_for_l ulong 1
+global irg_n ulong 1
+global irg_nm ulong 1024
+global irg_ns ulong 1024
+global irg_nl ulong 1024
+global irg_ty uchar 1024
+global irg_cl uchar 1024
+global irg_cnt ulong 1024
+global irg_doff ulong 1024
+global irg_dlen ulong 1
+global irg_mem ulong 1
+global irg_dat uchar 262144
 
 fn ir_mark_v7 to void
 if eq get ir_v7 0 0
@@ -32911,6 +32922,67 @@ end
 k = add k 1
 end
 ret 1
+end
+
+fn ir_regeq j ulong s ulong l ulong to ulong
+if ne get irg_nl j l
+ret 0
+end
+k = ulong 0
+while lt k l
+if ne a_ib add get irg_ns j k a_ib add s k
+ret 0
+end
+k = add k 1
+end
+ret 1
+end
+
+fn ir_findreg w ulong s ulong l ulong to ulong
+j = ulong 0
+while lt j get irg_n 0
+if eq get irg_nm j w
+if ne ir_regeq j s l 0
+ret add j 1
+end
+end
+j = add j 1
+end
+ret 0
+end
+
+fn ir_hasregw w ulong to ulong
+j = ulong 0
+while lt j get irg_n 0
+if eq get irg_nm j w
+ret 1
+end
+j = add j 1
+end
+ret 0
+end
+
+fn ir_ewid ty ulong to ulong
+if or eq ty 2 eq ty 6
+ret 1
+end
+if or eq ty 3 eq ty 7
+ret 2
+end
+if or or eq ty 4 eq ty 8 eq ty 13
+ret 4
+end
+ret 8
+end
+
+fn ir_cnameok l ulong to ulong
+if le l 8
+ret 1
+end
+if and ne get ir_rec 0 0 le l 63
+ret 1
+end
+ret 0
 end
 
 note ir_lead: 1 when the first line is "ir" (after blanks). Both scans run as nested 999999-pass loops,
@@ -33119,8 +33191,16 @@ note d2site 473|ir_newname: syntax: unknown or misplaced word; condition if ne k
 put d2site 0 473
 fail 16
 end
+end
+if ne ir_cnameok l 0
 if ne findname w 0
 note d2site 474|ir_newname: duplicate name; condition if ne findname w 0
+put d2site 0 474
+fail 10
+end
+end
+if ne get ir_rec 0 0
+if ne ir_findreg w s l 0
 put d2site 0 474
 fail 10
 end
@@ -33316,6 +33396,16 @@ end
 if eq op 15
 ir_w16 get ir_oa i
 end
+if eq op 30
+ir_w16 get ir_oa i
+ir_w16 get ir_ob i
+ir_w16 get ir_oc i
+end
+if eq op 31
+ir_w16 get ir_oa i
+ir_w16 get ir_ob i
+ir_w16 get ir_oc i
+end
 if eq op 32
 ir_w16 get ir_oa i
 ir_w16 get ir_ob i
@@ -33482,7 +33572,7 @@ end
 fn ir_name to void
 e = ir_find get tw 0 get ts 0 get tl 0
 if eq e 0
-if le get tl 0 8
+if ne ir_cnameok get tl 0 0
 e = findname get tw 0
 end
 if ne e 0
@@ -33835,6 +33925,70 @@ put ir_vt 0 ty
 put ir_isb 0 0
 end
 
+fn ir_regarg to ulong
+tok
+if or eq get tk 0 0 eq get tk 0 3
+put d2site 0 498
+fail 4
+end
+if ne get tk 0 1
+put d2site 0 473
+fail 16
+end
+r = ir_findreg get tw 0 get ts 0 get tl 0
+if eq r 0
+put d2site 0 504
+fail 3
+end
+ret sub r 1
+end
+
+fn ir_idx to ulong
+ir_val 65534 0
+if eq get ir_isb 0 1
+range get ir_bare 0 5 get ir_bbig 0
+ret ir_lit get ir_bare 0 5
+end
+if ne get ir_isb 0 0
+put d2site 0 500
+fail 7
+end
+ty = get ir_vt 0
+if or lt ty 2 gt ty 9
+put d2site 0 500
+fail 7
+end
+ret get ir_rr 0
+end
+
+fn ir_get dst ulong exp ulong to void
+r = ir_regarg
+ty = ulong get irg_ty r
+ix = ir_idx
+if and ne exp 0 ne ty exp
+put d2site 0 500
+fail 7
+end
+d = dst
+if or eq dst 65534 eq dst 65535
+d = ir_newreg ty
+end
+ir_op 30 d r ix 0
+put ir_rr 0 d
+put ir_vt 0 ty
+put ir_isb 0 0
+end
+
+fn ir_len dst ulong exp ulong to void
+r = ir_regarg
+if and ne exp 0 ne exp 5
+put d2site 0 500
+fail 7
+end
+reg = ir_lit get irg_cnt r 5
+ir_set dst reg 5
+end
+
 fn ir_valb dst ulong exp ulong to void
 put ir_isb 0 0
 put ir_miss 0 0
@@ -33892,6 +34046,14 @@ end
 if eq c 90
 ir_mark_v7
 ir_bitcast dst
+ret
+end
+if eq c 51
+ir_get dst exp
+ret
+end
+if eq c 52
+ir_len dst exp
 ret
 end
 if or and ge c 91 le c 94 eq c 227
@@ -34170,7 +34332,7 @@ put d2site 0 515
 fail 8
 end
 end
-if and eq get tk 0 1 le get tl 0 8
+if and eq get tk 0 1 ne ir_cnameok get tl 0 0
 if eq ir_find get tw 0 get ts 0 get tl 0 0
 e = findname get tw 0
 if ne e 0
@@ -34337,7 +34499,7 @@ end
 ir_stmtcall f
 ret
 end
-if le l 8
+if ne ir_cnameok l 0
 if ne findname w 0
 note d2site 522|ir_assign: type mismatch; condition if ne findname w 0
 put d2site 0 522
@@ -34366,6 +34528,24 @@ ret add get ir_fb i 1
 end
 end
 ret 0
+end
+
+fn ir_put to void
+r = ir_regarg
+if eq ulong get irg_cl r 2
+put d2site 0 274
+fail 20
+end
+ty = ulong get irg_ty r
+ix = ir_idx
+ir_val 65534 ty
+if ne get ir_vt 0 ty
+put d2site 0 500
+fail 7
+end
+v = get ir_rr 0
+eol
+ir_op 31 r ix v 0
 end
 
 note ir_stmt: one line. The end of the input inside a function is error 15; a line starting with a number
@@ -34532,7 +34712,16 @@ note d2site 537|ir_stmt: unknown name or field, or a word this mode does not pro
 put d2site 0 537
 fail 3
 end
-if or eq c 80 eq c 82
+if eq c 80
+if ne get ir_rec 0 0
+ir_put
+ret 0
+end
+note d2site 538|ir_stmt: word or declaration in a place that does not allow it; condition if or eq c 80 eq c 82
+put d2site 0 538
+fail 9
+end
+if eq c 82
 note d2site 538|ir_stmt: word or declaration in a place that does not allow it; condition if or eq c 80 eq c 82
 put d2site 0 538
 fail 9
@@ -34744,7 +34933,7 @@ if ne get ir_pscn 0 0
 fcur = get ir_fcur 0
 put ir_fcur 0 add fcur 1
 put ir_nn 0 0
-if le get tl 0 8
+if ne ir_cnameok get tl 0 0
 if ne findname get tw 0 0
 put d2site 0 474
 fail 10
@@ -34807,6 +34996,196 @@ ignored = ir_stmt
 end
 end
 
+fn ir_regname to ulong
+tok
+if or eq get tk 0 0 eq get tk 0 3
+put d2site 0 498
+fail 4
+end
+if ne get tk 0 1
+put d2site 0 473
+fail 16
+end
+l = get tl 0
+if or eq l 0 gt l 63
+put d2site 0 477
+fail 13
+end
+s = get ts 0
+w = get tw 0
+k = ulong 0
+while lt k l
+b = a_ib add s k
+if or eq b 0 or ge b 128 eq b 46
+put d2site 0 473
+fail 16
+end
+k = add k 1
+end
+if le l 8
+if ne kw w 0
+put d2site 0 473
+fail 16
+end
+end
+if ne findname w 0
+put d2site 0 474
+fail 10
+end
+if ne ir_findreg w s l 0
+put d2site 0 474
+fail 10
+end
+put ir_cl 0 l
+put ir_cs 0 s
+k = ulong 0
+while lt k get irf_n 0
+if eq get irf_nm k w
+if ne ir_nameeq k 0
+put d2site 0 476
+fail 10
+end
+end
+k = add k 1
+end
+if ge get irg_n 0 1024
+put d2site 0 546
+fail 14
+end
+k = get irg_n 0
+put irg_nm k w
+put irg_ns k s
+put irg_nl k l
+ret k
+end
+
+fn ir_global to void
+r = ir_regname
+ty = ir_type 0
+if eq ty 1
+put d2site 0 480
+fail 9
+end
+pc = get cur 0
+pl = get line 0
+tok
+if eq get tk 0 1
+if eq get tl 0 1
+if eq get tw 0 42
+put d2site 0 550
+fail 9
+end
+end
+end
+put cur 0 pc
+put line 0 pl
+n = lenval 16
+arrlen n
+by = mul n ir_ewid ty
+if gt add get irg_mem 0 by 1073741824
+put d2site 0 284
+fail 23
+end
+eol
+put irg_ty r uchar ty
+put irg_cl r 0
+put irg_cnt r n
+put irg_doff r 0
+put irg_mem 0 add get irg_mem 0 by
+put irg_n 0 add r 1
+ir_mark_v7
+end
+
+fn ir_text to void
+r = ir_regname
+tok
+if ne get tk 0 4
+put d2site 0 473
+fail 16
+end
+p = get tw 0
+e = add p get tl 0
+doff = get irg_dlen 0
+n = ulong 0
+while lt p e
+b = a_ib p
+p = add p 1
+if eq b 92
+if ge p e
+put d2site 0 291
+fail 22
+end
+b = a_ib p
+p = add p 1
+if eq b 110
+b = uchar 10
+else
+if eq b 116
+b = uchar 9
+else
+if and ne b 92 ne b 34
+put d2site 0 291
+fail 22
+end
+end
+end
+end
+if ge add doff n 262144
+put d2site 0 546
+fail 14
+end
+put irg_dat add doff n b
+n = add n 1
+end
+if gt add get irg_mem 0 n 1073741824
+put d2site 0 284
+fail 23
+end
+eol
+put irg_ty r 2
+put irg_cl r 2
+put irg_cnt r n
+put irg_doff r doff
+put irg_dlen 0 add doff n
+put irg_mem 0 add get irg_mem 0 n
+put irg_n 0 add r 1
+ir_mark_v7
+end
+
+fn ir_emit_regions to void
+nr = get irg_n 0
+ir_w16 nr
+r = ulong 0
+while lt r nr
+nl = get irg_nl r
+emitb uchar nl
+ns = get irg_ns r
+k = ulong 0
+while lt k nl
+emitb a_ib add ns k
+k = add k 1
+end
+emitb get irg_ty r
+cl = ulong get irg_cl r
+emitb uchar cl
+ir_w16 65535
+cnt = get irg_cnt r
+ir_w32 cnt
+if eq cl 2
+ir_w32 cnt
+doff = get irg_doff r
+k = ulong 0
+while lt k cnt
+emitb get irg_dat add doff k
+k = add k 1
+end
+else
+ir_w32 0
+end
+r = add r 1
+end
+end
+
 fn ir_run to void
 put ir_srec 0 0
 put ir_rln 0 0
@@ -34814,6 +35193,9 @@ put ir_v7 0 0
 put ir_v7ln 0 0
 put ir_pscn 0 0
 put ir_fcur 0 0
+put irg_n 0 0
+put irg_dlen 0 0
+put irg_mem 0 0
 if ne get ir_rec 0 0
 ir_pscn_fns
 end
@@ -34841,6 +35223,18 @@ skipnl
 else
 if eq c 152
 s_const
+if ne get ir_rec 0 0
+if ne ir_hasregw a_g 3 sub get nn 0 1 0
+put d2site 0 474
+fail 10
+end
+end
+else
+if and ne get ir_rec 0 0 eq c 78
+ir_global
+else
+if and ne get ir_rec 0 0 eq c 79
+ir_text
 else
 if or or eq c 85 eq c 78 eq c 79
 note d2site 550|ir_run: word or declaration in a place that does not allow it; condition if or or eq c 85 eq c 78 eq c 79
@@ -34856,7 +35250,9 @@ end
 end
 end
 end
-note ir_encode: header (magic, version 1 or v7 when floats/bitcast used, nfuncs) followed by every collected function record.
+end
+end
+note ir_encode: header (magic, version 1 or v7 when floats/bitcast/regions used, nfuncs) followed by every collected function record.
 put oc 0 0
 emitb 79
 emitb 83
@@ -34868,7 +35264,7 @@ emitb 0
 if ne get ir_v7 0 0
 emitb 7
 emitb 0
-ir_w16 0
+ir_emit_regions
 else
 emitb 1
 end
