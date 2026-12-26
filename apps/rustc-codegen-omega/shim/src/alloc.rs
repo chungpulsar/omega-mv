@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 // Serializes rustc GlobalAlloc (statics, consts, vtables, strings) and the Rust
-// allocator shim CGU into OMIR01 data/function records.
+// allocator shim CGU into ORCG01 data/function records.
 
 use std::collections::HashMap;
 

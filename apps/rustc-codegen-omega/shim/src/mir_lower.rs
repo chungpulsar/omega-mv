@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-// Lowers monomorphized rustc MIR bodies (rvalues, statements, terminators, calls) into OMIR01.
+// Lowers monomorphized rustc MIR bodies (rvalues, statements, terminators, calls) into ORCG01.
 
 use std::collections::HashMap;
 

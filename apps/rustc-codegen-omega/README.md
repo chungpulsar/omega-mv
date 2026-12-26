@@ -7,15 +7,15 @@ Pure Seeded Omega (`om2`) AArch64 codegen backend for `rustc` (`-Z codegen-backe
 ## Architecture
 
 1. **Pure-OM-2 Codegen Engine (`om/`)**:
-   - `om_buf.om`: Dynamic growable buffers (zero fixed size caps), `OMIR01` binary reader, symbol/section/relocation tables.
+   - `om_buf.om`: Dynamic growable buffers (zero fixed size caps), `ORCG01` binary reader, symbol/section/relocation tables.
    - `om_a64_enc.om`: Direct AArch64 instruction encoder (integer ALU, 64/128-bit arithmetic, FP/SIMD `S`/`D`/`Q` loads/stores, LL/SC atomics `LDAR`/`STLR`/`LDAXR`/`STLXR`/`DMB ISH`, PC-relative `ADRP`+`ADD`, GOT `ADRP`+`LDR`, `BL`, `BLR`).
    - `om_lower_abi.om`: `x29`-anchored stack frame allocator and full AAPCS64 `FnAbi` marshaling (`Ignore`, `Direct`, `Pair`, `Indirect` with `x8` sret and temp stack copy, `Cast`, 128-bit `Q0..Q7` SIMD registers).
-   - `om_lower_ops.om`: Complete `OMIR01` opcode lowering (8..128-bit integer ops including 128-bit `mul`/`shl`/`shr`/`cmp`, checked overflow `add`/`sub`/`mul`, bitops `ctpop`/`ctlz`/`cttz`/`bswap`/`bitreverse`/`rotl`/`rotr`, `f32`/`f64`, casts, atomics, switches, calls).
+   - `om_lower_ops.om`: Complete `ORCG01` opcode lowering (8..128-bit integer ops including 128-bit `mul`/`shl`/`shr`/`cmp`, checked overflow `add`/`sub`/`mul`, bitops `ctpop`/`ctlz`/`cttz`/`bswap`/`bitreverse`/`rotl`/`rotr`, `f32`/`f64`, casts, atomics, switches, calls).
    - `om_obj.om`: Relocatable ELF64 `ET_REL` (`.text`, `.rodata`, `.data.rel.ro`, `.data`, `.bss`, `.rela.*`, local-before-global `.symtab` with `STB_WEAK`, `.note.GNU-stack`) and Mach-O 64-bit `MH_OBJECT` (`__TEXT,__text`, `__TEXT,__const`, `__DATA,__const`, `__DATA,__data`, `__DATA,__bss`, `LC_BUILD_VERSION`, `LC_SYMTAB`, `N_WEAK_DEF`, ARM64 relocs).
    - `om_main.om`: Fail-closed `omega-cg [--target elf|macho] <in.omir> <out.o>` CLI driver.
 2. **Minimal Thin Rust `-Z codegen-backend` Doorway (`shim/`)**:
    - Zero external crate dependencies (only `rustc_private` sysroot crates).
-   - Streams monomorphized `rustc` MIR, `GlobalAlloc` statics/vtables, `FnAbi`, allocator shim, and C `main` entry wrapper into `OMIR01` bytes and invokes `omega-cg` per CGU.
+   - Streams monomorphized `rustc` MIR, `GlobalAlloc` statics/vtables, `FnAbi`, allocator shim, and C `main` entry wrapper into `ORCG01` bytes and invokes `omega-cg` per CGU.
 
 ## Building and Running the Gate
 

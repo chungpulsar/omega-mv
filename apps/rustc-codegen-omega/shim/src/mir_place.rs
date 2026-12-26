@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-// Place projections, constant values, discriminants, and unsizing coercions for MIR -> OMIR01.
+// Place projections, constant values, discriminants, and unsizing coercions for MIR -> ORCG01.
 
 use rustc_abi::{Primitive, TagEncoding, VariantIdx, Variants};
 use rustc_middle::mir::interpret::Scalar;

@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note apps/rustc-codegen-omega/om/om_main.om: OMIR01 loader and omega-cg CLI driver.
+note apps/rustc-codegen-omega/om/om_main.om: ORCG01 loader and omega-cg CLI driver.
 note Usage: omega-cg [--target elf|macho] <in.omir> <out.o>
 
 fn om_eq_arg c_n ulong c_s view uchar * to bool
@@ -270,7 +270,7 @@ fn main to int
     oc_die om_t_usage
   end
   om_read_input_file
-  note Verify 8-byte header: "OMIR01" + target_fmt(u8) + flags(u8)
+  note Verify 8-byte header: "ORCG01" + target_fmt(u8) + flags(u8)
   c_m0 = oc_r8
   c_m1 = oc_r8
   c_m2 = oc_r8
@@ -279,7 +279,7 @@ fn main to int
   c_m5 = oc_r8
   c_fmt = oc_r8
   c_fl = oc_r8
-  if or or or ne c_m0 79 ne c_m1 77 or ne c_m2 73 ne c_m3 82 or ne c_m4 48 ne c_m5 49
+  if or or or ne c_m0 79 ne c_m1 82 or ne c_m2 67 ne c_m3 71 or ne c_m4 48 ne c_m5 49
     oc_die oc_e_magic
   end
   if ne c_override_fmt 99

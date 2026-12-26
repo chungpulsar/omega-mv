@@ -194,7 +194,7 @@ fn ol_emit_memset_dyn to void
   a6_patch32 c_br_zero a6_enc_cbz c_br_zero get oc_st 6 13
 end
 
-note Read one AbiDesc from OMIR01 stream into ol_cr[0..5] + ol_crc_* (used for ret & args)
+note Read one AbiDesc from ORCG01 stream into ol_cr[0..5] + ol_crc_* (used for ret & args)
 fn ol_read_abi_to_cr to void
   c_m = oc_r8
   put ol_cr 0 c_m

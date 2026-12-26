@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note apps/rustc-codegen-omega/om/om_buf.om: Dynamic buffers, OMIR01 binary reader,
+note apps/rustc-codegen-omega/om/om_buf.om: Dynamic buffers, ORCG01 binary reader,
 note symbol/data/text/relocation tables for Pure-OM-2 rustc_codegen_omega engine.
 
 const OC_FMT_ELF ulong 0
@@ -34,7 +34,7 @@ note [5]=in_len, [6]=txt_len, [7]=ro_len, [8]=relro_len, [9]=data_len, [10]=bss_
 note [11]=n_trel, [12]=n_rrel, [13]=n_drel, [14]=obj_len, [15]=has_out_path
 global oc_st ulong 32
 
-note Input OMIR01 buffer and output .o buffer (zero fixed caps)
+note Input ORCG01 buffer and output .o buffer (zero fixed caps)
 global oc_in uchar *
 global oc_obj uchar *
 
@@ -73,11 +73,11 @@ global oc_arg uchar 4096
 
 text oc_t_pfx "omega-cg: "
 text oc_t_nl "\n"
-text oc_e_eof "unexpected EOF in OMIR01 input"
-text oc_e_magic "invalid OMIR01 magic header"
-text oc_e_fmt "unsupported OMIR01 target format"
-text oc_e_sym "invalid symbol index in OMIR01"
-text oc_e_sec "invalid data section id in OMIR01"
+text oc_e_eof "unexpected EOF in ORCG01 input"
+text oc_e_magic "invalid ORCG01 magic header"
+text oc_e_fmt "unsupported ORCG01 target format"
+text oc_e_sym "invalid symbol index in ORCG01"
+text oc_e_sec "invalid data section id in ORCG01"
 
 note Lowering & ABI globals (declared before all functions for strict zero decl_after_fn)
 global ol_loc_sz ulong *
@@ -108,10 +108,10 @@ global ol_crc_off ulong 8
 global ol_crc_sz ulong 8
 global ol_crc_fp ulong 8
 
-text ol_e_abi "unsupported FnAbi PassMode in OMIR01"
-text ol_e_bb "invalid basic block index in OMIR01"
-text ol_e_slot "invalid local slot index in OMIR01"
-text oo_e_op "unsupported OMIR01 opcode"
+text ol_e_abi "unsupported FnAbi PassMode in ORCG01"
+text ol_e_bb "invalid basic block index in ORCG01"
+text ol_e_slot "invalid local slot index in ORCG01"
+text oo_e_op "unsupported ORCG01 opcode"
 text oo_e_128div "128-bit div/rem requires external helper call op"
 
 note Object emitter globals & section names
@@ -141,7 +141,7 @@ text oo_mg_data "__DATA"
 
 note CLI driver texts
 text om_t_usage "usage: omega-cg [--target elf|macho] <in.omir> <out.o>"
-text om_e_open_in "cannot open OMIR01 input file"
+text om_e_open_in "cannot open ORCG01 input file"
 text om_e_open_out "cannot open output object file"
 text om_e_drel "relocation out of bounds for data object"
 text om_e_targ "unknown --target value (expected elf or macho)"

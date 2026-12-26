@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-// OMIR01 binary wire format writer and omega-cg process invoker.
+// ORCG01 binary wire format writer and omega-cg process invoker.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -270,7 +270,7 @@ impl OmirModule {
 
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(65536);
-        out.extend_from_slice(b"OMIR01");
+        out.extend_from_slice(b"ORCG01");
         out.push(self.target_fmt);
         out.push(0);
         out.extend_from_slice(&(self.syms.len() as u32).to_le_bytes());

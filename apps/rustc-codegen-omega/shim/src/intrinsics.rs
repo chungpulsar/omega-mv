@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-// Lowers Rust core::intrinsics calls into OMIR01 instructions.
+// Lowers Rust core::intrinsics calls into ORCG01 instructions.
 
 use rustc_middle::mir;
 use rustc_middle::ty::{self, GenericArgs};

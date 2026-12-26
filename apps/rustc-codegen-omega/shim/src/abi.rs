@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-// Translates rustc AArch64 FnAbi/ArgAbi into OMIR01 AAPCS64 pass descriptors.
+// Translates rustc AArch64 FnAbi/ArgAbi into ORCG01 AAPCS64 pass descriptors.
 
 use rustc_abi::{BackendRepr, Primitive, RegKind};
 use rustc_middle::ty::Ty;

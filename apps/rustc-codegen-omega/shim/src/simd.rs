@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 // Lowers portable Rust simd_* intrinsics and AArch64 NEON/barrier LLVM intrinsics
-// into bit-exact scalar lane OMIR01 sequences (zero LLVM dependency).
+// into bit-exact scalar lane ORCG01 sequences (zero LLVM dependency).
 
 use rustc_abi::{BackendRepr, Primitive};
 use rustc_middle::mir;

@@ -187,16 +187,16 @@ printf 'BADMAG\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$TMP/
 if "$CG_BIN" "$TMP/work/nc1.omir" "$TMP/work/nc1.o" 2>/dev/null; then fail "NC1 bad magic accepted"; fi
 [ ! -f "$TMP/work/nc1.o" ] || fail "NC1 created output file on failure"
 # NC2: invalid target format (99)
-printf 'OMIR01\143\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$TMP/work/nc2.omir"
+printf 'ORCG01\143\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$TMP/work/nc2.omir"
 if "$CG_BIN" "$TMP/work/nc2.omir" "$TMP/work/nc2.o" 2>/dev/null; then fail "NC2 bad target format accepted"; fi
-# NC3: truncated OMIR01
-printf 'OMIR01\000\000\001\000' > "$TMP/work/nc3.omir"
+# NC3: truncated ORCG01
+printf 'ORCG01\000\000\001\000' > "$TMP/work/nc3.omir"
 if "$CG_BIN" "$TMP/work/nc3.omir" "$TMP/work/nc3.o" 2>/dev/null; then fail "NC3 truncated input accepted"; fi
-# NC4: unsupported opcode 0xEE inside valid 1-sym 1-fn OMIR01
-printf 'OMIR01\000\000\001\000\000\000\000\000\000\000\001\000\000\000\001\001\001\000\000\000f\000\000\000\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\001\000\000\000\001\000\000\000\356' > "$TMP/work/nc4.omir"
+# NC4: unsupported opcode 0xEE inside valid 1-sym 1-fn ORCG01
+printf 'ORCG01\000\000\001\000\000\000\000\000\000\000\001\000\000\000\001\001\001\000\000\000f\000\000\000\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\001\000\000\000\001\000\000\000\356' > "$TMP/work/nc4.omir"
 if "$CG_BIN" "$TMP/work/nc4.omir" "$TMP/work/nc4.o" 2>/dev/null; then fail "NC4 unsupported opcode 0xEE accepted"; fi
 # NC5: invalid symbol index (99) in function header
-printf 'OMIR01\000\000\001\000\000\000\000\000\000\000\001\000\000\000\001\001\001\000\000\000f\143\000\000\000' > "$TMP/work/nc5.omir"
+printf 'ORCG01\000\000\001\000\000\000\000\000\000\000\001\000\000\000\001\001\001\000\000\000f\143\000\000\000' > "$TMP/work/nc5.omir"
 if "$CG_BIN" "$TMP/work/nc5.omir" "$TMP/work/nc5.o" 2>/dev/null; then fail "NC5 invalid sym idx accepted"; fi
 # NC6: Rust global_asm! fail-closed
 cat > "$TMP/work/nc6_gasm.rs" << 'EOF'
@@ -209,7 +209,7 @@ fi
 grep -q "global_asm! is not supported" "$TMP/work/nc6.err" || fail "NC6 missing expected global_asm diagnostic"
 echo "  negative_controls: 6/6 PASS"
 
-echo "[5/6] Verifying Mach-O 64-bit MH_OBJECT emission from real Rust OMIR01..."
+echo "[5/6] Verifying Mach-O 64-bit MH_OBJECT emission from real Rust ORCG01..."
 OMEGA_CG_KEEP_OMIR=1 OMEGA_CG_BIN="$CG_BIN" rustc $TOOLCHAIN \
   -Z codegen-backend="$SHIM_SO" -C panic=abort -C codegen-units=1 --emit=obj \
   apps/rustc-codegen-omega/tests/standalone_diff.rs --out-dir "$TMP/work" >/dev/null 2>&1 || fail "OMIR capture failed"
@@ -240,7 +240,7 @@ EOF
   chmod 755 "$mbin"
 }
 
-# M1: Bypass OMIR01 magic header check in om_main.om -> NC1 must catch it
+# M1: Bypass ORCG01 magic header check in om_main.om -> NC1 must catch it
 mkdir -p "$TMP/m1" && cp apps/rustc-codegen-omega/om/*.om "$TMP/m1/"
 sed 's/oc_die oc_e_magic/c_fl = ulong 0/' "$TMP/m1/om_main.om" > "$TMP/m1/om_main.om.new" && mv "$TMP/m1/om_main.om.new" "$TMP/m1/om_main.om"
 build_mut_om "$TMP/m1" "$TMP/m1/omega-cg"
