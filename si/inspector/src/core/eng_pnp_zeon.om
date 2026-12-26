@@ -1030,6 +1030,19 @@ fn pz_scan_one_tok tl ulong ki ulong to void
   end
 end
 
+note Loop slots count towards the register estimate, never towards the local name index.
+fn pz_add_local h ulong to void
+  n = get pz_local_count 0
+  if eq n len pz_local_names
+    r = enlarge pz_local_names add mul n 2 1
+    if lt r 0
+      trap 11
+    end
+  end
+  put pz_local_names n h
+  put pz_local_count 0 add n 1
+end
+
 fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
   tl0 = get pz_scan_st 18
   first_h = pz_tok_fnv tl0
@@ -1063,9 +1076,8 @@ fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
         cf = get pz_scan_st 2
         if lt cf PZ_SCAN_MAX_FNS
           seen = ulong 0
-          cnt = get pz_scan_fn_loc cf
-          for i ulong cnt bound 64
-            if eq bitcast ulong get pz_mob_d i first_h
+          for i ulong get pz_local_count 0 bound 2097152
+            if eq get pz_local_names i first_h
               seen = ulong 1
               break
             end
@@ -1084,10 +1096,8 @@ fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
           end
           if eq seen ulong 0
             lhs_new = ulong 1
-            if lt cnt ulong 64
-              put pz_mob_d cnt bitcast long first_h
-              put pz_scan_fn_loc cf add cnt ulong 1
-            end
+            pz_add_local first_h
+            put pz_scan_fn_loc cf add get pz_scan_fn_loc cf ulong 1
           end
         end
       else
@@ -1150,6 +1160,7 @@ fn pz_scan_line_body llen ulong to void
     tp = pz_scan_next_tok sub fh ulong 1 llen
     put pz_scan_st 2 pz_scan_find_fn pz_tok_fnv get pz_scan_st 18
     put pz_scan_st 3 ulong 1
+    put pz_local_count 0 ulong 0
     for i ulong 98
       put pz_mob_d i long 0
     end

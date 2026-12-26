@@ -22,12 +22,32 @@ text t_ut_fresh_star "om2\nfn f a edit uchar * fresh to int\n  ret 1\nend\n"
 text t_ut_fresh_name "om2\nfn f a int fresh ulong to int\n  ret a\nend\n"
 text t_ut_fresh_many "om2\nfn f a edit uchar 2 fresh b view uchar * c view uchar * d view uchar * e view uchar * to int\n  ret 1\nend\n"
 
+text t_many_head "fn wide to void\n"
+text t_many_line "  while false bound 1\n  end\n  x = ulong 0\n"
+text t_many_end "end\n"
+
 fn ut_copy_text s view uchar * to ulong
   n = len s
   for i ulong n bound 512
     put g_in i get s i
   end
   ret n
+end
+
+fn ut_many_slots to bool
+  n = ut_copy_text t_many_head
+  for k ulong 70
+    for i ulong len t_many_line
+      put g_in n get t_many_line i
+      n = add n 1
+    end
+  end
+  for j ulong len t_many_end
+    put g_in n get t_many_end j
+    n = add n 1
+  end
+  rc = pz_scan_om ulong 0 n ulong 1
+  ret and eq rc RC_RESIDUAL_RETRY eq get pz_scan_st 16 ulong 71
 end
 
 fn ut_bad_fresh s view uchar * to bool
@@ -213,6 +233,9 @@ fn main to int
   n9 = ut_copy_text t_ut_mac_ok
   if ne pz_scan_om ulong 0 n9 ulong 1 RC_OK
     ret 63
+  end
+  if not ut_many_slots
+    ret 64
   end
   ret ut_fresh
 end

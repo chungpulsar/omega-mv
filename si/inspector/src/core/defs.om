@@ -257,6 +257,8 @@ global pz_scan_fn_side  ulong *
 global pz_scan_edge_u   ulong *
 global pz_scan_edge_v   ulong *
 global pz_scan_st       ulong 32
+global pz_local_names   ulong *
+global pz_local_count   ulong 1
 global pz_scan_line     uchar *
 global pz_scan_tok      uchar 128
 global pz_scan_etok     uchar 64
