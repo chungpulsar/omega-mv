@@ -1,0 +1,457 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/cil/ecma335_check.om: Independent Pure Seeded OM-2 ECMA-335 Partition II
+note PE32+/CLI Binary Structure and Metadata Table Auditor.
+note Usage: ecma335_check <assembly.dll>
+note Exits 0 with structured ECMA335_OK summary on pass; exits 95 with zero stdout on failure.
+om2
+
+const EC_MAX_FILE ulong 8388608
+const EC_ERR_IO int 94
+const EC_ERR_SPEC int 95
+
+global ec_buf uchar *
+global ec_len ulong 1
+global ec_path uchar 4096
+global ec_out uchar 128
+global ec_tmp uchar 64
+
+note ec_st: 0=text_va 1=text_vsz 2=text_raw 3=text_rsz 4=meta_off 5=meta_sz
+note        6=entry_tok 7=st_tilde_o 8=st_tilde_s 9=st_str_o 10=st_str_s
+note        11=st_us_o 12=st_us_s 13=st_guid_o 14=st_guid_s 15=st_blob_o 16=st_blob_s
+note        17=n_methods 18=n_fields 19=n_locsigs 20=n_typerefs 21=n_tables 22=is_dll
+global ec_st ulong 32
+global ec_rows ulong 64
+global ec_toff ulong 64
+
+text ec_s_text ".text"
+text ec_s_ver "v4.0.30319"
+text ec_s_tilde "#~"
+text ec_s_str "#Strings"
+text ec_s_us "#US"
+text ec_s_guid "#GUID"
+text ec_s_blob "#Blob"
+text ec_s_mod "<Module>"
+text ec_s_prog "Program"
+text ec_s_sys "System"
+text ec_s_obj "Object"
+text ec_s_mscor "mscorlib"
+text ec_s_ok1 "ECMA335_OK pe=PE32+ cor20=v2.5 bsjb=v4.0.30319 streams=5 tables="
+text ec_s_ok2 " methods="
+text ec_s_ok3 " entry=0x"
+text ec_s_nl "\n"
+text ec_e_use "ecma335_check: usage: ecma335_check <assembly.dll>\n"
+text ec_e_io "ecma335_check: failed to read file\n"
+text ec_e_spec "ecma335_check: ECMA-335 PE32+/CLI violation\n"
+
+fn ec_die u_code int u_msg view uchar * to void
+  u_w = write 2 u_msg 0 len u_msg
+  exit u_code
+end
+
+fn ec_req u_ok bool to void
+  if not u_ok
+    ec_die EC_ERR_SPEC ec_e_spec
+  end
+end
+
+fn ec_ens u_need ulong to void
+  u_cur = len ec_buf
+  if le u_need u_cur
+    ret
+  end
+  u_nc = mul u_cur 2
+  if lt u_nc 16384
+    u_nc = ulong 16384
+  end
+  if lt u_nc u_need
+    u_nc = u_need
+  end
+  u_r = enlarge ec_buf u_nc
+  if lt u_r 0
+    trap 11
+  end
+end
+
+fn ec_u8 u_o ulong to ulong
+  ec_req lt u_o get ec_len 0
+  ret ulong get ec_buf u_o
+end
+
+fn ec_u16 u_o ulong to ulong
+  ec_req le add u_o 2 get ec_len 0
+  ret or ulong get ec_buf u_o shl ulong get ec_buf add u_o 1 8
+end
+
+fn ec_u32 u_o ulong to ulong
+  ec_req le add u_o 4 get ec_len 0
+  ret or ec_u16 u_o shl ec_u16 add u_o 2 16
+end
+
+fn ec_u64 u_o ulong to ulong
+  ec_req le add u_o 8 get ec_len 0
+  ret or ec_u32 u_o shl ec_u32 add u_o 4 32
+end
+
+fn ec_eq_zstr u_off ulong u_t view uchar * to bool
+  u_n = len u_t
+  if gt add u_off add u_n 1 get ec_len 0
+    ret false
+  end
+  for u_i ulong u_n bound 64
+    if ne get ec_buf add u_off u_i get u_t u_i
+      ret false
+    end
+  end
+  ret eq get ec_buf add u_off u_n 0
+end
+
+fn ec_str_eq u_idx ulong u_t view uchar * to bool
+  u_so = get ec_st 9
+  u_ss = get ec_st 10
+  if ge u_idx u_ss
+    ret false
+  end
+  ret ec_eq_zstr add u_so u_idx u_t
+end
+
+fn ec_rva u_v ulong u_sz ulong to ulong
+  u_va = get ec_st 0
+  u_rsz = get ec_st 3
+  ec_req and ge u_v u_va le add sub u_v u_va u_sz u_rsz
+  u_fo = add get ec_st 2 sub u_v u_va
+  ec_req le add u_fo u_sz get ec_len 0
+  ret u_fo
+end
+
+fn ec_load to void
+  if ne ulong argcnt 2
+    ec_die EC_ERR_IO ec_e_use
+  end
+  u_pl = argread 1 ec_path 0 4095
+  if le u_pl 0
+    ec_die EC_ERR_IO ec_e_io
+  end
+  u_fd = fopen ec_path 0 ulong u_pl 0 0
+  if lt u_fd 0
+    ec_die EC_ERR_IO ec_e_io
+  end
+  u_ch = new uchar 65536 0
+  u_tot = ulong 0
+  while true bound 200000
+    u_k = read int u_fd u_ch 0 65536
+    if lt u_k 0
+      u_c0 = fclose int u_fd
+      ec_die EC_ERR_IO ec_e_io
+    end
+    if eq u_k 0
+      break
+    end
+    u_n = ulong u_k
+    if gt add u_tot u_n EC_MAX_FILE
+      u_c1 = fclose int u_fd
+      ec_die EC_ERR_SPEC ec_e_spec
+    end
+    ec_ens add u_tot u_n
+    for u_i ulong u_n bound 65536
+      put ec_buf add u_tot u_i get u_ch u_i
+    end
+    u_tot = add u_tot u_n
+  end
+  u_c2 = fclose int u_fd
+  put ec_len 0 u_tot
+end
+
+fn ec_chk_pe32p to void
+  u_n = get ec_len 0
+  ec_req and ge u_n 0x400 eq and u_n 0x1ff 0
+  ec_req and eq ec_u8 0 0x4d eq ec_u8 1 0x5a
+  u_pe = ec_u32 0x3c
+  ec_req and eq u_pe 0x80 le add u_pe 264 u_n
+  ec_req eq ec_u32 u_pe 0x00004550
+  u_mach = ec_u16 add u_pe 4
+  ec_req or or eq u_mach 0xaa64 eq u_mach 0x8664 eq u_mach 0x014c
+  ec_req eq ec_u16 add u_pe 6 1
+  ec_req eq ec_u32 add u_pe 8 0
+  ec_req eq ec_u32 add u_pe 12 0
+  ec_req eq ec_u32 add u_pe 16 0
+  ec_req eq ec_u16 add u_pe 20 240
+  u_chr = ec_u16 add u_pe 22
+  ec_req ne and u_chr 0x0002 0
+  if ne and u_chr 0x2000 0
+    put ec_st 22 1
+  else
+    put ec_st 22 0
+  end
+  u_opt = add u_pe 24
+  ec_req eq ec_u16 u_opt 0x020b
+  ec_req eq ec_u32 add u_opt 0x20 0x2000
+  ec_req eq ec_u32 add u_opt 0x24 0x200
+  ec_req eq ec_u32 add u_opt 0x3c 0x200
+  ec_req eq ec_u32 add u_opt 0x6c 16
+  u_cor_rva = ec_u32 add u_opt 0xe0
+  u_cor_sz = ec_u32 add u_opt 0xe4
+  ec_req and eq u_cor_rva 0x2000 eq u_cor_sz 72
+  u_sec = add u_opt 240
+  ec_req ec_eq_zstr u_sec ec_s_text
+  u_vsz = ec_u32 add u_sec 8
+  u_va = ec_u32 add u_sec 12
+  u_rsz = ec_u32 add u_sec 16
+  u_raw = ec_u32 add u_sec 20
+  u_schr = ec_u32 add u_sec 36
+  ec_req and eq u_va 0x2000 eq u_raw 0x200
+  ec_req and eq and u_rsz 0x1ff 0 eq add u_raw u_rsz u_n
+  ec_req le u_vsz u_rsz
+  ec_req eq and u_schr 0x60000020 0x60000020
+  u_img = ec_u32 add u_opt 0x38
+  u_exp_img = and add add u_va u_vsz 0x1fff not ulong 0x1fff
+  ec_req eq u_img u_exp_img
+  put ec_st 0 u_va
+  put ec_st 1 u_vsz
+  put ec_st 2 u_raw
+  put ec_st 3 u_rsz
+  u_cor = ec_rva u_cor_rva 72
+  ec_req eq ec_u32 u_cor 72
+  ec_req and eq ec_u16 add u_cor 4 2 eq ec_u16 add u_cor 6 5
+  u_mrva = ec_u32 add u_cor 8
+  u_msz = ec_u32 add u_cor 12
+  ec_req eq ec_u32 add u_cor 16 1
+  u_etok = ec_u32 add u_cor 20
+  if ne get ec_st 22 0
+    ec_req eq u_etok 0
+  else
+    ec_req ne u_etok 0
+  end
+  put ec_st 6 u_etok
+  u_moff = ec_rva u_mrva u_msz
+  put ec_st 4 u_moff
+  put ec_st 5 u_msz
+end
+
+fn ec_chk_bsjb to void
+  u_mo = get ec_st 4
+  u_ms = get ec_st 5
+  ec_req eq ec_u32 u_mo 0x424a5342
+  ec_req and eq ec_u16 add u_mo 4 1 eq ec_u16 add u_mo 6 1
+  u_vl = ec_u32 add u_mo 12
+  ec_req and eq u_vl 12 ec_eq_zstr add u_mo 16 ec_s_ver
+  ec_req eq ec_u16 add u_mo 30 5
+  u_p = add u_mo 32
+  u_expect = ulong 108
+  for u_i ulong 5
+    u_so = ec_u32 u_p
+    u_ss = ec_u32 add u_p 4
+    ec_req and eq u_so u_expect eq and u_ss 3 0
+    ec_req le add u_so u_ss u_ms
+    u_np = add u_p 8
+    u_nl = ulong 0
+    while lt u_nl 32 bound 32
+      if eq ec_u8 add u_np u_nl 0
+        break
+      end
+      u_nl = add u_nl 1
+    end
+    ec_req and gt u_nl 0 lt u_nl 32
+    if eq u_i 0
+      ec_req ec_eq_zstr u_np ec_s_tilde
+      put ec_st 7 add u_mo u_so
+      put ec_st 8 u_ss
+    end
+    if eq u_i 1
+      ec_req ec_eq_zstr u_np ec_s_str
+      put ec_st 9 add u_mo u_so
+      put ec_st 10 u_ss
+    end
+    if eq u_i 2
+      ec_req ec_eq_zstr u_np ec_s_us
+      put ec_st 11 add u_mo u_so
+      put ec_st 12 u_ss
+    end
+    if eq u_i 3
+      ec_req ec_eq_zstr u_np ec_s_guid
+      ec_req eq u_ss 16
+      put ec_st 13 add u_mo u_so
+      put ec_st 14 u_ss
+    end
+    if eq u_i 4
+      ec_req ec_eq_zstr u_np ec_s_blob
+      put ec_st 15 add u_mo u_so
+      put ec_st 16 u_ss
+    end
+    u_expect = add u_expect u_ss
+    u_adv = and add add u_nl 1 3 not ulong 3
+    u_p = add u_np u_adv
+  end
+  ec_req eq u_expect u_ms
+  u_gnz = ulong 0
+  u_go = get ec_st 13
+  for u_g ulong 16
+    u_gnz = or u_gnz ec_u8 add u_go u_g
+  end
+  ec_req ne u_gnz 0
+end
+
+fn ec_trow_sz u_tid ulong to ulong
+  if eq u_tid 0x00
+    ret 10
+  end
+  if eq u_tid 0x01
+    ret 6
+  end
+  if eq u_tid 0x02
+    ret 14
+  end
+  if eq u_tid 0x04
+    ret 6
+  end
+  if eq u_tid 0x06
+    ret 14
+  end
+  if eq u_tid 0x11
+    ret 2
+  end
+  if eq u_tid 0x20
+    ret 22
+  end
+  if eq u_tid 0x23
+    ret 20
+  end
+  ec_die EC_ERR_SPEC ec_e_spec
+  ret 0
+end
+
+fn ec_chk_tables to void
+  u_to = get ec_st 7
+  u_ts = get ec_st 8
+  ec_req ge u_ts 24
+  ec_req eq ec_u32 u_to 0
+  ec_req and eq ec_u8 add u_to 4 2 eq ec_u8 add u_to 5 0
+  ec_req and eq ec_u8 add u_to 6 0 eq ec_u8 add u_to 7 1
+  u_valid = ec_u64 add u_to 8
+  u_p = add u_to 24
+  u_end = add u_to u_ts
+  u_nt = ulong 0
+  for u_t ulong 64
+    put ec_rows u_t 0
+    put ec_toff u_t 0
+    if ne and shr u_valid u_t 1 0
+      ec_req le add u_p 4 u_end
+      put ec_rows u_t ec_u32 u_p
+      u_p = add u_p 4
+      u_nt = add u_nt 1
+    end
+  end
+  put ec_st 21 u_nt
+  for u_t ulong 64
+    u_rc = get ec_rows u_t
+    if ne u_rc 0
+      u_rsz = ec_trow_sz u_t
+      u_tot = mul u_rc u_rsz
+      ec_req le add u_p u_tot u_end
+      put ec_toff u_t u_p
+      u_p = add u_p u_tot
+    end
+  end
+  ec_req le sub u_end u_p 3
+  note Check Module (0x00): 1 row, Mvid==1
+  ec_req eq get ec_rows 0x00 1
+  ec_req eq ec_u16 add get ec_toff 0x00 4 1
+  note Check TypeRef (0x01): Row 1 == System.Object in AssemblyRef 1 (coded index 6)
+  ec_req ge get ec_rows 0x01 1
+  u_tr = get ec_toff 0x01
+  ec_req eq ec_u16 u_tr 6
+  ec_req ec_str_eq ec_u16 add u_tr 2 ec_s_obj
+  ec_req ec_str_eq ec_u16 add u_tr 4 ec_s_sys
+  note Check TypeDef (0x02): Row 1 == <Module>, Row 2 == Program extending TypeRef 1 (coded 5)
+  ec_req eq get ec_rows 0x02 2
+  u_td = get ec_toff 0x02
+  ec_req ec_str_eq ec_u16 add u_td 4 ec_s_mod
+  ec_req ec_str_eq ec_u16 add u_td 18 ec_s_prog
+  ec_req eq ec_u16 add u_td 22 5
+  note Check Assembly (0x20) & AssemblyRef (0x23 == mscorlib 4.0.0.0)
+  ec_req and eq get ec_rows 0x20 1 eq get ec_rows 0x23 1
+  u_ar = get ec_toff 0x23
+  ec_req and eq ec_u16 u_ar 4 eq ec_u16 add u_ar 2 0
+  ec_req ec_str_eq ec_u16 add u_ar 14 ec_s_mscor
+  u_pkt = add get ec_st 15 ec_u16 add u_ar 12
+  ec_req and eq ec_u8 u_pkt 8 and eq ec_u8 add u_pkt 1 0xb7 eq ec_u8 add u_pkt 8 0x89
+  note Check every MethodDef row
+  u_nm = get ec_rows 0x06
+  ec_req ge u_nm 1
+  put ec_st 17 u_nm
+  u_nls = get ec_rows 0x11
+  u_mo = get ec_toff 0x06
+  for u_m ulong u_nm bound 256
+    u_r = add u_mo mul u_m 14
+    u_mrva = ec_u32 u_r
+    u_nidx = ec_u16 add u_r 8
+    u_sidx = ec_u16 add u_r 10
+    ec_req and gt u_nidx 0 lt u_nidx get ec_st 10
+    ec_req and gt u_sidx 0 lt u_sidx get ec_st 16
+    u_ho = ec_rva u_mrva 12
+    u_fs = ec_u16 u_ho
+    ec_req and eq and u_fs 3 3 eq shr u_fs 12 3
+    u_csz = ec_u32 add u_ho 4
+    u_ltok = ec_u32 add u_ho 8
+    ec_req gt u_csz 0
+    u_co = ec_rva add u_mrva 12 u_csz
+    if ne u_ltok 0
+      ec_req eq shr u_ltok 24 0x11
+      u_lr = and u_ltok 0x00ffffff
+      ec_req and ge u_lr 1 le u_lr u_nls
+    end
+  end
+  u_et = get ec_st 6
+  if ne u_et 0
+    ec_req eq shr u_et 24 0x06
+    u_er = and u_et 0x00ffffff
+    ec_req and ge u_er 1 le u_er u_nm
+  end
+end
+
+fn ec_write_u64 u_v ulong to void
+  if eq u_v 0
+    put ec_out 0 48
+    u_w0 = write 1 ec_out 0 1
+    ret
+  end
+  u_n = ulong 0
+  u_x = u_v
+  while gt u_x 0 bound 32
+    put ec_tmp u_n uchar add 48 rem u_x 10
+    u_x = div u_x 10
+    u_n = add u_n 1
+  end
+  for u_i ulong u_n bound 32
+    put ec_out u_i get ec_tmp sub sub u_n 1 u_i
+  end
+  u_w1 = write 1 ec_out 0 u_n
+end
+
+fn ec_write_hex32 u_v ulong to void
+  for u_i ulong 8
+    u_sh = mul sub 7 u_i 4
+    u_d = and shr u_v u_sh 15
+    if lt u_d 10
+      put ec_out u_i uchar add 48 u_d
+    else
+      put ec_out u_i uchar add 87 u_d
+    end
+  end
+  u_w = write 1 ec_out 0 8
+end
+
+fn main to int
+  ec_load
+  ec_chk_pe32p
+  ec_chk_bsjb
+  ec_chk_tables
+  u_w1 = write 1 ec_s_ok1 0 len ec_s_ok1
+  ec_write_u64 get ec_st 21
+  u_w2 = write 1 ec_s_ok2 0 len ec_s_ok2
+  ec_write_u64 get ec_st 17
+  u_w3 = write 1 ec_s_ok3 0 len ec_s_ok3
+  ec_write_hex32 get ec_st 6
+  u_w4 = write 1 ec_s_nl 0 len ec_s_nl
+  ret 0
+end

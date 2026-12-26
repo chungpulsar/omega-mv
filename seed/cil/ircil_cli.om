@@ -1,0 +1,60 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/cil/ircil_cli.om: Standalone CLI driver tail for seed/cil/ircil_lib.om.
+note Compose with: { printf 'om2\n'; cat seed/cil/ircil_lib.om seed/cil/ircil_cli.om; } | omc --out ircil
+note Reads binary OSC1IR v1/v7 from stdin and writes ECMA-335 PE32+/CLI .dll bytes to stdout.
+
+fn cl_cli_read_all to int
+  u_buf = new uchar 65536 0
+  u_tot = ulong 0
+  while true bound 200000
+    u_k = read 0 u_buf 0 65536
+    if lt u_k 0
+      ret 28
+    end
+    if eq u_k 0
+      break
+    end
+    u_n = ulong u_k
+    if gt add u_tot u_n CL_MAX_IN
+      ret 23
+    end
+    cl_ens_in add u_tot u_n
+    for u_i ulong u_n bound 65536
+      put cl_in add u_tot u_i get u_buf u_i
+    end
+    u_tot = add u_tot u_n
+  end
+  put cl_in_len 0 u_tot
+  ret 0
+end
+
+fn cl_cli_write_all to int
+  u_n = get cl_out_len 0
+  u_pos = ulong 0
+  while lt u_pos u_n bound 200000
+    u_c = sub u_n u_pos
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write 1 cl_out u_pos u_c
+    if le u_w 0
+      ret 28
+    end
+    u_pos = add u_pos ulong u_w
+  end
+  ret 0
+end
+
+fn main to int
+  put cl_allow_rec 0 1
+  u_rc = cl_cli_read_all
+  if ne u_rc 0
+    ret u_rc
+  end
+  u_res = cl_run_in
+  if ne u_res 0
+    ret int u_res
+  end
+  ret cl_cli_write_all
+end
