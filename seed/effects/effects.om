@@ -12,10 +12,10 @@ note   effects bpf [launch] < unit.om          seccomp cBPF allow-list (bwrap --
 note   effects table                           the word table, for the probe parity test
 note Exit: 0 pass, 1 refused/undeclared, 2 usage, 3 invalid or unresolvable input, 4 read.
 
-global inb uchar 8388612
-global mk uchar 2097156
-global rc uchar 2097156
-global wq ulong 2097156
+global inb uchar 16777212
+global mk uchar 4194308
+global rc uchar 4194308
+global wq ulong 4194308
 global ob uchar 1048576
 global obn ulong 1
 global dig uchar 24
@@ -199,29 +199,29 @@ end
 note ---- input ----
 fn rdfd fd int to ulong
 n = ulong 0
-for i ulong 8388608
-r = read fd inb n sub 8388612 n
+for i ulong 16777208
+r = read fd inb n sub 16777212 n
 if lt r 0
-ret 8388613
+ret 16777213
 end
 if eq r 0
 ret n
 end
 n = add n ulong r
-if ge n 8388612
-ret 8388613
+if ge n 16777212
+ret 16777213
 end
 end
-ret 8388613
+ret 16777213
 end
 fn rdarg ix ulong to ulong
 m = argread ix ab 0 4095
 if le m 0
-ret 8388613
+ret 16777213
 end
 fd = int fopen ab 0 ulong m 0 0
 if lt fd 0
-ret 8388613
+ret 16777213
 end
 n = rdfd fd
 c = fclose fd
@@ -330,7 +330,7 @@ put st 4 0
 put st 5 0
 put st 6 1
 put sy 93 1
-for i ulong 8388608
+for i ulong 16777208
 if ge i n
 break
 end
@@ -636,16 +636,16 @@ end
 fn scantext off ulong fsz ulong ent ulong to int
 put ef 7 off
 nwd = div fsz 4
-if gt nwd 2097152
+if gt nwd 4194304
 ret bad3 16
 end
-for j ulong 2097152
+for j ulong 4194304
 if ge j nwd
 break
 end
 put mk j 0
 end
-for j ulong 2097152
+for j ulong 4194304
 if ge j nwd
 break
 end
@@ -679,7 +679,7 @@ put se nr 1
 end
 end
 if ge ent nwd
-for j ulong 2097152
+for j ulong 4194304
 if ge j nwd
 break
 end
@@ -709,7 +709,7 @@ end
 put ef 2 add get ef 2 nwd
 ret 0
 end
-for j ulong 2097152
+for j ulong 4194304
 if ge j nwd
 break
 end
@@ -721,7 +721,7 @@ end
 put rc ent 1
 put wq 0 ent
 sp = ulong 1
-for it ulong 2097153
+for it ulong 4194305
 if eq sp 0
 break
 end
@@ -962,7 +962,7 @@ ret 2
 end
 end
 n = rdfd 0
-if gt n 8388612
+if gt n 16777212
 say 21
 onl
 obf
@@ -981,7 +981,7 @@ obf
 ret 2
 end
 n = rdfd 0
-if gt n 8388612
+if gt n 16777212
 say 21
 onl
 obf
@@ -1006,7 +1006,7 @@ obf
 ret 2
 end
 n = rdfd 0
-if gt n 8388612
+if gt n 16777212
 say 21
 onl
 obf
@@ -1036,7 +1036,7 @@ ret 2
 end
 end
 n = rdarg 2
-if gt n 8388612
+if gt n 16777212
 say 21
 onl
 obf
@@ -1045,7 +1045,7 @@ end
 scansrc n
 v = report
 n = rdarg 3
-if gt n 8388612
+if gt n 16777212
 say 21
 onl
 obf

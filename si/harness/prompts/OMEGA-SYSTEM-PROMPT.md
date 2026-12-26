@@ -8,10 +8,10 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 
 - Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `12,293,492 B`): `545749b95d63e22c8076e10698b3dc9d69519de10b3e6e7d46b060e8a9df231b`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `12,565,792 B`): `e255fa8cf0e57adeeab369ca48f97d121b0acc8090b2e99b8fdb3e8e0c102f93`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,805,405 B`): `bf1d031007e698677c8f082fe79da1cf2cde0200843af8096ee116230392afa7`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `924,879 B`): `ea49c3cfd0848325e09799903ecaa7d11c3348b50a9a573c5494424474ce0d80`
+  - `seed/out/omc` (Linux ARM64, `12,330,376 B`): `c7c3baec82cc0ae8c36b1595c74bbec14f291c797908562e08453b78fd5d66fc`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `12,598,816 B`): `a82207a45107041c0b50449085dd669a3a996ad425b4060d708a03b3f98400a3`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,805,117 B`): `e86bbc73f3227469cdfb3a04c9c48e430652e6904e83f0210419b3417c266720`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `924,610 B`): `9f1f2f88d720d93f074695ce315f8d032796482b7db69d668b393d1df2d2d2b8`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
 ## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities
