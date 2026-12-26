@@ -1,0 +1,602 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/omc-cc/cc_main.om: Pure-OM-2 cc/cc-rs-compatible CLI driver & in-process omc bridge.
+
+text cd_t_ver "omc-cc (Omega Pure-OM-2 C Compiler Driver) 1.0.0\nTarget: aarch64 (ELF64 ET_REL / Mach-O MH_OBJECT)\n"
+text cd_t_help "usage: omc-cc [options] file.c\n  -c                     Compile to relocatable .o object (ELF64 or Mach-O)\n  -o <file>              Write output to <file>\n  -I <dir>, -isystem <d> Add include search directory\n  -D <name>[=<val>]      Define preprocessor macro\n  -U <name>              Undefine preprocessor macro\n  -target <triple>       Target (a64linux|aarch64-linux-gnu|a64macos|aarch64-apple-darwin)\n  -arch <arch>           Apple architecture (arm64|aarch64 -> Mach-O)\n  -O0..-O3,-Os,-Oz,-g    Accepted cc/cc-rs compatibility flags\n  -E                     Preprocess only\n  --emit-om2             Emit lowered OM-2 source\n  --emit-omobj           Emit raw OMOBJ001 object\n  --version, -v          Print version\n"
+text cd_e_arg "missing argument for option"
+text cd_e_unk "unrecognized option: "
+text cd_e_tgt "unsupported target (supported: a64linux/aarch64-linux-*, a64macos/arm64/aarch64-apple-darwin)"
+text cd_e_noin "no input file specified"
+text cd_e_multi "multiple input files in one invocation are not yet supported"
+text cd_e_wr "failed to write output file"
+text cd_e_cap "too many -I/-D/-U options"
+
+text cd_f_c "-c"
+text cd_f_E "-E"
+text cd_f_o "-o"
+text cd_f_I "-I"
+text cd_f_D "-D"
+text cd_f_U "-U"
+text cd_f_isys "-isystem"
+text cd_f_isysr "-isysroot"
+text cd_f_tgt "-target"
+text cd_f_tgt2 "--target="
+text cd_f_arch "-arch"
+text cd_f_ver "--version"
+text cd_f_v "-v"
+text cd_f_help "--help"
+text cd_f_h "-h"
+text cd_f_eom2 "--emit-om2"
+text cd_f_eobj "--emit-omobj"
+text cd_f_O "-O"
+text cd_f_g "-g"
+text cd_f_f "-f"
+text cd_f_W "-W"
+text cd_f_w "-w"
+text cd_f_std "-std="
+text cd_f_m "-m"
+text cd_f_ped "-pedantic"
+text cd_f_pth "-pthread"
+text cd_f_pipe "-pipe"
+text cd_f_MD "-MD"
+text cd_f_MMD "-MMD"
+text cd_f_MP "-MP"
+text cd_f_MF "-MF"
+text cd_f_MT "-MT"
+text cd_f_MQ "-MQ"
+text cd_f_x "-x"
+text cd_f_c_lang "c"
+
+text cd_t_a64l "a64linux"
+text cd_t_lin "linux"
+text cd_t_elf "elf"
+text cd_t_a64m "a64macos"
+text cd_t_mac "macos"
+text cd_t_dar "darwin"
+text cd_t_arm64 "arm64"
+text cd_t_a64 "aarch64"
+text cd_t_ap "apple"
+text cd_t_aout "a.out"
+
+
+fn cd_eq_arg c_off ulong c_n ulong c_t view uchar * to bool
+  if ne c_n len c_t
+    ret false
+  end
+  for c_i ulong c_n bound 4096
+    if ne get cc_arg_tmp add c_off c_i get c_t c_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn cd_starts_arg c_off ulong c_n ulong c_t view uchar * to bool
+  c_tn = len c_t
+  if lt c_n c_tn
+    ret false
+  end
+  for c_i ulong c_tn bound 4096
+    if ne get cc_arg_tmp add c_off c_i get c_t c_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn cd_eprint_arg c_off ulong c_n ulong to void
+  c_pos = ulong 0
+  while lt c_pos c_n bound 4096
+    c_wn = write 2 cc_arg_tmp add c_off c_pos sub c_n c_pos
+    if le c_wn 0
+      ret
+    end
+    c_pos = add c_pos ulong c_wn
+  end
+end
+
+fn a_rdin to void
+  if eq get cc_cfg 8 0
+    omc_a_rdin_orig
+    ret
+  end
+  c_tot = get cc_om_len 0
+  c_off = ulong 0
+  while lt c_off c_tot bound 1000000
+    c_c = sub c_tot c_off
+    if gt c_c 65536
+      c_c = ulong 65536
+    end
+    for c_i ulong c_c bound 65536
+      put a_wb c_i get cc_om add c_off c_i
+    end
+    put inlen 0 add c_off c_c
+    a_need 0 add c_off c_c
+    a_pack c_off c_c
+    c_off = add c_off c_c
+  end
+  put inlen 0 c_off
+  c_w = add shr c_off 3 9
+  a_need 0 shl c_w 3
+  put a_rw 0 c_w
+  put a_top 0 c_w
+  put a_hw 0 c_w
+  put a_gc 0 shl c_w 3
+end
+
+fn cd_write_buf_out c_is_omobj bool c_mode int to int
+  c_fd = fopen cc_out_path 0 get cc_out_plen 0 577 c_mode
+  if lt c_fd 0
+    ret 1
+  end
+  c_n = get cc_obj_len 0
+  if c_is_omobj
+    c_n = get cc_omobj_len 0
+  end
+  c_pos = ulong 0
+  while lt c_pos c_n bound 1000000
+    c_wn = long 0
+    if c_is_omobj
+      c_wn = write int c_fd cc_omobj c_pos sub c_n c_pos
+    else
+      c_wn = write int c_fd cc_obj c_pos sub c_n c_pos
+    end
+    if le c_wn 0
+      c_cr = fclose int c_fd
+      ret 1
+    end
+    c_pos = add c_pos ulong c_wn
+  end
+  if ne fclose int c_fd 0
+    ret 1
+  end
+  ret 0
+end
+
+fn a_out u_fd ulong u_r ulong u_p ulong u_e ulong to ulong
+  if or ne u_fd 1 eq get cc_cfg 7 0
+    ret omc_a_out_orig u_fd u_r u_p u_e
+  end
+  put cc_omobj_len 0 0
+  c_b = get a_rb u_r
+  c_p = u_p
+  while lt c_p u_e bound 1000000
+    c_c = sub u_e c_p
+    if gt c_c 65536
+      c_c = ulong 65536
+    end
+    a_stage c_b c_p c_c
+    c_op = get cc_omobj_len 0
+    cc_ens_omobj add c_op c_c
+    for c_i ulong c_c bound 65536
+      put cc_omobj add c_op c_i get a_wb c_i
+    end
+    put cc_omobj_len 0 add c_op c_c
+    c_p = add c_p c_c
+  end
+  c_act = get cc_cfg 1
+  if eq c_act CC_ACT_EXEC
+    if ne cd_write_buf_out true 493 0
+      cc_die cd_e_wr
+    end
+    exit 0
+  end
+  if eq c_act CC_ACT_OMOBJ
+    if ne cd_write_buf_out true 420 0
+      cc_die cd_e_wr
+    end
+    exit 0
+  end
+  co_convert_omobj get cc_cfg 0
+  if ne cd_write_buf_out false 420 0
+    cc_die cd_e_wr
+  end
+  exit 0
+end
+
+fn cd_add_inc c_off ulong c_n ulong to void
+  c_idx = get cc_cfg 4
+  if ge c_idx 64
+    cc_die cd_e_cap
+  end
+  c_dst = get cc_inc_plen 0
+  cc_ens_inc add c_dst c_n
+  for c_i ulong c_n bound 4096
+    put cc_inc_pool add c_dst c_i get cc_arg_tmp add c_off c_i
+  end
+  put cc_inc_off c_idx c_dst
+  put cc_inc_len c_idx c_n
+  put cc_inc_plen 0 add c_dst c_n
+  put cc_cfg 4 add c_idx 1
+end
+
+fn cd_add_def c_off ulong c_n ulong to void
+  c_idx = get cc_cfg 5
+  if ge c_idx 128
+    cc_die cd_e_cap
+  end
+  c_eq = c_n
+  for c_i ulong c_n bound 4096
+    if eq get cc_arg_tmp add c_off c_i 61
+      c_eq = c_i
+      break
+    end
+  end
+  c_dst = get cc_cli_plen 0
+  cc_ens_cli add c_dst add c_n 2
+  for c_j ulong c_eq bound 4096
+    put cc_cli_pool add c_dst c_j get cc_arg_tmp add c_off c_j
+  end
+  put cc_def_noff c_idx c_dst
+  put cc_def_nlen c_idx c_eq
+  c_voff = add c_dst c_eq
+  if lt c_eq c_n
+    c_vl = sub sub c_n c_eq 1
+    for c_k ulong c_vl bound 4096
+      put cc_cli_pool add c_voff c_k get cc_arg_tmp add add c_off add c_eq 1 c_k
+    end
+    put cc_def_voff c_idx c_voff
+    put cc_def_vlen c_idx c_vl
+    put cc_cli_plen 0 add c_voff c_vl
+  else
+    put cc_cli_pool c_voff 49
+    put cc_def_voff c_idx c_voff
+    put cc_def_vlen c_idx 1
+    put cc_cli_plen 0 add c_voff 1
+  end
+  put cc_cfg 5 add c_idx 1
+end
+
+fn cd_add_undef c_off ulong c_n ulong to void
+  c_idx = get cc_cfg 6
+  if ge c_idx 128
+    cc_die cd_e_cap
+  end
+  c_dst = get cc_cli_plen 0
+  cc_ens_cli add c_dst c_n
+  for c_i ulong c_n bound 4096
+    put cc_cli_pool add c_dst c_i get cc_arg_tmp add c_off c_i
+  end
+  put cc_und_off c_idx c_dst
+  put cc_und_len c_idx c_n
+  put cc_cli_plen 0 add c_dst c_n
+  put cc_cfg 6 add c_idx 1
+end
+
+fn cd_contains c_off ulong c_n ulong c_sub view uchar * to bool
+  c_sn = len c_sub
+  if gt c_sn c_n
+    ret false
+  end
+  c_lim = add sub c_n c_sn 1
+  for c_i ulong c_lim bound 4096
+    c_ok = true
+    for c_j ulong c_sn bound 64
+      if ne get cc_arg_tmp add add c_off c_i c_j get c_sub c_j
+        c_ok = false
+        break
+      end
+    end
+    if c_ok
+      ret true
+    end
+  end
+  ret false
+end
+
+fn cd_set_target c_off ulong c_n ulong to void
+  put cc_cfg 10 1
+  if or cd_eq_arg c_off c_n cd_t_a64m or cd_eq_arg c_off c_n cd_t_mac or cd_eq_arg c_off c_n cd_t_arm64 or cd_contains c_off c_n cd_t_dar cd_contains c_off c_n cd_t_ap
+    if or cd_contains c_off c_n cd_t_a64 or cd_contains c_off c_n cd_t_arm64 or cd_eq_arg c_off c_n cd_t_a64m cd_eq_arg c_off c_n cd_t_mac
+      put cc_cfg 0 CC_TGT_MACHO
+      ret
+    end
+    cc_die cd_e_tgt
+  end
+  if or cd_eq_arg c_off c_n cd_t_a64l or cd_eq_arg c_off c_n cd_t_elf or cd_contains c_off c_n cd_t_lin cd_eq_arg c_off c_n cd_t_a64
+    if or cd_contains c_off c_n cd_t_a64 or cd_contains c_off c_n cd_t_arm64 or cd_eq_arg c_off c_n cd_t_a64l cd_eq_arg c_off c_n cd_t_elf
+      put cc_cfg 0 CC_TGT_ELF
+      ret
+    end
+    cc_die cd_e_tgt
+  end
+  cc_die cd_e_tgt
+end
+
+fn cd_set_out c_off ulong c_n ulong to void
+  for c_i ulong c_n bound 4096
+    put cc_out_path c_i get cc_arg_tmp add c_off c_i
+  end
+  put cc_out_plen 0 c_n
+  put cc_cfg 2 1
+end
+
+fn cd_default_out_path to void
+  c_act = get cc_cfg 1
+  if eq c_act CC_ACT_EXEC
+    for c_i ulong len cd_t_aout bound 16
+      put cc_out_path c_i get cd_t_aout c_i
+    end
+    put cc_out_plen 0 len cd_t_aout
+    ret
+  end
+  note Derive <basename>.o from cc_in_path
+  c_n = get cc_in_plen 0
+  c_st = ulong 0
+  for c_i ulong c_n bound 4096
+    if eq get cc_in_path c_i 47
+      c_st = add c_i 1
+    end
+  end
+  c_dot = c_n
+  for c_j ulong sub c_n c_st bound 4096
+    c_p = add c_st c_j
+    if eq get cc_in_path c_p 46
+      c_dot = c_p
+    end
+  end
+  c_bl = sub c_dot c_st
+  for c_k ulong c_bl bound 4096
+    put cc_out_path c_k get cc_in_path add c_st c_k
+  end
+  put cc_out_path c_bl 46
+  put cc_out_path add c_bl 1 111
+  put cc_out_plen 0 add c_bl 2
+end
+
+fn cd_parse_args to void
+  put cc_cfg 0 CD_DEFAULT_TGT
+  put cc_cfg 1 CC_ACT_EXEC
+  put cc_cfg 2 0
+  put cc_cfg 3 0
+  put cc_cfg 4 0
+  put cc_cfg 5 0
+  put cc_cfg 6 0
+  put cc_cfg 7 0
+  put cc_cfg 8 0
+  c_argc = ulong argcnt
+  c_i = ulong 1
+  while lt c_i c_argc bound 1024
+    c_rn = argread c_i cc_arg_tmp 0 4096
+    if lt c_rn 0
+      cc_die cd_e_arg
+    end
+    c_n = ulong c_rn
+    if or cd_eq_arg 0 c_n cd_f_ver cd_eq_arg 0 c_n cd_f_v
+      c_w = cc_write_all 1 cd_t_ver len cd_t_ver
+      exit 0
+    end
+    if or cd_eq_arg 0 c_n cd_f_help cd_eq_arg 0 c_n cd_f_h
+      c_w = cc_write_all 1 cd_t_help len cd_t_help
+      exit 0
+    end
+    if cd_eq_arg 0 c_n cd_f_c
+      put cc_cfg 1 CC_ACT_OBJ
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_E
+      put cc_cfg 1 CC_ACT_PP
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_eom2
+      put cc_cfg 1 CC_ACT_OM2
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_eobj
+      put cc_cfg 1 CC_ACT_OMOBJ
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_o
+      c_i = add c_i 1
+      if ge c_i c_argc
+        cc_die cd_e_arg
+      end
+      c_rn2 = argread c_i cc_arg_tmp 0 4096
+      if le c_rn2 0
+        cc_die cd_e_arg
+      end
+      cd_set_out 0 ulong c_rn2
+      c_i = add c_i 1
+      continue
+    end
+    if and gt c_n 2 cd_starts_arg 0 c_n cd_f_o
+      cd_set_out 2 sub c_n 2
+      c_i = add c_i 1
+      continue
+    end
+    if or cd_eq_arg 0 c_n cd_f_I cd_eq_arg 0 c_n cd_f_isys
+      c_i = add c_i 1
+      if ge c_i c_argc
+        cc_die cd_e_arg
+      end
+      c_rn2 = argread c_i cc_arg_tmp 0 4096
+      if le c_rn2 0
+        cc_die cd_e_arg
+      end
+      cd_add_inc 0 ulong c_rn2
+      c_i = add c_i 1
+      continue
+    end
+    if and gt c_n 2 cd_starts_arg 0 c_n cd_f_I
+      cd_add_inc 2 sub c_n 2
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_D
+      c_i = add c_i 1
+      if ge c_i c_argc
+        cc_die cd_e_arg
+      end
+      c_rn2 = argread c_i cc_arg_tmp 0 4096
+      if le c_rn2 0
+        cc_die cd_e_arg
+      end
+      cd_add_def 0 ulong c_rn2
+      c_i = add c_i 1
+      continue
+    end
+    if and gt c_n 2 cd_starts_arg 0 c_n cd_f_D
+      cd_add_def 2 sub c_n 2
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_U
+      c_i = add c_i 1
+      if ge c_i c_argc
+        cc_die cd_e_arg
+      end
+      c_rn2 = argread c_i cc_arg_tmp 0 4096
+      if le c_rn2 0
+        cc_die cd_e_arg
+      end
+      cd_add_undef 0 ulong c_rn2
+      c_i = add c_i 1
+      continue
+    end
+    if and gt c_n 2 cd_starts_arg 0 c_n cd_f_U
+      cd_add_undef 2 sub c_n 2
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_tgt
+      c_i = add c_i 1
+      if ge c_i c_argc
+        cc_die cd_e_arg
+      end
+      c_rn2 = argread c_i cc_arg_tmp 0 4096
+      if le c_rn2 0
+        cc_die cd_e_arg
+      end
+      cd_set_target 0 ulong c_rn2
+      c_i = add c_i 1
+      continue
+    end
+    if cd_starts_arg 0 c_n cd_f_tgt2
+      cd_set_target 9 sub c_n 9
+      c_i = add c_i 1
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_arch
+      c_i = add c_i 1
+      if ge c_i c_argc
+        cc_die cd_e_arg
+      end
+      c_rn2 = argread c_i cc_arg_tmp 0 4096
+      if le c_rn2 0
+        cc_die cd_e_arg
+      end
+      if or cd_eq_arg 0 ulong c_rn2 cd_t_arm64 cd_eq_arg 0 ulong c_rn2 cd_t_a64
+        put cc_cfg 0 CC_TGT_MACHO
+      else
+        cc_die cd_e_tgt
+      end
+      c_i = add c_i 1
+      continue
+    end
+    if or cd_eq_arg 0 c_n cd_f_isysr or cd_eq_arg 0 c_n cd_f_MF or cd_eq_arg 0 c_n cd_f_MT cd_eq_arg 0 c_n cd_f_MQ
+      c_i = add c_i 2
+      continue
+    end
+    if cd_eq_arg 0 c_n cd_f_x
+      c_i = add c_i 1
+      if ge c_i c_argc
+        cc_die cd_e_arg
+      end
+      c_rn2 = argread c_i cc_arg_tmp 0 4096
+      if or le c_rn2 0 not cd_eq_arg 0 ulong c_rn2 cd_f_c_lang
+        cc_die cd_e_tgt
+      end
+      c_i = add c_i 1
+      continue
+    end
+    if or cd_starts_arg 0 c_n cd_f_O or cd_starts_arg 0 c_n cd_f_g or cd_starts_arg 0 c_n cd_f_f or cd_starts_arg 0 c_n cd_f_W or cd_eq_arg 0 c_n cd_f_w or cd_starts_arg 0 c_n cd_f_std or cd_starts_arg 0 c_n cd_f_m or cd_eq_arg 0 c_n cd_f_ped or cd_eq_arg 0 c_n cd_f_pth or cd_eq_arg 0 c_n cd_f_pipe or cd_eq_arg 0 c_n cd_f_MD or cd_eq_arg 0 c_n cd_f_MMD cd_eq_arg 0 c_n cd_f_MP
+      c_i = add c_i 1
+      continue
+    end
+    if and gt c_n 0 eq get cc_arg_tmp 0 45
+      cc_eprint cc_t_err_pfx
+      cc_eprint cd_e_unk
+      cd_eprint_arg 0 c_n
+      cc_eprint cc_t_nl
+      exit 1
+    end
+    if ne get cc_cfg 3 0
+      cc_die cd_e_multi
+    end
+    for c_k ulong c_n bound 4096
+      put cc_in_path c_k get cc_arg_tmp c_k
+    end
+    put cc_in_plen 0 c_n
+    put cc_cfg 3 1
+    c_i = add c_i 1
+  end
+  if eq get cc_cfg 3 0
+    cc_die cd_e_noin
+  end
+  if eq get cc_cfg 2 0
+    cd_default_out_path
+  end
+end
+
+fn cd_write_text_out c_is_om bool to int
+  c_fd = int 1
+  if ne get cc_cfg 2 0
+    c_fd = int fopen cc_out_path 0 get cc_out_plen 0 577 420
+    if lt c_fd 0
+      ret 1
+    end
+  end
+  c_n = get cc_pp_len 0
+  if c_is_om
+    c_n = get cc_om_len 0
+  end
+  c_pos = ulong 0
+  while lt c_pos c_n bound 1000000
+    c_wn = long 0
+    if c_is_om
+      c_wn = write c_fd cc_om c_pos sub c_n c_pos
+    else
+      c_wn = write c_fd cc_pp c_pos sub c_n c_pos
+    end
+    if le c_wn 0
+      if ne get cc_cfg 2 0
+        c_cr = fclose c_fd
+      end
+      ret 1
+    end
+    c_pos = add c_pos ulong c_wn
+  end
+  if ne get cc_cfg 2 0
+    if ne fclose c_fd 0
+      ret 1
+    end
+  end
+  ret 0
+end
+
+fn main to int
+  cd_parse_args
+  cp_run_root
+  c_act = get cc_cfg 1
+  if eq c_act CC_ACT_PP
+    if ne cd_write_text_out false 0
+      cc_die cd_e_wr
+    end
+    ret 0
+  end
+  cf_lower_c eq c_act CC_ACT_EXEC
+  if eq c_act CC_ACT_OM2
+    if ne cd_write_text_out true 0
+      cc_die cd_e_wr
+    end
+    ret 0
+  end
+  put cc_cfg 7 1
+  put cc_cfg 8 1
+  ret rz_omc_main
+end

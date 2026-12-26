@@ -1,0 +1,9 @@
+omc-core seed/omc/omc.om
+raw apps/omc-cc/cc_host_macos.om
+raw apps/omc-cc/cc_buf.om
+raw apps/omc-cc/cc_pp.om
+raw apps/omc-cc/cc_clex.om
+raw apps/omc-cc/cc_cexpr.om
+raw apps/omc-cc/cc_cstmt.om
+raw apps/omc-cc/cc_obj.om
+raw apps/omc-cc/cc_main.om

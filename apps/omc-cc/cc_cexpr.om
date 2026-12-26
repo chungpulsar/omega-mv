@@ -1,0 +1,968 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/omc-cc/cc_cexpr.om: Pure-OM-2 C Expression Lowering, Casts, Memory/Struct Field Ops.
+
+note Current function local variable table (max 256 locals/params per function)
+global cg_v_cnt ulong 1
+global cg_v_tok ulong 256
+global cg_v_ty ulong 256
+global cg_v_arr ulong 256
+global cg_v_scope ulong 256
+
+note Current function state: [0]=cur_fn_idx, [1]=cur_ret_ty, [2]=tmp_seq, [3]=scope_dep,
+note [4]=last_ty, [5]=is_exec_mode, [6]=saw_mut_global, [7]=mut_global_ln, [8]=last_was_ret
+global cg_st ulong 16
+
+note L-value result scratch
+global cg_lv ulong 8
+
+note Call argument scratch (max 8 args per call, nested up to 8 deep = 64 slots)
+global cg_ca_ref ulong 64
+global cg_ca_ty ulong 64
+global cg_ca_sp ulong 1
+
+text cg_s_obj_hdr "object\nom2\n"
+text cg_s_om2_hdr "om2\n"
+text cg_s_mac_hdr "target a64macos\nom2\n"
+text cg_s_helpers "fn _cc_ru16 p view uchar 16777216 o ulong to ushort\n  b0 = ulong get p o\n  b1 = ulong get p add o 1\n  ret ushort or b0 shl b1 8\nend\nfn _cc_ru32 p view uchar 16777216 o ulong to uint\n  b0 = ulong get p o\n  b1 = ulong get p add o 1\n  b2 = ulong get p add o 2\n  b3 = ulong get p add o 3\n  ret uint or or b0 shl b1 8 or shl b2 16 shl b3 24\nend\nfn _cc_ru64 p view uchar 16777216 o ulong to ulong\n  lo = ulong _cc_ru32 p o\n  hi = ulong _cc_ru32 p add o 4\n  ret or lo shl hi 32\nend\nfn _cc_wu16 p edit uchar 16777216 o ulong v ushort to void\n  u = ulong v\n  put p o uchar and u 255\n  put p add o 1 uchar and shr u 8 255\n  ret\nend\nfn _cc_wu32 p edit uchar 16777216 o ulong v uint to void\n  u = ulong v\n  put p o uchar and u 255\n  put p add o 1 uchar and shr u 8 255\n  put p add o 2 uchar and shr u 16 255\n  put p add o 3 uchar and shr u 24 255\n  ret\nend\nfn _cc_wu64 p edit uchar 16777216 o ulong v ulong to void\n  _cc_wu32 p o uint and v 4294967295\n  _cc_wu32 p add o 4 uint and shr v 32 4294967295\n  ret\nend\n"
+
+text cg_s_fn "fn "
+text cg_s_expfn "export fn "
+text cg_s_extfn "extern fn "
+text cg_s_to " to "
+text cg_s_end "end\n"
+text cg_s_ret "ret"
+text cg_s_if "if "
+text cg_s_else "else\n"
+text cg_s_while "while "
+text cg_s_bnd " bound 1000000000\n"
+text cg_s_break "break\n"
+text cg_s_cont "continue\n"
+text cg_s_true "true"
+text cg_s_false "false"
+text cg_s_bool "bool"
+text cg_s_uchar "uchar"
+text cg_s_ushort "ushort"
+text cg_s_uint "uint"
+text cg_s_ulong "ulong"
+text cg_s_byte "byte"
+text cg_s_short "short"
+text cg_s_int "int"
+text cg_s_long "long"
+text cg_s_f32 "f32"
+text cg_s_f64 "f64"
+text cg_s_void "void"
+text cg_s_view "view "
+text cg_s_edit "edit "
+text cg_s_p16m " 16777216"
+text cg_s_eq " = "
+text cg_s_add "add "
+text cg_s_sub "sub "
+text cg_s_mul "mul "
+text cg_s_div "div "
+text cg_s_rem "rem "
+text cg_s_and "and "
+text cg_s_or "or "
+text cg_s_xor "xor "
+text cg_s_shl "shl "
+text cg_s_shr "shr "
+text cg_s_neg "neg "
+text cg_s_not "not "
+text cg_s_ceq "eq "
+text cg_s_cne "ne "
+text cg_s_clt "lt "
+text cg_s_cle "le "
+text cg_s_cgt "gt "
+text cg_s_cge "ge "
+text cg_s_get "get "
+text cg_s_put "put "
+text cg_s_new "new "
+text cg_s_bc "bitcast "
+text cg_s_ru16 "_cc_ru16 "
+text cg_s_ru32 "_cc_ru32 "
+text cg_s_ru64 "_cc_ru64 "
+text cg_s_wu16 "_cc_wu16 "
+text cg_s_wu32 "_cc_wu32 "
+text cg_s_wu64 "_cc_wu64 "
+text cg_s_t "_t"
+text cg_s_v "_v"
+text cg_s_f "_f"
+text cg_s_z0 " 0"
+text cg_s_z0f32 " 0.0f32"
+text cg_s_z0f64 " 0.0f64"
+
+text cg_e_mutglob "mutable global variable / non-const static data"
+text cg_e_goto "goto statement"
+text cg_e_asm "inline assembly"
+text cg_e_vla "variable-length array (VLA)"
+text cg_e_fnptr "indirect function pointer call or parameter"
+text cg_e_varargs "variadic function (...)"
+text cg_e_npar "function with more than 6 parameters"
+text cg_e_bigst "struct larger than 8 bytes passed or returned by value"
+text cg_e_strlit "string literal expression in object code"
+text cg_e_unkid "undeclared identifier"
+text cg_e_unkfn "call to undeclared function"
+text cg_e_unkfld "unknown struct field"
+text cg_e_nofn "translation unit contains no compilable C functions"
+text cg_e_addr "address-of (&) only supported on local arrays"
+text cg_e_badext "called extern function has unsupported ABI signature"
+
+fn cg_new_tmp to ulong
+  c_t = get cg_st 2
+  put cg_st 2 add c_t 1
+  ret c_t
+end
+
+fn cg_emit_ref c_ref ulong to void
+  if ge c_ref 100000
+    cc_om_str cg_s_v
+    cc_om_u64 sub c_ref 100000
+  else
+    cc_om_str cg_s_t
+    cc_om_u64 c_ref
+  end
+end
+
+fn cg_emit_scalar_ty c_ty ulong to void
+  if eq c_ty TY_BOOL
+    cc_om_str cg_s_bool
+    ret
+  end
+  if eq c_ty TY_U8
+    cc_om_str cg_s_uchar
+    ret
+  end
+  if eq c_ty TY_U16
+    cc_om_str cg_s_ushort
+    ret
+  end
+  if eq c_ty TY_U32
+    cc_om_str cg_s_uint
+    ret
+  end
+  if or eq c_ty TY_U64 cf_ty_is_small_struct c_ty
+    cc_om_str cg_s_ulong
+    ret
+  end
+  if eq c_ty TY_I8
+    cc_om_str cg_s_byte
+    ret
+  end
+  if eq c_ty TY_I16
+    cc_om_str cg_s_short
+    ret
+  end
+  if eq c_ty TY_I32
+    cc_om_str cg_s_int
+    ret
+  end
+  if eq c_ty TY_I64
+    cc_om_str cg_s_long
+    ret
+  end
+  if eq c_ty TY_F32
+    cc_om_str cg_s_f32
+    ret
+  end
+  if eq c_ty TY_F64
+    cc_om_str cg_s_f64
+    ret
+  end
+  cc_om_str cg_s_void
+end
+
+fn cg_emit_param_ty c_ty ulong to void
+  if cf_ty_is_ptr c_ty
+    if cf_ty_is_const_ptr c_ty
+      cc_om_str cg_s_view
+    else
+      cc_om_str cg_s_edit
+    end
+    c_base = cf_ty_deref c_ty
+    if or or cf_ty_is_struct c_base eq c_base TY_VOID eq c_base TY_BOOL
+      cc_om_str cg_s_uchar
+    else
+      cg_emit_scalar_ty c_base
+    end
+    cc_om_str cg_s_p16m
+    ret
+  end
+  cg_emit_scalar_ty c_ty
+end
+
+fn cg_emit_zero c_ty ulong to void
+  if eq c_ty TY_BOOL
+    cc_om_str cg_s_false
+    ret
+  end
+  if eq c_ty TY_F32
+    cc_om_str cg_s_f32
+    cc_om_str cg_s_z0f32
+    ret
+  end
+  if eq c_ty TY_F64
+    cc_om_str cg_s_f64
+    cc_om_str cg_s_z0f64
+    ret
+  end
+  cg_emit_scalar_ty c_ty
+  cc_om_str cg_s_z0
+end
+
+fn cg_ty_supported_abi c_ty ulong c_allow_void bool to bool
+  if eq c_ty TY_VOID
+    ret c_allow_void
+  end
+  if and ge c_ty TY_BOOL le c_ty TY_F64
+    ret true
+  end
+  if cf_ty_is_small_struct c_ty
+    ret true
+  end
+  if and cf_ty_is_ptr c_ty ne c_ty TY_OPAQUE
+    c_base = cf_ty_deref c_ty
+    if or or and ge c_base TY_BOOL le c_base TY_F64 cf_ty_is_struct c_base eq c_base TY_VOID
+      ret true
+    end
+  end
+  ret false
+end
+
+fn cg_v_find c_tok ulong to ulong
+  c_cnt = get cg_v_cnt 0
+  c_i = c_cnt
+  while gt c_i 0 bound 256
+    c_i = sub c_i 1
+    if cf_tok_same get cg_v_tok c_i c_tok
+      ret c_i
+    end
+  end
+  ret 256
+end
+
+fn cg_v_add c_tok ulong c_ty ulong c_arr ulong to ulong
+  c_cnt = get cg_v_cnt 0
+  if ge c_cnt 256
+    cf_die_at cf_cur_ln cf_e_cap
+  end
+  put cg_v_tok c_cnt c_tok
+  put cg_v_ty c_cnt c_ty
+  put cg_v_arr c_cnt c_arr
+  put cg_v_scope c_cnt get cg_st 3
+  put cg_v_cnt 0 add c_cnt 1
+  ret c_cnt
+end
+
+fn cg_scope_pop to void
+  c_d = get cg_st 3
+  while gt get cg_v_cnt 0 0 bound 256
+    c_top = sub get cg_v_cnt 0 1
+    if ge get cg_v_scope c_top c_d
+      put cg_v_cnt 0 c_top
+    else
+      break
+    end
+  end
+end
+
+fn cg_common_ty c_t1 ulong c_t2 ulong to ulong
+  if or eq c_t1 TY_F64 eq c_t2 TY_F64
+    ret TY_F64
+  end
+  if or eq c_t1 TY_F32 eq c_t2 TY_F32
+    ret TY_F32
+  end
+  if or eq c_t1 TY_U64 eq c_t2 TY_U64
+    ret TY_U64
+  end
+  if or eq c_t1 TY_I64 eq c_t2 TY_I64
+    ret TY_I64
+  end
+  if or eq c_t1 TY_U32 eq c_t2 TY_U32
+    ret TY_U32
+  end
+  ret TY_I32
+end
+
+fn cg_cast c_ref ulong c_from ulong c_to ulong to ulong
+  if eq c_from c_to
+    ret c_ref
+  end
+  if and cf_ty_is_small_struct c_from cf_ty_is_small_struct c_to
+    ret c_ref
+  end
+  if eq c_to TY_BOOL
+    c_t = cg_new_tmp
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_cne
+    cg_emit_ref c_ref
+    if eq c_from TY_F32
+      cc_om_str cg_s_z0f32
+    else
+      if eq c_from TY_F64
+        cc_om_str cg_s_z0f64
+      else
+        cc_om_str cg_s_z0
+      end
+    end
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_from TY_BOOL
+    c_t = cg_new_tmp
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    cg_emit_zero c_to
+    cc_om_ch 10
+    cc_om_str cg_s_if
+    cg_emit_ref c_ref
+    cc_om_ch 10
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    cg_emit_scalar_ty c_to
+    cc_om_ch 32
+    if eq c_to TY_F32
+      cc_om_ch 49
+      cc_om_ch 46
+      cc_om_ch 48
+      cc_om_str cg_s_f32
+    else
+      if eq c_to TY_F64
+        cc_om_ch 49
+        cc_om_ch 46
+        cc_om_ch 48
+        cc_om_str cg_s_f64
+      else
+        cc_om_ch 49
+      end
+    end
+    cc_om_ch 10
+    cc_om_str cg_s_end
+    ret c_t
+  end
+  if or cf_ty_is_float c_from cf_ty_is_float c_to
+    c_t = cg_new_tmp
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    cg_emit_scalar_ty c_to
+    cc_om_ch 32
+    cg_emit_ref c_ref
+    cc_om_ch 10
+    ret c_t
+  end
+  c_u = cg_new_tmp
+  cg_emit_ref c_u
+  cc_om_str cg_s_eq
+  if cf_ty_is_signed c_from
+    if eq c_from TY_I64
+      cc_om_str cg_s_bc
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cg_emit_ref c_ref
+    else
+      cc_om_str cg_s_bc
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cc_om_str cg_s_long
+      cc_om_ch 32
+      cg_emit_ref c_ref
+    end
+  else
+    if eq c_from TY_U64
+      cg_emit_ref c_ref
+    else
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cg_emit_ref c_ref
+    end
+  end
+  cc_om_ch 10
+  if eq c_to TY_U64
+    ret c_u
+  end
+  c_r = cg_new_tmp
+  cg_emit_ref c_r
+  cc_om_str cg_s_eq
+  if eq c_to TY_I64
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_long
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret c_r
+  end
+  if eq c_to TY_U32
+    cc_om_str cg_s_uint
+    cc_om_ch 32
+    cc_om_str cg_s_and
+    cg_emit_ref c_u
+    cc_om_ch 32
+    cc_om_u64 4294967295
+    cc_om_ch 10
+    ret c_r
+  end
+  if eq c_to TY_I32
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_int
+    cc_om_ch 32
+    cc_om_str cg_s_uint
+    cc_om_ch 32
+    cc_om_str cg_s_and
+    cg_emit_ref c_u
+    cc_om_ch 32
+    cc_om_u64 4294967295
+    cc_om_ch 10
+    ret c_r
+  end
+  if eq c_to TY_U16
+    cc_om_str cg_s_ushort
+    cc_om_ch 32
+    cc_om_str cg_s_and
+    cg_emit_ref c_u
+    cc_om_ch 32
+    cc_om_u64 65535
+    cc_om_ch 10
+    ret c_r
+  end
+  if eq c_to TY_I16
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_short
+    cc_om_ch 32
+    cc_om_str cg_s_ushort
+    cc_om_ch 32
+    cc_om_str cg_s_and
+    cg_emit_ref c_u
+    cc_om_ch 32
+    cc_om_u64 65535
+    cc_om_ch 10
+    ret c_r
+  end
+  if eq c_to TY_U8
+    cc_om_str cg_s_uchar
+    cc_om_ch 32
+    cc_om_str cg_s_and
+    cg_emit_ref c_u
+    cc_om_ch 32
+    cc_om_u64 255
+    cc_om_ch 10
+    ret c_r
+  end
+  cc_om_str cg_s_bc
+  cc_om_str cg_s_byte
+  cc_om_ch 32
+  cc_om_str cg_s_uchar
+  cc_om_ch 32
+  cc_om_str cg_s_and
+  cg_emit_ref c_u
+  cc_om_ch 32
+  cc_om_u64 255
+  cc_om_ch 10
+  ret c_r
+end
+
+fn cg_mem_read c_ptr ulong c_off ulong c_fty ulong to ulong
+  c_t = cg_new_tmp
+  cg_emit_ref c_t
+  cc_om_str cg_s_eq
+  if eq c_fty TY_BOOL
+    cc_om_str cg_s_cne
+    cc_om_str cg_s_get
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_str cg_s_z0
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_U8
+    cc_om_str cg_s_get
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_I8
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_byte
+    cc_om_ch 32
+    cc_om_str cg_s_get
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_U16
+    cc_om_str cg_s_ru16
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_I16
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_short
+    cc_om_ch 32
+    cc_om_str cg_s_ru16
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_U32
+    cc_om_str cg_s_ru32
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_I32
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_int
+    cc_om_ch 32
+    cc_om_str cg_s_ru32
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_F32
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_f32
+    cc_om_ch 32
+    cc_om_str cg_s_ru32
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_U64
+    cc_om_str cg_s_ru64
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_I64
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_long
+    cc_om_ch 32
+    cc_om_str cg_s_ru64
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_F64
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_f64
+    cc_om_ch 32
+    cc_om_str cg_s_ru64
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  if cf_ty_is_small_struct c_fty
+    c_sz = cf_ty_size c_fty
+    if eq c_sz 8
+      cc_om_str cg_s_ru64
+      cg_emit_ref c_ptr
+      cc_om_ch 32
+      cg_emit_ref c_off
+      cc_om_ch 10
+      ret c_t
+    end
+    if eq c_sz 4
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cc_om_str cg_s_ru32
+      cg_emit_ref c_ptr
+      cc_om_ch 32
+      cg_emit_ref c_off
+      cc_om_ch 10
+      ret c_t
+    end
+    if eq c_sz 2
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cc_om_str cg_s_ru16
+      cg_emit_ref c_ptr
+      cc_om_ch 32
+      cg_emit_ref c_off
+      cc_om_ch 10
+      ret c_t
+    end
+    cc_om_str cg_s_ulong
+    cc_om_ch 32
+    cc_om_str cg_s_get
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 10
+    ret c_t
+  end
+  cf_die_unsup cf_cur_ln cg_e_bigst
+  ret c_t
+end
+
+fn cg_mem_write c_ptr ulong c_off ulong c_fty ulong c_val ulong to void
+  if eq c_fty TY_BOOL
+    c_u = cg_cast c_val TY_BOOL TY_U8
+    cc_om_str cg_s_put
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret
+  end
+  if or eq c_fty TY_U8 eq c_fty TY_I8
+    c_u = cg_cast c_val c_fty TY_U8
+    cc_om_str cg_s_put
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret
+  end
+  if or eq c_fty TY_U16 eq c_fty TY_I16
+    c_u = cg_cast c_val c_fty TY_U16
+    cc_om_str cg_s_wu16
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret
+  end
+  if or or eq c_fty TY_U32 eq c_fty TY_I32 eq c_fty TY_F32
+    c_u = c_val
+    if eq c_fty TY_I32
+      c_u = cg_cast c_val TY_I32 TY_U32
+    end
+    if eq c_fty TY_F32
+      c_u = cg_new_tmp
+      cg_emit_ref c_u
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_bc
+      cc_om_str cg_s_uint
+      cc_om_ch 32
+      cg_emit_ref c_val
+      cc_om_ch 10
+    end
+    cc_om_str cg_s_wu32
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret
+  end
+  if or or eq c_fty TY_U64 eq c_fty TY_I64 eq c_fty TY_F64
+    c_u = c_val
+    if eq c_fty TY_I64
+      c_u = cg_cast c_val TY_I64 TY_U64
+    end
+    if eq c_fty TY_F64
+      c_u = cg_new_tmp
+      cg_emit_ref c_u
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_bc
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cg_emit_ref c_val
+      cc_om_ch 10
+    end
+    cc_om_str cg_s_wu64
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret
+  end
+  if cf_ty_is_small_struct c_fty
+    c_sz = cf_ty_size c_fty
+    if eq c_sz 8
+      cc_om_str cg_s_wu64
+      cg_emit_ref c_ptr
+      cc_om_ch 32
+      cg_emit_ref c_off
+      cc_om_ch 32
+      cg_emit_ref c_val
+      cc_om_ch 10
+      ret
+    end
+    if eq c_sz 4
+      c_u = cg_cast c_val TY_U64 TY_U32
+      cc_om_str cg_s_wu32
+      cg_emit_ref c_ptr
+      cc_om_ch 32
+      cg_emit_ref c_off
+      cc_om_ch 32
+      cg_emit_ref c_u
+      cc_om_ch 10
+      ret
+    end
+    if eq c_sz 2
+      c_u = cg_cast c_val TY_U64 TY_U16
+      cc_om_str cg_s_wu16
+      cg_emit_ref c_ptr
+      cc_om_ch 32
+      cg_emit_ref c_off
+      cc_om_ch 32
+      cg_emit_ref c_u
+      cc_om_ch 10
+      ret
+    end
+    c_u = cg_cast c_val TY_U64 TY_U8
+    cc_om_str cg_s_put
+    cg_emit_ref c_ptr
+    cc_om_ch 32
+    cg_emit_ref c_off
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret
+  end
+  cf_die_unsup cf_cur_ln cg_e_bigst
+end
+
+fn cg_sfield_read c_sref ulong c_foff ulong c_fty ulong to ulong
+  c_sh = cg_new_tmp
+  cg_emit_ref c_sh
+  cc_om_str cg_s_eq
+  if eq c_foff 0
+    cg_emit_ref c_sref
+  else
+    cc_om_str cg_s_shr
+    cg_emit_ref c_sref
+    cc_om_ch 32
+    cc_om_u64 mul c_foff 8
+  end
+  cc_om_ch 10
+  if cf_ty_is_small_struct c_fty
+    c_sz = cf_ty_size c_fty
+    if eq c_sz 8
+      ret c_sh
+    end
+    c_m = sub shl ulong 1 mul c_sz 8 1
+    c_t = cg_new_tmp
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_and
+    cg_emit_ref c_sh
+    cc_om_ch 32
+    cc_om_u64 c_m
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_F32
+    c_u = cg_cast c_sh TY_U64 TY_U32
+    c_t = cg_new_tmp
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_f32
+    cc_om_ch 32
+    cg_emit_ref c_u
+    cc_om_ch 10
+    ret c_t
+  end
+  if eq c_fty TY_F64
+    c_t = cg_new_tmp
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_f64
+    cc_om_ch 32
+    cg_emit_ref c_sh
+    cc_om_ch 10
+    ret c_t
+  end
+  ret cg_cast c_sh TY_U64 c_fty
+end
+
+fn cg_sfield_write c_sref ulong c_foff ulong c_fty ulong c_val ulong to void
+  c_sz = cf_ty_size c_fty
+  c_u = c_val
+  if eq c_fty TY_F32
+    c_u32 = cg_new_tmp
+    cg_emit_ref c_u32
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_uint
+    cc_om_ch 32
+    cg_emit_ref c_val
+    cc_om_ch 10
+    c_u = cg_cast c_u32 TY_U32 TY_U64
+  else
+    if eq c_fty TY_F64
+      c_u = cg_new_tmp
+      cg_emit_ref c_u
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_bc
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cg_emit_ref c_val
+      cc_om_ch 10
+    else
+      if not cf_ty_is_small_struct c_fty
+        c_u = cg_cast c_val c_fty TY_U64
+      end
+    end
+  end
+  c_bits = mul c_sz 8
+  c_fmask = ulong 18446744073709551615
+  if lt c_bits 64
+    c_fmask = sub shl ulong 1 c_bits 1
+  end
+  c_clrmask = not shl c_fmask mul c_foff 8
+  c_masked = cg_new_tmp
+  cg_emit_ref c_masked
+  cc_om_str cg_s_eq
+  cc_om_str cg_s_and
+  cg_emit_ref c_u
+  cc_om_ch 32
+  cc_om_u64 c_fmask
+  cc_om_ch 10
+  c_shv = c_masked
+  if gt c_foff 0
+    c_shv = cg_new_tmp
+    cg_emit_ref c_shv
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_shl
+    cg_emit_ref c_masked
+    cc_om_ch 32
+    cc_om_u64 mul c_foff 8
+    cc_om_ch 10
+  end
+  cg_emit_ref c_sref
+  cc_om_str cg_s_eq
+  cc_om_str cg_s_or
+  cc_om_str cg_s_and
+  cg_emit_ref c_sref
+  cc_om_ch 32
+  cc_om_u64 c_clrmask
+  cc_om_ch 32
+  cg_emit_ref c_shv
+  cc_om_ch 10
+end
+
+fn cg_emit_u64_const c_v ulong to ulong
+  c_t = cg_new_tmp
+  cg_emit_ref c_t
+  cc_om_str cg_s_eq
+  cc_om_str cg_s_ulong
+  cc_om_ch 32
+  cc_om_u64 c_v
+  cc_om_ch 10
+  ret c_t
+end
+
+fn cg_emit_num_lit c_idx ulong to ulong
+  if cf_tok_is_float_num c_idx
+    c_p = get cf_tp c_idx
+    c_l = get cf_tl c_idx
+    c_last = get cc_pp add c_p sub c_l 1
+    c_is_f32 = or eq c_last 102 eq c_last 70
+    c_end = c_l
+    if c_is_f32
+      c_end = sub c_l 1
+    end
+    c_t = cg_new_tmp
+    cg_emit_ref c_t
+    cc_om_str cg_s_eq
+    c_has_dot = false
+    for c_i ulong c_end bound 64
+      c_b = get cc_pp add c_p c_i
+      if eq c_b 46
+        c_has_dot = true
+      end
+      cc_om_ch c_b
+    end
+    if not c_has_dot
+      cc_om_ch 46
+      cc_om_ch 48
+    end
+    if c_is_f32
+      cc_om_str cg_s_f32
+      put cg_st 4 TY_F32
+    else
+      cc_om_str cg_s_f64
+      put cg_st 4 TY_F64
+    end
+    cc_om_ch 10
+    ret c_t
+  end
+  c_v = cf_parse_int_tok c_idx
+  c_p = get cf_tp c_idx
+  c_l = get cf_tl c_idx
+  c_uns = false
+  c_lng = false
+  if eq get cf_tk c_idx TK_NUM
+    for c_i ulong c_l bound 64
+      c_b = get cc_pp add c_p c_i
+      if or eq c_b 117 eq c_b 85
+        c_uns = true
+      end
+      if or eq c_b 108 eq c_b 76
+        c_lng = true
+      end
+    end
+  end
+  c_ty = TY_I32
+  if c_lng
+    if c_uns
+      c_ty = TY_U64
+    else
+      c_ty = TY_I64
+    end
+  else
+    if c_uns
+      if gt c_v 4294967295
+        c_ty = TY_U64
+      else
+        c_ty = TY_U32
+      end
+    else
+      if gt c_v 2147483647
+        if le c_v 4294967295
+          c_ty = TY_U32
+        else
+          if le c_v 9223372036854775807
+            c_ty = TY_I64
+          else
+            c_ty = TY_U64
+          end
+        end
+      end
+    end
+  end
+  c_t = cg_new_tmp
+  cg_emit_ref c_t
+  cc_om_str cg_s_eq
+  cg_emit_scalar_ty c_ty
+  cc_om_ch 32
+  cc_om_u64 c_v
+  cc_om_ch 10
+  put cg_st 4 c_ty
+  ret c_t
+end

@@ -1,0 +1,435 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/omc-cc/cc_buf.om: Shared dynamic buffers, string helpers, and CLI state for omc-cc.
+
+const CC_TGT_ELF ulong 0
+const CC_TGT_MACHO ulong 1
+
+const CC_ACT_OBJ ulong 0
+const CC_ACT_PP ulong 1
+const CC_ACT_OM2 ulong 2
+const CC_ACT_OMOBJ ulong 3
+const CC_ACT_EXEC ulong 4
+
+note Global dynamic buffers (zero fixed source/object size caps)
+global cc_src uchar *
+global cc_src_len ulong 1
+
+global cc_pp uchar *
+global cc_pp_len ulong 1
+
+global cc_om uchar *
+global cc_om_len ulong 1
+
+global cc_omobj uchar *
+global cc_omobj_len ulong 1
+
+global cc_obj uchar *
+global cc_obj_len ulong 1
+
+note CLI state: [0]=target(0=elf,1=macho), [1]=action, [2]=has_out, [3]=has_in,
+note [4]=n_inc, [5]=n_def, [6]=n_undef, [7]=capture_omobj, [8]=use_mem_rdin,
+note [9]=opt_level, [10]=has_explicit_tgt
+global cc_cfg ulong 16
+
+global cc_in_path uchar 4096
+global cc_in_plen ulong 1
+global cc_out_path uchar 4096
+global cc_out_plen ulong 1
+
+note Include directories (-I / -isystem): pool + offset/len table (max 64)
+global cc_inc_pool uchar *
+global cc_inc_plen ulong 1
+global cc_inc_off ulong 64
+global cc_inc_len ulong 64
+
+note CLI -D / -U entries: pool + offset/len tables (max 128)
+global cc_cli_pool uchar *
+global cc_cli_plen ulong 1
+global cc_def_noff ulong 128
+global cc_def_nlen ulong 128
+global cc_def_voff ulong 128
+global cc_def_vlen ulong 128
+global cc_und_off ulong 128
+global cc_und_len ulong 128
+
+global cc_io_tmp uchar 65536
+global cc_path_tmp uchar 4096
+global cc_arg_tmp uchar 4096
+
+text cc_t_err_pfx "omc-cc: "
+text cc_t_nl "\n"
+text cc_t_i64min "9223372036854775808"
+
+fn cc_write_all fd int buf view uchar * n ulong to int
+  pos = ulong 0
+  while lt pos n bound 1000000
+    wn = write fd buf pos sub n pos
+    if le wn 0
+      ret 1
+    end
+    pos = add pos ulong wn
+  end
+  ret 0
+end
+
+fn cc_eprint s view uchar * to void
+  r = cc_write_all 2 s len s
+end
+
+fn cc_eprint_slice buf view uchar * off ulong n ulong to void
+  pos = ulong 0
+  while lt pos n bound 1000000
+    wn = write 2 buf add off pos sub n pos
+    if le wn 0
+      ret
+    end
+    pos = add pos ulong wn
+  end
+end
+
+fn cc_eprint_u64 v ulong to void
+  d = new uchar 24 0
+  if eq v 0
+    put d 0 48
+    r = write 2 d 0 1
+    ret
+  end
+  k = ulong 0
+  while gt v 0 bound 24
+    put d k uchar add 48 rem v 10
+    v = div v 10
+    k = add k 1
+  end
+  i = ulong 0
+  while lt i k bound 24
+    idx = sub sub k 1 i
+    r = write 2 d idx 1
+    i = add i 1
+  end
+end
+
+fn cc_die s view uchar * to void
+  cc_eprint cc_t_err_pfx
+  cc_eprint s
+  cc_eprint cc_t_nl
+  exit 1
+end
+
+fn cc_ens_src need ulong to void
+  c = len cc_src
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 65536
+    nc = ulong 65536
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cc_src nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cc_ens_pp need ulong to void
+  c = len cc_pp
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 65536
+    nc = ulong 65536
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cc_pp nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cc_ens_om need ulong to void
+  c = len cc_om
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 65536
+    nc = ulong 65536
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cc_om nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cc_ens_omobj need ulong to void
+  c = len cc_omobj
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 65536
+    nc = ulong 65536
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cc_omobj nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cc_ens_obj need ulong to void
+  c = len cc_obj
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 65536
+    nc = ulong 65536
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cc_obj nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cc_ens_inc need ulong to void
+  c = len cc_inc_pool
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 4096
+    nc = ulong 4096
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cc_inc_pool nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cc_ens_cli need ulong to void
+  c = len cc_cli_pool
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 4096
+    nc = ulong 4096
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cc_cli_pool nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cc_pp_ch ch uchar to void
+  p = get cc_pp_len 0
+  cc_ens_pp add p 1
+  put cc_pp p ch
+  put cc_pp_len 0 add p 1
+end
+
+fn cc_pp_str s view uchar * to void
+  n = len s
+  p = get cc_pp_len 0
+  cc_ens_pp add p n
+  for i ulong n bound 1048576
+    put cc_pp add p i get s i
+  end
+  put cc_pp_len 0 add p n
+end
+
+fn cc_om_ch ch uchar to void
+  p = get cc_om_len 0
+  cc_ens_om add p 1
+  put cc_om p ch
+  put cc_om_len 0 add p 1
+end
+
+fn cc_om_str s view uchar * to void
+  n = len s
+  p = get cc_om_len 0
+  cc_ens_om add p n
+  for i ulong n bound 1048576
+    put cc_om add p i get s i
+  end
+  put cc_om_len 0 add p n
+end
+
+fn cc_om_u64 v ulong to void
+  d = new uchar 24 0
+  if eq v 0
+    cc_om_ch 48
+    ret
+  end
+  k = ulong 0
+  while gt v 0 bound 24
+    put d k uchar add 48 rem v 10
+    v = div v 10
+    k = add k 1
+  end
+  i = ulong 0
+  while lt i k bound 24
+    cc_om_ch get d sub sub k 1 i
+    i = add i 1
+  end
+end
+
+fn cc_om_i64 v long to void
+  if lt v 0
+    cc_om_ch 45
+    if eq v -9223372036854775808
+      cc_om_str cc_t_i64min
+      ret
+    end
+    cc_om_u64 ulong neg v
+    ret
+  end
+  cc_om_u64 ulong v
+end
+
+fn cc_obj_ch ch uchar to void
+  p = get cc_obj_len 0
+  cc_ens_obj add p 1
+  put cc_obj p ch
+  put cc_obj_len 0 add p 1
+end
+
+fn cc_obj_u16 v ulong to void
+  p = get cc_obj_len 0
+  cc_ens_obj add p 2
+  put cc_obj p uchar and v 255
+  put cc_obj add p 1 uchar and shr v 8 255
+  put cc_obj_len 0 add p 2
+end
+
+fn cc_obj_u32 v ulong to void
+  p = get cc_obj_len 0
+  cc_ens_obj add p 4
+  put cc_obj p uchar and v 255
+  put cc_obj add p 1 uchar and shr v 8 255
+  put cc_obj add p 2 uchar and shr v 16 255
+  put cc_obj add p 3 uchar and shr v 24 255
+  put cc_obj_len 0 add p 4
+end
+
+fn cc_obj_u64 v ulong to void
+  p = get cc_obj_len 0
+  cc_ens_obj add p 8
+  for i ulong 8 bound 8
+    put cc_obj add p i uchar and shr v mul i 8 255
+  end
+  put cc_obj_len 0 add p 8
+end
+
+fn cc_obj_patch32 off ulong v ulong to void
+  put cc_obj off uchar and v 255
+  put cc_obj add off 1 uchar and shr v 8 255
+  put cc_obj add off 2 uchar and shr v 16 255
+  put cc_obj add off 3 uchar and shr v 24 255
+end
+
+fn cc_obj_patch64 off ulong v ulong to void
+  for i ulong 8 bound 8
+    put cc_obj add off i uchar and shr v mul i 8 255
+  end
+end
+
+fn cc_obj_zero n ulong to void
+  p = get cc_obj_len 0
+  cc_ens_obj add p n
+  for i ulong n bound 1048576
+    put cc_obj add p i 0
+  end
+  put cc_obj_len 0 add p n
+end
+
+fn cc_obj_str s view uchar * to void
+  n = len s
+  p = get cc_obj_len 0
+  cc_ens_obj add p n
+  for i ulong n bound 1048576
+    put cc_obj add p i get s i
+  end
+  put cc_obj_len 0 add p n
+end
+
+fn cc_obj_align a ulong to void
+  remv = rem get cc_obj_len 0 a
+  if ne remv 0
+    cc_obj_zero sub a remv
+  end
+end
+
+fn cc_eq_slice buf view uchar * off ulong n ulong t view uchar * to bool
+  if ne n len t
+    ret false
+  end
+  for i ulong n bound 65536
+    if ne get buf add off i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn cc_starts_with buf view uchar * off ulong n ulong t view uchar * to bool
+  tn = len t
+  if lt n tn
+    ret false
+  end
+  for i ulong tn bound 65536
+    if ne get buf add off i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn cc_write_out_obj to int
+  c_fd = fopen cc_out_path 0 get cc_out_plen 0 577 420
+  if lt c_fd 0
+    ret 1
+  end
+  c_n = get cc_obj_len 0
+  c_pos = ulong 0
+  while lt c_pos c_n bound 1000000
+    c_wn = write int c_fd cc_obj c_pos sub c_n c_pos
+    if le c_wn 0
+      c_cr = fclose int c_fd
+      ret 1
+    end
+    c_pos = add c_pos ulong c_wn
+  end
+  if ne fclose int c_fd 0
+    ret 1
+  end
+  ret 0
+end
+
+fn cc_b2u c_b bool to ulong
+  if c_b
+    ret 1
+  end
+  ret 0
+end
