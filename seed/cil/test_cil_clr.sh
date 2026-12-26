@@ -16,9 +16,15 @@ fi
 WIRED=0
 MONO_BIN="${MONO_BIN:-}"
 
-for arg in "$@"; do
+while [ "$#" -gt 0 ]; do
+  arg=$1
+  shift
   case "$arg" in
     --wired) WIRED=1 ;;
+    --mono)
+      [ "$#" -gt 0 ] || { echo "FAIL: missing Mono executable" >&2; exit 2; }
+      MONO_BIN=$1
+      shift ;;
     --mono=*) MONO_BIN="${arg#--mono=}" ;;
     --*) ;;
     *) OMC="$arg" ;;
