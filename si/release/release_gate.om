@@ -200,7 +200,11 @@ text rg_r_cit "citation_cff"
 text rg_e_miss "missing_or_unreadable"
 text rg_e_key "missing_key"
 text rg_e_sha "sha256_mismatch"
-text rg_legacy_id "LicenseRef-SRCL-"
+note This gate is itself an embedded app. Assemble the exact 16-byte
+note search pattern at runtime so its source cannot match its own test.
+text rg_id_prefix "LicenseRef-"
+text rg_id_family "SRCL-"
+global rg_legacy_id uchar 16
 text rg_e_license "legacy_license_in_compiler"
 text rg_e_sz "size_mismatch"
 text rg_e_big "file_too_large"
@@ -950,6 +954,12 @@ fn rg_check_artifact chk view uchar * rel view uchar * hidx ulong bidx ulong to 
   nu = ulong n
   note Embedded application sources are distributed verbatim. A matching
   note digest can still attest to a compiler carrying a stale license.
+  for i ulong len rg_id_prefix
+    put rg_legacy_id i get rg_id_prefix i
+  end
+  for j ulong len rg_id_family
+    put rg_legacy_id add len rg_id_prefix j get rg_id_family j
+  end
   if rg_has_ci sh_dat rg_legacy_id nu
     rg_fail_msg chk rg_e_license
     ret

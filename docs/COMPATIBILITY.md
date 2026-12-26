@@ -10,13 +10,13 @@ This document states what `omc` supports, how programs enter execution, which mo
 
 ## 1. Source Modes vs. Internal Modes (`--mode`)
 
-`omc` accepts **20 built-in `--mode` names** plus `--mode custom` (which requires `--lang-spec <spec.tsv>`). Those modes fall into two distinct groups:
+`omc` accepts **22 built-in `--mode` names** plus `--mode custom` (which requires `--lang-spec <spec.tsv>`). Those modes fall into two distinct groups:
 
-### 8 External Source Language Modes (`omc --print-langs`)
+### 10 External Source Language Modes (`omc --print-langs`)
 
-These 8 modes lower external source languages through the UNCOL front end (`seed/uncol/uncol_front.om`) into typed OM-2 and canonical `OSC1IR`:
+These 10 modes lower external source languages through the UNCOL front end (`seed/uncol/uncol_front.om`) into typed OM-2 and canonical `OSC1IR`:
 
-| Mode | Block Style | Comments | Type Model in `omc` 2.0.1 | Reference Oracle |
+| Mode | Block Style | Comments | Type model | Reference Oracle |
 | --- | --- | --- | --- | --- |
 | `c` | braces (`{}`) | `//`, `/* */` | Explicit fixed-width signed/unsigned integers (`unsigned char`, `signed char`, `int8_t`..`uint64_t`, `short`, `int`, `long`, `typedef` aliases); truncating `/` and `%` | GCC |
 | `python` | indentation | `#` | Signed 64-bit integers with Python floor `//` and floor `%`, wide shifts (`<<`, `>>` including counts >= 64), chained comparisons, true `not` precedence | CPython |
@@ -26,6 +26,8 @@ These 8 modes lower external source languages through the UNCOL front end (`seed
 | `js` | braces (`{}`) | `//`, `/* */` | IEEE-754 `binary64` (`f64`) `Number` arithmetic everywhere (including `2^53` rounding, fractional `/`, `Infinity`/`NaN`/`-0.0`), `ToInt32`/`ToUint32` + `count & 31` for bitwise/shifts, strict `===`/`!==` distinguishing `Boolean` vs `Number`, `const`/duplicate-`let` validation | Node.js |
 | `cuda` | braces (`{}`) | `//`, `/* */` | `__device__` scalar integer functions + parsed-AST `__global__` elementwise vector kernels (`vecadd`, `vecadd_un`, `vecsub`, `vecmul`, `vecrev`, 5-param `axpy`) lowering to SM121 SASS / `--cubin` and SPIR-V | `nvcc` / CPU parity |
 | `lean` | equational (`def`/`theorem`) | `--` | Bounded integer `def` functions and equational `theorem` declarations (`rfl`, `simp`, `omega`) lowered to zero-axiom Evidentia `OMEV02` `.evp` via `--emit-evp` | Evidentia `OMEV02` kernel |
+| `csharp` | braces | `//` | Bounded C# subset | [C# and F# gate](../seed/uncol/test_uncol_fsharp_csharp.sh) |
+| `fsharp` | indentation | `//` | Bounded F# subset | [C# and F# gate](../seed/uncol/test_uncol_fsharp_csharp.sh) |
 
 Runtime-defined external modes can also be loaded via `--lang-spec <spec.tsv>` (22-column TSV, such as `examples/uncol/lua.lang.tsv` and `examples/uncol/swift.lang.tsv`).
 
@@ -43,7 +45,7 @@ Any unlisted mode name (for example `--mode c++` or `--mode cpp`) is rejected im
 
 ## 2. Entry Points: Dialect Integer `main` vs. Standard Executables
 
-UNCOL standalone executable builds use a uniform integer-returning `main` contract across all 8 external modes. **This differs from standard Rust, Go, and Zig executable conventions:**
+UNCOL standalone executable builds use a uniform integer-returning `main` contract across the original 8 external modes. **This differs from standard Rust, Go, and Zig executable conventions:**
 
 | Mode | Required Standalone Executable Entry Point in `omc` | Standard Language Convention (NOT Accepted as Standalone Entry) |
 | --- | --- | --- |
@@ -55,6 +57,8 @@ UNCOL standalone executable builds use a uniform integer-returning `main` contra
 | `js` | `function main() { ... return <number>; }` | Top-level script evaluation / `process.exit` |
 | `cuda` | `__device__` helper + `int main(void)` (CPU/IR/WASM), or `__global__ void <name>(...)` (SM121/SPIR-V device kernel) | Full CUDA host launcher runtime calls (`cudaMalloc`, `<<<grid, block>>>`) |
 | `lean` | `def main : Int := ...` (or `theorem ...` for `--emit-evp`) | Standard `def main : IO Unit` |
+| `csharp` | braces | `//` | Bounded C# subset | [C# and F# gate](../seed/uncol/test_uncol_fsharp_csharp.sh) |
+| `fsharp` | indentation | `//` | Bounded F# subset | [C# and F# gate](../seed/uncol/test_uncol_fsharp_csharp.sh) |
 
 **Important notes on entry points and observable return values:**
 - **Rust unit `fn main()` is rejected fail-closed**, rather than silently returning 0 or miscompiling.
@@ -75,7 +79,7 @@ Short-circuit conditions skip checked arithmetic on an unused branch. For exampl
 
 In the scalar C, Python, Rust, Go, Zig, JavaScript and Lean frontends, an identifier like `add` can name a function, parameter or local where the source language permits it. UNCOL gives it a distinct OM-2 name when necessary. A declared function takes precedence over a cast with the same spelling. Calling a scalar binding is rejected. Existing restrictions on unsafe operations still apply.
 
-- **All 8 external modes:** Scalar integer arithmetic (`+`, `-`, `*`, `/`, `%`, bitwise `&`, `|`, `^`, `~`, shifts), comparisons, boolean logic, `if`/`else` (and Python `elif`), `while` / `for` loops, nested lexical block scoping, local variable declarations, mutability checks, multi-function modules, direct recursion, forward calls (including C function prototypes), and mutual recursion.
+- **Original 8 external modes:** Scalar integer arithmetic (`+`, `-`, `*`, `/`, `%`, bitwise `&`, `|`, `^`, `~`, shifts), comparisons, boolean logic, `if`/`else` (and Python `elif`), `while` / `for` loops, nested lexical block scoping, local variable declarations, mutability checks, multi-function modules, direct recursion, forward calls (including C function prototypes), and mutual recursion.
 - **C (`--mode c`):** Fixed-width integer types (`unsigned char`, `signed char`, `short`, `int`, `long`, `int8_t`..`uint64_t`), `typedef` integer aliases, explicit casts with modulo wraparound for unsigned narrow types (`unsigned char` modulo 256), C11 truncating signed `/` and `%`, `const` local immutability, function prototypes (`int g(int x);`).
   - Write octal integers with a leading zero (`077`). Hexadecimal (`0xff`) and the binary extension (`0b11`) are supported. C mode rejects underscores in numbers, `0o` prefixes and suffixes such as `u32`.
   - A `u` or `U` can precede or follow `l`, `L`, `ll` or `LL`. Both letters in `ll` or `LL` must have the same case. Decimal integers without `u` or `U` must fit the signed 64-bit range. Use `18446744073709551615ULL` or `0xffffffffffffffff` for the largest unsigned value.
@@ -142,16 +146,16 @@ The [Go reference tests](../seed/uncol/test_rv64_go_gaps.sh) compare supported p
 
 ## 5. Compiler targets and verification scope
 
-Omega 2.0.3 has **17 canonical target names** plus the aliases `xe`, `spv` and `amd-gfx942`. The source candidate adds [`gfx1201`](../gpu/amd/gfx1201/README.md) and its alias `amd-gfx1201`. See the [GPU roadmap](GPU-ROADMAP.md) for qualification plans. Targets that cannot preserve a construct fail closed with a source-located construct and target diagnostic.
+Omega 2.1.0 recognizes 19 target names. Target selection is separate from execution on a physical device.
 
 | # | Target Name (Aliases) | Output Artifact | Tested Input Modes | Verification Level (Generation vs. Execution) |
 | --- | --- | --- | --- | --- |
-| 1 | `a64linux` | Linux AArch64 static ELF64 | OM-1/OM-2/OMi, all 8 UNCOL modes, `--lang-spec`, [built-in apps](#built-in-applications) | Native Linux AArch64 compiler and selected host selftests on DGX Spark. Device execution requires a separate check. |
-| 2 | `x86linux` | Linux x86-64 / WSL 2 static ELF64 | OM-1/OM-2/OMi, all 8 UNCOL modes, `--lang-spec`, [built-in apps](#built-in-applications) | Native x86-64 in historical GitLab CI. The source candidate uses `qemu-x86_64` on Spark. Native x86-64 **Unverified** for this candidate (`NOT_RUN`). |
-| 3 | `a64macos` | Apple Silicon arm64 Mach-O (`LC_CODE_SIGNATURE`) | OM-1/OM-2/OMi, portable UNCOL and [built-in apps](#built-in-applications) | Native Apple Silicon self-host and host tests. Check signatures with `codesign --verify --strict` and run the 18 checks in [gate-macos-lib.sh](../seed/omc/gate-macos-lib.sh). |
+| 1 | `a64linux` | Linux AArch64 static ELF64 | OM-1/OM-2/OMi, the original 8 UNCOL modes, `--lang-spec`, [built-in apps](#built-in-applications) | Native Linux AArch64 compiler and selected host selftests on DGX Spark. Device execution requires a separate check. |
+| 2 | `x86linux` | Linux x86-64 / WSL 2 static ELF64 | OM-1/OM-2/OMi, the original 8 UNCOL modes, `--lang-spec`, [built-in apps](#built-in-applications) | Native x86-64 in historical GitLab CI. The source candidate uses `qemu-x86_64` on Spark. Native x86-64 **Unverified** for this candidate (`NOT_RUN`). |
+| 3 | `a64macos` | Apple Silicon arm64 Mach-O (`LC_CODE_SIGNATURE`) | OM-1/OM-2/OMi, portable UNCOL and [built-in apps](#built-in-applications) | Native Apple Silicon qualification is pending. Check signatures with `codesign --verify --strict` and run the 18 checks in [gate-macos-lib.sh](../seed/omc/gate-macos-lib.sh). |
 | 4 | `a64efi` | AArch64 PE32+ UEFI Application | OM-2 EFI programs (`aienux/` UEFI probes) | **Generation + PE32+ header audit** (`HOST_VERIFIED`) + optional QEMU (`EMULATOR_VERIFIED`); **physical silicon UEFI boot `NOT_RUN`** |
 | 5 | `x86efi` | x86-64 PE32+ UEFI Application | OM-2 EFI programs (`m2_efi_seed_check.om`) | **Generation + PE32+ header audit** (`HOST_VERIFIED`) + optional OVMF (`EMULATOR_VERIFIED`); **physical x86 UEFI boot `NOT_RUN`** |
-| 6 | `wasm` | WebAssembly binary (`.wasm`) | OM-2/IR + all 8 UNCOL modes (including recursion, wide loops, and JS `f64` via OSC IR v7) | **Generation + `WebAssembly.validate` + execution verified** via Node.js on Linux |
+| 6 | `wasm` | WebAssembly binary (`.wasm`) | OM-2/IR + the original 8 UNCOL modes (including recursion, wide loops, and JS `f64` via OSC IR v7) | **Generation + `WebAssembly.validate` + execution verified** via Node.js on Linux |
 | 7 | `stablehlo` | StableHLO / MLIR text | Acyclic OM-2/OIR/UNCOL integer & v7 float modules (recursion refused fail-closed) | **Generation + syntax/round-trip audit** (`HOST_VERIFIED`); external XLA hardware execution `NOT_RUN` |
 | 8 | `nki` | AWS Neuron Kernel Interface IR | Acyclic v1 integer OM-2/OIR modules (recursion and v7 float refused fail-closed) | **Generation audit only** (`HOST_VERIFIED`); Trainium/Inferentia silicon execution `NOT_RUN` |
 | 9 | `rv64` | RISC-V 64-bit Linux ELF | [Scalar source](../seed/rv64/README.md#compiling-rv64-linux-programs) with recursion and fixed arrays. Public OSC1IR accepts v1 integers and a scalar v7 floating-point subset. Floating operations require F/D. | `rv64-sim` and `qemu-riscv64` execution (`EMULATOR_VERIFIED`, `SIMULATOR_VERIFIED`). Physical RV64 silicon `NOT_RUN`. |
@@ -163,7 +167,8 @@ Omega 2.0.3 has **17 canonical target names** plus the aliases `xe`, `spv` and `
 | 15 | `wgsl` | WebGPU Shading Language text | Tile / portable compute kernels | **Generation audit only** (`HOST_VERIFIED`); browser/GPU WebGPU execution `NOT_RUN` |
 | 16 | `gfx942` (`amd-gfx942`) | AMD CDNA3 ISA | Tile / AMD KFD kernels | **Generation audit only** in 2.0.3 (`HOST_VERIFIED`); physical MI300X/MI325X silicon `NOT_RUN` (`BLOCKED_HARDWARE`) |
 | 17 | `tile-a64` | AArch64 CPU Tile lowering | Tile kernels | **Generation + host audit** (`HOST_VERIFIED`) |
-| 18 | `gfx1201` (`amd-gfx1201`) | AMD RDNA 4 Wave32 HSACO v5 | ISA table, built-in `--op` or mixed kernel | Source candidate only. Host code generation and replay. Physical R9700 **Unverified** (`NOT_RUN`) |
+| 18 | `gfx1201` (`amd-gfx1201`) | AMD RDNA 4 Wave32 HSACO v5 | ISA table, built-in `--op` or mixed kernel | Code generation only. Host code generation and replay. Physical R9700 **Unverified** (`NOT_RUN`) |
+| 19 | `cil` | Common Intermediate Language | Supported UNCOL subsets | [CIL and CLR checks](../seed/uncol/test_uncol_fsharp_csharp.sh) |
 
 For the Radeon AI PRO R9700, see the [native gfx1201 compiler and device checks](../gpu/amd/gfx1201/README.md) and the [GPU roadmap](GPU-ROADMAP.md). Physical R9700 execution is **NOT_RUN**. The Linux `amd-rdna selftest` checks host behavior only.
 
@@ -171,15 +176,7 @@ For the Radeon AI PRO R9700, see the [native gfx1201 compiler and device checks]
 
 Run `omc --build-app list` to see the catalogue in your compiler. Pass `--target` explicitly, including on a Mac. For example, `omc --build-app gpu-prof --target a64macos --out gpu-prof` produces a Mach-O executable. An omitted target can produce a Linux ELF file on the same host.
 
-The 2.0.3 compiler embeds 34 apps. The source candidate adds `amd-rdna` for a total of 35. These counts describe the expected **executable generation** checks. Record the host and target in each receipt. Device access and hardware qualification require separate checks.
-
-| Target | 2.0.3 builds | Candidate builds | Expected candidate refusals |
-| --- | --- | --- | --- |
-| `a64linux` | 34 of 34 | 35 of 35 | None |
-| `x86linux` | 31 of 34 | 32 of 35 | `spark-vfio-boot`, `spark-vfio-compute` and `spark-vfio-probe` return 25. |
-| `a64macos` | 18 of 34 | 19 of 35 | `gpu-omtrace`, `gpu-tilelab` and `amd-rdna` return 2. The other 13 unsupported apps, including `diffusion-cpu`, return 25. |
-
-The Mac builds in 2.0.3 are `bridge-native`, `bridge-shlib`, `bridge-toc`, `gpu-dagsim`, `gpu-prof`, `libcublas-emit`, `libcublaslt-emit`, `libcuda-emit`, `libcudart-emit`, `omav-tool`, `ommp-morph`, `oxir-check`, `pjrt-x86-emit`, `rv64-sim`, `spark-iort-audit`, `spark-iort-patch`, `spirv-run` and `spirv-val`. The candidate also builds `multi-vendor-qual` on Apple Silicon. Use `--root` to check a synthetic Linux device tree. Both `gpu-omtrace` and `gpu-tilelab` require Linux process calls.
+Omega 2.1.0 embeds 95 applications. The [M8 application matrix](../seed/omc/gate-uni-m8.sh) lists the expected result for every app on each host. The gate checks both successful builds and explicit refusals from an empty directory.
 
 The candidate's `gpu-dagsim eval FILE` runs the offline Omega scheduler. Use `--asof YYYY-MM-DD` to replay a calibration on a specific date. Otherwise the resolver uses the host clock. A refused schedule exits 1 and omits timing estimates. Invalid arguments or input files exit 2.
 

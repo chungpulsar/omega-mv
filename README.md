@@ -1,20 +1,20 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# Omega (`omega-mv`, v2.0.3)
+# Omega 2.1 (v2.1.0 release candidate)
 
 Omega is an independent, self-hosted computing stack built from a 408-byte AArch64 seed (and a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It brings together one compact compiler (`omc`), native CPU and GPU code generation, hardware drivers, verification tools, and the AienOS operating system layer in a single inspectable repository.
 
 Omega is designed for quiet technical independence: a clear, self-contained foundation that anyone can verify from first byte to final binary and carry forward on their own hardware.
 
-[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.0.3)](docs/releases/v2.0.3.md) · [Compatibility](docs/COMPATIBILITY.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
+[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.1.0)](docs/releases/v2.1.0.md) · [Compatibility](docs/COMPATIBILITY.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
 
 ---
 
 ## Overview
 
-`omc` (`v2.0.3`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` and runtime `--lang-spec <spec.tsv>`), directly to 17 CPU, Web, ML, and GPU targets (`--target`, `--print-chips`), with 34 built-in tools and driver utilities (`--build-app`).
+`omc` (`v2.1.0`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` and runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 95 built-in applications (`--build-app`).
 
-- **Seeded bootstrap:** Cold-bootstraps from `seed/rung0/seed0.hex` (408 bytes on Linux AArch64) or `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes on Linux x86-64) through four minimal stages to a bit-exact self-hosted fixpoint in ~2.8 s on DGX Spark Grace CPU.
+- **Seeded bootstrap:** Cold-bootstraps from `seed/rung0/seed0.hex` (408 bytes on Linux AArch64) or `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes on Linux x86-64) through four minimal stages to a bit-exact self-hosted fixpoint on Linux AArch64.
 - **Direct Blackwell GB10 execution:** Compiles host CPU machine code, 128-bit SM121 SASS, compile-time address-WAR and latency checks, and GPU submission into a single static ELF binary. Mode A (`driver spark`) runs on stock DGX Spark Ubuntu through the GSP; opt-in Mode B (`--build-app spark-vfio-*`) drives the GSP over Linux VFIO and ARM SMMUv3 using an in-memory early-initrd ACPI IORT patch.
 - **Standalone MIT compiler distribution:** A standalone MIT-licensed compiler mirror is published at [drakestapleton/omega-compiler](https://github.com/drakestapleton/omega-compiler) with its own build checksums.
 
@@ -22,13 +22,22 @@ See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for tested syntax, entry poin
 
 ---
 
-## Quick Start (`v2.0.3`)
+## Quick Start (`v2.1.0`)
 
 Before publication, require a live pass on **each** of Linux ARM64, Apple Silicon macOS, Linux x86-64 and an NVIDIA GPU. The [release instructions](si/release/README.md) explain how each runner records its result and how the publication job checks all four.
 
 ### 1. Monorepo reference binaries (`si/release/CURRENT.tsv`)
 
-See the [release manifest](si/release/CURRENT.tsv) for the shipped compilers and their hashes. On `next`, use `build/next-omc --build-app list` to inspect the local candidate.
+Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](docs/PROMPT-KIT.md) and [handbook](docs/handbook/README.md) describe the compiler and its checks.
+
+| File | Target | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `seed/out/omc` | Linux AArch64 ELF64 | `12,293,492` B (`11.72 MiB`) | `545749b95d63e22c8076e10698b3dc9d69519de10b3e6e7d46b060e8a9df231b` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,565,792` B (`11.98 MiB`) | `e255fa8cf0e57adeeab369ca48f97d121b0acc8090b2e99b8fdb3e8e0c102f93` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,805,405` B (`13.17 MiB`) | `bf1d031007e698677c8f082fe79da1cf2cde0200843af8096ee116230392afa7` |
+| `seed/omc/omc.om` | Rung-5 compiler source | `924,879` B (`0.88 MiB`) | `ea49c3cfd0848325e09799903ecaa7d11c3348b50a9a573c5494424474ce0d80` |
+
+The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
 
 ### 2. Compile and run a first program
 
@@ -90,14 +99,16 @@ mkdir -p /tmp/omc-empty && cp "$OMC" /tmp/omc-empty/omc && cd /tmp/omc-empty
 | `gpu/` | Tile compiler, SM121/SM103/SM90 SASS emitters, DGX Spark Mode A/B GSP drivers (`gpu/spark/`), AMD KFD (`gfx942`), Intel Xe, and SPIR-V/WGSL backends. |
 | `core/` | Runtime libraries, Evidentia `OMEV02` proof kernel, physics engine (`core/physis/`), and studio tooling. |
 | `apps/` | Native applications including `apps/omega-diffusion/` (SDXL, HyperLoRA, LTX-2.3 video, BigVGAN v2 audio), `apps/om-route/`, and `apps/omega-playground/`. |
-| `aienux/` | Bare-metal and userspace OS layer for AienOS, including the Spark UEFI boot image builder (`mk_qemu_disk.om`) and supervisor. |
+| `aienux/` | Firmware and userspace OS layer for AienOS, including the Spark UEFI boot image builder (`mk_qemu_disk.om`) and supervisor. |
 | `si/` | Developer CLI (`si/harness/om/`), `omega-inspector`, release manifests (`si/release/`), and documentation. |
 | `bench/` | AIEN Crucible v1/v2 and sorting/search benchmark suites. |
 | `docs/` | Architecture guides, handbook, compatibility matrix, release notes, and immutable evidence receipts. |
 
 ---
 
-## Measured Performance and Hardware Runs
+## Earlier performance and hardware runs
+
+These measurements predate the 2.1.0 candidate.
 
 All numbers below are recorded directly from physical hardware runs with linked receipts.
 
@@ -128,11 +139,11 @@ Measured with runtime bounds checks enabled on every run ([bench/aien_crucible/R
 
 ## Independent Verification
 
-Run the release checks below in a disposable checkout of the matching release. The cold bootstrap replaces compiler binaries. On `next`, keep the shipped files intact and run `sh seed/omc/verify-compiler.sh "$PWD/build/next-omc"` after building the local candidate.
+Run the release checks below in a disposable checkout of the matching release. The cold bootstrap replaces compiler binaries.
 
 ```sh
-# 1. Verify shipped compiler binaries and v2.0.3 release manifest
-sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.0.3/SHA256SUMS.txt
+# 1. Verify candidate compiler binaries and v2.1.0 release manifest
+sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt
 
 # 2. Cold-bootstrap the compiler from the 408-byte seed (Linux ARM64)
 sh seed/omega-from-seed.sh
@@ -152,7 +163,7 @@ sh seed/qualification/om2/every.sh
 - **Physical USB `SPARK.EFI` console boot:** `aienux/spark/` QEMU and `mk_qemu_disk.om` checks are `HOST_AND_QEMU_VERIFIED`; physical Spark USB boot remains `NOT_RUN` (zero UEFI NVRAM or SPI flash writes).
 - **Calibrated inline wattmeter sweep:** Spark GB10 wall power uses 10 W-quantized host UPS readings (`calibration=UNKNOWN`); an idle-host calibrated sweep remains `NOT_RUN`.
 - **Additional GPU hardware and native Windows host:** `H200`, `B200`, `MI325X`, `H100`, `Intel Xe`, and `sm_61` v2.0 reruns and a native Windows `.exe` host binary remain `NOT_RUN` (Windows runs `omc-x86_64` inside WSL 2).
-- **Release history and citations:** Release notes live in [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
+- **Release history and citations:** Release notes live in [v2.1.0](docs/releases/v2.1.0.md), [v2.0.4](docs/releases/v2.0.4.md), [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
 
 ---
 

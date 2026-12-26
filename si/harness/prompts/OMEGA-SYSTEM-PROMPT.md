@@ -1,24 +1,24 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# Omega 2.0.4 System Prompt Pack
+# Omega 2.1.0 System Prompt Pack
 
-Drop this prompt into any coding agent session working on Pure Seeded Omega (`.om`) or using Omega 2.0: The Realized UNCOL (`omc`). It matches `si/release/CURRENT.tsv` and is checked on matching branches (`main`, `feat/*`, `ci/submit-*`), merge requests, and `v*.*.*` tags (non-scheduled) by the blocking `release-governance-gate` GitLab CI job.
+Drop this prompt into any coding agent session working on Pure Seeded Omega (`.om`) or using Omega 2.1 (`omc`). It matches `si/release/CURRENT.tsv` and is checked on matching branches (`main`, `feat/*`, `ci/submit-*`), merge requests, and `v*.*.*` tags (non-scheduled) by the blocking `release-governance-gate` GitLab CI job.
 
-## Compiler Identity (Omega 2.0.4, `v2.0.4`)
+## Compiler Identity (Omega 2.1.0, `v2.1.0`)
 
-- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.0.4.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.0.4/SHA256SUMS.txt`).
+- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `7,505,944 B`): `9f4b27ad09d5f7016b11beb22a0517377d06ab81f6bdfc233c1df297c75a2af7`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `7,711,264 B`): `cf173afa44c843458ad34418be2e700780268edf49b948e2fc10f33133e9e645`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `8,791,419 B`): `fea6e96eea8d836bc78aaab57445cdaf710821b5d146b59b9cd976ee95e861d8`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `897,454 B`): `e4a1631cd390222ec963aa38b1b2b05c6601b34bab7c006a095e2ec2ca401e6a`
+  - `seed/out/omc` (Linux ARM64, `12,293,492 B`): `545749b95d63e22c8076e10698b3dc9d69519de10b3e6e7d46b060e8a9df231b`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `12,565,792 B`): `e255fa8cf0e57adeeab369ca48f97d121b0acc8090b2e99b8fdb3e8e0c102f93`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,805,405 B`): `bf1d031007e698677c8f082fe79da1cf2cde0200843af8096ee116230392afa7`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `924,879 B`): `ea49c3cfd0848325e09799903ecaa7d11c3348b50a9a573c5494424474ce0d80`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
-## Omega 2.0 UNCOL & DGX Spark GB10 Capabilities
+## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities
 
-- **20 built-in front ends + runtime `--lang-spec <tsv>`:** `--mode <c|python|rust|go|zig|js|cuda|lean|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|auto>`, `--print-langs`, `--emit-om2`, `--emit-ir`, `--emit-evp`, `--sem-id` (11-way identical `OSC1IR` and SHA-256 `SEMANTIC_ID`; parsed-AST CUDA `__global__` to SM121 SASS/cubin, WGSL, SPIR-V, and WASM; Lean 4 `theorem` to zero-axiom Evidentia `.evp`).
-- **17 hardware targets + embedded `chips.tsv`:** `--target <a64linux|x86linux|a64macos|a64efi|x86efi|rv64|wasm|wgsl|spirv|stablehlo|nki|sm90|sm103|sm121|gfx942|intel-xe|tile-a64>`, `--print-chips`, `--chips <tsv>`.
-- **8 single-file GPU drivers & built-in GPU toolkit:** `driver spark[-nvrm|-blas|-dnn|-math|-all]`, `driver amd-kfd`, `driver intel-xe`, `kernel <name> target sm121 chip sm121 ... end`, `--disasm sm121 [--pairs]`, `--cubin [--fn NAME]`, `--inspect-cubin`, `--gpu-doctor`, and 34 empty-directory `--build-app <name|list>` native apps. See `docs/SPARK-GPU-DRIVER.md`.
+- **22 built-in front ends + runtime `--lang-spec <tsv>`:** `--mode <c|python|rust|go|zig|js|cuda|lean|csharp|fsharp|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|auto>`, `--print-langs`, `--emit-om2`, `--emit-ir`, `--emit-evp`, `--sem-id` (11-way identical `OSC1IR` and SHA-256 `SEMANTIC_ID`; parsed-AST CUDA `__global__` to SM121 SASS/cubin, WGSL, SPIR-V, and WASM; Lean 4 `theorem` to zero-axiom Evidentia `.evp`).
+- **19 compiler targets + embedded `chips.tsv`:** `--target <a64linux|x86linux|a64macos|a64efi|x86efi|rv64|wasm|wgsl|spirv|stablehlo|nki|sm90|sm103|sm121|gfx942|gfx1201|intel-xe|tile-a64|cil>`, `--print-chips`, `--chips <tsv>`.
+- **10 single-file drivers & built-in GPU toolkit:** `driver spark[-nvrm|-blas|-dnn|-math|-all]`, `driver amd-kfd`, `driver intel-xe`, `driver memlend`, `driver hailo`, `kernel <name> target sm121 chip sm121 ... end`, `--disasm sm121 [--pairs]`, `--cubin [--fn NAME]`, `--inspect-cubin`, `--gpu-doctor`, and 95 empty-directory `--build-app <name|list>` native apps. See `docs/SPARK-GPU-DRIVER.md`.
 
 ## Three Native Targets
 
@@ -70,7 +70,7 @@ Always run the Pure-OM-2 release governance gate before submitting a release or 
 
 ```sh
 sh si/release/test_release_gate.sh
-sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.0.4/SHA256SUMS.txt
+sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt
 ```
 
 The GitLab CI job `release-governance-gate` checks the release metadata. Before publication require `sh si/release/test_release_gate.sh --publish` with fresh passes on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU. See `si/release/README.md`.
