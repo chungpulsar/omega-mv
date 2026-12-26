@@ -1,0 +1,2810 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 Blackwell GB10 SM121 SASS emitter for Dory 2.0 4B NVFP4.
+note Composes after om/encoder/bw_enc_sm121.om. Emits 15 64-reg (R0..R61) kernels:
+note   0 d2_nvfp4_gemv        1 d2_mxfp8_gemv        2 d2_bf16_gemv
+note   3 d2_rmsnorm           4 d2_film_mod          5 d2_elem_mul
+note   6 d2_res_gate_add      7 d2_relu2             8 d2_state_update_exit
+note   9 d2_kv_store         10 d2_gqa_attn         11 d2_gdp_conv1d
+note  12 d2_gdp_step         13 d2_gdp_gated_norm   14 d2_copy_vec
+
+const D2Z ulong 255
+global d2fPc ulong 1
+global d2fGuard ulong 1
+global d2fBuf ulong 8192
+global d2fMutNibble uchar 1
+global d2fMutGdpScale uchar 1
+global d2fMutWarHaz uchar 1
+global d2fMutPrefillPos uchar 1
+global d2fMutPrefillYStride uchar 1
+
+fn d2fCw st ulong wb ulong rbar ulong wt ulong yld ulong to ulong
+a = or shl st 9 shl yld 13
+b = or shl wb 14 shl rbar 17
+ret or or a b shl wt 20
+end
+
+fn d2fCwA0 to ulong
+ret d2fCw 1 7 7 0 0
+end
+fn d2fCwA1 to ulong
+ret d2fCw 2 7 7 0 0
+end
+fn d2fCwA4 to ulong
+ret d2fCw 6 7 7 0 0
+end
+fn d2fCwCmp to ulong
+ret d2fCw 14 7 7 0 0
+end
+fn d2fCwLd to ulong
+ret d2fCw 2 0 1 0 1
+end
+fn d2fCwLdW1 to ulong
+ret d2fCw 2 0 1 2 1
+end
+fn d2fCwSt to ulong
+ret d2fCw 4 7 1 0 1
+end
+fn d2fCwW0 to ulong
+ret d2fCw 6 7 7 1 0
+end
+fn d2fCwW1 to ulong
+ret d2fCw 6 7 7 2 0
+end
+fn d2fCwWall to ulong
+ret d2fCw 6 7 7 7 0
+end
+fn d2fCwShfl to ulong
+ret d2fCw 4 0 7 0 1
+end
+fn d2fCwMufu to ulong
+ret d2fCw 4 0 7 0 1
+end
+fn d2fCwSafe to ulong
+ret d2fCw 6 7 7 7 0
+end
+
+fn d2fEmitRaw o edit ulong 16 atPc ulong to void
+w = new ulong 4 0
+put o 0 get o 0
+if ne get d2fGuard 0 0
+put o 9 1
+end
+if eq get d2fGuard 0 2
+put o 10 1
+end
+put d2fGuard 0 0
+if ne get o 2 D2Z
+put o 12 1
+end
+if ne get o 3 D2Z
+put o 13 1
+end
+if ne enc1 o w 0
+exit 3
+end
+base = mul atPc 4
+for i ulong 4
+put d2fBuf add base i get w i
+end
+end
+
+fn d2fIc op ulong dst ulong a ulong b ulong imm ulong ctrl ulong to void
+o = new ulong 16 0
+put o 0 op
+put o 1 dst
+put o 2 a
+put o 3 b
+put o 4 D2Z
+put o 5 4
+put o 6 and imm 0xffffffff
+put o 7 ctrl
+pc = get d2fPc 0
+d2fEmitRaw o pc
+put d2fPc 0 add pc 1
+end
+
+fn d2fIc4 op ulong dst ulong a ulong b ulong c ulong ctrl ulong to void
+o = new ulong 16 0
+put o 0 op
+put o 1 dst
+put o 2 a
+put o 3 b
+put o 4 c
+put o 5 4
+put o 6 0
+put o 7 ctrl
+pc = get d2fPc 0
+d2fEmitRaw o pc
+put d2fPc 0 add pc 1
+end
+
+fn d2fIcImm op ulong dst ulong a ulong c ulong imm ulong ctrl ulong to void
+o = new ulong 16 0
+put o 0 op
+put o 1 dst
+put o 2 a
+put o 3 D2Z
+put o 4 c
+put o 5 4
+put o 6 and imm 0xffffffff
+put o 7 ctrl
+pc = get d2fPc 0
+d2fEmitRaw o pc
+put d2fPc 0 add pc 1
+end
+
+fn d2fBraFwd gd ulong to ulong
+pos = get d2fPc 0
+put d2fGuard 0 gd
+d2fIc 46 D2Z D2Z D2Z 0 d2fCwA4
+ret pos
+end
+
+fn d2fPatch pos ulong gd ulong to void
+o = new ulong 16 0
+put o 0 46
+put o 1 D2Z
+put o 2 D2Z
+put o 3 D2Z
+put o 4 D2Z
+put o 5 4
+put o 6 and sub get d2fPc 0 pos 0xffffffff
+put o 7 d2fCwA4
+put d2fGuard 0 gd
+d2fEmitRaw o pos
+end
+
+fn d2fBssy to ulong
+pos = get d2fPc 0
+d2fIc 54 D2Z D2Z D2Z 2 d2fCwSafe
+ret pos
+end
+
+fn d2fBsync bpos ulong to void
+d2fIc 55 D2Z D2Z D2Z 0 d2fCwSafe
+o = new ulong 16 0
+put o 0 54
+put o 1 D2Z
+put o 2 D2Z
+put o 3 D2Z
+put o 4 D2Z
+put o 5 4
+put o 6 and sub get d2fPc 0 bpos 0xffffffff
+put o 7 d2fCwSafe
+d2fEmitRaw o bpos
+end
+
+fn d2fLit d ulong x ulong to void
+d2fIc 2 d D2Z D2Z x d2fCwA4
+end
+
+fn d2fNum d ulong x f32 to void
+d2fLit d ulong bitcast uint x
+end
+
+fn d2fMov d ulong s ulong to void
+d2fIc 14 d s D2Z 0 d2fCwA4
+end
+
+fn d2fIadd d ulong a ulong b ulong to void
+d2fIc 14 d a b 0 d2fCwA4
+end
+
+fn d2fMad d ulong a ulong s ulong c ulong to void
+d2fIcImm 8 d a c s d2fCwA4
+end
+
+fn d2fMadReg d ulong a ulong b ulong c ulong to void
+d2fIc4 8 d a b c d2fCwA4
+end
+
+fn d2fParam d ulong off ulong to void
+d2fIc 4 d D2Z D2Z add 896 off d2fCw 4 0 7 0 1
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+end
+
+fn d2fStart ptrs ulong to void
+d2fIc 7 4 D2Z D2Z 856 d2fCw 4 2 7 0 1
+for i ulong ptrs
+d2fIc 5 mul i 2 D2Z D2Z add 896 mul i 8 d2fCw 4 0 7 0 1
+end
+d2fIc 3 14 D2Z D2Z 33 d2fCw 4 0 7 0 1
+d2fIc 3 15 D2Z D2Z 37 d2fCw 4 0 7 0 1
+d2fIc 3 18 D2Z D2Z 38 d2fCw 4 0 7 0 1
+d2fIc 3 19 D2Z D2Z 39 d2fCw 4 0 7 0 1
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwWall
+end
+
+fn d2fBar to void
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwWall
+d2fIc 48 D2Z D2Z D2Z 0 d2fCwSafe
+end
+
+fn d2fWarpRedSum acc ulong tmp ulong startDelta ulong to void
+d = startDelta
+while ge d 1 bound 5
+d2fIc 42 tmp acc D2Z d d2fCwShfl
+d2fIc 30 acc acc tmp 0 d2fCwW0
+d = shr d 1
+end
+end
+
+fn d2fWarpBflySum acc ulong tmp ulong to void
+d = ulong 16
+while ge d 1 bound 5
+d2fIc 60 tmp acc D2Z d d2fCwShfl
+d2fIc 30 acc acc tmp 0 d2fCwW0
+d = shr d 1
+end
+end
+
+fn d2fExp d ulong a ulong l2e ulong to void
+d2fIc 32 d a l2e 0 d2fCwA4
+d2fIc 47 d d D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+end
+
+fn d2fSig d ulong a ulong nl2e ulong one ulong to void
+d2fExp d a nl2e
+d2fIc 30 d d one 0 d2fCwA4
+d2fIc 40 d d D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+end
+
+fn d2fDone to void
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwWall
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+pc = get d2fPc 0
+if lt pc 32
+while lt pc 32 bound 32
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwA0
+pc = get d2fPc 0
+end
+end
+while ne rem pc 8 0 bound 8
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwA0
+pc = get d2fPc 0
+end
+w = new ulong 4 0
+for i ulong pc bound 2048
+b = mul i 4
+for j ulong 4
+put w j get d2fBuf add b j
+end
+d2EmitWord w
+end
+end
+
+fn d2fLoadByteToSmem dst ulong basePtr ulong offReg ulong tmpA ulong tmpB ulong to void
+note Load single byte at basePtr[offReg] via aligned LDG.E + SHF.L + SHR imm 24 -> unsigned 0..255
+d2fLit tmpB 0xfffffffc
+d2fIc 51 tmpA offReg tmpB 0xc0 d2fCwA4
+d2fIcImm 9 16 tmpA basePtr 1 d2fCwW1
+d2fIc 11 dst 16 D2Z 0 d2fCwLd
+d2fIc 18 tmpA offReg D2Z 3 d2fCwA4
+d2fMad tmpA tmpA 8 D2Z
+note 24 - 8*(off & 3): compute 0xffffffff * (8*(off&3)) + 24
+d2fLit tmpB 24
+d2fIcImm 8 tmpA tmpA tmpB 0xffffffff d2fCwA4
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 52 dst dst tmpA D2Z d2fCwA4
+d2fIc 17 dst dst D2Z 24 d2fCwA4
+end
+
+fn d2fDecodeE8 dst ulong src ulong tmp ulong to void
+d2fLit tmp 23
+d2fIc4 52 dst src tmp D2Z d2fCwA4
+d2fLit tmp 1
+d2fIc 28 D2Z dst tmp 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 2 dst D2Z D2Z 0x00400000 d2fCwA4
+d2fLit tmp 255
+d2fIc 28 D2Z src tmp 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 2 dst D2Z D2Z 0 d2fCwA4
+end
+
+note =========================================================================
+note Slot 0: d2_nvfp4_gemv -- y = W_nvfp4 @ x * ws2 (+ optional bias)
+note Args: x(R0:1), W_u8(R2:3), sc(R4:5), lut(R6:7), y(R8:9), bias(R10:11),
+note       K(48), N(52), ws2_bits(56).
+note Grid: (ceil(N/16), 1, 1), Block: 256 (16 half-warps = 16 rows/CTA), SMEM: 1088.
+note =========================================================================
+fn d2fNvfp4Mac8 wReg ulong xBase ulong to void
+sw = ne get d2fMutNibble 0 0
+for b ulong 4
+loSh = mul b 8
+hiSh = add loSh 4
+sEven = loSh
+sOdd = hiSh
+if sw
+sEven = hiSh
+sOdd = loSh
+end
+if eq sEven 0
+d2fIc 18 52 wReg D2Z 15 d2fCwA4
+else
+d2fIc 17 52 wReg D2Z sEven d2fCwA4
+d2fIc 18 52 52 D2Z 15 d2fCwA4
+end
+if eq sOdd 0
+d2fIc 18 53 wReg D2Z 15 d2fCwA4
+else
+d2fIc 17 53 wReg D2Z sOdd d2fCwA4
+d2fIc 18 53 53 D2Z 15 d2fCwA4
+end
+d2fLit 54 1024
+d2fMad 52 52 4 54
+d2fMad 53 53 4 54
+d2fIc 49 54 52 D2Z 0 d2fCwLd
+d2fIc 49 55 53 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 33 50 54 add xBase mul b 2 50 d2fCwA4
+d2fIc4 33 50 55 add xBase add mul b 2 1 50 d2fCwA4
+end
+end
+
+fn d2fNvfp4Gemv to void
+d2fStart 6
+d2fParam 20 48
+d2fParam 21 52
+d2fParam 22 56
+note Load 256 FP8 LUT (tid 0..255) + 16 FP4 LUT (tid 0..15) into SMEM[0..1087]
+d2fIcImm 9 16 14 6 4 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fMad 53 14 4 D2Z
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 50 D2Z 53 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fLit 54 16
+bL = d2fBssy
+d2fIc 28 D2Z 14 54 0 d2fCwCmp
+skL = d2fBraFwd 1
+d2fLit 54 256
+d2fIadd 54 14 54
+d2fIcImm 9 16 54 6 4 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fMad 53 54 4 D2Z
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 50 D2Z 53 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skL 1
+d2fBsync bL
+d2fBar
+note row = ctaid.x * 16 + (tid >> 4) -> R23; lane16 = tid & 15 -> R24
+d2fIc 17 24 14 D2Z 4 d2fCwA4
+d2fMad 23 15 16 24
+d2fIc 18 24 14 D2Z 15 d2fCwA4
+note Exit early if row >= N (uniform across half-warp)
+d2fIc 28 D2Z 23 21 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+note kHalf = K >> 1 (R25), kSc = K >> 4 (R26), nIters = K >> 8 (R27)
+d2fIc 17 25 20 D2Z 1 d2fCwA4
+d2fIc 17 26 20 D2Z 4 d2fCwA4
+d2fIc 17 27 20 D2Z 8 d2fCwA4
+note W ptr: base + row*kHalf + lane16*8 -> R12:13 (use R58:59 temp)
+d2fMadReg 52 23 25 D2Z
+d2fMad 52 52 1 D2Z
+d2fMad 52 24 8 52
+d2fIcImm 9 56 52 2 1 d2fCwA4
+note Scale word addr: row*kSc + lane16 -> R54; byte shift = 24 - 8*(lane16 & 3) -> R30
+d2fMadReg 54 23 26 D2Z
+d2fIadd 54 54 24
+d2fLit 52 0xfffffffc
+d2fIc 51 53 54 52 0xc0 d2fCwA4
+d2fIcImm 9 58 53 4 1 d2fCwA4
+d2fIc 18 30 54 D2Z 3 d2fCwA4
+d2fMad 30 30 8 D2Z
+d2fLit 52 24
+d2fLit 53 0xffffffff
+d2fIc4 8 30 30 53 52 d2fCwA4
+note X base for lane16: x + lane16*16*4 -> R28:29
+d2fMad 52 24 64 D2Z
+d2fIcImm 9 28 52 0 1 d2fCwA4
+d2fNum 48 0.0f32
+d2fLit 31 0
+d2fLit 60 1
+mLp = get d2fPc 0
+d2fIc 56 32 56 D2Z 0 d2fCwLdW1
+d2fIc 11 34 58 D2Z 0 d2fCwLd
+if ne get d2fMutWarHaz 0 0
+d2fLit 58 12345
+end
+d2fIc 57 36 28 D2Z 0 d2fCwLd
+d2fIc 57 40 28 D2Z 16 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 52 34 34 30 D2Z d2fCwA4
+d2fIc 17 34 34 D2Z 24 d2fCwA4
+d2fMad 34 34 4 D2Z
+d2fIc 49 35 34 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 50 0.0f32
+d2fNvfp4Mac8 32 36
+d2fIc 57 36 28 D2Z 32 d2fCwLd
+d2fIc 57 40 28 D2Z 48 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNvfp4Mac8 33 36
+d2fIc4 33 48 50 35 48 d2fCwA4
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIcImm 9 56 60 56 128 d2fCwA4
+d2fIcImm 9 58 60 58 16 d2fCwA4
+d2fIcImm 9 28 60 28 1024 d2fCwA4
+d2fIadd 31 31 60
+d2fIc 28 D2Z 31 27 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mLp get d2fPc 0 d2fCwA4
+d2fWarpRedSum 48 52 8
+d2fIc 32 48 48 22 0 d2fCwA4
+d2fLit 52 1
+d2fIc 28 D2Z 24 52 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+note Optional bias add (R10 | R11 != 0)
+d2fIc 51 52 10 11 0xfc d2fCwA4
+d2fLit 53 1
+bB = d2fBssy
+d2fIc 28 D2Z 52 53 0 d2fCwCmp
+skB = d2fBraFwd 2
+d2fIcImm 9 16 23 10 4 d2fCwW1
+d2fIc 11 54 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 30 48 48 54 0 d2fCwA4
+d2fPatch skB 2
+d2fBsync bB
+d2fIcImm 9 16 23 8 4 d2fCwW1
+d2fIc 12 D2Z 16 48 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 1: d2_mxfp8_gemv -- y = W_mxfp8 @ x (+ optional bias)
+note Args: x(R0:1), W_fp8(R2:3), sc_e8(R4:5), lut(R6:7), y(R8:9), bias(R10:11),
+note       K(48), N(52).
+note Grid: (ceil(N/16), 1, 1), Block: 256, SMEM: 1024. K % 256 == 0.
+note =========================================================================
+fn d2fFp8Mac4 wReg ulong xBase ulong to void
+d2fIc 18 52 wReg D2Z 255 d2fCwA4
+d2fIc 17 53 wReg D2Z 8 d2fCwA4
+d2fIc 18 53 53 D2Z 255 d2fCwA4
+d2fIc 17 54 wReg D2Z 16 d2fCwA4
+d2fIc 18 54 54 D2Z 255 d2fCwA4
+d2fIc 17 55 wReg D2Z 24 d2fCwA4
+d2fIcImm 8 52 52 D2Z 4 d2fCwA4
+d2fIcImm 8 53 53 D2Z 4 d2fCwA4
+d2fIcImm 8 54 54 D2Z 4 d2fCwA4
+d2fIcImm 8 55 55 D2Z 4 d2fCwA4
+d2fIc 49 52 52 D2Z 0 d2fCwLd
+d2fIc 49 53 53 D2Z 0 d2fCwLd
+d2fIc 49 54 54 D2Z 0 d2fCwLd
+d2fIc 49 55 55 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 33 50 52 xBase 50 d2fCwA4
+d2fIc4 33 50 53 add xBase 1 50 d2fCwA4
+d2fIc4 33 50 54 add xBase 2 50 d2fCwA4
+d2fIc4 33 50 55 add xBase 3 50 d2fCwA4
+end
+
+fn d2fMxfp8Gemv to void
+d2fStart 6
+d2fParam 20 48
+d2fParam 21 52
+d2fIcImm 9 16 14 6 4 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fMad 53 14 4 D2Z
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 50 D2Z 53 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fBar
+d2fIc 17 24 14 D2Z 4 d2fCwA4
+d2fMad 23 15 16 24
+d2fIc 18 24 14 D2Z 15 d2fCwA4
+d2fIc 28 D2Z 23 21 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIc 17 26 20 D2Z 5 d2fCwA4
+d2fIc 17 27 20 D2Z 8 d2fCwA4
+note W ptr: base + row*K + lane16*16 -> R56:57
+d2fMadReg 52 23 20 D2Z
+d2fMad 52 24 16 52
+d2fIcImm 9 56 52 2 1 d2fCwA4
+note Scale byte off = row*(K>>5) + (lane16>>1) -> R54; shift = 24 - 8*(off & 3) -> R30
+d2fIc 17 53 24 D2Z 1 d2fCwA4
+d2fMadReg 54 23 26 53
+d2fLit 52 0xfffffffc
+d2fIc 51 55 54 52 0xc0 d2fCwA4
+d2fIcImm 9 58 55 4 1 d2fCwA4
+d2fIc 18 30 54 D2Z 3 d2fCwA4
+d2fMad 30 30 8 D2Z
+d2fLit 52 24
+d2fLit 53 0xffffffff
+d2fIc4 8 30 30 53 52 d2fCwA4
+note X ptr: x + lane16*64 -> R28:29
+d2fMad 52 24 64 D2Z
+d2fIcImm 9 28 52 0 1 d2fCwA4
+d2fNum 48 0.0f32
+d2fLit 31 0
+d2fLit 60 1
+mLp = get d2fPc 0
+d2fIc 57 32 56 D2Z 0 d2fCwLdW1
+d2fIc 11 22 58 D2Z 0 d2fCwLd
+d2fIc 57 36 28 D2Z 0 d2fCwLd
+d2fIc 57 40 28 D2Z 16 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 52 22 22 30 D2Z d2fCwA4
+d2fIc 17 22 22 D2Z 24 d2fCwA4
+d2fDecodeE8 25 22 52
+d2fNum 50 0.0f32
+d2fFp8Mac4 32 36
+d2fFp8Mac4 33 40
+d2fIc 57 36 28 D2Z 32 d2fCwLd
+d2fIc 57 40 28 D2Z 48 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fFp8Mac4 34 36
+d2fFp8Mac4 35 40
+d2fIc4 33 48 50 25 48 d2fCwA4
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIcImm 9 56 60 56 256 d2fCwA4
+d2fIcImm 9 58 60 58 8 d2fCwA4
+d2fIcImm 9 28 60 28 1024 d2fCwA4
+d2fIadd 31 31 60
+d2fIc 28 D2Z 31 27 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mLp get d2fPc 0 d2fCwA4
+d2fWarpRedSum 48 52 8
+d2fLit 52 1
+d2fIc 28 D2Z 24 52 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIc 51 52 10 11 0xfc d2fCwA4
+d2fLit 53 1
+bB = d2fBssy
+d2fIc 28 D2Z 52 53 0 d2fCwCmp
+skB = d2fBraFwd 2
+d2fIcImm 9 16 23 10 4 d2fCwW1
+d2fIc 11 54 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 30 48 48 54 0 d2fCwA4
+d2fPatch skB 2
+d2fBsync bB
+d2fIcImm 9 16 23 8 4 d2fCwW1
+d2fIc 12 D2Z 16 48 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 2: d2_bf16_gemv -- y = W_bf16 @ x (+ optional bias)
+note Args: x(R0:1), W_bf16(R2:3), y(R4:5), bias(R6:7), K(32), N(36).
+note Grid: (ceil(N/16), 1, 1), Block: 256, SMEM: 0. K % 128 == 0.
+note =========================================================================
+fn d2fBf16MacWord wReg ulong x0 ulong x1 ulong acc ulong to void
+d2fIcImm 8 52 wReg D2Z 65536 d2fCwA4
+d2fLit 53 0xffff0000
+d2fIc 51 53 wReg 53 0xc0 d2fCwA4
+d2fIc4 33 acc 52 x0 acc d2fCwA4
+d2fIc4 33 acc 53 x1 acc d2fCwA4
+end
+
+fn d2fBf16Gemv to void
+d2fStart 4
+d2fParam 20 32
+d2fParam 21 36
+d2fIc 17 24 14 D2Z 4 d2fCwA4
+d2fMad 23 15 16 24
+d2fIc 18 24 14 D2Z 15 d2fCwA4
+d2fIc 28 D2Z 23 21 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIc 17 27 20 D2Z 7 d2fCwA4
+d2fMadReg 52 23 20 D2Z
+d2fMad 52 52 2 D2Z
+d2fMad 52 24 16 52
+d2fIcImm 9 56 52 2 1 d2fCwA4
+d2fMad 52 24 32 D2Z
+d2fIcImm 9 28 52 0 1 d2fCwA4
+d2fNum 48 0.0f32
+d2fLit 31 0
+d2fLit 60 1
+mLp = get d2fPc 0
+d2fIc 57 32 56 D2Z 0 d2fCwLdW1
+d2fIc 57 36 28 D2Z 0 d2fCwLd
+d2fIc 57 40 28 D2Z 16 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fBf16MacWord 32 36 37 48
+d2fBf16MacWord 33 38 39 48
+d2fBf16MacWord 34 40 41 48
+d2fBf16MacWord 35 42 43 48
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIcImm 9 56 60 56 256 d2fCwA4
+d2fIcImm 9 28 60 28 512 d2fCwA4
+d2fIadd 31 31 60
+d2fIc 28 D2Z 31 27 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mLp get d2fPc 0 d2fCwA4
+d2fWarpRedSum 48 52 8
+d2fLit 52 1
+d2fIc 28 D2Z 24 52 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIc 51 52 6 7 0xfc d2fCwA4
+d2fLit 53 1
+bB = d2fBssy
+d2fIc 28 D2Z 52 53 0 d2fCwCmp
+skB = d2fBraFwd 2
+d2fIcImm 9 16 23 6 4 d2fCwW1
+d2fIc 11 54 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 30 48 48 54 0 d2fCwA4
+d2fPatch skB 2
+d2fBsync bB
+d2fIcImm 9 16 23 4 4 d2fCwW1
+d2fIc 12 D2Z 16 48 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 3: d2_rmsnorm -- y = x / sqrt(mean(x^2) + 1e-5) * w
+note Args: x(R0:1), w(R2:3), y(R4:5), D(24). Grid: (1,1,1), Block: 256, SMEM: 256.
+note =========================================================================
+fn d2fRmsnorm to void
+d2fStart 3
+d2fParam 20 24
+d2fIc 17 26 14 D2Z 5 d2fCwA4
+d2fIc 18 27 14 D2Z 31 d2fCwA4
+d2fNum 22 0.0f32
+d2fMov 23 14
+d2fLit 24 256
+mSq = get d2fPc 0
+d2fIc 28 D2Z 23 20 0 d2fCwCmp
+skSq = d2fBraFwd 1
+d2fIcImm 9 16 23 0 4 d2fCwW1
+d2fIc 11 28 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 33 22 28 28 22 d2fCwA4
+d2fIadd 23 23 24
+d2fIc 46 D2Z D2Z D2Z sub mSq get d2fPc 0 d2fCwA4
+d2fPatch skSq 1
+d2fWarpRedSum 22 28 16
+d2fLit 29 1
+bS = d2fBssy
+d2fIc 28 D2Z 27 29 0 d2fCwCmp
+skS = d2fBraFwd 1
+d2fMad 28 26 4 D2Z
+d2fIc 50 D2Z 28 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skS 1
+d2fBsync bS
+d2fBar
+d2fNum 22 0.0f32
+for w ulong 8
+d2fLit 28 mul w 4
+d2fIc 49 30 28 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 30 22 22 30 0 d2fCwA4
+end
+d2fIc 38 30 20 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 40 30 30 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 31 0.00001f32
+d2fIc4 33 22 22 30 31 d2fCwA4
+d2fIc 41 22 22 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fMov 23 14
+mAp = get d2fPc 0
+d2fIc 28 D2Z 23 20 0 d2fCwCmp
+skAp = d2fBraFwd 1
+d2fIcImm 9 16 23 0 4 d2fCwW1
+d2fIc 11 28 16 D2Z 0 d2fCwLd
+d2fIcImm 9 30 23 2 4 d2fCwW1
+d2fIc 11 32 30 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 28 28 22 0 d2fCwA4
+d2fIc 32 28 28 32 0 d2fCwA4
+d2fIcImm 9 16 23 4 4 d2fCwW1
+d2fIc 12 D2Z 16 28 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 23 23 24
+d2fIc 46 D2Z D2Z D2Z sub mAp get d2fPc 0 d2fCwA4
+d2fPatch skAp 1
+end
+
+note =========================================================================
+note Slot 4: d2_film_mod -- y[i] = scale[i]*x[i] + shift[i]
+note Args: x(R0:1), scale(R2:3), shift(R4:5), y(R6:7), N(32).
+note =========================================================================
+fn d2fFilmMod to void
+d2fStart 4
+d2fParam 20 32
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 21 2 4 d2fCwW1
+d2fIc 11 26 24 D2Z 0 d2fCwLd
+d2fIcImm 9 28 21 4 4 d2fCwW1
+d2fIc 11 30 28 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 33 22 22 26 30 d2fCwA4
+d2fIcImm 9 16 21 6 4 d2fCwW1
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 5: d2_elem_mul -- y[i] = a[i]*b[i]
+note Args: a(R0:1), b(R2:3), y(R4:5), N(24).
+note =========================================================================
+fn d2fElemMul to void
+d2fStart 3
+d2fParam 20 24
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 21 2 4 d2fCwW1
+d2fIc 11 26 24 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 22 22 26 0 d2fCwA4
+d2fIcImm 9 16 21 4 4 d2fCwW1
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 6: d2_res_gate_add -- dst[i] += a[i] * (b!=0 ? b[i] : 1.0)
+note Args: dst(R0:1), a(R2:3), b(R4:5), N(24).
+note =========================================================================
+fn d2fResGateAdd to void
+d2fStart 3
+d2fParam 20 24
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 21 2 4 d2fCwW1
+d2fIc 11 26 24 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 51 28 4 5 0xfc d2fCwA4
+d2fLit 29 1
+bG = d2fBssy
+d2fIc 28 D2Z 28 29 0 d2fCwCmp
+skG = d2fBraFwd 2
+d2fIcImm 9 30 21 4 4 d2fCwW1
+d2fIc 11 32 30 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 26 26 32 0 d2fCwA4
+d2fPatch skG 2
+d2fBsync bG
+d2fIc 30 22 22 26 0 d2fCwA4
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 7: d2_relu2 -- x[i] = max(x[i], 0)^2
+note Args: x(R0:1), N(8).
+note =========================================================================
+fn d2fRelu2 to void
+d2fStart 1
+d2fParam 20 8
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fNum 23 0.0f32
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 37 22 22 23 0 d2fCwA4
+d2fIc 32 22 22 22 0 d2fCwA4
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 8: d2_state_update_exit
+note beta = sigmoid(u_logits[i]) * softplus(base_alpha[i])
+note ns = state[i] + beta * (x[i] - state[i])
+note state[i] = state[i] + exit_gate[i] * (ns - state[i])
+note Args: state(R0:1), x(R2:3), u_logits(R4:5), base_alpha(R6:7), exit_gate(R8:9), N(40).
+note =========================================================================
+fn d2fStateUpdateExit to void
+d2fStart 5
+d2fParam 20 40
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 21 2 4 d2fCwW1
+d2fIc 11 23 24 D2Z 0 d2fCwLd
+d2fIcImm 9 26 21 4 4 d2fCwW1
+d2fIc 11 28 26 D2Z 0 d2fCwLd
+d2fIcImm 9 30 21 6 4 d2fCwW1
+d2fIc 11 29 30 D2Z 0 d2fCwLd
+d2fIcImm 9 32 21 8 4 d2fCwW1
+d2fIc 11 31 32 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 34 -1.44269504088896f32
+d2fNum 35 1.0f32
+d2fSig 36 28 34 35
+d2fNum 37 20.0f32
+d2fNum 38 1.44269504088896f32
+d2fNum 39 0.69314718055994f32
+d2fMov 40 29
+bSp = d2fBssy
+d2fIc 34 0 29 37 0x03f04000 d2fCwCmp
+skSp = d2fBraFwd 1
+d2fExp 41 29 38
+d2fIc 30 41 41 35 0 d2fCwA4
+d2fIc 59 41 41 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 40 41 39 0 d2fCwA4
+d2fPatch skSp 1
+d2fBsync bSp
+d2fIc 32 36 36 40 0 d2fCwA4
+d2fIc 31 42 23 22 0 d2fCwA4
+d2fIc 32 42 42 36 0 d2fCwA4
+d2fIc4 33 22 42 31 22 d2fCwA4
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 9: d2_kv_store -- writes K[1024], V[1024] into kvK[pos*1024], kvV[pos*1024]
+note Args: k_in(R0:1), v_in(R2:3), kvK(R4:5), kvV(R6:7), pos(32), N(36).
+note =========================================================================
+fn d2fKvStore to void
+d2fStart 4
+d2fParam 20 32
+d2fParam 21 36
+d2fMad 22 15 256 14
+d2fIc 28 D2Z 22 21 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fMadReg 23 20 21 22
+d2fIcImm 9 16 22 0 4 d2fCwW1
+d2fIc 11 24 16 D2Z 0 d2fCwLd
+d2fIcImm 9 26 22 2 4 d2fCwW1
+d2fIc 11 25 26 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIcImm 9 16 23 4 4 d2fCwW1
+d2fIc 12 D2Z 16 24 0 d2fCwSt
+d2fIcImm 9 26 23 6 4 d2fCwW1
+d2fIc 12 D2Z 26 25 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 10: d2_gqa_attn -- NoPE causal GQA (24 Q, 8 KV, D=128, scale=1/sqrt(128))
+note Args: Q(R0:1), kvK(R2:3), kvV(R4:5), O(R6:7), pos(32).
+note Grid: (24, 1, 1), Block: 128 (4 warps, tid = d in 0..127), SMEM: 64.
+note =========================================================================
+fn d2fGqaAttn to void
+d2fStart 4
+d2fParam 20 32
+note kvh = qh / 3 (ctaid.x in R15, max 23 -> loop)
+d2fLit 21 0
+d2fMov 22 15
+d2fLit 23 3
+d2fLit 24 1
+d2fLit 25 0xffffffff
+mDiv = get d2fPc 0
+d2fIc 28 D2Z 22 23 0 d2fCwCmp
+skDiv = d2fBraFwd 2
+d2fMadReg 22 23 25 22
+d2fIadd 21 21 24
+d2fIc 46 D2Z D2Z D2Z sub mDiv get d2fPc 0 d2fCwA4
+d2fPatch skDiv 2
+note Load q_d * scale -> R26
+d2fMad 27 15 128 14
+d2fIcImm 9 16 27 0 4 d2fCwW1
+d2fIc 11 26 16 D2Z 0 d2fCwLd
+d2fNum 28 0.08838834764831f32
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 26 26 28 0 d2fCwA4
+d2fIc 17 29 14 D2Z 5 d2fCwA4
+d2fIc 18 30 14 D2Z 31 d2fCwA4
+d2fMad 31 21 128 14
+d2fNum 32 -1.0e30f32
+d2fNum 33 0.0f32
+d2fNum 34 0.0f32
+d2fNum 35 1.44269504088896f32
+d2fLit 36 0
+d2fIadd 37 20 24
+mPos = get d2fPc 0
+d2fMad 38 36 1024 31
+d2fIcImm 9 16 38 2 4 d2fCwW1
+d2fIc 11 39 16 D2Z 0 d2fCwLd
+d2fIcImm 9 40 38 4 4 d2fCwW1
+d2fIc 11 42 40 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 43 26 39 0 d2fCwA4
+d2fWarpRedSum 43 44 16
+bSm = d2fBssy
+d2fIc 28 D2Z 30 24 0 d2fCwCmp
+skSm = d2fBraFwd 1
+d2fMad 44 29 4 D2Z
+d2fIc 50 D2Z 44 43 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skSm 1
+d2fBsync bSm
+d2fBar
+d2fLit 45 0
+d2fLit 46 4
+d2fLit 47 8
+d2fLit 48 12
+d2fIc 49 49 45 D2Z 0 d2fCwLd
+d2fIc 49 50 46 D2Z 0 d2fCwLd
+d2fIc 49 51 47 D2Z 0 d2fCwLd
+d2fIc 49 52 48 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fBar
+d2fIc 30 49 49 50 0 d2fCwA4
+d2fIc 30 51 51 52 0 d2fCwA4
+d2fIc 30 49 49 51 0 d2fCwA4
+note Online softmax: mNew = max(m, score) -> R50; alpha = exp2((m-mNew)*L2E); p = exp2((score-mNew)*L2E)
+d2fIc 37 50 32 49 0 d2fCwA4
+d2fIc 31 51 32 50 0 d2fCwA4
+d2fExp 51 51 35
+d2fIc 31 52 49 50 0 d2fCwA4
+d2fExp 52 52 35
+d2fIc 32 34 34 51 0 d2fCwA4
+d2fIc 30 34 34 52 0 d2fCwA4
+d2fIc 32 33 33 51 0 d2fCwA4
+d2fIc4 33 33 52 42 33 d2fCwA4
+d2fMov 32 50
+d2fIadd 36 36 24
+d2fIc 28 D2Z 36 37 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mPos get d2fPc 0 d2fCwA4
+d2fIc 40 34 34 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 33 33 34 0 d2fCwA4
+d2fIcImm 9 16 27 6 4 d2fCwW1
+d2fIc 12 D2Z 16 33 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 11: d2_gdp_conv1d -- causal depthwise conv width 4 + SiLU + state shift
+note Args: qkv_in(R0:1), conv_w(R2:3), conv_st(R4:5), conv_out(R6:7), N(32).
+note =========================================================================
+fn d2fGdpConv1d to void
+d2fStart 4
+d2fParam 20 32
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIadd 22 21 20
+d2fIadd 23 22 20
+d2fIcImm 9 16 21 4 4 d2fCwW1
+d2fIc 11 44 16 D2Z 0 d2fCwLd
+d2fIcImm 9 26 22 4 4 d2fCwW1
+d2fIc 11 45 26 D2Z 0 d2fCwLd
+d2fIcImm 9 28 23 4 4 d2fCwW1
+d2fIc 11 46 28 D2Z 0 d2fCwLd
+d2fIcImm 9 30 21 0 4 d2fCwW1
+d2fIc 11 47 30 D2Z 0 d2fCwLd
+d2fMad 48 21 4 D2Z
+d2fIcImm 9 32 48 2 4 d2fCwW1
+d2fIc 57 36 32 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 40 36 44 0 d2fCwA4
+d2fIc4 33 40 37 45 40 d2fCwA4
+d2fIc4 33 40 38 46 40 d2fCwA4
+d2fIc4 33 40 39 47 40 d2fCwA4
+d2fNum 42 -1.44269504088896f32
+d2fNum 43 1.0f32
+d2fSig 41 40 42 43
+d2fIc 32 40 40 41 0 d2fCwA4
+d2fIcImm 9 30 21 6 4 d2fCwW1
+d2fIc 12 D2Z 30 40 0 d2fCwSt
+d2fIc 12 D2Z 16 45 0 d2fCwSt
+d2fIc 12 D2Z 26 46 0 d2fCwSt
+d2fIc 12 D2Z 28 47 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 12: d2_gdp_step -- 1 warp/head, zero BAR.SYNC, Householder m=3
+note State layout: S[HV=96, K=64, V=32] (128B coalesced along vi = tid).
+note Args: conv_out(R0:1), b_raw(R2:3), a_raw(R4:5), A_log(R6:7),
+note       dt_bias(R8:9), S_f32(R10:11), core_out(R12:13).
+note Grid: (96, 1, 1), Block: 32, SMEM: 1024.
+note =========================================================================
+fn d2fGdpNormVec baseOff ulong smOff ulong extraScale f32 to void
+d2fLit 52 baseOff
+d2fIadd 52 52 20
+d2fIadd 52 52 14
+d2fIcImm 9 16 52 0 4 d2fCwW1
+d2fIc 11 53 16 D2Z 0 d2fCwLd
+d2fLit 54 32
+d2fIadd 55 52 54
+d2fIcImm 9 16 55 0 4 d2fCwW1
+d2fIc 11 56 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 57 53 53 0 d2fCwA4
+d2fIc4 33 57 56 56 57 d2fCwA4
+d2fWarpBflySum 57 58
+d2fNum 58 0.000001f32
+d2fIc 30 57 57 58 0 d2fCwA4
+d2fIc 41 57 57 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 58 extraScale
+d2fIc 32 57 57 58 0 d2fCwA4
+d2fIc 32 53 53 57 0 d2fCwA4
+d2fIc 32 56 56 57 0 d2fCwA4
+d2fLit 54 smOff
+d2fMad 52 14 4 54
+d2fIc 50 D2Z 52 53 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fLit 54 128
+d2fIadd 52 52 54
+d2fIc 50 D2Z 52 56 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+fn d2fGdpStep to void
+d2fStart 7
+note kh = hv / 12 (hv = ctaid.x in R15) -> R20 = kh*64
+d2fLit 21 0
+d2fMov 22 15
+d2fLit 23 12
+d2fLit 24 1
+d2fLit 25 0xffffffff
+mDv = get d2fPc 0
+d2fIc 28 D2Z 22 23 0 d2fCwCmp
+skDv = d2fBraFwd 2
+d2fMadReg 22 23 25 22
+d2fIadd 21 21 24
+d2fIc 46 D2Z D2Z D2Z sub mDv get d2fPc 0 d2fCwA4
+d2fPatch skDv 2
+d2fMad 20 21 64 D2Z
+note Normalize k_0, k_1, k_2, q into SMEM[0..1023]
+d2fGdpNormVec 9216 0 1.0f32
+d2fGdpNormVec 9728 256 1.0f32
+d2fGdpNormVec 10240 512 1.0f32
+qSc = f32 0.125f32
+if ne get d2fMutGdpScale 0 0
+qSc = f32 1.0f32
+end
+d2fGdpNormVec 10752 768 qSc
+note Compute decay = exp(-exp(A_log[hv]) * softplus(a[hv] + dt_bias[hv])) -> R26
+d2fIcImm 9 16 15 4 4 d2fCwW1
+d2fIc 11 27 16 D2Z 0 d2fCwLd
+d2fIcImm 9 16 15 6 4 d2fCwW1
+d2fIc 11 28 16 D2Z 0 d2fCwLd
+d2fIcImm 9 16 15 8 4 d2fCwW1
+d2fIc 11 29 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 30 1.44269504088896f32
+d2fNum 31 0.69314718055994f32
+d2fNum 32 1.0f32
+d2fNum 33 20.0f32
+d2fIc 30 34 27 29 0 d2fCwA4
+d2fMov 35 34
+bSp = d2fBssy
+d2fIc 34 0 34 33 0x03f04000 d2fCwCmp
+skSp = d2fBraFwd 1
+d2fExp 36 34 30
+d2fIc 30 36 36 32 0 d2fCwA4
+d2fIc 59 36 36 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 35 36 31 0 d2fCwA4
+d2fPatch skSp 1
+d2fBsync bSp
+d2fExp 36 28 30
+d2fLit 37 0xbf800000
+d2fIc 32 36 36 37 0 d2fCwA4
+d2fIc 32 36 36 35 0 d2fCwA4
+d2fExp 26 36 30
+note S base for (hv, ki=0, vi=tid): S_f32 + (hv*2048 + tid)*4 -> R38:39
+d2fMad 40 15 2048 14
+d2fIcImm 9 38 40 10 4 d2fCwA4
+d2fNum 41 0.0f32
+note Unroll Householder steps st = 0, 1, 2 (decay applied ONLY when st == 0!)
+for st ulong 3
+note Load v_s = conv_out[st*3072 + hv*32 + vi] -> R42; beta_s = sigmoid(b[st*96 + hv]) -> R43
+d2fLit 45 mul st 3072
+d2fMad 44 15 32 45
+d2fIadd 44 44 14
+d2fIcImm 9 16 44 0 4 d2fCwW1
+d2fIc 11 42 16 D2Z 0 d2fCwLd
+d2fLit 45 mul st 96
+d2fIadd 45 45 15
+d2fIcImm 9 16 45 2 4 d2fCwW1
+d2fIc 11 43 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 46 -1.44269504088896f32
+d2fNum 47 1.0f32
+d2fSig 43 43 46 47
+note Pass 1: proj = sum_ki S[hv,ki,vi] * (st==0?decay:1) * k_st[ki]
+d2fNum 48 0.0f32
+d2fLit 49 0
+d2fLit 50 64
+d2fLit 51 1
+mP1 = get d2fPc 0
+d2fIcImm 9 16 49 38 128 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fLit 54 mul st 256
+d2fMad 53 49 4 54
+d2fIc 49 54 53 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+if eq st 0
+d2fIc 32 52 52 26 0 d2fCwA4
+end
+d2fIc4 33 48 52 54 48 d2fCwA4
+d2fIadd 49 49 51
+d2fIc 28 D2Z 49 50 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mP1 get d2fPc 0 d2fCwA4
+d2fIc 31 48 42 48 0 d2fCwA4
+d2fIc 32 48 48 43 0 d2fCwA4
+note Pass 2: update S and (when st == 2) accumulate out_vi += S * q_g[ki]
+d2fLit 49 0
+mP2 = get d2fPc 0
+d2fIcImm 9 16 49 38 128 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fLit 54 mul st 256
+d2fMad 53 49 4 54
+d2fIc 49 54 53 D2Z 0 d2fCwLd
+if eq st 2
+d2fLit 56 768
+d2fMad 55 49 4 56
+d2fIc 49 56 55 D2Z 0 d2fCwLd
+end
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+if eq st 0
+d2fIc 32 52 52 26 0 d2fCwA4
+end
+d2fIc4 33 52 48 54 52 d2fCwA4
+d2fIc 12 D2Z 16 52 0 d2fCwSt
+if eq st 2
+d2fIc4 33 41 52 56 41 d2fCwA4
+end
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 49 49 51
+d2fIc 28 D2Z 49 50 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mP2 get d2fPc 0 d2fCwA4
+end
+d2fMad 44 15 32 14
+d2fIcImm 9 16 44 12 4 d2fCwW1
+d2fIc 12 D2Z 16 41 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 13: d2_gdp_gated_norm -- rms_norm(core * silu(z)) * w, group=384, eps=1e-5
+note Args: core(R0:1), z(R2:3), w(R4:5), dst(R6:7).
+note Grid: (8, 1, 1), Block: 128 (4 warps; 3 elems/thread = 384), SMEM: 64.
+note =========================================================================
+fn d2fGdpGatedNorm to void
+d2fStart 4
+d2fMad 20 15 384 14
+d2fNum 25 -1.44269504088896f32
+d2fNum 26 1.0f32
+note Compute y0, y1, y2 = core * silu(z) at idx, idx+128, idx+256
+d2fNum 30 0.0f32
+for j ulong 3
+if eq j 0
+d2fMov 21 20
+else
+d2fLit 22 mul j 128
+d2fIadd 21 20 22
+end
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 23 16 D2Z 0 d2fCwLd
+d2fIcImm 9 16 21 2 4 d2fCwW1
+d2fIc 11 24 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fSig 27 24 25 26
+d2fIc 32 24 24 27 0 d2fCwA4
+d2fIc 32 add 31 j 23 24 0 d2fCwA4
+d2fIc4 33 30 add 31 j add 31 j 30 d2fCwA4
+end
+d2fWarpRedSum 30 34 16
+d2fIc 17 35 14 D2Z 5 d2fCwA4
+d2fIc 18 36 14 D2Z 31 d2fCwA4
+d2fLit 37 1
+bS = d2fBssy
+d2fIc 28 D2Z 36 37 0 d2fCwCmp
+skS = d2fBraFwd 1
+d2fMad 38 35 4 D2Z
+d2fIc 50 D2Z 38 30 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skS 1
+d2fBsync bS
+d2fBar
+d2fLit 40 0
+d2fLit 41 4
+d2fLit 42 8
+d2fLit 43 12
+d2fIc 49 44 40 D2Z 0 d2fCwLd
+d2fIc 49 45 41 D2Z 0 d2fCwLd
+d2fIc 49 46 42 D2Z 0 d2fCwLd
+d2fIc 49 47 43 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 30 44 44 45 0 d2fCwA4
+d2fIc 30 46 46 47 0 d2fCwA4
+d2fIc 30 44 44 46 0 d2fCwA4
+d2fNum 45 0.00260416666666f32
+d2fNum 46 0.00001f32
+d2fIc4 33 44 44 45 46 d2fCwA4
+d2fIc 41 44 44 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+for j ulong 3
+if eq j 0
+d2fMov 21 20
+else
+d2fLit 22 mul j 128
+d2fIadd 21 20 22
+end
+d2fIcImm 9 16 21 4 4 d2fCwW1
+d2fIc 11 48 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 49 add 31 j 44 0 d2fCwA4
+d2fIc 32 49 49 48 0 d2fCwA4
+d2fIcImm 9 16 21 6 4 d2fCwW1
+d2fIc 12 D2Z 16 49 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+end
+
+note =========================================================================
+note Slot 14: d2_copy_vec -- dst[i] = src[i] (or zero if src_ptr == 0)
+note Args: src(R0:1), dst(R2:3), N(16).
+note =========================================================================
+fn d2fCopyVec to void
+d2fStart 2
+d2fParam 20 16
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fNum 22 0.0f32
+d2fIc 51 23 0 1 0xfc d2fCwA4
+d2fLit 24 1
+bZ = d2fBssy
+d2fIc 28 D2Z 23 24 0 d2fCwCmp
+skZ = d2fBraFwd 2
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fPatch skZ 2
+d2fBsync bZ
+d2fIcImm 9 16 21 2 4 d2fCwW1
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note M6a Batched Prefill SM121 Kernels (slots 15..28, BT <= 64, R0..R61)
+note Slots 15..17: 2-slice BF16 HMMA.16816.F32.BF16 (W exact BF16, X = X_hi + X_lo).
+note Slot 28: d2_pack_bf16_2s (F32 -> X_hi, X_lo BF16 pairs).
+note Grid for 15..17: (ceil(T/32), ceil(N/64), 1), Block: 128 (4 warps).
+note =========================================================================
+
+fn d2fHmmaFast to ulong
+ret d2fCw 4 7 7 0 0
+end
+
+fn d2fHmma to ulong
+ret d2fCw 10 7 7 0 0
+end
+
+fn d2fHmLoadLut lutLoReg ulong nvfp4 bool to void
+note Load 256 FP8 LUT entries (128 threads x 2) + optional 16 FP4 LUT entries into SMEM.
+note Clobbers: R16, R17, R52, R53, R54, R55.
+d2fIcImm 9 16 14 lutLoReg 4 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fMad 53 14 4 D2Z
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 50 D2Z 53 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fLit 54 128
+d2fIadd 54 14 54
+d2fIcImm 9 16 54 lutLoReg 4 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fMad 53 54 4 D2Z
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 50 D2Z 53 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+if nvfp4
+d2fLit 54 16
+bL = d2fBssy
+d2fIc 28 D2Z 14 54 0 d2fCwCmp
+skL = d2fBraFwd 1
+d2fLit 54 256
+d2fIadd 54 14 54
+d2fIcImm 9 16 54 lutLoReg 4 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fMad 53 54 4 D2Z
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 50 D2Z 53 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skL 1
+d2fBsync bL
+end
+d2fBar
+end
+
+fn d2fHmInit xHiSmemBase ulong to void
+note Sets R47=tok0, R46=rA, R13=rB, R12=smBaseB, R56=t, R57=sh, R23=K>>5, R24..39=0, R60=0.
+note Early-exits CTA-uniformly only if tok0 >= T (R22) or ctaid.y*64 >= N (R21).
+note Partial N-tiles keep all 4 warps active so d2fBar never deadlocks.
+d2fMad 47 15 32 D2Z
+d2fIc 28 D2Z 47 22 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fMad 16 18 64 D2Z
+d2fIc 28 D2Z 16 21 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+note warp = tid >> 5 (R16), lane = tid & 31 (R17), g = lane >> 2 (R19), t = lane & 3 (R56)
+d2fIc 17 16 14 D2Z 5 d2fCwA4
+d2fIc 18 17 14 D2Z 31 d2fCwA4
+d2fIc 17 19 17 D2Z 2 d2fCwA4
+d2fIc 18 56 17 D2Z 3 d2fCwA4
+note rA = ctaid.y * 64 + warp * 16 + g (R46); rB = rA + 8 (R13)
+d2fMad 46 18 64 D2Z
+d2fMad 46 16 16 46
+d2fIadd 46 46 19
+d2fLit 16 8
+d2fIadd 13 46 16
+note sh = 24 - 8 * t (R57)
+d2fLit 16 24
+d2fLit 17 0xfffffff8
+d2fIc4 8 57 56 17 16 d2fCwA4
+note smBaseB = xHiSmemBase + (g * 16 + t) * 4 (R12)
+d2fMad 12 19 16 56
+d2fMad 12 12 4 D2Z
+if gt xHiSmemBase 0
+d2fLit 16 xHiSmemBase
+d2fIadd 12 12 16
+end
+note Zero 16 FP32 accumulators D0..D3 (R24..R39)
+for d ulong 16
+d2fNum add 24 d 0.0f32
+end
+d2fIc 17 23 20 D2Z 5 d2fCwA4
+d2fLit 60 0
+end
+
+fn d2fHmStageXSlice ptrLoReg ulong smDstOff ulong to void
+note Stage X_slice[tok0..tok0+31, kb*32..kb*32+31] BF16 u32 -> SMEM[smDstOff..smDstOff+2047].
+note 128 threads x 4 u32 (LDG.E.128). Zero-padded for gTok >= T.
+note Preserves: R12, R13, R14, R20..23, R24..39, R46, R47, R56, R57, R60.
+d2fIc 17 16 14 D2Z 2 d2fCwA4
+d2fIc 18 17 14 D2Z 3 d2fCwA4
+d2fIadd 18 47 16
+for j ulong 4
+d2fLit add 48 j 0
+end
+bSx = d2fBssy
+d2fIc 28 D2Z 18 22 0 d2fCwCmp
+skSx = d2fBraFwd 1
+d2fIc 17 19 20 D2Z 1 d2fCwA4
+d2fMadReg 19 18 19 D2Z
+d2fMad 19 60 16 19
+d2fMad 19 17 4 19
+d2fIcImm 9 58 19 ptrLoReg 4 d2fCwW1
+d2fIc 57 48 58 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fPatch skSx 1
+d2fBsync bSx
+d2fMad 16 14 16 D2Z
+if gt smDstOff 0
+d2fLit 19 smDstOff
+d2fIadd 16 16 19
+end
+d2fLit 19 4
+d2fIadd 17 16 19
+d2fIadd 18 17 19
+d2fIadd 19 18 19
+d2fIc 50 D2Z 16 48 0 d2fCwSt
+d2fIc 50 D2Z 17 49 0 d2fCwSt
+d2fIc 50 D2Z 18 50 0 d2fCwSt
+d2fIc 50 D2Z 19 51 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+fn d2fHm4TcPass subByteOff ulong to void
+note Runs 4 HMMA.16816 token tiles in 2-tc LDS bursts (halves W0 waits, preserves R54/R55).
+note Clobbers: R16, R17, R18, R19, R44, R45, R48, R49, R50.
+d2fLit 50 16
+for g2 ulong 2
+tcA = mul g2 2
+tcB = add tcA 1
+d2fLit 16 add subByteOff mul tcA 512
+d2fLit 18 add subByteOff mul tcB 512
+d2fIadd 16 12 16
+d2fIadd 18 12 18
+d2fIadd 17 16 50
+d2fIadd 19 18 50
+d2fIc 49 44 16 D2Z 0 d2fCwLd
+d2fIc 49 45 17 D2Z 0 d2fCwLd
+d2fIc 49 48 18 D2Z 0 d2fCwLd
+d2fIc 49 49 19 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 16 add 24 mul tcA 4 40 44 add 24 mul tcA 4 d2fHmmaFast
+if eq g2 0
+d2fIc4 16 add 24 mul tcB 4 40 48 add 24 mul tcB 4 d2fHmmaFast
+else
+d2fIc4 16 add 24 mul tcB 4 40 48 add 24 mul tcB 4 d2fHmma
+end
+end
+end
+
+fn d2fHm4Tc subByteOff ulong to void
+note Accumulate both X_hi (subByteOff) and X_lo (subByteOff + 2048) against same W tile R40..43.
+d2fHm4TcPass subByteOff
+d2fHm4TcPass add subByteOff 2048
+end
+
+fn d2fHmLoadBias rReg ulong tmpBase ulong to void
+note Helper: loads bias[rReg] into R54 if rReg < N and hasBias (R58 != 0).
+d2fNum 54 0.0f32
+d2fLit 59 1
+d2fIc 28 D2Z 58 59 0 d2fCwCmp
+put d2fGuard 0 1
+d2fMov 59 rReg
+put d2fGuard 0 2
+d2fMov 59 21
+bBi = d2fBssy
+d2fIc 28 D2Z 59 21 0 d2fCwCmp
+skBi = d2fBraFwd 1
+d2fIcImm 9 16 rReg tmpBase 4 d2fCwW1
+d2fIc 11 54 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fPatch skBi 1
+d2fBsync bBi
+end
+
+fn d2fHmEpilogue yBase ulong biasOff ulong ws2Off ulong nOff ulong tOff ulong yStrideOff ulong to void
+note Optional ws2 scale, optional bias add, guarded store D0..D3 -> Y[tok, rA/rB].
+if gt ws2Off 0
+d2fParam 52 ws2Off
+for d ulong 16
+d2fIc 32 add 24 d add 24 d 52 0 d2fCwA4
+end
+end
+d2fParam 21 nOff
+d2fParam 22 tOff
+d2fParam 23 yStrideOff
+if ne get d2fMutPrefillYStride 0 0
+d2fLit 53 1
+d2fIadd 23 23 53
+end
+d2fParam 12 biasOff
+d2fParam 13 add biasOff 4
+d2fLit 53 8
+d2fIadd 61 46 53
+d2fIc 51 58 12 13 0xfc d2fCwA4
+d2fHmLoadBias 46 12
+d2fMov 60 54
+d2fHmLoadBias 61 12
+d2fMov 55 54
+for tc ulong 4
+d2fIc 30 add 24 mul tc 4 add 24 mul tc 4 60 0 d2fCwA4
+d2fIc 30 add 25 mul tc 4 add 25 mul tc 4 60 0 d2fCwA4
+d2fIc 30 add 26 mul tc 4 add 26 mul tc 4 55 0 d2fCwA4
+d2fIc 30 add 27 mul tc 4 add 27 mul tc 4 55 0 d2fCwA4
+end
+note Recompute tokOffBase = (tid & 3) * 2 (R19)
+d2fIc 18 19 14 D2Z 3 d2fCwA4
+d2fMad 19 19 2 D2Z
+for tc ulong 4
+d2fLit 18 mul tc 8
+d2fIadd 18 47 18
+d2fIadd 18 18 19
+bEa = d2fBssy
+d2fIc 28 D2Z 18 22 0 d2fCwCmp
+skEa = d2fBraFwd 1
+d2fMadReg 52 18 23 D2Z
+d2fIadd 53 52 46
+d2fIcImm 9 16 53 yBase 4 d2fCwW1
+d2fIc 28 D2Z 46 21 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 12 D2Z 16 add 24 mul tc 4 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 53 52 61
+d2fIcImm 9 16 53 yBase 4 d2fCwW1
+d2fIc 28 D2Z 61 21 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 12 D2Z 16 add 26 mul tc 4 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skEa 1
+d2fBsync bEa
+d2fLit 58 1
+d2fIadd 18 18 58
+bEb = d2fBssy
+d2fIc 28 D2Z 18 22 0 d2fCwCmp
+skEb = d2fBraFwd 1
+d2fMadReg 52 18 23 D2Z
+d2fIadd 53 52 46
+d2fIcImm 9 16 53 yBase 4 d2fCwW1
+d2fIc 28 D2Z 46 21 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 12 D2Z 16 add 25 mul tc 4 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 53 52 61
+d2fIcImm 9 16 53 yBase 4 d2fCwW1
+d2fIc 28 D2Z 61 21 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 12 D2Z 16 add 27 mul tc 4 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skEb 1
+d2fBsync bEb
+end
+end
+
+note =========================================================================
+note Slot 15: d2_nvfp4_gemm -- 2-slice HMMA.16816.F32.BF16
+note Args: x_hi(0:1), x_lo(2:3), W_u8(4:5), sc(6:7), lut(8:9), y(10:11), bias(12:13),
+note       K(56), N(60), ws2(64), T(68), yStride(72).
+note Grid: (ceil(T/32), ceil(N/64), 1), Block: 128, SMEM: 5184.
+note =========================================================================
+fn d2fNvfp4Unpack2 dstReg ulong wReg ulong scReg ulong to void
+note Extract byte t (via R57 = (3-t)*8) from wReg, lookup FP4 LUT (SMEM[1024..1087]),
+note multiply by scReg, pack BF16 (odd in hi16, even in lo16) into dstReg.
+note Clobbers: R58, R59, R61.
+sw = ne get d2fMutNibble 0 0
+d2fIc4 52 58 wReg 57 D2Z d2fCwA4
+d2fIc 17 58 58 D2Z 24 d2fCwA4
+if sw
+d2fIc 18 61 58 D2Z 15 d2fCwA0
+d2fIc 17 59 58 D2Z 4 d2fCwA4
+d2fIc 18 59 59 D2Z 15 d2fCwA4
+else
+d2fIc 18 59 58 D2Z 15 d2fCwA0
+d2fIc 17 61 58 D2Z 4 d2fCwA4
+d2fIc 18 61 61 D2Z 15 d2fCwA4
+end
+d2fLit 58 1024
+d2fMad 59 59 4 58
+d2fMad 61 61 4 58
+d2fIc 49 59 59 D2Z 0 d2fCwLd
+d2fIc 49 61 61 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 59 59 scReg 0 d2fCwA0
+d2fIc 32 61 61 scReg 0 d2fCwA4
+d2fIc 61 dstReg 61 59 0 d2fCwA4
+end
+
+fn d2fNvfp4LoadRow subIdx ulong rReg ulong dstSc ulong dstW ulong to void
+note Guarded load of 1 UE4M3 scale (into dstSc as f32) + 8 W_u8 bytes (LDG.E.64 into dstW:dstW+1).
+note Clobbers: R16, R17, R19, R58, R59, R61.
+d2fNum dstSc 0.0f32
+d2fLit dstW 0
+d2fLit add dstW 1 0
+bNr = d2fBssy
+d2fIc 28 D2Z rReg 21 0 d2fCwCmp
+skNr = d2fBraFwd 1
+d2fIc 17 19 20 D2Z 4 d2fCwA4
+d2fMadReg 19 rReg 19 D2Z
+d2fMad 19 60 2 19
+if gt subIdx 0
+d2fLit 58 subIdx
+d2fIadd 19 19 58
+end
+d2fLoadByteToSmem 58 6 19 59 61
+d2fMad 58 58 4 D2Z
+d2fIc 49 dstSc 58 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 17 19 20 D2Z 1 d2fCwA4
+d2fMadReg 19 rReg 19 D2Z
+d2fMad 19 60 16 19
+if gt subIdx 0
+d2fLit 58 mul subIdx 8
+d2fIadd 19 19 58
+end
+d2fIcImm 9 58 19 4 1 d2fCwW1
+d2fIc 56 dstW 58 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fPatch skNr 1
+d2fBsync bNr
+end
+
+fn d2fNvfp4Sub subIdx ulong to void
+d2fNvfp4LoadRow subIdx 46 54 48
+d2fNvfp4LoadRow subIdx 13 55 50
+d2fNvfp4Unpack2 40 48 54
+d2fNvfp4Unpack2 41 50 55
+d2fNvfp4Unpack2 42 49 54
+d2fNvfp4Unpack2 43 51 55
+d2fHm4Tc mul subIdx 32
+end
+
+fn d2fNvfp4Gemm to void
+d2fStart 7
+d2fParam 20 56
+d2fParam 21 60
+d2fParam 22 68
+d2fHmLoadLut 8 true
+d2fHmInit 1088
+mKb = get d2fPc 0
+d2fHmStageXSlice 0 1088
+d2fHmStageXSlice 2 3136
+d2fBar
+d2fNvfp4Sub 0
+d2fNvfp4Sub 1
+d2fBar
+d2fLit 16 1
+d2fIadd 60 60 16
+d2fIc 28 D2Z 60 23 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mKb get d2fPc 0 d2fCwA4
+d2fHmEpilogue 10 48 64 60 68 72
+end
+
+note =========================================================================
+note Slot 16: d2_mxfp8_gemm -- 2-slice HMMA.16816.F32.BF16
+note Args: x_hi(0:1), x_lo(2:3), W_fp8(4:5), sc_e8(6:7), lut(8:9), y(10:11), bias(12:13),
+note       K(56), N(60), T(64), yStride(68).
+note Grid: (ceil(T/32), ceil(N/64), 1), Block: 128, SMEM: 5120.
+note =========================================================================
+fn d2fMxfp8LoadSc rReg ulong dstSc ulong to void
+note Loads 1 UE8M0 scale byte for (rReg, kb) and decodes to f32 bits in dstSc.
+note Clobbers: R16, R17, R19, R58, R59, R61.
+d2fNum dstSc 0.0f32
+bMs = d2fBssy
+d2fIc 28 D2Z rReg 21 0 d2fCwCmp
+skMs = d2fBraFwd 1
+d2fIc 17 19 20 D2Z 5 d2fCwA4
+d2fMadReg 19 rReg 19 D2Z
+d2fIadd 19 19 60
+d2fLoadByteToSmem 59 6 19 58 61
+d2fDecodeE8 dstSc 59 58
+d2fPatch skMs 1
+d2fBsync bMs
+end
+
+fn d2fFp8Unpack2 dstReg ulong wReg ulong scReg ulong to void
+note Select even (t&1==0) or odd (t&1==1) 16-bit half of wReg, LUT-decode 2 FP8 bytes,
+note multiply by scReg, pack BF16 (odd in hi16, even in lo16) into dstReg.
+note Clobbers: R58, R59, R61.
+d2fIc 18 58 56 D2Z 1 d2fCwA4
+d2fLit 59 1
+d2fIc 28 D2Z 58 59 0 d2fCwCmp
+put d2fGuard 0 2
+d2fMov 58 wReg
+put d2fGuard 0 1
+d2fIc 17 58 wReg D2Z 16 d2fCwA4
+d2fIc 18 59 58 D2Z 255 d2fCwA0
+d2fIc 17 61 58 D2Z 8 d2fCwA4
+d2fIc 18 61 61 D2Z 255 d2fCwA4
+d2fMad 59 59 4 D2Z
+d2fMad 61 61 4 D2Z
+d2fIc 49 59 59 D2Z 0 d2fCwLd
+d2fIc 49 61 61 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 59 59 scReg 0 d2fCwA0
+d2fIc 32 61 61 scReg 0 d2fCwA4
+d2fIc 61 dstReg 61 59 0 d2fCwA4
+end
+
+fn d2fMxfp8LoadPair subIdx ulong rReg ulong dstLo ulong dstHi ulong addrLo ulong doWait bool to void
+note Load 2 u32 words (cols 0..7 and 8..15) for row rReg at kb*32 + sub*16 + (t>>1)*4.
+d2fLit dstLo 0
+d2fLit dstHi 0
+bMw = d2fBssy
+d2fIc 28 D2Z rReg 21 0 d2fCwCmp
+skMw = d2fBraFwd 1
+d2fMadReg 19 rReg 20 D2Z
+d2fMad 19 60 32 19
+if gt subIdx 0
+d2fLit addrLo mul subIdx 16
+d2fIadd 19 19 addrLo
+end
+d2fIc 17 addrLo 56 D2Z 1 d2fCwA4
+d2fMad 19 addrLo 4 19
+d2fIcImm 9 addrLo 19 4 1 d2fCwW1
+d2fIc 11 dstLo addrLo D2Z 0 d2fCwLd
+d2fIc 11 dstHi addrLo D2Z 8 d2fCwLd
+if doWait
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+end
+d2fPatch skMw 1
+d2fBsync bMw
+end
+
+fn d2fMxfp8Sub subIdx ulong to void
+d2fMxfp8LoadPair subIdx 46 48 49 58 false
+d2fMxfp8LoadPair subIdx 13 50 51 16 true
+d2fFp8Unpack2 40 48 54
+d2fFp8Unpack2 41 50 55
+d2fFp8Unpack2 42 49 54
+d2fFp8Unpack2 43 51 55
+d2fHm4Tc mul subIdx 32
+end
+
+fn d2fMxfp8Gemm to void
+d2fStart 7
+d2fParam 20 56
+d2fParam 21 60
+d2fParam 22 64
+d2fHmLoadLut 8 false
+d2fHmInit 1024
+mKb = get d2fPc 0
+d2fHmStageXSlice 0 1024
+d2fHmStageXSlice 2 3072
+d2fBar
+d2fMxfp8LoadSc 46 54
+d2fMxfp8LoadSc 13 55
+d2fMxfp8Sub 0
+d2fMxfp8Sub 1
+d2fBar
+d2fLit 16 1
+d2fIadd 60 60 16
+d2fIc 28 D2Z 60 23 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mKb get d2fPc 0 d2fCwA4
+d2fHmEpilogue 10 48 0 60 64 68
+end
+
+note =========================================================================
+note Slot 17: d2_bf16_gemm -- 2-slice HMMA.16816.F32.BF16
+note Args: x_hi(0:1), x_lo(2:3), W_bf16(4:5), y(6:7), bias(8:9),
+note       K(40), N(44), T(48), yStride(52).
+note Grid: (ceil(T/32), ceil(N/64), 1), Block: 128, SMEM: 4096.
+note =========================================================================
+fn d2fBf16LoadPair subIdx ulong rReg ulong dstLo ulong dstHi ulong to void
+note Load 2 packed BF16 u32 words (wIdx and wIdx+4) straight into HMMA A regs.
+d2fLit dstLo 0
+d2fLit dstHi 0
+bBw = d2fBssy
+d2fIc 28 D2Z rReg 21 0 d2fCwCmp
+skBw = d2fBraFwd 1
+d2fIc 17 19 20 D2Z 1 d2fCwA4
+d2fMadReg 19 rReg 19 D2Z
+d2fMad 19 60 16 19
+if gt subIdx 0
+d2fLit 58 mul subIdx 8
+d2fIadd 19 19 58
+end
+d2fIadd 19 19 56
+d2fIcImm 9 58 19 4 4 d2fCwW1
+d2fIc 11 dstLo 58 D2Z 0 d2fCwLd
+d2fIc 11 dstHi 58 D2Z 16 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fPatch skBw 1
+d2fBsync bBw
+end
+
+fn d2fBf16Sub subIdx ulong to void
+d2fBf16LoadPair subIdx 46 40 42
+d2fBf16LoadPair subIdx 13 41 43
+d2fHm4Tc mul subIdx 32
+end
+
+fn d2fBf16Gemm to void
+d2fStart 5
+d2fParam 20 40
+d2fParam 21 44
+d2fParam 22 48
+d2fHmInit 0
+mKb = get d2fPc 0
+d2fHmStageXSlice 0 0
+d2fHmStageXSlice 2 2048
+d2fBar
+d2fBf16Sub 0
+d2fBf16Sub 1
+d2fBar
+d2fLit 16 1
+d2fIadd 60 60 16
+d2fIc 28 D2Z 60 23 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mKb get d2fPc 0 d2fCwA4
+d2fHmEpilogue 6 32 0 44 48 52
+end
+
+note =========================================================================
+note Slot 28: d2_pack_bf16_2s -- F32[nPairs*2] -> BF16 X_hi[nPairs], X_lo[nPairs]
+note Args: x(0:1), x_hi(2:3), x_lo(4:5), nPairs(24).
+note Grid: (ceil(nPairs/256), 1, 1), Block: 256, SMEM: 0.
+note =========================================================================
+fn d2fPackBf162s to void
+d2fStart 3
+d2fParam 20 24
+d2fMad 16 15 256 14
+d2fIc 28 D2Z 16 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIcImm 9 58 16 0 8 d2fCwW1
+d2fIc 56 48 58 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 61 50 49 48 0 d2fCwA4
+d2fIcImm 8 52 50 D2Z 65536 d2fCwA4
+d2fLit 54 0xffff0000
+d2fIc 51 53 50 54 0xc0 d2fCwA4
+d2fLit 54 0x80000000
+d2fIc 51 52 52 54 0x3c d2fCwA4
+d2fIc 51 53 53 54 0x3c d2fCwA4
+d2fIc 30 48 48 52 0 d2fCwA4
+d2fIc 30 49 49 53 0 d2fCwA4
+d2fIc 61 51 49 48 0 d2fCwA4
+d2fIcImm 9 58 16 2 4 d2fCwW1
+d2fIc 12 D2Z 58 50 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIcImm 9 58 16 4 4 d2fCwW1
+d2fIc 12 D2Z 58 51 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 18: d2_rmsnorm_batched -- Grid:(1,T,1), Block:256, SMEM:256.
+note Args: x(0:1), w(2:3), y(4:5), D(24).
+note =========================================================================
+fn d2fRmsnormBatched to void
+d2fStart 3
+d2fParam 20 24
+d2fMadReg 35 18 20 D2Z
+d2fIc 17 26 14 D2Z 5 d2fCwA4
+d2fIc 18 27 14 D2Z 31 d2fCwA4
+d2fNum 22 0.0f32
+d2fMov 23 14
+d2fLit 24 256
+mSq = get d2fPc 0
+d2fIc 28 D2Z 23 20 0 d2fCwCmp
+skSq = d2fBraFwd 1
+d2fIadd 36 35 23
+d2fIcImm 9 16 36 0 4 d2fCwW1
+d2fIc 11 28 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 33 22 28 28 22 d2fCwA4
+d2fIadd 23 23 24
+d2fIc 46 D2Z D2Z D2Z sub mSq get d2fPc 0 d2fCwA4
+d2fPatch skSq 1
+d2fWarpRedSum 22 28 16
+d2fLit 29 1
+bS = d2fBssy
+d2fIc 28 D2Z 27 29 0 d2fCwCmp
+skS = d2fBraFwd 1
+d2fMad 28 26 4 D2Z
+d2fIc 50 D2Z 28 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skS 1
+d2fBsync bS
+d2fBar
+d2fNum 22 0.0f32
+for w ulong 8
+d2fLit 28 mul w 4
+d2fIc 49 30 28 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 30 22 22 30 0 d2fCwA4
+end
+d2fIc 38 30 20 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 40 30 30 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 31 0.00001f32
+d2fIc4 33 22 22 30 31 d2fCwA4
+d2fIc 41 22 22 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fMov 23 14
+mAp = get d2fPc 0
+d2fIc 28 D2Z 23 20 0 d2fCwCmp
+skAp = d2fBraFwd 1
+d2fIadd 36 35 23
+d2fIcImm 9 16 36 0 4 d2fCwW1
+d2fIc 11 28 16 D2Z 0 d2fCwLd
+d2fIcImm 9 30 23 2 4 d2fCwW1
+d2fIc 11 32 30 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 28 28 22 0 d2fCwA4
+d2fIc 32 28 28 32 0 d2fCwA4
+d2fIcImm 9 16 36 4 4 d2fCwW1
+d2fIc 12 D2Z 16 28 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 23 23 24
+d2fIc 46 D2Z D2Z D2Z sub mAp get d2fPc 0 d2fCwA4
+d2fPatch skAp 1
+end
+
+note =========================================================================
+note Slot 19: d2_film_mod_batched -- Grid:(ceil(N/256),T,1), Block:256.
+note =========================================================================
+fn d2fFilmModBatched to void
+d2fStart 4
+d2fParam 20 32
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fMadReg 23 18 20 21
+d2fIcImm 9 16 23 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 21 2 4 d2fCwW1
+d2fIc 11 26 24 D2Z 0 d2fCwLd
+d2fIcImm 9 28 21 4 4 d2fCwW1
+d2fIc 11 30 28 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 33 22 22 26 30 d2fCwA4
+d2fIcImm 9 16 23 6 4 d2fCwW1
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 20: d2_elem_mul_batched -- Grid:(ceil(N/256),T,1), Block:256.
+note =========================================================================
+fn d2fElemMulBatched to void
+d2fStart 3
+d2fParam 20 24
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fMadReg 23 18 20 21
+d2fIcImm 9 16 23 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 21 2 4 d2fCwW1
+d2fIc 11 26 24 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 22 22 26 0 d2fCwA4
+d2fIcImm 9 16 23 4 4 d2fCwW1
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 21: d2_res_gate_add_batched -- Grid:(ceil(N/256),T,1), Block:256.
+note =========================================================================
+fn d2fResGateAddBatched to void
+d2fStart 3
+d2fParam 20 24
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fMadReg 23 18 20 21
+d2fIcImm 9 16 23 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 23 2 4 d2fCwW1
+d2fIc 11 26 24 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 51 28 4 5 0xfc d2fCwA4
+d2fLit 29 1
+bG = d2fBssy
+d2fIc 28 D2Z 28 29 0 d2fCwCmp
+skG = d2fBraFwd 2
+d2fIcImm 9 30 21 4 4 d2fCwW1
+d2fIc 11 32 30 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 26 26 32 0 d2fCwA4
+d2fPatch skG 2
+d2fBsync bG
+d2fIc 30 22 22 26 0 d2fCwA4
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 22: d2_state_exit_batched -- Grid:(ceil(N/256),T,1), Block:256.
+note =========================================================================
+fn d2fStateExitBatched to void
+d2fStart 5
+d2fParam 20 40
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fMadReg 43 18 20 21
+d2fIcImm 9 16 43 0 4 d2fCwW1
+d2fIc 11 22 16 D2Z 0 d2fCwLd
+d2fIcImm 9 24 43 2 4 d2fCwW1
+d2fIc 11 23 24 D2Z 0 d2fCwLd
+d2fIcImm 9 26 43 4 4 d2fCwW1
+d2fIc 11 28 26 D2Z 0 d2fCwLd
+d2fIcImm 9 30 21 6 4 d2fCwW1
+d2fIc 11 29 30 D2Z 0 d2fCwLd
+d2fIcImm 9 32 21 8 4 d2fCwW1
+d2fIc 11 31 32 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 34 -1.44269504088896f32
+d2fNum 35 1.0f32
+d2fSig 36 28 34 35
+d2fNum 37 20.0f32
+d2fNum 38 1.44269504088896f32
+d2fNum 39 0.69314718055994f32
+d2fMov 40 29
+bSp = d2fBssy
+d2fIc 34 0 29 37 0x03f04000 d2fCwCmp
+skSp = d2fBraFwd 1
+d2fExp 41 29 38
+d2fIc 30 41 41 35 0 d2fCwA4
+d2fIc 59 41 41 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 40 41 39 0 d2fCwA4
+d2fPatch skSp 1
+d2fBsync bSp
+d2fIc 32 36 36 40 0 d2fCwA4
+d2fIc 31 42 23 22 0 d2fCwA4
+d2fIc 32 42 42 36 0 d2fCwA4
+d2fIc4 33 22 42 31 22 d2fCwA4
+d2fIc 12 D2Z 16 22 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 23: d2_kv_store_batched -- Grid:(ceil(N/256),T,1), Block:256.
+note Args: k_in(0:1), v_in(2:3), kvK(4:5), kvV(6:7), pos0(32), N(36).
+note =========================================================================
+fn d2fKvStoreBatched to void
+d2fStart 4
+d2fParam 20 32
+d2fParam 21 36
+d2fMad 22 15 256 14
+d2fIc 28 D2Z 22 21 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIadd 20 20 18
+d2fMadReg 27 18 21 22
+d2fMadReg 23 20 21 22
+d2fIcImm 9 16 27 0 4 d2fCwW1
+d2fIc 11 24 16 D2Z 0 d2fCwLd
+d2fIcImm 9 26 27 2 4 d2fCwW1
+d2fIc 11 25 26 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIcImm 9 16 23 4 4 d2fCwW1
+d2fIc 12 D2Z 16 24 0 d2fCwSt
+d2fIcImm 9 26 23 6 4 d2fCwW1
+d2fIc 12 D2Z 26 25 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 24: d2_gqa_attn_batched -- 1 warp (32 lanes x 4 dims via LDG.E.128), 2x KV unroll, 0 SMEM, 0 BAR.SYNC.
+note Args: Q(0:1), kvK(2:3), kvV(4:5), O(6:7), pos0(32).
+note Grid: (24, T, 1), Block: 32, SMEM: 0.
+note =========================================================================
+fn d2fGqaAttnBatched to void
+d2fStart 4
+d2fParam 20 32
+if eq get d2fMutPrefillPos 0 0
+d2fIadd 20 20 18
+end
+d2fLit 21 0
+d2fMov 22 15
+d2fLit 23 3
+d2fLit 48 1
+d2fLit 49 0xffffffff
+mDiv = get d2fPc 0
+d2fIc 28 D2Z 22 23 0 d2fCwCmp
+skDiv = d2fBraFwd 2
+d2fMadReg 22 23 49 22
+d2fIadd 21 21 48
+d2fIc 46 D2Z D2Z D2Z sub mDiv get d2fPc 0 d2fCwA4
+d2fPatch skDiv 2
+d2fLit 48 3072
+d2fMadReg 22 18 48 14
+d2fMad 22 15 128 22
+d2fMad 22 14 3 22
+d2fIcImm 9 48 22 0 4 d2fCwW1
+d2fIc 57 24 48 D2Z 0 d2fCwLd
+d2fNum 52 0.08838834764831f32
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 24 24 52 0 d2fCwA0
+d2fIc 32 25 25 52 0 d2fCwA0
+d2fIc 32 26 26 52 0 d2fCwA0
+d2fIc 32 27 27 52 0 d2fCwA4
+d2fMad 23 21 128 14
+d2fMad 23 14 3 23
+for j ulong 4
+d2fNum add 28 j 0.0f32
+end
+d2fNum 32 -1.0e30f32
+d2fNum 33 0.0f32
+d2fNum 34 1.44269504088896f32
+d2fLit 35 0
+d2fLit 37 1
+d2fIadd 36 20 37
+d2fLit 59 1024
+d2fLit 58 2
+d2fIcImm 9 48 23 2 4 d2fCwA4
+d2fIcImm 9 50 23 4 4 d2fCwA4
+note Pair loop: while kvPos + 1 < lim (R35 + 1 < R36) -> 2x KV MLP!
+bPair = d2fBssy
+d2fIadd 38 35 37
+d2fIc 28 D2Z 38 36 0 d2fCwCmp
+skPair = d2fBraFwd 1
+mPos2 = get d2fPc 0
+d2fIc 57 40 48 D2Z 0 d2fCwLd
+d2fIc 57 44 48 D2Z 4096 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 52 24 40 0 d2fCwA0
+d2fIc 32 53 25 41 0 d2fCwA0
+d2fIc 32 54 24 44 0 d2fCwA0
+d2fIc 32 55 25 45 0 d2fCwA4
+d2fIc4 33 52 26 42 52 d2fCwA0
+d2fIc4 33 53 27 43 53 d2fCwA0
+d2fIc4 33 54 26 46 54 d2fCwA0
+d2fIc4 33 55 27 47 55 d2fCwA4
+d2fIc 30 56 52 53 0 d2fCwA0
+d2fIc 30 57 54 55 0 d2fCwA4
+d2fIc 57 40 50 D2Z 0 d2fCwLd
+d2fIc 57 44 50 D2Z 4096 d2fCwLd
+d2fWarpBflySum 56 52
+d2fWarpBflySum 57 53
+d2fIc 37 52 32 56 0 d2fCwA4
+d2fIc 37 52 52 57 0 d2fCwA4
+d2fIc 31 53 32 52 0 d2fCwA4
+d2fExp 53 53 34
+d2fIc 31 54 56 52 0 d2fCwA4
+d2fExp 54 54 34
+d2fIc 31 55 57 52 0 d2fCwA4
+d2fExp 55 55 34
+d2fIc 32 33 33 53 0 d2fCwA4
+d2fIc 30 33 33 54 0 d2fCwA4
+d2fIc 30 33 33 55 0 d2fCwA4
+d2fIc 32 28 28 53 0 d2fCwA0
+d2fIc 32 29 29 53 0 d2fCwA0
+d2fIc 32 30 30 53 0 d2fCwA0
+d2fIc 32 31 31 53 0 d2fCwA4
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc4 33 28 54 40 28 d2fCwA0
+d2fIc4 33 29 54 41 29 d2fCwA0
+d2fIc4 33 30 54 42 30 d2fCwA0
+d2fIc4 33 31 54 43 31 d2fCwA4
+d2fIc4 33 28 55 44 28 d2fCwA0
+d2fIc4 33 29 55 45 29 d2fCwA0
+d2fIc4 33 30 55 46 30 d2fCwA0
+d2fIc4 33 31 55 47 31 d2fCwA4
+d2fMov 32 52
+d2fLit 37 1
+d2fIcImm 9 48 37 48 8192 d2fCwA0
+d2fIcImm 9 50 37 50 8192 d2fCwA4
+d2fIadd 35 35 58
+d2fIadd 38 35 37
+d2fIc 28 D2Z 38 36 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mPos2 get d2fPc 0 d2fCwA4
+d2fPatch skPair 1
+d2fBsync bPair
+note Remainder 1 token if kvPos < lim
+bRem = d2fBssy
+d2fIc 28 D2Z 35 36 0 d2fCwCmp
+skRem = d2fBraFwd 1
+d2fIc 57 40 48 D2Z 0 d2fCwLd
+d2fIc 57 44 50 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 52 24 40 0 d2fCwA0
+d2fIc 32 53 25 41 0 d2fCwA4
+d2fIc4 33 52 26 42 52 d2fCwA0
+d2fIc4 33 53 27 43 53 d2fCwA4
+d2fIc 30 52 52 53 0 d2fCwA4
+d2fWarpBflySum 52 53
+d2fIc 37 53 32 52 0 d2fCwA4
+d2fIc 31 54 32 53 0 d2fCwA4
+d2fExp 54 54 34
+d2fIc 31 55 52 53 0 d2fCwA4
+d2fExp 55 55 34
+d2fIc 32 33 33 54 0 d2fCwA4
+d2fIc 30 33 33 55 0 d2fCwA4
+d2fIc 32 28 28 54 0 d2fCwA0
+d2fIc 32 29 29 54 0 d2fCwA0
+d2fIc 32 30 30 54 0 d2fCwA0
+d2fIc 32 31 31 54 0 d2fCwA4
+d2fIc4 33 28 55 44 28 d2fCwA0
+d2fIc4 33 29 55 45 29 d2fCwA0
+d2fIc4 33 30 55 46 30 d2fCwA0
+d2fIc4 33 31 55 47 31 d2fCwA4
+d2fPatch skRem 1
+d2fBsync bRem
+d2fIc 40 33 33 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 28 28 33 0 d2fCwA0
+d2fIc 32 29 29 33 0 d2fCwA0
+d2fIc 32 30 30 33 0 d2fCwA0
+d2fIc 32 31 31 33 0 d2fCwA4
+d2fIcImm 9 48 22 6 4 d2fCwW1
+d2fIc 12 D2Z 48 28 0 d2fCwSt
+d2fIc 12 D2Z 48 29 4 d2fCwSt
+d2fIc 12 D2Z 48 30 8 d2fCwSt
+d2fIc 12 D2Z 48 31 12 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 25: d2_gdp_conv1d_batched -- 1 launch over T tokens, regs hold s0..s2, w0..w3.
+note Args: qkv_in(0:1), conv_w(2:3), conv_st(4:5), conv_out(6:7), N(32), T(36).
+note Grid: (ceil(N/256), 1, 1), Block: 256, SMEM: 0.
+note =========================================================================
+fn d2fGdpConv1dBatched to void
+d2fStart 4
+d2fParam 20 32
+d2fParam 25 36
+d2fMad 21 15 256 14
+d2fIc 28 D2Z 21 20 0 d2fCwCmp
+put d2fGuard 0 1
+d2fIc 45 D2Z D2Z D2Z 0 d2fCwSafe
+d2fIadd 22 21 20
+d2fIadd 23 22 20
+d2fIcImm 9 16 21 4 4 d2fCwW1
+d2fIc 11 44 16 D2Z 0 d2fCwLd
+d2fIcImm 9 26 22 4 4 d2fCwW1
+d2fIc 11 45 26 D2Z 0 d2fCwLd
+d2fIcImm 9 28 23 4 4 d2fCwW1
+d2fIc 11 46 28 D2Z 0 d2fCwLd
+d2fMad 48 21 4 D2Z
+d2fIcImm 9 32 48 2 4 d2fCwW1
+d2fIc 57 36 32 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 42 -1.44269504088896f32
+d2fNum 43 1.0f32
+d2fLit 49 0
+d2fLit 50 1
+mTk = get d2fPc 0
+d2fMadReg 51 49 20 21
+d2fIcImm 9 30 51 0 4 d2fCwW1
+d2fIc 11 47 30 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 40 36 44 0 d2fCwA4
+d2fIc4 33 40 37 45 40 d2fCwA4
+d2fIc4 33 40 38 46 40 d2fCwA4
+d2fIc4 33 40 39 47 40 d2fCwA4
+d2fSig 41 40 42 43
+d2fIc 32 40 40 41 0 d2fCwA4
+d2fIcImm 9 30 51 6 4 d2fCwW1
+d2fIc 12 D2Z 30 40 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fMov 44 45
+d2fMov 45 46
+d2fMov 46 47
+d2fIadd 49 49 50
+d2fIc 28 D2Z 49 25 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mTk get d2fPc 0 d2fCwA4
+d2fIc 12 D2Z 16 44 0 d2fCwSt
+d2fIc 12 D2Z 26 45 0 d2fCwSt
+d2fIc 12 D2Z 28 46 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+note =========================================================================
+note Slot 26: d2_gdp_step_batched -- 1 warp/head, S[64,32] in SMEM[1024..9215]
+note (0 bank conflicts along vi=tid, 0 BAR.SYNC, 1 DRAM load+store of S per chunk).
+note Args: conv_out(0:1), b_raw(2:3), a_raw(4:5), A_log(6:7),
+note       dt_bias(8:9), S_f32(10:11), core_out(12:13), T(56).
+note Grid: (96, 1, 1), Block: 32, SMEM: 9216.
+note =========================================================================
+fn d2fGdpNormVecT baseOff ulong smOff ulong extraScale f32 to void
+note Uses R59 = t*11264, R20 = kh*64, R14 = tid.
+d2fLit 52 baseOff
+d2fIadd 52 52 59
+d2fIadd 52 52 20
+d2fIadd 52 52 14
+d2fIcImm 9 16 52 0 4 d2fCwW1
+d2fIc 11 53 16 D2Z 0 d2fCwLd
+d2fLit 54 32
+d2fIadd 55 52 54
+d2fIcImm 9 16 55 0 4 d2fCwW1
+d2fIc 11 56 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 57 53 53 0 d2fCwA4
+d2fIc4 33 57 56 56 57 d2fCwA4
+d2fWarpBflySum 57 58
+d2fNum 58 0.000001f32
+d2fIc 30 57 57 58 0 d2fCwA4
+d2fIc 41 57 57 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 58 extraScale
+d2fIc 32 57 57 58 0 d2fCwA4
+d2fIc 32 53 53 57 0 d2fCwA4
+d2fIc 32 56 56 57 0 d2fCwA4
+d2fLit 54 smOff
+d2fMad 52 14 4 54
+d2fIc 50 D2Z 52 53 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fLit 54 128
+d2fIadd 52 52 54
+d2fIc 50 D2Z 52 56 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+
+fn d2fGdpStepBatched to void
+d2fStart 7
+d2fLit 21 0
+d2fMov 22 15
+d2fLit 23 12
+d2fLit 24 1
+d2fLit 25 0xffffffff
+mDv = get d2fPc 0
+d2fIc 28 D2Z 22 23 0 d2fCwCmp
+skDv = d2fBraFwd 2
+d2fMadReg 22 23 25 22
+d2fIadd 21 21 24
+d2fIc 46 D2Z D2Z D2Z sub mDv get d2fPc 0 d2fCwA4
+d2fPatch skDv 2
+d2fMad 20 21 64 D2Z
+note S global base -> R38:39; load S[hv, ki=0..63, vi=tid] -> SMEM[1024..9215]
+d2fMad 40 15 2048 14
+d2fIcImm 9 38 40 10 4 d2fCwA4
+d2fLit 49 0
+d2fLit 50 64
+d2fLit 51 1
+d2fLit 53 1024
+d2fMad 54 14 4 53
+mLdS = get d2fPc 0
+d2fIcImm 9 16 49 38 128 d2fCwW1
+d2fIc 11 52 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fMad 55 49 128 54
+d2fIc 50 D2Z 55 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 49 49 51
+d2fIc 28 D2Z 49 50 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mLdS get d2fPc 0 d2fCwA4
+note Preload A_log[hv]->R60, dt_bias[hv]->R61 once
+d2fIcImm 9 16 15 6 4 d2fCwW1
+d2fIc 11 60 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIcImm 9 16 15 8 4 d2fCwW1
+d2fIc 11 61 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fLit 19 0
+mTok = get d2fPc 0
+d2fLit 59 11264
+d2fMadReg 59 19 59 D2Z
+d2fGdpNormVecT 9216 0 1.0f32
+d2fGdpNormVecT 9728 256 1.0f32
+d2fGdpNormVecT 10240 512 1.0f32
+qSc = f32 0.125f32
+if ne get d2fMutGdpScale 0 0
+qSc = f32 1.0f32
+end
+d2fGdpNormVecT 10752 768 qSc
+note Decay for token t -> R26
+d2fMad 28 19 96 15
+d2fIcImm 9 16 28 4 4 d2fCwW1
+d2fIc 11 27 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 30 1.44269504088896f32
+d2fNum 31 0.69314718055994f32
+d2fNum 32 1.0f32
+d2fNum 33 20.0f32
+d2fIc 30 34 27 61 0 d2fCwA4
+d2fMov 35 34
+bSp = d2fBssy
+d2fIc 34 0 34 33 0x03f04000 d2fCwCmp
+skSp = d2fBraFwd 1
+d2fExp 36 34 30
+d2fIc 30 36 36 32 0 d2fCwA4
+d2fIc 59 36 36 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 35 36 31 0 d2fCwA4
+d2fPatch skSp 1
+d2fBsync bSp
+d2fExp 36 60 30
+d2fLit 37 0xbf800000
+d2fIc 32 36 36 37 0 d2fCwA4
+d2fIc 32 36 36 35 0 d2fCwA4
+d2fExp 26 36 30
+note Save R59=t*11264 recomputed later? No, recompute t*11264 inside st loop or keep R59=t*11264
+d2fLit 59 11264
+d2fMadReg 59 19 59 D2Z
+d2fNum 41 0.0f32
+d2fLit 50 64
+d2fLit 51 1
+for st ulong 3
+d2fLit 45 mul st 3072
+d2fIadd 45 45 59
+d2fMad 44 15 32 45
+d2fIadd 44 44 14
+d2fIcImm 9 16 44 0 4 d2fCwW1
+d2fIc 11 42 16 D2Z 0 d2fCwLd
+d2fLit 45 mul st 96
+d2fMad 45 19 288 45
+d2fIadd 45 45 15
+d2fIcImm 9 16 45 2 4 d2fCwW1
+d2fIc 11 43 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fNum 46 -1.44269504088896f32
+d2fNum 47 1.0f32
+d2fSig 43 43 46 47
+d2fNum 48 0.0f32
+note 4x unrolled mP1/mP2 (16 iters instead of 64, 1x W0 / 1x W1 per 4 ki, 0 bank conflicts)
+d2fLit 49 0
+d2fLit 37 1024
+d2fMad 37 14 4 37
+d2fLit 56 mul st 256
+d2fLit 57 768
+d2fLit 40 128
+d2fLit 58 4
+d2fNum 27 0.0f32
+d2fMov 28 37
+d2fIadd 29 28 40
+d2fIadd 30 29 40
+d2fIadd 31 30 40
+d2fMov 44 56
+d2fIadd 45 44 58
+d2fIadd 46 45 58
+d2fIadd 47 46 58
+d2fLit 51 512
+d2fLit 36 16
+mP1 = get d2fPc 0
+d2fIc 49 32 28 D2Z 0 d2fCwLd
+d2fIc 49 33 29 D2Z 0 d2fCwLd
+d2fIc 49 34 30 D2Z 0 d2fCwLd
+d2fIc 49 35 31 D2Z 0 d2fCwLd
+d2fIc 49 52 44 D2Z 0 d2fCwLd
+d2fIc 49 53 45 D2Z 0 d2fCwLd
+d2fIc 49 54 46 D2Z 0 d2fCwLd
+d2fIc 49 55 47 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+if eq st 0
+d2fIc 32 32 32 26 0 d2fCwA0
+d2fIc 32 33 33 26 0 d2fCwA0
+d2fIc 32 34 34 26 0 d2fCwA0
+d2fIc 32 35 35 26 0 d2fCwA4
+end
+d2fIc4 33 48 32 52 48 d2fCwA0
+d2fIc4 33 27 33 53 27 d2fCwA4
+d2fIc4 33 48 34 54 48 d2fCwA0
+d2fIc4 33 27 35 55 27 d2fCwA4
+d2fIadd 28 28 51
+d2fIadd 29 29 51
+d2fIadd 30 30 51
+d2fIadd 31 31 51
+d2fIadd 44 44 36
+d2fIadd 45 45 36
+d2fIadd 46 46 36
+d2fIadd 47 47 36
+d2fLit 32 4
+d2fIadd 49 49 32
+d2fIc 28 D2Z 49 50 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mP1 get d2fPc 0 d2fCwA4
+d2fIc 30 48 48 27 0 d2fCwA4
+d2fIc 31 48 42 48 0 d2fCwA4
+d2fIc 32 48 48 43 0 d2fCwA4
+d2fLit 49 0
+d2fMov 28 37
+d2fIadd 29 28 40
+d2fIadd 30 29 40
+d2fIadd 31 30 40
+d2fMov 44 56
+d2fIadd 45 44 58
+d2fIadd 46 45 58
+d2fIadd 47 46 58
+if eq st 2
+d2fMov 16 57
+d2fIadd 17 16 58
+d2fIadd 18 17 58
+d2fIadd 21 18 58
+d2fNum 27 0.0f32
+end
+mP2 = get d2fPc 0
+d2fIc 49 32 28 D2Z 0 d2fCwLd
+d2fIc 49 33 29 D2Z 0 d2fCwLd
+d2fIc 49 34 30 D2Z 0 d2fCwLd
+d2fIc 49 35 31 D2Z 0 d2fCwLd
+d2fIc 49 52 44 D2Z 0 d2fCwLd
+d2fIc 49 53 45 D2Z 0 d2fCwLd
+d2fIc 49 54 46 D2Z 0 d2fCwLd
+d2fIc 49 55 47 D2Z 0 d2fCwLd
+if eq st 2
+d2fIc 49 22 16 D2Z 0 d2fCwLd
+d2fIc 49 23 17 D2Z 0 d2fCwLd
+d2fIc 49 24 18 D2Z 0 d2fCwLd
+d2fIc 49 25 21 D2Z 0 d2fCwLd
+end
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+if eq st 0
+d2fIc 32 32 32 26 0 d2fCwA0
+d2fIc 32 33 33 26 0 d2fCwA0
+d2fIc 32 34 34 26 0 d2fCwA0
+d2fIc 32 35 35 26 0 d2fCwA4
+end
+d2fIc4 33 32 48 52 32 d2fCwA0
+d2fIc4 33 33 48 53 33 d2fCwA0
+d2fIc4 33 34 48 54 34 d2fCwA0
+d2fIc4 33 35 48 55 35 d2fCwA4
+d2fIc 50 D2Z 28 32 0 d2fCwSt
+d2fIc 50 D2Z 29 33 0 d2fCwSt
+d2fIc 50 D2Z 30 34 0 d2fCwSt
+d2fIc 50 D2Z 31 35 0 d2fCwSt
+if eq st 2
+d2fIc4 33 41 32 22 41 d2fCwA0
+d2fIc4 33 27 33 23 27 d2fCwA4
+d2fIc4 33 41 34 24 41 d2fCwA0
+d2fIc4 33 27 35 25 27 d2fCwA4
+end
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 28 28 51
+d2fIadd 29 29 51
+d2fIadd 30 30 51
+d2fIadd 31 31 51
+d2fIadd 44 44 36
+d2fIadd 45 45 36
+d2fIadd 46 46 36
+d2fIadd 47 47 36
+if eq st 2
+d2fIadd 16 16 36
+d2fIadd 17 17 36
+d2fIadd 18 18 36
+d2fIadd 21 21 36
+end
+d2fLit 32 4
+d2fIadd 49 49 32
+d2fIc 28 D2Z 49 50 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mP2 get d2fPc 0 d2fCwA4
+if eq st 2
+d2fIc 30 41 41 27 0 d2fCwA4
+end
+d2fLit 51 1
+end
+d2fLit 45 3072
+d2fMadReg 45 19 45 14
+d2fMad 44 15 32 45
+d2fIcImm 9 16 44 12 4 d2fCwW1
+d2fIc 12 D2Z 16 41 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 19 19 51
+d2fParam 59 56
+d2fIc 28 D2Z 19 59 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mTok get d2fPc 0 d2fCwA4
+note Store S[hv, ki=0..63, vi=tid] back from SMEM[1024..9215] to global S_f32
+d2fLit 49 0
+d2fLit 53 1024
+d2fMad 54 14 4 53
+mStS = get d2fPc 0
+d2fMad 55 49 128 54
+d2fIc 49 52 55 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIcImm 9 16 49 38 128 d2fCwW1
+d2fIc 12 D2Z 16 52 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fIadd 49 49 51
+d2fIc 28 D2Z 49 50 0 d2fCwCmp
+put d2fGuard 0 2
+d2fIc 46 D2Z D2Z D2Z sub mStS get d2fPc 0 d2fCwA4
+end
+
+note =========================================================================
+note Slot 27: d2_gdp_gated_norm_batched -- Grid:(8,T,1), Block:128, SMEM:64.
+note =========================================================================
+fn d2fGdpGatedNormBatched to void
+d2fStart 4
+d2fMad 20 15 384 14
+d2fLit 22 3072
+d2fMadReg 51 18 22 20
+d2fNum 25 -1.44269504088896f32
+d2fNum 26 1.0f32
+d2fNum 30 0.0f32
+for j ulong 3
+if eq j 0
+d2fMov 21 51
+else
+d2fLit 22 mul j 128
+d2fIadd 21 51 22
+end
+d2fIcImm 9 16 21 0 4 d2fCwW1
+d2fIc 11 23 16 D2Z 0 d2fCwLd
+d2fIcImm 9 16 21 2 4 d2fCwW1
+d2fIc 11 24 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fSig 27 24 25 26
+d2fIc 32 24 24 27 0 d2fCwA4
+d2fIc 32 add 31 j 23 24 0 d2fCwA4
+d2fIc4 33 30 add 31 j add 31 j 30 d2fCwA4
+end
+d2fWarpRedSum 30 34 16
+d2fIc 17 35 14 D2Z 5 d2fCwA4
+d2fIc 18 36 14 D2Z 31 d2fCwA4
+d2fLit 37 1
+bS = d2fBssy
+d2fIc 28 D2Z 36 37 0 d2fCwCmp
+skS = d2fBraFwd 1
+d2fMad 38 35 4 D2Z
+d2fIc 50 D2Z 38 30 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+d2fPatch skS 1
+d2fBsync bS
+d2fBar
+d2fLit 40 0
+d2fLit 41 4
+d2fLit 42 8
+d2fLit 43 12
+d2fIc 49 44 40 D2Z 0 d2fCwLd
+d2fIc 49 45 41 D2Z 0 d2fCwLd
+d2fIc 49 46 42 D2Z 0 d2fCwLd
+d2fIc 49 47 43 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 30 44 44 45 0 d2fCwA4
+d2fIc 30 46 46 47 0 d2fCwA4
+d2fIc 30 44 44 46 0 d2fCwA4
+d2fNum 45 0.00260416666666f32
+d2fNum 46 0.00001f32
+d2fIc4 33 44 44 45 46 d2fCwA4
+d2fIc 41 44 44 D2Z 0 d2fCwMufu
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+for j ulong 3
+if eq j 0
+d2fMov 21 20
+d2fMov 52 51
+else
+d2fLit 22 mul j 128
+d2fIadd 21 20 22
+d2fIadd 52 51 22
+end
+d2fIcImm 9 16 21 4 4 d2fCwW1
+d2fIc 11 48 16 D2Z 0 d2fCwLd
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW0
+d2fIc 32 49 add 31 j 44 0 d2fCwA4
+d2fIc 32 49 49 48 0 d2fCwA4
+d2fIcImm 9 16 52 6 4 d2fCwW1
+d2fIc 12 D2Z 16 49 0 d2fCwSt
+d2fIc 0 D2Z D2Z D2Z 0 d2fCwW1
+end
+end
+
+fn d2fKernelBatched slot ulong to bool
+if eq slot 15
+d2fNvfp4Gemm
+d2fDone
+ret true
+end
+if eq slot 16
+d2fMxfp8Gemm
+d2fDone
+ret true
+end
+if eq slot 17
+d2fBf16Gemm
+d2fDone
+ret true
+end
+if eq slot 18
+d2fRmsnormBatched
+d2fDone
+ret true
+end
+if eq slot 19
+d2fFilmModBatched
+d2fDone
+ret true
+end
+if eq slot 20
+d2fElemMulBatched
+d2fDone
+ret true
+end
+if eq slot 21
+d2fResGateAddBatched
+d2fDone
+ret true
+end
+if eq slot 22
+d2fStateExitBatched
+d2fDone
+ret true
+end
+if eq slot 23
+d2fKvStoreBatched
+d2fDone
+ret true
+end
+if eq slot 24
+d2fGqaAttnBatched
+d2fDone
+ret true
+end
+if eq slot 25
+d2fGdpConv1dBatched
+d2fDone
+ret true
+end
+if eq slot 26
+d2fGdpStepBatched
+d2fDone
+ret true
+end
+if eq slot 27
+d2fGdpGatedNormBatched
+d2fDone
+ret true
+end
+if eq slot 28
+d2fPackBf162s
+d2fDone
+ret true
+end
+ret false
+end
+
+fn d2fKernel slot ulong to bool
+put d2fPc 0 0
+put d2fGuard 0 0
+if eq slot 0
+d2fNvfp4Gemv
+d2fDone
+ret true
+end
+if eq slot 1
+d2fMxfp8Gemv
+d2fDone
+ret true
+end
+if eq slot 2
+d2fBf16Gemv
+d2fDone
+ret true
+end
+if eq slot 3
+d2fRmsnorm
+d2fDone
+ret true
+end
+if eq slot 4
+d2fFilmMod
+d2fDone
+ret true
+end
+if eq slot 5
+d2fElemMul
+d2fDone
+ret true
+end
+if eq slot 6
+d2fResGateAdd
+d2fDone
+ret true
+end
+if eq slot 7
+d2fRelu2
+d2fDone
+ret true
+end
+if eq slot 8
+d2fStateUpdateExit
+d2fDone
+ret true
+end
+if eq slot 9
+d2fKvStore
+d2fDone
+ret true
+end
+if eq slot 10
+d2fGqaAttn
+d2fDone
+ret true
+end
+if eq slot 11
+d2fGdpConv1d
+d2fDone
+ret true
+end
+if eq slot 12
+d2fGdpStep
+d2fDone
+ret true
+end
+if eq slot 13
+d2fGdpGatedNorm
+d2fDone
+ret true
+end
+if eq slot 14
+d2fCopyVec
+d2fDone
+ret true
+end
+ret d2fKernelBatched slot
+end

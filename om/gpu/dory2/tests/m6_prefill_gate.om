@@ -1,0 +1,569 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Live GB10 M6a gate: Omega 2.0.0, BT=64 batched prefill, 64K KV,
+note d2GpuForwardChunk resume parity, 1024/4096 B=1 vs batched parity,
+note prefill tok/s vs B=1, pos=65535 boundary check, and Rule 24 mutants.
+
+text m6ModelDir "/home/drakestapleton/models/dory2.0-4b-nvfp4"
+text m6TokPath "/home/drakestapleton/models/dory2.0-4b-nvfp4/tokenizer.json"
+text m6P1 "The capital of France is"
+text m6P2 "2 + 2 = "
+text m6Start "=== DORY2 M6A PREFILL GATE START ===\n"
+text m6Pass "PASS "
+text m6Fail "FAIL "
+text m6DoneOk "=== DORY2 M6A PREFILL GATE PASS failures=0 ===\n"
+text m6DoneBad "=== DORY2 M6A PREFILL GATE FAIL failures="
+text m6Sp " "
+text m6Nl "\n"
+text m6InitLbl "gpu.init"
+text m6MaxSeqLbl "gpu.max_seq_clamp_65536"
+text m6P1Lbl "batch.paris_k"
+text m6P2Lbl "batch.arith_k4"
+text m6B1Lbl "parity.b1_vs_batch_paris_k4"
+text m6ResLbl "parity.chunk_resume_130_k4"
+text m6P1024Lbl "parity.1024_k4"
+text m6P4096Lbl "parity.4096_k4"
+text m6EdgeLbl "gpu.kv_pos_65535_boundary"
+text m6DetLbl "gpu.determinism_k1"
+text m6SnapLbl "gpu.snapshot_restore"
+text m6TopLbl " top1="
+text m6LogLbl " logit="
+text m6ErrLbl " logit_err="
+text m6L2Lbl " fin_l2="
+text m6UsLbl " us_per_tok="
+text m6TsLbl " tok_s_x100="
+text m6SpdLbl " speedup_x100="
+text m6MutLbl "MUTATION_ACTIVE mut="
+text m6BenchLbl "PREFILL_BENCH len="
+text m6DecLbl "DECODE_BENCH k="
+text m6ArgMut "--mut"
+text m6ArgFast "--fast"
+text m6ArgBench "--bench"
+text m6ArgNoB1 "--skip-b1-4k"
+text m6ArgB1k "--b1-1k-only"
+
+global m6Fails ulong 1
+global m6Mut ulong 1
+global m6Fast uchar 1
+global m6Bench uchar 1
+global m6SkipB14k uchar 1
+global m6Ids uint 4096
+global m6RefL2 f64 1
+global m6RefLog f64 1
+global m6RefTop uint 1
+global m6B1UsK4 ulong 1
+global m6LongUsTok ulong 1
+global m6LongTsX ulong 1
+
+fn m6Print s view uchar * to void
+w = write 1 s 0 len s
+end
+
+fn m6PrintU v ulong to void
+b = new uchar 24 0
+p = ulong 24
+x = v
+while true bound 24
+p = sub p 1
+put b p uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+w = write 1 b p sub 24 p
+end
+
+fn m6PrintF64 v f64 to void
+b = new uchar 40 0
+x = v
+p = ulong 0
+if lt x 0.0f64
+put b p uchar 45
+p = add p 1
+x = neg x
+end
+iv = ulong x
+fr = sub x f64 iv
+d = new uchar 20 0
+dp = ulong 20
+t = iv
+while true bound 20
+dp = sub dp 1
+put d dp uchar add 48 rem t 10
+t = div t 10
+if eq t 0
+break
+end
+end
+for i ulong sub 20 dp bound 20
+put b p get d add dp i
+p = add p 1
+end
+put b p uchar 46
+p = add p 1
+for j ulong 6
+fr = mul fr 10.0f64
+dg = ulong fr
+if gt dg 9
+dg = ulong 9
+end
+put b p uchar add 48 dg
+p = add p 1
+fr = sub fr f64 dg
+end
+w = write 1 b 0 p
+end
+
+fn m6Abs v f64 to f64
+if lt v 0.0f64
+ret neg v
+end
+ret v
+end
+
+fn m6EqBuf a view uchar * alen ulong b view uchar * to bool
+if ne alen len b
+ret false
+end
+for i ulong alen bound 64
+if ne get a i get b i
+ret false
+end
+end
+ret true
+end
+
+fn m6Chk ok bool lbl view uchar * to void
+if ok
+m6Print m6Pass
+else
+m6Print m6Fail
+put m6Fails 0 add get m6Fails 0 1
+end
+m6Print lbl
+m6Print m6Nl
+end
+
+fn m6ParseArgs to void
+buf = new uchar 64 0
+ac = argcnt
+if le ac 1
+ret
+end
+i = ulong 1
+while lt i ulong ac bound 16
+n = argread i buf 0 64
+if lt n 0
+break
+end
+un = ulong n
+if m6EqBuf buf un m6ArgFast
+put m6Fast 0 1
+end
+if m6EqBuf buf un m6ArgBench
+put m6Bench 0 1
+end
+if m6EqBuf buf un m6ArgNoB1
+put m6SkipB14k 0 1
+end
+if and m6EqBuf buf un m6ArgMut lt add i 1 ulong ac
+i = add i 1
+vn = argread i buf 0 64
+if gt vn 0
+put m6Mut 0 ulong sub get buf 0 48
+end
+end
+i = add i 1
+end
+end
+
+fn m6BuildPattern cnt ulong to void
+m6TmpIds = new uint 256 0
+pat = new uint 16 0
+put pat 0 1784
+put pat 1 8961
+put pat 2 1307
+put pat 3 5498
+put pat 4 1395
+put pat 5 6993
+put pat 6 1032
+put pat 7 1278
+for i ulong cnt bound 4096
+put m6Ids i get pat rem i 8
+end
+nTail = d2TokEncode m6P1 m6TmpIds
+if and gt nTail 0 le nTail cnt
+base = sub cnt nTail
+for j ulong nTail bound 16
+put m6Ids add base j get m6TmpIds j
+end
+end
+end
+
+fn m6PrintCaseStats k ulong lbl view uchar * usTok ulong to void
+m6Print lbl
+if gt k 0
+m6PrintU k
+end
+m6Print m6L2Lbl
+m6PrintF64 d2GpuReadDiag 2
+m6Print m6TopLbl
+m6PrintU ulong d2GpuArgmax
+m6Print m6LogLbl
+m6PrintF64 f64 d2GpuReadTopLogit 0
+m6Print m6UsLbl
+m6PrintU usTok
+m6Print m6Nl
+end
+
+fn m6CheckParisCase k ulong expL2 f64 expLog f64 to void
+m6TmpIds = new uint 256 0
+n = d2TokEncode m6P1 m6TmpIds
+d2GpuSetDiagWant 1
+if not d2GpuReset
+m6Chk false m6P1Lbl
+ret
+end
+t0 = monons
+ok = d2GpuForwardPrompt m6TmpIds n k true
+usTok = div div ulong sub monons t0 1000 n
+good = and ok and eq d2GpuArgmax 6993 and le m6Abs sub d2GpuReadDiag 2 expL2 0.01f64 le m6Abs sub f64 d2GpuReadTopLogit 0 expLog 0.01f64
+if good
+m6Print m6Pass
+else
+m6Print m6Fail
+put m6Fails 0 add get m6Fails 0 1
+end
+m6PrintCaseStats k m6P1Lbl usTok
+if eq k 4
+put m6RefL2 0 d2GpuReadDiag 2
+put m6RefLog 0 f64 d2GpuReadTopLogit 0
+put m6RefTop 0 d2GpuArgmax
+end
+end
+
+fn m6CheckArith to void
+m6TmpIds = new uint 256 0
+n = d2TokEncode m6P2 m6TmpIds
+d2GpuSetDiagWant 1
+if not d2GpuReset
+m6Chk false m6P2Lbl
+ret
+end
+t0 = monons
+ok = d2GpuForwardPrompt m6TmpIds n 4 true
+usTok = div div ulong sub monons t0 1000 n
+good = and ok and eq d2GpuArgmax 1052 and le m6Abs sub d2GpuReadDiag 2 170.439934f64 0.01f64 le m6Abs sub f64 d2GpuReadTopLogit 0 24.131073f64 0.01f64
+if good
+m6Print m6Pass
+else
+m6Print m6Fail
+put m6Fails 0 add get m6Fails 0 1
+end
+m6PrintCaseStats 0 m6P2Lbl usTok
+end
+
+fn m6CheckB1VsBatchParis to void
+m6TmpIds = new uint 256 0
+n = d2TokEncode m6P1 m6TmpIds
+d2GpuSetDiagWant 0
+if not d2GpuReset
+m6Chk false m6B1Lbl
+ret
+end
+for i ulong n bound 16
+wantL = eq add i 1 n
+if not d2GpuForwardToken get m6TmpIds i 4 wantL
+m6Chk false m6B1Lbl
+ret
+end
+end
+tid = d2GpuArgmax
+lg = f64 d2GpuReadTopLogit 0
+err = m6Abs sub lg get m6RefLog 0
+good = and eq tid get m6RefTop 0 le err 0.005f64
+if good
+m6Print m6Pass
+else
+m6Print m6Fail
+put m6Fails 0 add get m6Fails 0 1
+end
+m6Print m6B1Lbl
+m6Print m6TopLbl
+m6PrintU ulong tid
+m6Print m6ErrLbl
+m6PrintF64 err
+m6Print m6Nl
+end
+
+fn m6CheckChunkResume to void
+m6BuildPattern 130
+d2GpuSetDiagWant 0
+if not d2GpuReset
+m6Chk false m6ResLbl
+ret
+end
+if not d2GpuForwardPrompt m6Ids 130 4 true
+m6Chk false m6ResLbl
+ret
+end
+tRef = d2GpuArgmax
+lRef = f64 d2GpuReadTopLogit 0
+if not d2GpuReset
+m6Chk false m6ResLbl
+ret
+end
+okA = d2GpuForwardChunk m6Ids 0 64 4 false
+okB = d2GpuForwardChunk m6Ids 64 64 4 false
+okC = d2GpuForwardChunk m6Ids 128 2 4 true
+tGot = d2GpuArgmax
+lGot = f64 d2GpuReadTopLogit 0
+err = m6Abs sub lGot lRef
+good = and okA and okB and okC and eq tGot tRef and eq d2GpuGetPos 130 le err 0.001f64
+if good
+m6Print m6Pass
+else
+m6Print m6Fail
+put m6Fails 0 add get m6Fails 0 1
+end
+m6Print m6ResLbl
+m6Print m6TopLbl
+m6PrintU ulong tGot
+m6Print m6ErrLbl
+m6PrintF64 err
+m6Print m6Nl
+end
+
+fn m6RunB1Ref cnt ulong to bool
+d2GpuSetDiagWant 0
+if not d2GpuReset
+ret false
+end
+t0 = monons
+for i ulong cnt bound 4096
+wantL = eq add i 1 cnt
+if not d2GpuForwardToken get m6Ids i 4 wantL
+ret false
+end
+end
+t1 = monons
+put m6B1UsK4 0 div div ulong sub t1 t0 1000 cnt
+ret true
+end
+
+fn m6PrintLongTail lbl view uchar * err f64 doB1 bool to void
+m6Print lbl
+m6Print m6TopLbl
+m6PrintU ulong d2GpuArgmax
+m6Print m6LogLbl
+m6PrintF64 f64 d2GpuReadTopLogit 0
+m6Print m6ErrLbl
+m6PrintF64 err
+m6Print m6UsLbl
+m6PrintU get m6LongUsTok 0
+m6Print m6TsLbl
+m6PrintU get m6LongTsX 0
+if doB1
+m6Print m6SpdLbl
+m6PrintU div mul get m6B1UsK4 0 100 get m6LongUsTok 0
+end
+m6Print m6Nl
+end
+
+fn m6CheckLongParity cnt ulong lbl view uchar * doB1 bool to void
+m6BuildPattern cnt
+refTid = uint 0
+refLg = 0.0f64
+if doB1
+if not m6RunB1Ref cnt
+m6Chk false lbl
+ret
+end
+refTid = d2GpuArgmax
+refLg = f64 d2GpuReadTopLogit 0
+end
+d2GpuSetDiagWant 0
+if not d2GpuReset
+m6Chk false lbl
+ret
+end
+t0 = monons
+ok = d2GpuForwardPrompt m6Ids cnt 4 true
+dtUs = div ulong sub monons t0 1000
+put m6LongUsTok 0 div dtUs cnt
+put m6LongTsX 0 div mul cnt 100000000 dtUs
+err = 0.0f64
+good = ok
+if doB1
+err = m6Abs sub f64 d2GpuReadTopLogit 0 refLg
+good = and good and eq d2GpuArgmax refTid le err 0.02f64
+end
+if good
+m6Print m6Pass
+else
+m6Print m6Fail
+put m6Fails 0 add get m6Fails 0 1
+end
+m6PrintLongTail lbl err doB1
+end
+
+fn m6CheckMaxSeqAndEdge to void
+ok0 = not d2GpuSetMaxSeq 0
+ok1 = not d2GpuSetMaxSeq 65537
+ok2 = d2GpuSetMaxSeq 64
+ok3 = not d2GpuSetPos 64
+ok4 = d2GpuSetMaxSeq 65536
+m6Chk and ok0 and ok1 and ok2 and ok3 ok4 m6MaxSeqLbl
+d2GpuSetDiagWant 0
+okR = d2GpuReset
+okP = d2GpuSetPos 65535
+okF = d2GpuForwardToken 1784 1 false
+okOver = not d2GpuForwardToken 1784 1 false
+okR2 = d2GpuReset
+m6Chk and okR and okP and okF and okOver okR2 m6EdgeLbl
+end
+
+fn m6CheckSnap seedTok uint to void
+okS = d2GpuSnapshotCaches 0
+p0 = d2GpuGetPos
+okA = d2GpuForwardToken seedTok 1 true
+lA = d2GpuReadDiag 2
+tA = d2GpuArgmax
+okB = and d2GpuRestoreCaches 0 and d2GpuSetPos p0 d2GpuForwardToken seedTok 1 true
+lB = d2GpuReadDiag 2
+tB = d2GpuArgmax
+m6Chk and okS and okA and okB and eq tA tB eq lA lB m6SnapLbl
+end
+
+fn m6CheckDetAndSnap to void
+m6TmpIds = new uint 256 0
+n = d2TokEncode m6P1 m6TmpIds
+d2GpuSetDiagWant 1
+ok1 = and d2GpuReset d2GpuForwardPrompt m6TmpIds n 1 true
+l1 = d2GpuReadDiag 2
+t1 = d2GpuArgmax
+ok2 = and d2GpuReset d2GpuForwardPrompt m6TmpIds n 1 true
+l2 = d2GpuReadDiag 2
+t2 = d2GpuArgmax
+m6Chk and ok1 and ok2 and eq t1 t2 eq l1 l2 m6DetLbl
+m6CheckSnap t1
+end
+
+fn m6RunPrefillBench cnt ulong to void
+m6BuildPattern cnt
+d2GpuSetDiagWant 0
+if not d2GpuReset
+ret
+end
+t0 = monons
+ok = d2GpuForwardPrompt m6Ids cnt 4 true
+t1 = monons
+if not ok
+m6Chk false m6BenchLbl
+ret
+end
+dtUs = div ulong sub t1 t0 1000
+m6Print m6BenchLbl
+m6PrintU cnt
+m6Print m6UsLbl
+m6PrintU div dtUs cnt
+m6Print m6TsLbl
+m6PrintU div mul cnt 100000000 dtUs
+m6Print m6Nl
+end
+
+fn m6RunDecodeBench k ulong to void
+d2GpuSetDiagWant 0
+if not d2GpuReset
+ret
+end
+if not d2GpuForwardToken 1784 k true
+ret
+end
+nxt = d2GpuArgmax
+t0 = monons
+for i ulong 16
+if not d2GpuForwardToken nxt k true
+ret
+end
+nxt = d2GpuArgmax
+end
+t1 = monons
+dtUs = div ulong sub t1 t0 1000
+m6Print m6DecLbl
+m6PrintU k
+m6Print m6UsLbl
+m6PrintU div dtUs 16
+m6Print m6TsLbl
+m6PrintU div 1600000000 dtUs
+m6Print m6Nl
+end
+
+fn main to int
+m6ParseArgs
+put m6Fails 0 0
+m6Print m6Start
+if not d2GpuInit m6ModelDir
+m6Chk false m6InitLbl
+ret 2
+end
+if not d2TokLoad m6TokPath
+m6Print m6Fail
+d2GpuClose
+ret 2
+end
+m6Chk true m6InitLbl
+mut = get m6Mut 0
+if ne mut 0
+d2GpuSetMutate mut 1
+if or eq mut 1 or eq mut 2 or eq mut 6 eq mut 7
+if not d2GpuReemitKernels
+m6Print m6Fail
+d2GpuClose
+ret 3
+end
+end
+m6Print m6MutLbl
+m6PrintU mut
+m6Print m6Nl
+end
+if ne get m6Bench 0 0
+m6RunPrefillBench 1024
+m6RunPrefillBench 4096
+m6RunDecodeBench 1
+m6RunDecodeBench 2
+m6RunDecodeBench 4
+d2GpuClose
+m6Print m6DoneOk
+ret 0
+end
+m6CheckParisCase 1 143.944983f64 16.708429f64
+m6CheckParisCase 2 141.031518f64 14.644744f64
+m6CheckParisCase 4 140.724283f64 14.458249f64
+m6CheckArith
+if eq get m6Fast 0 0
+m6CheckB1VsBatchParis
+m6CheckChunkResume
+m6CheckLongParity 1024 m6P1024Lbl true
+if eq get m6SkipB14k 0 0
+m6CheckLongParity 4096 m6P4096Lbl true
+else
+m6CheckLongParity 4096 m6P4096Lbl false
+end
+m6CheckMaxSeqAndEdge
+m6CheckDetAndSnap
+else
+m6CheckChunkResume
+end
+d2GpuClose
+f = get m6Fails 0
+if eq f 0
+m6Print m6DoneOk
+ret 0
+end
+m6Print m6DoneBad
+m6PrintU f
+m6Print m6Nl
+ret 1
+end

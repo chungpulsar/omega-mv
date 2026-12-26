@@ -1,0 +1,293 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Deterministic Pure-OM-2 mock engine & tokenizer implementing engine_iface.om for host tests (M6b).
+
+const MOCK_VOCAB ulong 256
+const MOCK_MAX_CTX ulong 65536
+const MOCK_MAX_BATCH ulong 8
+
+global mSeqPos ulong 1
+global mSnapPos ulong 2
+global mSnapValid uchar 2
+global mSnapK4 ulong 2
+global mSnapK1 ulong 2
+global mFailPrefill uchar 1
+global mFailDraft uchar 1
+global mNoO1Rollback uchar 1
+global mPrefillMargin long 1
+global mUseOracleSeq uchar 1
+global mMaxCtx ulong 1
+global mAbortAt ulong 1
+global mAbortChecks ulong 1
+global mResetCalls ulong 1
+global mPrefillChunks ulong 1
+global mPrefillToks ulong 1
+global mSkippedLmHead ulong 1
+global mLastOff ulong 1
+global mSaveCalls ulong 2
+global mRestoreCalls ulong 2
+
+note Oracle token tables (up to 128 tokens for deterministic k=1 draft vs k=4 verify tests).
+global mK1Tok uint 128
+global mK4Tok uint 128
+global mK1Len ulong 1
+global mK4Len ulong 1
+global mK1Idx ulong 1
+global mK4Idx ulong 1
+global mLastK ulong 1
+
+note Byte-level mock token table (token id 0..127 -> single ASCII byte, 200..202 -> U+1F9EA split F0 9F / A7 / AA, 204 -> bad UTF-8 0xFF).
+global mTokBytes uchar 2048
+global mTokLens ulong 256
+global mTokOffs ulong 256
+
+fn mockResetCounters to void
+put mAbortAt 0 0
+put mAbortChecks 0 0
+put mResetCalls 0 0
+put mPrefillChunks 0 0
+put mPrefillToks 0 0
+put mSkippedLmHead 0 0
+put mLastOff 0 0
+put mSaveCalls 0 0
+put mSaveCalls 1 0
+put mRestoreCalls 0 0
+put mRestoreCalls 1 0
+end
+
+fn mockTokInit to void
+pos = ulong 0
+for i ulong 128
+put mTokOffs i pos
+put mTokLens i 1
+put mTokBytes pos uchar i
+pos = add pos 1
+end
+note Split U+1F9EA (F0 9F A7 AA) across tokens 200 (F0 9F), 201 (A7), 202 (AA)
+put mTokOffs 200 pos
+put mTokLens 200 2
+put mTokBytes pos 240
+put mTokBytes add pos 1 159
+pos = add pos 2
+put mTokOffs 201 pos
+put mTokLens 201 1
+put mTokBytes pos 167
+pos = add pos 1
+put mTokOffs 202 pos
+put mTokLens 202 1
+put mTokBytes pos 170
+pos = add pos 1
+note Invalid UTF-8 byte 0xFF at token 204
+put mTokOffs 204 pos
+put mTokLens 204 1
+put mTokBytes pos 255
+pos = add pos 1
+end
+
+fn mockSetStrToK4 s view uchar * to void
+n = len s
+if gt n 127
+n = ulong 127
+end
+for i ulong n bound 128
+put mK4Tok i uint get s i
+end
+put mK4Tok n uint D2_EOS_ID
+put mK4Len 0 add n 1
+end
+
+fn d2TokHookEncode txt view uchar * nBytes ulong outIds edit uint * to ulong
+lim = nBytes
+if gt lim len outIds
+lim = len outIds
+end
+for i ulong lim bound 65540
+put outIds i uint and uint get txt i 127
+end
+ret lim
+end
+
+fn d2TokHookDecode tid ulong dst edit uchar * cap ulong to long
+if ge tid MOCK_VOCAB
+ret -1
+end
+tl = get mTokLens tid
+if eq tl 0
+ret 0
+end
+if gt tl cap
+ret -1
+end
+off = get mTokOffs tid
+for i ulong tl bound 16
+put dst i get mTokBytes add off i
+end
+ret long tl
+end
+
+fn d2EngReset to void
+put mSeqPos 0 0
+put mSnapPos 0 0
+put mSnapPos 1 0
+put mSnapValid 0 0
+put mSnapValid 1 0
+put mK1Idx 0 0
+put mK4Idx 0 0
+put mResetCalls 0 add get mResetCalls 0 1
+end
+
+fn d2EngSaveSnapshot slot ulong to bool
+if ge slot 2
+ret false
+end
+put mSnapPos slot get mSeqPos 0
+put mSnapValid slot 1
+put mSnapK4 slot get mK4Idx 0
+put mSnapK1 slot get mK1Idx 0
+put mSaveCalls slot add get mSaveCalls slot 1
+ret true
+end
+
+fn d2EngRestoreSnapshot slot ulong to bool
+if or ge slot 2 eq get mSnapValid slot 0
+ret false
+end
+put mSeqPos 0 get mSnapPos slot
+put mK4Idx 0 get mSnapK4 slot
+put mK1Idx 0 get mSnapK1 slot
+put mRestoreCalls slot add get mRestoreCalls slot 1
+ret true
+end
+
+fn d2EngRollbackTo newPos ulong to bool
+if ne get mNoO1Rollback 0 0
+ret false
+end
+if gt newPos get mSeqPos 0
+ret false
+end
+put mSeqPos 0 newPos
+put mK4Idx 0 newPos
+put mK1Idx 0 newPos
+ret true
+end
+
+fn d2EngSeqPos to ulong
+ret get mSeqPos 0
+end
+
+fn d2EngMaxBatch to ulong
+ret MOCK_MAX_BATCH
+end
+
+fn d2EngMaxCtx to ulong
+if gt get mMaxCtx 0 0
+ret get mMaxCtx 0
+end
+ret MOCK_MAX_CTX
+end
+
+fn d2EngVocab to ulong
+ret MOCK_VOCAB
+end
+
+fn d2EngCheckAbort to bool
+c = add get mAbortChecks 0 1
+put mAbortChecks 0 c
+abortAt = get mAbortAt 0
+if and gt abortAt 0 ge c abortAt
+put mAbortAt 0 0
+ret true
+end
+ret false
+end
+
+fn mockNextTokFrom idx ulong isK4 bool to uint
+if isK4
+if lt idx get mK4Len 0
+ret get mK4Tok idx
+end
+ret uint D2_EOS_ID
+end
+if lt idx get mK1Len 0
+ret get mK1Tok idx
+end
+ret uint D2_EOS_ID
+end
+
+fn d2EngPrefill ids view uint * nTok ulong kLoops ulong outMeta edit ulong 2 to bool
+if ne get mFailPrefill 0 0
+ret false
+end
+put mLastK 0 kLoops
+if ne get mUseOracleSeq 0 0
+put mSeqPos 0 0
+put mK1Idx 0 0
+put mK4Idx 0 0
+put outMeta 0 ulong mockNextTokFrom 0 eq kLoops 4
+put outMeta 1 ulong get mPrefillMargin 0
+ret true
+end
+put mSeqPos 0 nTok
+put outMeta 0 ulong mockNextTokFrom 0 eq kLoops 4
+put outMeta 1 ulong get mPrefillMargin 0
+ret true
+end
+
+fn d2EngPrefillChunk ids view uint * off ulong count ulong kLoops ulong outMeta edit ulong 2 to bool
+if ne get mFailPrefill 0 0
+ret false
+end
+if eq count 0
+ret true
+end
+if gt add get mSeqPos 0 count d2EngMaxCtx
+ret false
+end
+wantL = eq get outMeta 0 1
+put mLastK 0 kLoops
+put mLastOff 0 off
+put mPrefillChunks 0 add get mPrefillChunks 0 1
+put mPrefillToks 0 add get mPrefillToks 0 count
+if not wantL
+put mSkippedLmHead 0 add get mSkippedLmHead 0 1
+end
+put mSeqPos 0 add get mSeqPos 0 count
+if wantL
+if ne get mUseOracleSeq 0 0
+put mK1Idx 0 0
+put mK4Idx 0 0
+end
+put outMeta 0 ulong mockNextTokFrom 0 eq kLoops 4
+put outMeta 1 ulong get mPrefillMargin 0
+end
+ret true
+end
+
+fn d2EngDraftStep tok uint kDraft ulong outMeta edit ulong 2 to bool
+if ne get mFailDraft 0 0
+ret false
+end
+idx = get mK1Idx 0
+tk = mockNextTokFrom add idx 1 false
+put mK1Idx 0 add idx 1
+put mSeqPos 0 add get mSeqPos 0 1
+put outMeta 0 ulong tk
+put outMeta 1 ulong 3000
+ret true
+end
+
+fn d2EngVerifyBatch toks view uint * nTok ulong kVerify ulong outTops edit uint * to bool
+if eq nTok 0
+ret false
+end
+base = get mK4Idx 0
+isK4 = eq kVerify 4
+for j ulong nTok bound 17
+put outTops j mockNextTokFrom add add base j 1 isK4
+end
+put mK4Idx 0 add base nTok
+put mK1Idx 0 add base nTok
+put mSeqPos 0 add get mSeqPos 0 nTok
+ret true
+end

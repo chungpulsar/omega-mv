@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+decls tools/dotnet-fsharp-boot/lock.om
+raw seed/build/common.om
+body tools/dotnet-fsharp-boot/lock.om

@@ -1,0 +1,725 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 zero-global nested-JSON-safe top-level parser, UTF-8 validator,
+note HTTP header splitter, and JSON string escaper/unescaper shared by dory2-serve.
+
+text d2jHex "0123456789abcdef"
+text d2jKeyMct "max_completion_tokens"
+text d2jKeyMt "max_tokens"
+text d2jKeyStream "stream"
+text d2jLitTrue "true"
+text d2jLitFalse "false"
+
+fn d2jIsWs c uchar to bool
+ret or or eq c 32 eq c 9 or eq c 10 eq c 13
+end
+
+fn d2jIsDelim c uchar to bool
+if d2jIsWs c
+ret true
+end
+ret or eq c 44 or eq c 125 eq c 93
+end
+
+fn d2jSkipWs buf view uchar * p0 ulong n ulong to ulong
+p = p0
+while lt p n bound 524288
+if not d2jIsWs get buf p
+break
+end
+p = add p 1
+end
+ret p
+end
+
+fn d2jSkipWsColon buf view uchar * p0 ulong n ulong to ulong
+p = d2jSkipWs buf p0 n
+if or ge p n ne get buf p 58
+ret n
+end
+ret d2jSkipWs buf add p 1 n
+end
+
+fn d2jIsCrLf2 buf view uchar * i ulong n ulong to bool
+if gt add i 4 n
+ret false
+end
+if ne get buf i 13
+ret false
+end
+if ne get buf add i 1 10
+ret false
+end
+if ne get buf add i 2 13
+ret false
+end
+ret eq get buf add i 3 10
+end
+
+fn d2jFindHdrEnd buf view uchar * n ulong to ulong
+if lt n 4
+ret 0
+end
+i = ulong 0
+while lt add i 1 n bound 32768
+if d2jIsCrLf2 buf i n
+ret add i 4
+end
+if and eq get buf i 10 eq get buf add i 1 10
+ret add i 2
+end
+i = add i 1
+end
+ret 0
+end
+
+fn d2jBodyStart buf view uchar * n ulong to ulong
+p = d2jSkipWs buf 0 n
+if and lt p n eq get buf p 123
+ret p
+end
+he = d2jFindHdrEnd buf n
+if eq he 0
+ret n
+end
+ret d2jSkipWs buf he n
+end
+
+note Returns offset right after closing quote, or add n 1 if unterminated.
+fn d2jSkipStr buf view uchar * p0 ulong n ulong to ulong
+p = add p0 1
+while lt p n bound 524288
+c = get buf p
+if eq c 92
+p = add p 2
+else
+if eq c 34
+ret add p 1
+end
+p = add p 1
+end
+end
+ret add n 1
+end
+
+fn d2jSkipVal buf view uchar * p0 ulong n ulong to ulong
+p = d2jSkipWs buf p0 n
+if ge p n
+ret add n 1
+end
+c0 = get buf p
+if eq c0 34
+ret d2jSkipStr buf p n
+end
+if or eq c0 123 eq c0 91
+objD = ulong 0
+arrD = ulong 0
+while lt p n bound 524288
+c = get buf p
+if eq c 34
+p = d2jSkipStr buf p n
+if gt p n
+ret p
+end
+continue
+end
+if eq c 123
+objD = add objD 1
+end
+if eq c 125
+if eq objD 0
+ret add n 1
+end
+objD = sub objD 1
+end
+if eq c 91
+arrD = add arrD 1
+end
+if eq c 93
+if eq arrD 0
+ret add n 1
+end
+arrD = sub arrD 1
+end
+p = add p 1
+if and eq objD 0 eq arrD 0
+ret p
+end
+end
+ret add n 1
+end
+while lt p n bound 524288
+if d2jIsDelim get buf p
+ret p
+end
+p = add p 1
+end
+ret p
+end
+
+fn d2jSliceEqLit buf view uchar * span view ulong 2 lit view uchar * to bool
+st = get span 0
+en = get span 1
+if or lt en st ne sub en st len lit
+ret false
+end
+for j ulong len lit bound 64
+if ne get buf add st j get lit j
+ret false
+end
+end
+ret true
+end
+
+fn d2jStrEq a view uchar * aLen ulong b view uchar * to bool
+if ne aLen len b
+ret false
+end
+for j ulong aLen bound 256
+if ne get a j get b j
+ret false
+end
+end
+ret true
+end
+
+fn d2jStrContains buf view uchar * span view ulong 2 pat view uchar * to bool
+st = get span 0
+en = get span 1
+pl = len pat
+if eq pl 0
+ret true
+end
+if lt en st
+ret false
+end
+sl = sub en st
+if lt sl pl
+ret false
+end
+lim = add 1 sub sl pl
+for i ulong lim bound 524288
+ok = true
+for j ulong pl bound 1024
+if ne get buf add add st i j get pat j
+ok = false
+break
+end
+end
+if ok
+ret true
+end
+end
+ret false
+end
+
+fn d2jTrimRange buf view uchar * st ulong en ulong outSpan edit ulong 2 to void
+s = st
+e = en
+while and lt s e d2jIsWs get buf s bound 524288
+s = add s 1
+end
+while and gt e s d2jIsWs get buf sub e 1 bound 524288
+e = sub e 1
+end
+put outSpan 0 s
+put outSpan 1 e
+end
+
+fn d2jFindObjEnd buf view uchar * objStart ulong objLim ulong to ulong
+endP = d2jSkipVal buf objStart objLim
+if and gt endP objStart le endP objLim
+ret sub endP 1
+end
+ret objLim
+end
+
+note Find value offset for key directly inside JSON object [objStart, objEnd).
+note Returns -1 if absent. Skips nested {}, [], and strings with escapes.
+fn d2jFindKeyInObj buf view uchar * objSpan view ulong 2 key view uchar * to long
+objStart = get objSpan 0
+objEnd = get objSpan 1
+if or gt objEnd len buf le objEnd objStart
+ret -1
+end
+if ne get buf objStart 123
+ret -1
+end
+p = add objStart 1
+kSp = new ulong 2 0
+while lt p objEnd bound 524288
+p = d2jSkipWs buf p objEnd
+if or ge p objEnd eq get buf p 125
+ret -1
+end
+if ne get buf p 34
+ret -1
+end
+endQ = d2jSkipStr buf p objEnd
+if gt endQ objEnd
+ret -1
+end
+vp = d2jSkipWsColon buf endQ objEnd
+if ge vp objEnd
+ret -1
+end
+if ge endQ add p 2
+put kSp 0 add p 1
+put kSp 1 sub endQ 1
+if d2jSliceEqLit buf kSp key
+ret long vp
+end
+end
+p = d2jSkipVal buf vp objEnd
+if gt p objEnd
+ret -1
+end
+p = d2jSkipWs buf p objEnd
+if ge p objEnd
+ret -1
+end
+c = get buf p
+if eq c 44
+p = add p 1
+continue
+end
+if eq c 125
+ret -1
+end
+ret -1
+end
+ret -1
+end
+
+fn d2jFindTopKey buf view uchar * n ulong key view uchar * to long
+if gt n len buf
+ret -1
+end
+bs = d2jBodyStart buf n
+if ge bs n
+ret -1
+end
+sp = new ulong 2 0
+put sp 0 bs
+put sp 1 n
+ret d2jFindKeyInObj buf sp key
+end
+
+fn d2jParsePosInt buf view uchar * p0 ulong n ulong outSt edit ulong 1 to ulong
+p = d2jSkipWs buf p0 n
+if ge p n
+put outSt 0 2
+ret 0
+end
+if le add p 4 n
+if and and eq get buf p 110 eq get buf add p 1 117 and eq get buf add p 2 108 eq get buf add p 3 108
+if eq add p 4 n
+put outSt 0 1
+ret 0
+end
+if d2jIsDelim get buf add p 4
+put outSt 0 1
+ret 0
+end
+end
+end
+c0 = get buf p
+if or lt c0 48 gt c0 57
+put outSt 0 2
+ret 0
+end
+v = ulong 0
+ovf = false
+while lt p n bound 64
+c = get buf p
+if or lt c 48 gt c 57
+break
+end
+if gt v 100000000
+ovf = true
+else
+v = add mul v 10 ulong sub c 48
+end
+p = add p 1
+end
+if lt p n
+if not d2jIsDelim get buf p
+put outSt 0 2
+ret 0
+end
+end
+if ovf
+put outSt 0 0
+ret 32769
+end
+if eq v 0
+put outSt 0 2
+ret 0
+end
+put outSt 0 0
+ret v
+end
+
+fn d2jFindMaxTokens buf view uchar * n ulong defVal ulong to ulong
+st = new ulong 1 0
+vp = d2jFindTopKey buf n d2jKeyMct
+if ge vp 0
+v = d2jParsePosInt buf ulong vp n st
+if ne get st 0 1
+ret v
+end
+end
+vp2 = d2jFindTopKey buf n d2jKeyMt
+if ge vp2 0
+v2 = d2jParsePosInt buf ulong vp2 n st
+if ne get st 0 1
+ret v2
+end
+end
+ret defVal
+end
+
+fn d2jMatchLitAt buf view uchar * p ulong n ulong lit view uchar * to bool
+ll = len lit
+if gt add p ll n
+ret false
+end
+for j ulong ll bound 16
+if ne get buf add p j get lit j
+ret false
+end
+end
+if lt add p ll n
+ret d2jIsDelim get buf add p ll
+end
+ret true
+end
+
+fn d2jFindBoolKey buf view uchar * n ulong key view uchar * defVal bool to bool
+vp = d2jFindTopKey buf n key
+if lt vp 0
+ret defVal
+end
+p = ulong vp
+if d2jMatchLitAt buf p n d2jLitTrue
+ret true
+end
+if d2jMatchLitAt buf p n d2jLitFalse
+ret false
+end
+ret defVal
+end
+
+fn d2jFindStream buf view uchar * n ulong to bool
+ret d2jFindBoolKey buf n d2jKeyStream false
+end
+
+fn d2jHexNib c uchar to ulong
+if and ge c 48 le c 57
+ret ulong sub c 48
+end
+if and ge c 97 le c 102
+ret ulong add 10 sub c 97
+end
+if and ge c 65 le c 70
+ret ulong add 10 sub c 65
+end
+ret 16
+end
+
+fn d2jHex4 buf view uchar * p ulong to long
+h0 = d2jHexNib get buf p
+h1 = d2jHexNib get buf add p 1
+h2 = d2jHexNib get buf add p 2
+h3 = d2jHexNib get buf add p 3
+if or or ge h0 16 ge h1 16 or ge h2 16 ge h3 16
+ret -1
+end
+ret long or or shl h0 12 shl h1 8 or shl h2 4 h3
+end
+
+fn d2jPutUtf8 dst edit uchar * pos ulong cp ulong to ulong
+cap = len dst
+if lt cp 128
+if lt pos cap
+put dst pos uchar cp
+ret add pos 1
+end
+ret pos
+end
+if lt cp 2048
+if lt add pos 1 cap
+put dst pos uchar or 192 shr cp 6
+put dst add pos 1 uchar or 128 and cp 63
+ret add pos 2
+end
+ret pos
+end
+if lt add pos 2 cap
+put dst pos uchar or 224 shr cp 12
+put dst add pos 1 uchar or 128 and shr cp 6 63
+put dst add pos 2 uchar or 128 and cp 63
+ret add pos 3
+end
+ret pos
+end
+
+fn d2jUnescOne nx uchar dst edit uchar * op ulong to ulong
+if eq nx 110
+put dst op 10
+ret add op 1
+end
+if eq nx 114
+put dst op 13
+ret add op 1
+end
+if eq nx 116
+put dst op 9
+ret add op 1
+end
+if eq nx 98
+put dst op 8
+ret add op 1
+end
+if eq nx 102
+put dst op 12
+ret add op 1
+end
+put dst op nx
+ret add op 1
+end
+
+fn d2jUnescape buf view uchar * span view ulong 2 dst edit uchar * op0 ulong to ulong
+st = get span 0
+en = get span 1
+op = op0
+cap = len dst
+i = st
+while and lt i en lt op cap bound 524288
+c = get buf i
+if and eq c 92 lt add i 1 en
+nx = get buf add i 1
+i = add i 2
+if and eq nx 117 le add i 4 en
+cp = d2jHex4 buf i
+if ge cp 0
+i = add i 4
+op = d2jPutUtf8 dst op ulong cp
+continue
+end
+end
+op = d2jUnescOne nx dst op
+else
+put dst op c
+op = add op 1
+i = add i 1
+end
+end
+ret op
+end
+
+note Finds top-level string key and returns its raw content span in outSpan [st, en) without quotes.
+fn d2jFindTopStrSpan buf view uchar * n ulong key view uchar * outSpan edit ulong 2 to bool
+vp = d2jFindTopKey buf n key
+if lt vp 0
+ret false
+end
+p = ulong vp
+if or ge p n ne get buf p 34
+ret false
+end
+endQ = d2jSkipStr buf p n
+if or gt endQ n lt endQ add p 2
+ret false
+end
+put outSpan 0 add p 1
+put outSpan 1 sub endQ 1
+ret true
+end
+
+fn d2jAppBytes dst edit uchar * pos ulong src view uchar * n ulong to ulong
+p = pos
+cap = len dst
+for i ulong n bound 524288
+if ge p cap
+break
+end
+put dst p get src i
+p = add p 1
+end
+ret p
+end
+
+fn d2jAppSlice dst edit uchar * pos ulong src view uchar * span view ulong 2 to ulong
+p = pos
+cap = len dst
+i = get span 0
+en = get span 1
+while and lt i en lt p cap bound 524288
+put dst p get src i
+p = add p 1
+i = add i 1
+end
+ret p
+end
+
+fn d2jAppU dst edit uchar * pos ulong v ulong to ulong
+tmp = new uchar 24 0
+p = pos
+cap = len dst
+if eq v 0
+if lt p cap
+put dst p 48
+ret add p 1
+end
+ret p
+end
+n = ulong 0
+x = v
+while gt x 0 bound 24
+put tmp n uchar add 48 rem x 10
+x = div x 10
+n = add n 1
+end
+for i ulong n bound 24
+if ge p cap
+break
+end
+put dst p get tmp sub sub n 1 i
+p = add p 1
+end
+ret p
+end
+
+fn d2jAppEscByte dst edit uchar * pos ulong c uchar to ulong
+cap = len dst
+if ge add pos 6 cap
+ret pos
+end
+if or eq c 34 eq c 92
+put dst pos 92
+put dst add pos 1 c
+ret add pos 2
+end
+if eq c 10
+put dst pos 92
+put dst add pos 1 110
+ret add pos 2
+end
+if eq c 13
+put dst pos 92
+put dst add pos 1 114
+ret add pos 2
+end
+if eq c 9
+put dst pos 92
+put dst add pos 1 116
+ret add pos 2
+end
+if eq c 8
+put dst pos 92
+put dst add pos 1 98
+ret add pos 2
+end
+if eq c 12
+put dst pos 92
+put dst add pos 1 102
+ret add pos 2
+end
+if ge c 32
+put dst pos c
+ret add pos 1
+end
+put dst pos 92
+put dst add pos 1 117
+put dst add pos 2 48
+put dst add pos 3 48
+put dst add pos 4 get d2jHex shr ulong c 4
+put dst add pos 5 get d2jHex and ulong c 15
+ret add pos 6
+end
+
+fn d2jAppJsonEsc dst edit uchar * pos ulong src view uchar * span view ulong 2 to ulong
+p = pos
+i = get span 0
+en = get span 1
+while lt i en bound 131072
+p = d2jAppEscByte dst p get src i
+i = add i 1
+end
+ret p
+end
+
+note Strict RFC 3629 streaming UTF-8 validator: 0=ground, 1..7=pending, 9=invalid.
+fn d2jUtf8Step st ulong c uchar to ulong
+if eq st 0
+if lt c 128
+ret 0
+end
+if and ge c 194 le c 223
+ret 1
+end
+if eq c 224
+ret 4
+end
+if or and ge c 225 le c 236 and ge c 238 le c 239
+ret 2
+end
+if eq c 237
+ret 5
+end
+if eq c 240
+ret 6
+end
+if and ge c 241 le c 243
+ret 3
+end
+if eq c 244
+ret 7
+end
+ret 9
+end
+if eq st 1
+if and ge c 128 le c 191
+ret 0
+end
+ret 9
+end
+if eq st 2
+if and ge c 128 le c 191
+ret 1
+end
+ret 9
+end
+if eq st 3
+if and ge c 128 le c 191
+ret 2
+end
+ret 9
+end
+if eq st 4
+if and ge c 160 le c 191
+ret 1
+end
+ret 9
+end
+if eq st 5
+if and ge c 128 le c 159
+ret 1
+end
+ret 9
+end
+if eq st 6
+if and ge c 144 le c 191
+ret 2
+end
+ret 9
+end
+if eq st 7
+if and ge c 128 le c 143
+ret 2
+end
+ret 9
+end
+ret 9
+end

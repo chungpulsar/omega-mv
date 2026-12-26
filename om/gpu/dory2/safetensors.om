@@ -1,0 +1,1237 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 2-shard safetensors reader & mixed NVFP4/MXFP8/BF16/F32
+note batched linear engine with v4f32 NEON SIMD for Dory 2.0 4B NVFP4.
+
+const D2_ST_MAX ulong 2048
+const D2_ST_HASH_CAP ulong 4096
+const D2_ST_HASH_MASK ulong 4095
+const D2_ST_NAME_CAP ulong 131072
+const D2_HDR_CAP ulong 262144
+const D2_IO_CAP ulong 1048576
+const D2_SC_CAP ulong 131072
+
+const D2_DT_NONE uchar 0
+const D2_DT_BF16 uchar 1
+const D2_DT_F32 uchar 2
+const D2_DT_F8_E4M3 uchar 3
+const D2_DT_U8 uchar 4
+const D2_DT_OTHER uchar 5
+
+global d2StFd int 2
+global d2StFileSz ulong 2
+global d2StDataBase ulong 2
+global d2StCount ulong 1
+global d2StNamePos ulong 1
+global d2StNamePool uchar 131072
+global d2StHashIdx int 4096
+global d2StNameOff uint 2048
+global d2StNameLen ushort 2048
+global d2StShard uchar 2048
+global d2StDtype uchar 2048
+global d2StOff ulong 2048
+global d2StBytes ulong 2048
+global d2StS0 uint 2048
+global d2StS1 uint 2048
+global d2StS2 uint 2048
+
+global d2HdrBuf uchar 262144
+global d2IoBuf uchar 1048576
+global d2ScBuf uchar 131072
+global d2RowF32 f32 32
+global d2TmpPath uchar 512
+global d2TmpKey uchar 128
+
+note Active linear call parameters (keeps functions well under 8 slots & 16 regs)
+note 0=T, 1=K, 2=N, 3=wOff, 4=scOff, 5=rowIdx
+global d2Lp ulong 8
+global d2LpWs2 f32 1
+
+note Shared linear input/output buffers (16 * 12288 max)
+global d2LinX f32 196608
+global d2LinY f32 196608
+
+note Fault-injection hooks for M1 negative controls & Rule 24 checks (0 in production)
+global d2ForceWs2Zero uchar 1
+global d2BadOpenCnt ulong 1
+global d2InsMeta ulong 8
+
+text d2Shard0Name "/model-00001-of-00002.safetensors"
+text d2Shard1Name "/model-00002-of-00002.safetensors"
+text d2SufWeight ".weight"
+text d2SufScale ".weight_scale"
+text d2SufScale2 ".weight_scale_2"
+text d2SufBias ".bias"
+text d2DtBf16 "BF16"
+text d2DtF32 "F32"
+text d2DtF8 "F8_E4M3"
+text d2DtU8 "U8"
+text d2DtEmpty ""
+text d2LayerPref "model.layers."
+text d2MetaKey "__metadata__"
+text d2KeyDtype "dtype"
+text d2KeyShape "shape"
+text d2KeyOffsets "data_offsets"
+text d2EmbedKey "model.embed_tokens.weight"
+
+fn d2HashNamePool off ulong n ulong to ulong
+h = ulong 0xcbf29ce484222325
+for i ulong n bound 256
+h = xor h ulong get d2StNamePool add off i
+h = mul h ulong 0x100000001b3
+end
+ret h
+end
+
+fn d2HashTmpKey n ulong to ulong
+h = ulong 0xcbf29ce484222325
+for i ulong n bound 256
+h = xor h ulong get d2TmpKey i
+h = mul h ulong 0x100000001b3
+end
+ret h
+end
+
+fn d2HashView buf view uchar * to ulong
+n = len buf
+h = ulong 0xcbf29ce484222325
+for i ulong n bound 256
+h = xor h ulong get buf i
+h = mul h ulong 0x100000001b3
+end
+ret h
+end
+
+fn d2BuildPath dir view uchar * tail view uchar * to ulong
+dlen = len dir
+tlen = len tail
+if gt add dlen tlen 500
+ret 0
+end
+for i ulong dlen bound 500
+put d2TmpPath i get dir i
+end
+for j ulong tlen bound 256
+put d2TmpPath add dlen j get tail j
+end
+ret add dlen tlen
+end
+
+fn d2PreadHdr fd int foff ulong n ulong to bool
+if gt n D2_HDR_CAP
+ret false
+end
+done = ulong 0
+while lt done n bound 65536
+r = pread fd d2HdrBuf done sub n done long add foff done
+if eq r -4
+continue
+end
+if le r 0
+ret false
+end
+done = add done ulong r
+end
+ret true
+end
+
+fn d2PreadIo fd int foff ulong n ulong to bool
+if gt n D2_IO_CAP
+ret false
+end
+done = ulong 0
+while lt done n bound 65536
+r = pread fd d2IoBuf done sub n done long add foff done
+if eq r -4
+continue
+end
+if le r 0
+ret false
+end
+done = add done ulong r
+end
+ret true
+end
+
+fn d2PreadSc fd int foff ulong n ulong to bool
+if gt n D2_SC_CAP
+ret false
+end
+done = ulong 0
+while lt done n bound 65536
+r = pread fd d2ScBuf done sub n done long add foff done
+if eq r -4
+continue
+end
+if le r 0
+ret false
+end
+done = add done ulong r
+end
+ret true
+end
+
+fn d2PreadLocal fd int dst edit uchar * foff ulong n ulong to bool
+done = ulong 0
+while lt done n bound 64
+r = pread fd dst done sub n done long add foff done
+if eq r -4
+continue
+end
+if le r 0
+ret false
+end
+done = add done ulong r
+end
+ret true
+end
+
+fn d2SkipWs p ulong lim ulong to ulong
+cur = p
+while lt cur lim bound 262144
+c = get d2HdrBuf cur
+if and ne c 32 and ne c 9 and ne c 10 ne c 13
+break
+end
+cur = add cur 1
+end
+ret cur
+end
+
+fn d2HdrReadQuoted p ulong lim ulong span edit ulong 2 to ulong
+if ge p lim
+ret add lim 1
+end
+if ne get d2HdrBuf p 34
+ret add lim 1
+end
+st = add p 1
+cur = st
+while lt cur lim bound 262144
+c = get d2HdrBuf cur
+if eq c 34
+put span 0 st
+put span 1 sub cur st
+ret add cur 1
+end
+if eq c 92
+cur = add cur 2
+else
+cur = add cur 1
+end
+end
+ret add lim 1
+end
+
+fn d2HdrReadU64 p ulong lim ulong res edit ulong 2 to ulong
+cur = d2SkipWs p lim
+v = ulong 0
+cnt = ulong 0
+while lt cur lim bound 32
+c = get d2HdrBuf cur
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+cur = add cur 1
+cnt = add cnt 1
+end
+if eq cnt 0
+ret add lim 1
+end
+put res 0 v
+put res 1 cur
+ret cur
+end
+
+fn d2HdrEqLit off ulong n ulong lit view uchar * to bool
+if ne n len lit
+ret false
+end
+for i ulong n bound 64
+if ne get d2HdrBuf add off i get lit i
+ret false
+end
+end
+ret true
+end
+
+fn d2ParseDtype off ulong n ulong to uchar
+if d2HdrEqLit off n d2DtBf16
+ret D2_DT_BF16
+end
+if d2HdrEqLit off n d2DtF32
+ret D2_DT_F32
+end
+if d2HdrEqLit off n d2DtF8
+ret D2_DT_F8_E4M3
+end
+if d2HdrEqLit off n d2DtU8
+ret D2_DT_U8
+end
+ret D2_DT_OTHER
+end
+
+fn d2HdrSkipVal p ulong lim ulong to ulong
+cur = d2SkipWs p lim
+depth = ulong 0
+inStr = false
+while lt cur lim bound 262144
+c = get d2HdrBuf cur
+if inStr
+if eq c 92
+cur = add cur 2
+continue
+end
+if eq c 34
+inStr = false
+end
+cur = add cur 1
+continue
+end
+if eq c 34
+inStr = true
+cur = add cur 1
+continue
+end
+if or eq c 123 eq c 91
+depth = add depth 1
+cur = add cur 1
+continue
+end
+if or eq c 125 eq c 93
+if eq depth 0
+ret cur
+end
+depth = sub depth 1
+cur = add cur 1
+continue
+end
+if and eq depth 0 eq c 44
+ret cur
+end
+cur = add cur 1
+end
+ret cur
+end
+
+fn d2StEqPool idx ulong off ulong n ulong to bool
+tl = ulong get d2StNameLen idx
+if ne tl n
+ret false
+end
+tOff = ulong get d2StNameOff idx
+for i ulong n bound 256
+if ne get d2StNamePool add tOff i get d2StNamePool add off i
+ret false
+end
+end
+ret true
+end
+
+fn d2StEqTmp idx ulong n ulong to bool
+tl = ulong get d2StNameLen idx
+if ne tl n
+ret false
+end
+tOff = ulong get d2StNameOff idx
+for i ulong n bound 256
+if ne get d2StNamePool add tOff i get d2TmpKey i
+ret false
+end
+end
+ret true
+end
+
+fn d2StEqView idx ulong key view uchar * to bool
+klen = len key
+tl = ulong get d2StNameLen idx
+if ne tl klen
+ret false
+end
+tOff = ulong get d2StNameOff idx
+for i ulong klen bound 256
+if ne get d2StNamePool add tOff i get key i
+ret false
+end
+end
+ret true
+end
+
+fn d2StFindTmp klen ulong to long
+h = and d2HashTmpKey klen D2_ST_HASH_MASK
+for probe ulong D2_ST_HASH_CAP
+slot = and add h probe D2_ST_HASH_MASK
+raw = get d2StHashIdx slot
+if lt raw 0
+ret -1
+end
+if d2StEqTmp ulong raw klen
+ret long raw
+end
+end
+ret -1
+end
+
+fn d2StFind key view uchar * to long
+h = and d2HashView key D2_ST_HASH_MASK
+for probe ulong D2_ST_HASH_CAP
+slot = and add h probe D2_ST_HASH_MASK
+raw = get d2StHashIdx slot
+if lt raw 0
+ret -1
+end
+if d2StEqView ulong raw key
+ret long raw
+end
+end
+ret -1
+end
+
+fn d2StInsertMeta shard ulong noff ulong nlen ulong dt uchar to bool
+cnt = get d2StCount 0
+if ge cnt D2_ST_MAX
+ret false
+end
+off0 = get d2InsMeta 0
+off1 = get d2InsMeta 1
+if lt off1 off0
+ret false
+end
+fbase = get d2StDataBase shard
+fsz = get d2StFileSz shard
+if gt add fbase off1 fsz
+ret false
+end
+np = get d2StNamePos 0
+if gt add np nlen D2_ST_NAME_CAP
+ret false
+end
+for i ulong nlen bound 256
+put d2StNamePool add np i get d2HdrBuf add noff i
+end
+h = and d2HashNamePool np nlen D2_ST_HASH_MASK
+for probe ulong D2_ST_HASH_CAP
+slot = and add h probe D2_ST_HASH_MASK
+raw = get d2StHashIdx slot
+if lt raw 0
+put d2StHashIdx slot int cnt
+put d2StNameOff cnt uint np
+put d2StNameLen cnt ushort nlen
+put d2StShard cnt uchar shard
+put d2StDtype cnt dt
+put d2StOff cnt add fbase off0
+put d2StBytes cnt sub off1 off0
+put d2StS0 cnt uint get d2InsMeta 2
+put d2StS1 cnt uint get d2InsMeta 3
+put d2StS2 cnt uint get d2InsMeta 4
+put d2StNamePos 0 add np nlen
+put d2StCount 0 add cnt 1
+ret true
+end
+if d2StEqPool ulong raw np nlen
+ret false
+end
+end
+ret false
+end
+
+fn d2ParseTensorObj shard ulong p ulong lim ulong noff ulong nlen ulong to ulong
+cur = d2SkipWs p lim
+if ge cur lim
+ret add lim 1
+end
+if ne get d2HdrBuf cur 123
+ret add lim 1
+end
+cur = add cur 1
+dt = uchar D2_DT_NONE
+put d2InsMeta 0 0
+put d2InsMeta 1 0
+put d2InsMeta 2 0
+put d2InsMeta 3 0
+put d2InsMeta 4 0
+kspan = new ulong 2 0
+vspan = new ulong 2 0
+num = new ulong 2 0
+while lt cur lim bound 262144
+cur = d2SkipWs cur lim
+if ge cur lim
+ret add lim 1
+end
+if eq get d2HdrBuf cur 125
+cur = add cur 1
+break
+end
+if eq get d2HdrBuf cur 44
+cur = add cur 1
+continue
+end
+cur = d2HdrReadQuoted cur lim kspan
+if gt cur lim
+ret add lim 1
+end
+cur = d2SkipWs cur lim
+if ge cur lim
+ret add lim 1
+end
+if ne get d2HdrBuf cur 58
+ret add lim 1
+end
+cur = d2SkipWs add cur 1 lim
+if d2HdrEqLit get kspan 0 get kspan 1 d2KeyDtype
+cur = d2HdrReadQuoted cur lim vspan
+if gt cur lim
+ret add lim 1
+end
+dt = d2ParseDtype get vspan 0 get vspan 1
+else
+if d2HdrEqLit get kspan 0 get kspan 1 d2KeyShape
+if ge cur lim
+ret add lim 1
+end
+if ne get d2HdrBuf cur 91
+ret add lim 1
+end
+cur = add cur 1
+di = ulong 0
+while lt cur lim bound 16
+cur = d2SkipWs cur lim
+if ge cur lim
+ret add lim 1
+end
+if eq get d2HdrBuf cur 93
+cur = add cur 1
+break
+end
+if eq get d2HdrBuf cur 44
+cur = add cur 1
+continue
+end
+cur = d2HdrReadU64 cur lim num
+if gt cur lim
+ret add lim 1
+end
+if lt di 3
+put d2InsMeta add 2 di get num 0
+end
+di = add di 1
+end
+else
+if d2HdrEqLit get kspan 0 get kspan 1 d2KeyOffsets
+if ge cur lim
+ret add lim 1
+end
+if ne get d2HdrBuf cur 91
+ret add lim 1
+end
+cur = d2SkipWs add cur 1 lim
+cur = d2HdrReadU64 cur lim num
+if gt cur lim
+ret add lim 1
+end
+put d2InsMeta 0 get num 0
+cur = d2SkipWs cur lim
+if ge cur lim
+ret add lim 1
+end
+if ne get d2HdrBuf cur 44
+ret add lim 1
+end
+cur = d2SkipWs add cur 1 lim
+cur = d2HdrReadU64 cur lim num
+if gt cur lim
+ret add lim 1
+end
+put d2InsMeta 1 get num 0
+cur = d2SkipWs cur lim
+if ge cur lim
+ret add lim 1
+end
+if ne get d2HdrBuf cur 93
+ret add lim 1
+end
+cur = add cur 1
+else
+cur = d2HdrSkipVal cur lim
+end
+end
+end
+end
+if not d2StInsertMeta shard noff nlen dt
+ret add lim 1
+end
+ret cur
+end
+
+fn d2OpenShardTmp shard ulong plen ulong to bool
+fd = fopen d2TmpPath 0 plen 0 0
+if lt fd 0
+put d2BadOpenCnt 0 add get d2BadOpenCnt 0 1
+ret false
+end
+sz = fseek int fd 0 2
+if le sz 8
+rc = fclose int fd
+ret false
+end
+put d2StFd shard int fd
+put d2StFileSz shard ulong sz
+lenBuf = new uchar 8 0
+if not d2PreadLocal int fd lenBuf 0 8
+ret false
+end
+hlen = d2ReadU64Le lenBuf 0
+if or eq hlen 0 gt hlen D2_HDR_CAP
+ret false
+end
+if gt add 8 hlen ulong sz
+ret false
+end
+put d2StDataBase shard add 8 hlen
+if not d2PreadHdr int fd 8 hlen
+ret false
+end
+cur = d2SkipWs 0 hlen
+if ge cur hlen
+ret false
+end
+if ne get d2HdrBuf cur 123
+ret false
+end
+cur = add cur 1
+kspan = new ulong 2 0
+while lt cur hlen bound 262144
+cur = d2SkipWs cur hlen
+if ge cur hlen
+ret false
+end
+if eq get d2HdrBuf cur 125
+ret true
+end
+if eq get d2HdrBuf cur 44
+cur = add cur 1
+continue
+end
+cur = d2HdrReadQuoted cur hlen kspan
+if gt cur hlen
+ret false
+end
+cur = d2SkipWs cur hlen
+if ge cur hlen
+ret false
+end
+if ne get d2HdrBuf cur 58
+ret false
+end
+cur = add cur 1
+if d2HdrEqLit get kspan 0 get kspan 1 d2MetaKey
+cur = d2HdrSkipVal cur hlen
+else
+cur = d2ParseTensorObj shard cur hlen get kspan 0 get kspan 1
+if gt cur hlen
+ret false
+end
+end
+end
+ret false
+end
+
+fn d2StClose to void
+for s ulong 2
+fd = get d2StFd s
+if ge fd 0
+rc = fclose fd
+put d2StFd s -1
+end
+end
+end
+
+fn d2StOpen dir view uchar * to bool
+for s ulong 2
+put d2StFd s -1
+end
+for i ulong D2_ST_HASH_CAP
+put d2StHashIdx i -1
+end
+put d2StCount 0 0
+put d2StNamePos 0 0
+put d2ForceWs2Zero 0 0
+p0len = d2BuildPath dir d2Shard0Name
+if eq p0len 0
+ret false
+end
+if not d2OpenShardTmp 0 p0len
+d2StClose
+ret false
+end
+p1len = d2BuildPath dir d2Shard1Name
+if eq p1len 0
+d2StClose
+ret false
+end
+if not d2OpenShardTmp 1 p1len
+d2StClose
+ret false
+end
+ret true
+end
+
+fn d2BuildKey pref view uchar * suf view uchar * to ulong
+plen = len pref
+slen = len suf
+if gt add plen slen 126
+ret 0
+end
+for i ulong plen bound 126
+put d2TmpKey i get pref i
+end
+for j ulong slen bound 64
+put d2TmpKey add plen j get suf j
+end
+ret add plen slen
+end
+
+fn d2BuildKeyLayer li ulong mid view uchar * suf view uchar * to ulong
+p = ulong 0
+for i ulong 13
+put d2TmpKey p get d2LayerPref i
+p = add p 1
+end
+if ge li 10
+put d2TmpKey p uchar add 48 div li 10
+p = add p 1
+end
+put d2TmpKey p uchar add 48 rem li 10
+p = add p 1
+ml = len mid
+for i ulong ml bound 64
+put d2TmpKey p get mid i
+p = add p 1
+end
+sl = len suf
+for i ulong sl bound 32
+put d2TmpKey p get suf i
+p = add p 1
+end
+ret p
+end
+
+fn d2FindWithSuf pref view uchar * suf view uchar * to long
+kl = d2BuildKey pref suf
+if eq kl 0
+ret -1
+end
+ret d2StFindTmp kl
+end
+
+fn d2FindLayerSuf li ulong mid view uchar * suf view uchar * to long
+kl = d2BuildKeyLayer li mid suf
+if eq kl 0
+ret -1
+end
+ret d2StFindTmp kl
+end
+
+fn d2LoadScalarF32 idx ulong to f32
+if ne get d2StBytes idx 4
+ret 0.0f32
+end
+fd = get d2StFd ulong get d2StShard idx
+if not d2PreadSc fd get d2StOff idx 4
+ret 0.0f32
+end
+ret d2ReadF32Le d2ScBuf 0
+end
+
+fn d2LoadVecIdx idx ulong dst edit f32 * maxN ulong to long
+dt = get d2StDtype idx
+nb = get d2StBytes idx
+fd = get d2StFd ulong get d2StShard idx
+if eq dt D2_DT_BF16
+n = div nb 2
+if gt n maxN
+ret -1
+end
+done = ulong 0
+while lt done n bound 65536
+ch = sub n done
+if gt ch 262144
+ch = ulong 262144
+end
+if not d2PreadIo fd add get d2StOff idx mul done 2 mul ch 2
+ret -1
+end
+for i ulong ch bound 262144
+put dst add done i d2Bf16ToF32 get d2IoBuf mul i 2 get d2IoBuf add mul i 2 1
+end
+done = add done ch
+end
+ret long n
+end
+if eq dt D2_DT_F32
+n = div nb 4
+if gt n maxN
+ret -1
+end
+done = ulong 0
+while lt done n bound 65536
+ch = sub n done
+if gt ch 131072
+ch = ulong 131072
+end
+if not d2PreadIo fd add get d2StOff idx mul done 4 mul ch 4
+ret -1
+end
+for i ulong ch bound 131072
+put dst add done i d2ReadF32Le d2IoBuf mul i 4
+end
+done = add done ch
+end
+ret long n
+end
+ret -1
+end
+
+fn d2LoadVecF32 pref view uchar * dst edit f32 * maxN ulong to long
+idx = d2StFind pref
+if lt idx 0
+ret -1
+end
+ret d2LoadVecIdx ulong idx dst maxN
+end
+
+fn d2LoadVecLayer li ulong mid view uchar * dst edit f32 * maxN ulong to long
+kl = d2BuildKeyLayer li mid d2DtEmpty
+idx = d2StFindTmp kl
+if lt idx 0
+ret -1
+end
+ret d2LoadVecIdx ulong idx dst maxN
+end
+
+fn d2LoadEmbedRow row ulong dst edit f32 * k ulong to bool
+idx = d2StFind d2EmbedKey
+if lt idx 0
+ret false
+end
+u = ulong idx
+if ne ulong get d2StS1 u k
+ret false
+end
+if ge row ulong get d2StS0 u
+ret false
+end
+fd = get d2StFd ulong get d2StShard u
+rb = mul k 2
+off = add get d2StOff u mul row rb
+if not d2PreadIo fd off rb
+ret false
+end
+for i ulong k bound 16384
+put dst i d2Bf16ToF32 get d2IoBuf mul i 2 get d2IoBuf add mul i 2 1
+end
+ret true
+end
+
+fn d2UnpackNvfp4Blk16 wb ulong sc f32 to void
+for e ulong 8
+by = ulong get d2IoBuf add wb e
+loI = and by 15
+hiI = and shr by 4 15
+j = mul e 2
+put d2RowF32 j mul get d2Fp4Lut loI sc
+put d2RowF32 add j 1 mul get d2Fp4Lut hiI sc
+end
+end
+
+fn d2DotBlk16 xBase ulong bi ulong to f32
+kb = add xBase mul bi 16
+acc = vfma vload v4f32 d2RowF32 0 vload v4f32 d2LinX kb vsplat v4f32 f32 0.0f32
+acc = vfma vload v4f32 d2RowF32 4 vload v4f32 d2LinX add kb 4 acc
+acc = vfma vload v4f32 d2RowF32 8 vload v4f32 d2LinX add kb 8 acc
+acc = vfma vload v4f32 d2RowF32 12 vload v4f32 d2LinX add kb 12 acc
+ret add add vext acc 0 vext acc 1 add vext acc 2 vext acc 3
+end
+
+fn d2DotRowNvfp4 to void
+tCount = get d2Lp 0
+k = get d2Lp 1
+n = get d2Lp 2
+wOff = get d2Lp 3
+scOff = get d2Lp 4
+rowIdx = get d2Lp 5
+ws2 = get d2LpWs2 0
+blks = div k 16
+for t ulong tCount bound 16
+put d2LinY add mul t n rowIdx 0.0f32
+end
+for bi ulong blks bound 2048
+sc = mul get d2Fp8Lut ulong get d2ScBuf add scOff bi ws2
+d2UnpackNvfp4Blk16 add wOff mul bi 8 sc
+w0 = vload v4f32 d2RowF32 0
+w1 = vload v4f32 d2RowF32 4
+w2 = vload v4f32 d2RowF32 8
+w3 = vload v4f32 d2RowF32 12
+for t ulong tCount bound 16
+kb = add mul t k mul bi 16
+acc = vfma w0 vload v4f32 d2LinX kb vsplat v4f32 f32 0.0f32
+acc = vfma w1 vload v4f32 d2LinX add kb 4 acc
+acc = vfma w2 vload v4f32 d2LinX add kb 8 acc
+acc = vfma w3 vload v4f32 d2LinX add kb 12 acc
+partSum = add add vext acc 0 vext acc 1 add vext acc 2 vext acc 3
+yIdx = add mul t n rowIdx
+put d2LinY yIdx add get d2LinY yIdx partSum
+end
+end
+end
+
+fn d2DotRowMxfp8 to void
+tCount = get d2Lp 0
+k = get d2Lp 1
+n = get d2Lp 2
+wOff = get d2Lp 3
+scOff = get d2Lp 4
+rowIdx = get d2Lp 5
+blks = div k 32
+for t ulong tCount bound 16
+put d2LinY add mul t n rowIdx 0.0f32
+end
+for bi ulong blks bound 1024
+sc = get d2Ue8m0Lut ulong get d2ScBuf add scOff bi
+wb = add wOff mul bi 32
+for e ulong 32
+put d2RowF32 e mul get d2Fp8Lut ulong get d2IoBuf add wb e sc
+end
+for t ulong tCount bound 16
+kb = add mul t k mul bi 32
+acc = vsplat v4f32 f32 0.0f32
+for g ulong 8
+go = mul g 4
+acc = vfma vload v4f32 d2RowF32 go vload v4f32 d2LinX add kb go acc
+end
+partSum = add add vext acc 0 vext acc 1 add vext acc 2 vext acc 3
+yIdx = add mul t n rowIdx
+put d2LinY yIdx add get d2LinY yIdx partSum
+end
+end
+end
+
+fn d2DotRowBf16 to void
+tCount = get d2Lp 0
+k = get d2Lp 1
+n = get d2Lp 2
+wOff = get d2Lp 3
+rowIdx = get d2Lp 5
+for t ulong tCount bound 16
+put d2LinY add mul t n rowIdx 0.0f32
+end
+pos = ulong 0
+while lt pos k bound 16384
+wb = add wOff mul pos 2
+for e ulong 16
+put d2RowF32 e d2Bf16ToF32 get d2IoBuf add wb mul e 2 get d2IoBuf add wb add mul e 2 1
+end
+w0 = vload v4f32 d2RowF32 0
+w1 = vload v4f32 d2RowF32 4
+w2 = vload v4f32 d2RowF32 8
+w3 = vload v4f32 d2RowF32 12
+for t ulong tCount bound 16
+kb = add mul t k pos
+acc = vfma w0 vload v4f32 d2LinX kb vsplat v4f32 f32 0.0f32
+acc = vfma w1 vload v4f32 d2LinX add kb 4 acc
+acc = vfma w2 vload v4f32 d2LinX add kb 8 acc
+acc = vfma w3 vload v4f32 d2LinX add kb 12 acc
+partSum = add add vext acc 0 vext acc 1 add vext acc 2 vext acc 3
+yIdx = add mul t n rowIdx
+put d2LinY yIdx add get d2LinY yIdx partSum
+end
+pos = add pos 16
+end
+end
+
+fn d2ChunkNvfp4 wIdx ulong sIdx ulong ws2 f32 to bool
+k = get d2Lp 1
+n = get d2Lp 2
+put d2LpWs2 0 ws2
+fdW = get d2StFd ulong get d2StShard wIdx
+fdS = get d2StFd ulong get d2StShard sIdx
+rowWB = div k 2
+rowSB = div k 16
+chunkRows = div D2_IO_CAP rowWB
+if gt chunkRows 256
+chunkRows = ulong 256
+end
+if gt mul chunkRows rowSB D2_SC_CAP
+chunkRows = div D2_SC_CAP rowSB
+end
+if eq chunkRows 0
+ret false
+end
+r0 = ulong 0
+while lt r0 n bound 16384
+rn = sub n r0
+if gt rn chunkRows
+rn = chunkRows
+end
+if not d2PreadIo fdW add get d2StOff wIdx mul r0 rowWB mul rn rowWB
+ret false
+end
+if not d2PreadSc fdS add get d2StOff sIdx mul r0 rowSB mul rn rowSB
+ret false
+end
+for ri ulong rn bound 256
+put d2Lp 3 mul ri rowWB
+put d2Lp 4 mul ri rowSB
+put d2Lp 5 add r0 ri
+d2DotRowNvfp4
+end
+r0 = add r0 rn
+end
+ret true
+end
+
+fn d2ChunkMxfp8 wIdx ulong sIdx ulong to bool
+k = get d2Lp 1
+n = get d2Lp 2
+fdW = get d2StFd ulong get d2StShard wIdx
+fdS = get d2StFd ulong get d2StShard sIdx
+rowSB = div k 32
+chunkRows = div D2_IO_CAP k
+if gt chunkRows 256
+chunkRows = ulong 256
+end
+if gt mul chunkRows rowSB D2_SC_CAP
+chunkRows = div D2_SC_CAP rowSB
+end
+if eq chunkRows 0
+ret false
+end
+r0 = ulong 0
+while lt r0 n bound 131072
+rn = sub n r0
+if gt rn chunkRows
+rn = chunkRows
+end
+if not d2PreadIo fdW add get d2StOff wIdx mul r0 k mul rn k
+ret false
+end
+if not d2PreadSc fdS add get d2StOff sIdx mul r0 rowSB mul rn rowSB
+ret false
+end
+for ri ulong rn bound 256
+put d2Lp 3 mul ri k
+put d2Lp 4 mul ri rowSB
+put d2Lp 5 add r0 ri
+d2DotRowMxfp8
+end
+r0 = add r0 rn
+end
+ret true
+end
+
+fn d2ChunkBf16 wIdx ulong to bool
+k = get d2Lp 1
+n = get d2Lp 2
+fdW = get d2StFd ulong get d2StShard wIdx
+rowWB = mul k 2
+chunkRows = div D2_IO_CAP rowWB
+if gt chunkRows 256
+chunkRows = ulong 256
+end
+if eq chunkRows 0
+ret false
+end
+r0 = ulong 0
+while lt r0 n bound 16384
+rn = sub n r0
+if gt rn chunkRows
+rn = chunkRows
+end
+if not d2PreadIo fdW add get d2StOff wIdx mul r0 rowWB mul rn rowWB
+ret false
+end
+for ri ulong rn bound 256
+put d2Lp 3 mul ri rowWB
+put d2Lp 5 add r0 ri
+d2DotRowBf16
+end
+r0 = add r0 rn
+end
+ret true
+end
+
+fn d2LinearDispatch wi long si long s2i long tCount ulong k ulong n ulong to bool
+if lt wi 0
+ret false
+end
+wu = ulong wi
+if ne ulong get d2StS0 wu n
+ret false
+end
+put d2Lp 0 tCount
+put d2Lp 1 k
+put d2Lp 2 n
+if ge s2i 0
+if lt si 0
+ret false
+end
+if ne ulong get d2StS1 wu div k 2
+ret false
+end
+ws2 = d2LoadScalarF32 ulong s2i
+if ne get d2ForceWs2Zero 0 0
+ws2 = 0.0f32
+end
+ret d2ChunkNvfp4 wu ulong si ws2
+end
+if ge si 0
+if ne ulong get d2StS1 wu k
+ret false
+end
+ret d2ChunkMxfp8 wu ulong si
+end
+if ne ulong get d2StS1 wu k
+ret false
+end
+if ne get d2StDtype wu D2_DT_BF16
+ret false
+end
+ret d2ChunkBf16 wu
+end
+
+fn d2LinearGlobal pref view uchar * tCount ulong k ulong n ulong withBias bool to bool
+wi = d2FindWithSuf pref d2SufWeight
+si = d2FindWithSuf pref d2SufScale
+s2i = d2FindWithSuf pref d2SufScale2
+if not d2LinearDispatch wi si s2i tCount k n
+ret false
+end
+if withBias
+bi = d2FindWithSuf pref d2SufBias
+if ge bi 0
+bu = ulong bi
+fd = get d2StFd ulong get d2StShard bu
+if not d2PreadIo fd get d2StOff bu mul n 2
+ret false
+end
+for t ulong tCount bound 16
+base = mul t n
+for i ulong n bound 16384
+bv = d2Bf16ToF32 get d2IoBuf mul i 2 get d2IoBuf add mul i 2 1
+put d2LinY add base i add get d2LinY add base i bv
+end
+end
+end
+end
+ret true
+end
+
+fn d2LinearLayer li ulong mid view uchar * tCount ulong k ulong n ulong to bool
+wi = d2FindLayerSuf li mid d2SufWeight
+si = d2FindLayerSuf li mid d2SufScale
+s2i = d2FindLayerSuf li mid d2SufScale2
+ret d2LinearDispatch wi si s2i tCount k n
+end
+
+fn d2DequantNvfp4Byte packed uchar scByte uchar ws2 f32 dst edit f32 2 to void
+sc = mul get d2Fp8Lut ulong scByte ws2
+loI = and ulong packed 15
+hiI = and shr ulong packed 4 15
+put dst 0 mul get d2Fp4Lut loI sc
+put dst 1 mul get d2Fp4Lut hiI sc
+end
+
+fn d2DequantMxfp8Byte wByte uchar scByte uchar to f32
+ret mul get d2Fp8Lut ulong wByte get d2Ue8m0Lut ulong scByte
+end
+
+fn d2LoadVecIdxToLinY idx ulong maxN ulong to long
+dt = get d2StDtype idx
+nb = get d2StBytes idx
+fd = get d2StFd ulong get d2StShard idx
+if eq dt D2_DT_BF16
+n = div nb 2
+if gt n maxN
+ret -1
+end
+done = ulong 0
+while lt done n bound 65536
+ch = sub n done
+if gt ch 262144
+ch = ulong 262144
+end
+if not d2PreadIo fd add get d2StOff idx mul done 2 mul ch 2
+ret -1
+end
+for i ulong ch bound 262144
+put d2LinY add done i d2Bf16ToF32 get d2IoBuf mul i 2 get d2IoBuf add mul i 2 1
+end
+done = add done ch
+end
+ret long n
+end
+if eq dt D2_DT_F32
+n = div nb 4
+if gt n maxN
+ret -1
+end
+done = ulong 0
+while lt done n bound 65536
+ch = sub n done
+if gt ch 131072
+ch = ulong 131072
+end
+if not d2PreadIo fd add get d2StOff idx mul done 4 mul ch 4
+ret -1
+end
+for i ulong ch bound 131072
+put d2LinY add done i d2ReadF32Le d2IoBuf mul i 4
+end
+done = add done ch
+end
+ret long n
+end
+ret -1
+end
+
+fn d2LoadVecF32ToLinY pref view uchar * maxN ulong to long
+idx = d2StFind pref
+if lt idx 0
+ret -1
+end
+ret d2LoadVecIdxToLinY ulong idx maxN
+end
+
+fn d2LoadVecLayerToLinY li ulong mid view uchar * maxN ulong to long
+kl = d2BuildKeyLayer li mid d2DtEmpty
+idx = d2StFindTmp kl
+if lt idx 0
+ret -1
+end
+ret d2LoadVecIdxToLinY ulong idx maxN
+end
+
+fn d2LoadEmbedRowToLinY row ulong k ulong to bool
+idx = d2StFind d2EmbedKey
+if lt idx 0
+ret false
+end
+u = ulong idx
+if ne ulong get d2StS1 u k
+ret false
+end
+if ge row ulong get d2StS0 u
+ret false
+end
+fd = get d2StFd ulong get d2StShard u
+rb = mul k 2
+off = add get d2StOff u mul row rb
+if not d2PreadIo fd off rb
+ret false
+end
+for i ulong k bound 16384
+put d2LinY i d2Bf16ToF32 get d2IoBuf mul i 2 get d2IoBuf add mul i 2 1
+end
+ret true
+end

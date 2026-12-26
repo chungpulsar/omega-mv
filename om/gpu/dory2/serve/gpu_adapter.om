@@ -1,0 +1,219 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 adapter bridging dory2-serve engine_iface.om to gpu_run.om, net_srv.om, and M1 tokenizer.om.
+note Chunks long prompts (>3500 B) on whitespace boundaries to stay within M1 tokenizer.om bound 8192.
+note Calls M6a batched HMMA.16816 d2GpuForwardChunk (1..128 tokens/chunk) directly.
+
+global gaSnapPos ulong 2
+global gaSnapOk uchar 2
+global gaMaxCtx ulong 1
+global gaTopBuf uint 5
+global gaLogitBuf f32 5
+global gaTokChunk uchar 4096
+global gaIdsChunk uint 4096
+global gaDirBuf uchar 512
+global gaDirLen ulong 1
+
+fn d2gaSetMaxCtx v ulong to void
+c = v
+if or eq c 0 gt c D2G_MAX_SEQ
+c = D2G_MAX_SEQ
+end
+ok = d2GpuSetMaxSeq c
+put gaMaxCtx 0 c
+end
+
+fn d2gaReadMarginMilli to long
+l0 = f64 d2GpuReadTopLogit 0
+l1 = f64 d2GpuReadTopLogit 1
+diff = mul sub l0 l1 1000.0f64
+if gt diff 1000000.0f64
+ret 1000000
+end
+if lt diff -1000000.0f64
+ret -1000000
+end
+ret long diff
+end
+
+fn d2EngReset to void
+ok = d2GpuReset
+put gaSnapOk 0 0
+put gaSnapOk 1 0
+end
+
+fn d2EngSaveSnapshot slot ulong to bool
+if ge slot 2
+ret false
+end
+if not d2GpuSnapshotCaches slot
+ret false
+end
+put gaSnapPos slot d2GpuGetPos
+put gaSnapOk slot 1
+ret true
+end
+
+fn d2EngRestoreSnapshot slot ulong to bool
+if or ge slot 2 eq get gaSnapOk slot 0
+ret false
+end
+if not d2GpuRestoreCaches slot
+ret false
+end
+ret d2GpuSetPos get gaSnapPos slot
+end
+
+note gpu_run.om holds one GDP S/conv buffer; returning false triggers exact snapshot+prefix replay in self_spec.om.
+fn d2EngRollbackTo newPos ulong to bool
+ret false
+end
+
+fn d2EngSeqPos to ulong
+ret d2GpuGetPos
+end
+
+fn d2EngMaxBatch to ulong
+ret 5
+end
+
+fn d2EngMaxCtx to ulong
+ret d2GpuGetMaxSeq
+end
+
+fn d2EngVocab to ulong
+ret D2_VOCAB
+end
+
+fn d2EngCheckAbort to bool
+ret d2nActiveClientGone
+end
+
+fn d2EngPrefill ids view uint * nTok ulong kLoops ulong outMeta edit ulong 2 to bool
+if eq nTok 0
+ret false
+end
+if gt nTok d2EngMaxCtx
+ret false
+end
+if not d2GpuForwardPrompt ids nTok kLoops true
+ret false
+end
+put outMeta 0 ulong d2GpuArgmax
+put outMeta 1 ulong d2gaReadMarginMilli
+ret true
+end
+
+note on input: outMeta[0]==1 requests logits on final token of chunk, 0 skips lm_head.
+note on output (when requested): outMeta[0]=top1 token id, outMeta[1]=margin_milli bits.
+fn d2EngPrefillChunk ids view uint * off ulong count ulong kLoops ulong outMeta edit ulong 2 to bool
+if eq count 0
+ret true
+end
+if gt count D2G_PREFILL_BT
+ret false
+end
+if gt add d2GpuGetPos count d2EngMaxCtx
+ret false
+end
+wantL = eq get outMeta 0 1
+if not d2GpuForwardChunk ids off count kLoops wantL
+ret false
+end
+if wantL
+put outMeta 0 ulong d2GpuArgmax
+put outMeta 1 ulong d2gaReadMarginMilli
+end
+ret true
+end
+
+fn d2EngDraftStep tok uint kDraft ulong outMeta edit ulong 2 to bool
+if ge d2GpuGetPos d2EngMaxCtx
+ret false
+end
+if not d2GpuForwardToken tok kDraft true
+ret false
+end
+put outMeta 0 ulong d2GpuArgmax
+put outMeta 1 ulong d2gaReadMarginMilli
+ret true
+end
+
+fn d2EngVerifyBatch toks view uint * nTok ulong kVerify ulong outTops edit uint * to bool
+if eq nTok 0
+ret false
+end
+if gt add d2GpuGetPos nTok d2EngMaxCtx
+ret false
+end
+for j ulong nTok bound 17
+if not d2GpuForwardToken get toks j kVerify true
+ret false
+end
+put outTops j d2GpuArgmax
+end
+ret true
+end
+
+fn d2gaFindSplit txt view uchar * pos ulong nBytes ulong to ulong
+remB = sub nBytes pos
+if le remB 3500
+ret nBytes
+end
+lim = add pos 3500
+p = lim
+while gt p add pos 512 bound 4096
+c = get txt p
+if or eq c 10 or eq c 32 eq c 62
+ret add p 1
+end
+p = sub p 1
+end
+ret lim
+end
+
+fn d2gaEncodeOneChunk txt view uchar * sp view ulong 2 outIds edit uint * outPos ulong to ulong
+cBuf = new uchar 4096 0
+iBuf = new uint 4096 0
+if le get sp 1 get sp 0
+ret outPos
+end
+for i ulong sub get sp 1 get sp 0 bound 4096
+put cBuf i get txt add get sp 0 i
+end
+cnt = d2TokEncode part cBuf 0 sub get sp 1 get sp 0 iBuf
+op = outPos
+for i ulong cnt bound 4096
+if ge op len outIds
+break
+end
+put outIds op get iBuf i
+op = add op 1
+end
+ret op
+end
+
+fn d2TokHookEncode txt view uchar * nBytes ulong outIds edit uint * to ulong
+if eq nBytes 0
+ret 0
+end
+pos = ulong 0
+op = ulong 0
+sp = new ulong 2 0
+cap = len outIds
+while and lt pos nBytes lt op cap bound 256
+en = d2gaFindSplit txt pos nBytes
+put sp 0 pos
+put sp 1 en
+op = d2gaEncodeOneChunk txt sp outIds op
+if le en pos
+break
+end
+pos = en
+end
+ret op
+end
+
+fn d2TokHookDecode tid ulong dst edit uchar * cap ulong to long
+ret d2TokDecode tid dst cap
+end

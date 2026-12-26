@@ -1,0 +1,139 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 automatic elastic loop depth controller for dory2-4b.
+note Default "dory2-4b" auto-selects k in {1, 2, 4}; explicit overrides dory2-4b-k1/k2/k4 lock k.
+
+text d2ElNameAuto "dory2-4b"
+text d2ElNameK1 "dory2-4b-k1"
+text d2ElNameK2 "dory2-4b-k2"
+text d2ElNameK4 "dory2-4b-k4"
+
+text d2ElKwProve "prove"
+text d2ElKwStep "step by step"
+text d2ElKwDebug "debug"
+text d2ElKwImpl "implement"
+text d2ElKwRefac "refactor"
+text d2ElKwAnalyze "analyze"
+text d2ElKwFence "```"
+
+const D2EL_MODE_INVALID ulong 0
+const D2EL_MODE_AUTO ulong 1
+const D2EL_MODE_FIXED ulong 2
+
+fn d2ElInitStats st edit ulong 6 to void
+for i ulong 6
+put st i 0
+end
+end
+
+fn d2ElParseModel name view uchar * nLen ulong outCfg edit ulong 2 to bool
+if d2jStrEq name nLen d2ElNameAuto
+put outCfg 0 D2EL_MODE_AUTO
+put outCfg 1 2
+ret true
+end
+if d2jStrEq name nLen d2ElNameK1
+put outCfg 0 D2EL_MODE_FIXED
+put outCfg 1 1
+ret true
+end
+if d2jStrEq name nLen d2ElNameK2
+put outCfg 0 D2EL_MODE_FIXED
+put outCfg 1 2
+ret true
+end
+if d2jStrEq name nLen d2ElNameK4
+put outCfg 0 D2EL_MODE_FIXED
+put outCfg 1 4
+ret true
+end
+put outCfg 0 D2EL_MODE_INVALID
+put outCfg 1 0
+ret false
+end
+
+fn d2ElHasHardCue prompt view uchar * pLen ulong to bool
+sp = new ulong 2 0
+put sp 0 0
+put sp 1 pLen
+if d2jStrContains prompt sp d2ElKwProve
+ret true
+end
+if d2jStrContains prompt sp d2ElKwStep
+ret true
+end
+if d2jStrContains prompt sp d2ElKwDebug
+ret true
+end
+if d2jStrContains prompt sp d2ElKwImpl
+ret true
+end
+if d2jStrContains prompt sp d2ElKwRefac
+ret true
+end
+if d2jStrContains prompt sp d2ElKwAnalyze
+ret true
+end
+ret d2jStrContains prompt sp d2ElKwFence
+end
+
+fn d2ElRecordK st edit ulong 6 k ulong to void
+if eq k 1
+put st 0 add get st 0 1
+ret
+end
+if eq k 2
+put st 1 add get st 1 1
+ret
+end
+if eq k 4
+put st 2 add get st 2 1
+end
+end
+
+note reqFlags: bit 0 = hasTools, bit 1 = enableThinking
+fn d2ElSelectInitial cfg view ulong 2 prompt view uchar * pLen ulong reqFlags ulong st edit ulong 6 to ulong
+if eq get cfg 0 D2EL_MODE_FIXED
+k = get cfg 1
+d2ElRecordK st k
+ret k
+end
+hasTools = ne and reqFlags 1 0
+enThink = ne and reqFlags 2 0
+if or hasTools d2ElHasHardCue prompt pLen
+d2ElRecordK st 4
+ret 4
+end
+if and enThink ge pLen 256
+d2ElRecordK st 4
+ret 4
+end
+if and not enThink and lt pLen 64 not hasTools
+put st 4 add get st 4 1
+d2ElRecordK st 1
+ret 1
+end
+d2ElRecordK st 2
+ret 2
+end
+
+fn d2ElAdaptMargin cfg view ulong 2 curK ulong marginMilli long st edit ulong 6 to ulong
+if eq get cfg 0 D2EL_MODE_FIXED
+ret get cfg 1
+end
+nextK = ulong 2
+if ge marginMilli 4000
+nextK = ulong 1
+else
+if lt marginMilli 1500
+nextK = ulong 4
+end
+end
+if lt nextK curK
+nextK = curK
+end
+if gt nextK curK
+put st 3 add get st 3 1
+end
+ret nextK
+end

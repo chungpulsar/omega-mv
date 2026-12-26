@@ -1,0 +1,589 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note PTX vector validation. Adapted from Spark examples 01 and 02.
+note stdin must match an independently inspected SM121 binary before any device open.
+driver spark
+global ptx_kind uchar 1
+text chainhash "2c6ae18844369d8a27932a9d810030c42db506d3065a4b272d5278927ba6b4af"
+text addhash "39f3dfdfc529a75a8274a27900acf4e7382b7f280a211e0412c51609f44b62a1"
+text mulhash "7a4aa5032f3a70177897ddbb51d1b839d99e74638ee9bf8b75ee2b43b4127eac"
+global ex2_sh_k uint 64
+global ex2_sh_w uint 64
+global ex2_sh_h uint 8
+global ex2_sh_v uint 8
+global ex2_sh_pad uchar 128
+global ex2_sh_dig uchar 32
+global ex2_hex uchar 64
+fn ex2_hexd x uint to uchar
+  if lt x 10
+    ret uchar add 48 x
+  end
+  ret uchar add 87 x
+end
+
+fn ex2_sh_init to void
+  put ex2_sh_k 0 1116352408
+  put ex2_sh_k 1 1899447441
+  put ex2_sh_k 2 3049323471
+  put ex2_sh_k 3 3921009573
+  put ex2_sh_k 4 961987163
+  put ex2_sh_k 5 1508970993
+  put ex2_sh_k 6 2453635748
+  put ex2_sh_k 7 2870763221
+  put ex2_sh_k 8 3624381080
+  put ex2_sh_k 9 310598401
+  put ex2_sh_k 10 607225278
+  put ex2_sh_k 11 1426881987
+  put ex2_sh_k 12 1925078388
+  put ex2_sh_k 13 2162078206
+  put ex2_sh_k 14 2614888103
+  put ex2_sh_k 15 3248222580
+  put ex2_sh_k 16 3835390401
+  put ex2_sh_k 17 4022224774
+  put ex2_sh_k 18 264347078
+  put ex2_sh_k 19 604807628
+  put ex2_sh_k 20 770255983
+  put ex2_sh_k 21 1249150122
+  put ex2_sh_k 22 1555081692
+  put ex2_sh_k 23 1996064986
+  put ex2_sh_k 24 2554220882
+  put ex2_sh_k 25 2821834349
+  put ex2_sh_k 26 2952996808
+  put ex2_sh_k 27 3210313671
+  put ex2_sh_k 28 3336571891
+  put ex2_sh_k 29 3584528711
+  put ex2_sh_k 30 113926993
+  put ex2_sh_k 31 338241895
+  put ex2_sh_k 32 666307205
+  put ex2_sh_k 33 773529912
+  put ex2_sh_k 34 1294757372
+  put ex2_sh_k 35 1396182291
+  put ex2_sh_k 36 1695183700
+  put ex2_sh_k 37 1986661051
+  put ex2_sh_k 38 2177026350
+  put ex2_sh_k 39 2456956037
+  put ex2_sh_k 40 2730485921
+  put ex2_sh_k 41 2820302411
+  put ex2_sh_k 42 3259730800
+  put ex2_sh_k 43 3345764771
+  put ex2_sh_k 44 3516065817
+  put ex2_sh_k 45 3600352804
+  put ex2_sh_k 46 4094571909
+  put ex2_sh_k 47 275423344
+  put ex2_sh_k 48 430227734
+  put ex2_sh_k 49 506948616
+  put ex2_sh_k 50 659060556
+  put ex2_sh_k 51 883997877
+  put ex2_sh_k 52 958139571
+  put ex2_sh_k 53 1322822218
+  put ex2_sh_k 54 1537002063
+  put ex2_sh_k 55 1747873779
+  put ex2_sh_k 56 1955562222
+  put ex2_sh_k 57 2024104815
+  put ex2_sh_k 58 2227730452
+  put ex2_sh_k 59 2361852424
+  put ex2_sh_k 60 2428436474
+  put ex2_sh_k 61 2756734187
+  put ex2_sh_k 62 3204031479
+  put ex2_sh_k 63 3329325298
+  put ex2_sh_h 0 1779033703
+  put ex2_sh_h 1 3144134277
+  put ex2_sh_h 2 1013904242
+  put ex2_sh_h 3 2773480762
+  put ex2_sh_h 4 1359893119
+  put ex2_sh_h 5 2600822924
+  put ex2_sh_h 6 528734635
+  put ex2_sh_h 7 1541459225
+end
+
+fn ex2_rr x uint n uint to uint
+  ret or shr x n shl x sub uint 32 n
+end
+
+fn ex2_sh_blk buf view uchar * use_pad ulong off ulong to void
+  for i ulong 16 bound 16
+    o = add off mul i 4
+    w = uint 0
+    if eq use_pad 0
+      w = or shl uint get buf o 24 or shl uint get buf add o 1 16 or shl uint get buf add o 2 8 uint get buf add o 3
+    else
+      w = or shl uint get ex2_sh_pad o 24 or shl uint get ex2_sh_pad add o 1 16 or shl uint get ex2_sh_pad add o 2 8 uint get ex2_sh_pad add o 3
+    end
+    put ex2_sh_w i w
+  end
+  for j ulong 48 bound 48
+    k = add 16 j
+    x = get ex2_sh_w sub k 15
+    s0 = xor xor ex2_rr x 7 ex2_rr x 18 shr x 3
+    y = get ex2_sh_w sub k 2
+    s1 = xor xor ex2_rr y 17 ex2_rr y 19 shr y 10
+    put ex2_sh_w k add add add get ex2_sh_w sub k 16 s0 get ex2_sh_w sub k 7 s1
+  end
+  for v ulong 8 bound 8
+    put ex2_sh_v v get ex2_sh_h v
+  end
+  for r ulong 64 bound 64
+    a = get ex2_sh_v 0
+    b = get ex2_sh_v 1
+    c = get ex2_sh_v 2
+    d = get ex2_sh_v 3
+    e = get ex2_sh_v 4
+    f = get ex2_sh_v 5
+    g = get ex2_sh_v 6
+    h = get ex2_sh_v 7
+    s1 = xor xor ex2_rr e 6 ex2_rr e 11 ex2_rr e 25
+    ch = xor and e f and xor e uint 4294967295 g
+    t1 = add add add add h s1 ch get ex2_sh_k r get ex2_sh_w r
+    s0 = xor xor ex2_rr a 2 ex2_rr a 13 ex2_rr a 22
+    mj = xor xor and a b and a c and b c
+    t2 = add s0 mj
+    put ex2_sh_v 7 g
+    put ex2_sh_v 6 f
+    put ex2_sh_v 5 e
+    put ex2_sh_v 4 add d t1
+    put ex2_sh_v 3 c
+    put ex2_sh_v 2 b
+    put ex2_sh_v 1 a
+    put ex2_sh_v 0 add t1 t2
+  end
+  for u ulong 8 bound 8
+    put ex2_sh_h u add get ex2_sh_h u get ex2_sh_v u
+  end
+end
+
+fn ex2_sha256 buf view uchar * n ulong to void
+  ex2_sh_init
+  p = ulong 0
+  while le add p 64 n bound 1000000
+    ex2_sh_blk buf 0 p
+    p = add p 64
+  end
+  rem_n = sub n p
+  for z ulong 128 bound 128
+    put ex2_sh_pad z 0
+  end
+  for i ulong rem_n bound 64
+    put ex2_sh_pad i get buf add p i
+  end
+  put ex2_sh_pad rem_n 128
+  blks = ulong 64
+  if ge rem_n 56
+    blks = ulong 128
+  end
+  bits = mul n 8
+  for b ulong 8 bound 8
+    put ex2_sh_pad sub blks add 1 b uchar and shr bits mul b 8 255
+  end
+  ex2_sh_blk buf 1 0
+  if eq blks 128
+    ex2_sh_blk buf 1 64
+  end
+  for d ulong 8 bound 8
+    w = get ex2_sh_h d
+    o = mul d 4
+    put ex2_sh_dig o uchar and shr w 24 255
+    put ex2_sh_dig add o 1 uchar and shr w 16 255
+    put ex2_sh_dig add o 2 uchar and shr w 8 255
+    put ex2_sh_dig add o 3 uchar and w 255
+  end
+  for hx ulong 32 bound 32
+    bv = uint get ex2_sh_dig hx
+    put ex2_hex mul hx 2 ex2_hexd and shr bv 4 15
+    put ex2_hex add mul hx 2 1 ex2_hexd and bv 15
+  end
+end
+
+
+fn matches digest view uchar * to bool
+  for j ulong 64 bound 64
+    if ne get ex2_hex j get digest j
+      ret false
+    end
+  end
+  ret true
+end
+
+const EX1_N ulong 4096
+const EX1_BYTES ulong 16384
+const EX1_POISON uint 3735928559
+
+global ex1_a uchar 16384
+global ex1_b uchar 16384
+global ex1_c uchar 16384
+global ex1_arg uchar 256
+global ex1_num uchar 32
+global ex1_cerr long 2
+
+text ex1_f_host "--host-only"
+text ex1_f_run "--run"
+text ex1_s_use "usage: run_vector [--host-only | --run 0|1|2]\n"
+text ex1_s_hok "PTX_VECTOR_HOST_ONLY PASS sass_bytes="
+text ex1_s_h2 " exit_op=1 neg_unopened=PASS has_dev="
+text ex1_s_rok "PTX_VECTOR_RUN PASS n=4079 tail_checked=17 inputs_checked=2 mismatch=0 sass_bytes=512 sm_id="
+text ex1_s_fail "PTX_VECTOR FAIL step="
+text ex1_s_err " err="
+text ex1_s_stg " stage="
+text ex1_s_nl "\n"
+
+fn ex1_wr fd int s view uchar * to void
+  p = ulong 0
+  n = len s
+  while lt p n bound 1024
+    k = write fd s p sub n p
+    if le k 0
+      ret
+    end
+    p = add p ulong k
+  end
+end
+
+fn ex1_wru64 fd int v ulong to void
+  if eq v 0
+    put ex1_num 0 uchar 48
+    z = write fd ex1_num 0 1
+    ret
+  end
+  i = ulong 0
+  x = v
+  while gt x 0 bound 24
+    put ex1_num i uchar add 48 rem x 10
+    x = div x 10
+    i = add i 1
+  end
+  j = ulong 0
+  while lt j div i 2 bound 24
+    t = get ex1_num j
+    r = sub sub i 1 j
+    put ex1_num j get ex1_num r
+    put ex1_num r t
+    j = add j 1
+  end
+  z2 = write fd ex1_num 0 i
+end
+
+fn ex1_wri64 fd int v long to void
+  if lt v 0
+    put ex1_num 0 uchar 45
+    z = write fd ex1_num 0 1
+    ex1_wru64 fd ulong sub 0 v
+    ret
+  end
+  ex1_wru64 fd ulong v
+end
+
+fn ex1_fail_val step ulong errv long stgv ulong to int
+  ex1_wr 2 ex1_s_fail
+  ex1_wru64 2 step
+  ex1_wr 2 ex1_s_err
+  ex1_wri64 2 errv
+  ex1_wr 2 ex1_s_stg
+  ex1_wru64 2 stgv
+  ex1_wr 2 ex1_s_nl
+  ret int step
+end
+
+fn ex1_fail step ulong to int
+  ret ex1_fail_val step spark_last_err ulong spark_last_stage
+end
+
+fn ex1_arg_eq n ulong pat view uchar * to bool
+  if ne n len pat
+    ret false
+  end
+  for i ulong n bound 256
+    if ne get ex1_arg i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ex1_rd32 buf view uchar * off ulong to uint
+  v = uint 0
+  for k ulong 4
+    v = or v shl uint get buf add off k mul uint k 8
+  end
+  ret v
+end
+
+fn ex1_put32_a idx ulong v uint to void
+  o = mul idx 4
+  for k ulong 4
+    put ex1_a add o k uchar and shr v mul uint k 8 255
+  end
+end
+
+fn ex1_put32_b idx ulong v uint to void
+  o = mul idx 4
+  for k ulong 4
+    put ex1_b add o k uchar and shr v mul uint k 8 255
+  end
+end
+
+fn ex1_put32_c idx ulong v uint to void
+  o = mul idx 4
+  for k ulong 4
+    put ex1_c add o k uchar and shr v mul uint k 8 255
+  end
+end
+
+fn ex1_check_sass code view uchar * nb ulong to bool
+  if ne nb 512
+    ret false
+  end
+  w0 = ex1_rd32 code 0
+  if ne w0 4278287234
+    ret false
+  end
+  has_exit = false
+  for pc ulong 32 bound 32
+    op = and ex1_rd32 code mul pc 16 4095
+    if eq op 2381
+      has_exit = true
+    end
+  end
+  ret has_exit
+end
+
+fn ex1_run_host code view uchar * nb ulong to int
+  if not ex1_check_sass code nb
+    ret ex1_fail 10
+  end
+  note Negative control: uploading before spark_open must fail closed.
+  if spark_load_sass code nb
+    ret ex1_fail 11
+  end
+  hd = ulong 0
+  if spark_has_device
+    hd = ulong 1
+  end
+  ex1_wr 1 ex1_s_hok
+  ex1_wru64 1 nb
+  ex1_wr 1 ex1_s_h2
+  ex1_wru64 1 hd
+  ex1_wr 1 ex1_s_nl
+  ret 0
+end
+
+fn ex1_fill_inputs to void
+  for i ulong EX1_N bound 4096
+    av = add mul uint i 2654435761 uint 101
+    bv = add mul uint i 2246822519 uint 37
+    ex1_put32_a i av
+    ex1_put32_b i bv
+    poison = EX1_POISON
+    if lt i 4079
+      expected = add av bv
+      if ne get ptx_kind 0 0
+        expected = mul av bv
+      end
+      if eq get ptx_kind 0 2
+        expected = mul add expected av bv
+      end
+      poison = xor expected 1
+    end
+    ex1_put32_c i poison
+  end
+end
+
+fn ex1_verify_outputs to ulong
+  bad = ulong 0
+  for i ulong EX1_N bound 4096
+    av = add mul uint i 2654435761 uint 101
+    bv = add mul uint i 2246822519 uint 37
+    exp = add av bv
+    if ne get ptx_kind 0 0
+      exp = mul av bv
+    end
+    if eq get ptx_kind 0 2
+      exp = mul av add mul bv bv bv
+    end
+    if ge i 4079
+      exp = EX1_POISON
+    end
+    if or ne ex1_rd32 ex1_a mul i 4 av ne ex1_rd32 ex1_b mul i 4 bv
+      bad = add bad 1
+    end
+    got = ex1_rd32 ex1_c mul i 4
+    if ne got exp
+      bad = add bad 1
+    end
+  end
+  ret bad
+end
+
+fn ex1_note_cerr ok bool to bool
+  if ok
+    put ex1_cerr 0 spark_last_err
+    put ex1_cerr 1 long spark_last_stage
+  end
+  ret false
+end
+
+fn ex1_cleanup ha long hb long hc long to bool
+  put ex1_cerr 0 0
+  put ex1_cerr 1 0
+  ok = true
+  if gt hc 0
+    if not spark_free hc
+      ok = ex1_note_cerr ok
+    end
+  end
+  if gt hb 0
+    if not spark_free hb
+      ok = ex1_note_cerr ok
+    end
+  end
+  if gt ha 0
+    if not spark_free ha
+      ok = ex1_note_cerr ok
+    end
+  end
+  if not spark_close
+    ok = ex1_note_cerr ok
+  end
+  ret ok
+end
+
+fn ex1_run_live code view uchar * nb ulong to int
+  if not ex1_check_sass code nb
+    ret ex1_fail 20
+  end
+  ex1_fill_inputs
+  if not spark_open 65536
+    ret ex1_fail 21
+  end
+  if not spark_load_sass code nb
+    e0 = spark_last_err
+    s0 = ulong spark_last_stage
+    z = spark_close
+    ret ex1_fail_val 22 e0 s0
+  end
+  ha = spark_alloc EX1_BYTES true
+  hb = spark_alloc EX1_BYTES true
+  hc = spark_alloc EX1_BYTES true
+  if or le ha 0 or le hb 0 le hc 0
+    e0 = spark_last_err
+    s0 = ulong spark_last_stage
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail_val 23 e0 s0
+  end
+  if ne mapwrite ha 0 ex1_a 0 EX1_BYTES long EX1_BYTES
+    e0 = spark_last_err
+    s0 = ulong spark_last_stage
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail_val 24 e0 s0
+  end
+  if ne mapwrite hb 0 ex1_b 0 EX1_BYTES long EX1_BYTES
+    e0 = spark_last_err
+    s0 = ulong spark_last_stage
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail_val 25 e0 s0
+  end
+  if ne mapwrite hc 0 ex1_c 0 EX1_BYTES long EX1_BYTES
+    e0 = spark_last_err
+    s0 = ulong spark_last_stage
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail_val 26 e0 s0
+  end
+  spark_arg_reset
+  spark_arg_ptr spark_addr ha
+  spark_arg_ptr spark_addr hb
+  spark_arg_ptr spark_addr hc
+  spark_arg uint 4079
+  if not spark_launch 64 64 64 0
+    e0 = spark_last_err
+    s0 = ulong spark_last_stage
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail_val 27 e0 s0
+  end
+  if ne mapread hc 0 ex1_c 0 EX1_BYTES long EX1_BYTES
+    e0 = spark_last_err
+    s0 = ulong spark_last_stage
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail_val 28 e0 s0
+  end
+  if ne mapread ha 0 ex1_a 0 EX1_BYTES long EX1_BYTES
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail 31
+  end
+  if ne mapread hb 0 ex1_b 0 EX1_BYTES long EX1_BYTES
+    z = ex1_cleanup ha hb hc
+    ret ex1_fail 32
+  end
+  sm = spark_sm_id
+  clean_ok = ex1_cleanup ha hb hc
+  bad = ex1_verify_outputs
+  if ne bad 0
+    ret ex1_fail_val 29 long bad 0
+  end
+  if not clean_ok
+    ret ex1_fail_val 30 get ex1_cerr 0 ulong get ex1_cerr 1
+  end
+  ex1_wr 1 ex1_s_rok
+  ex1_wru64 1 ulong sm
+  ex1_wr 1 ex1_s_nl
+  ret 0
+end
+
+fn main to int
+  code = new uchar 1024 0
+  nb = ulong 0
+  while lt nb 513 bound 513
+    nr = read 0 code nb sub 513 nb
+    if lt nr 0
+      ret 2
+    end
+    if eq nr 0
+      break
+    end
+    nb = add nb ulong nr
+  end
+  if ne nb 512
+    ret ex1_fail 40
+  end
+  ex2_sha256 code nb
+  if matches mulhash
+    put ptx_kind 0 1
+  else
+    if matches chainhash
+      put ptx_kind 0 2
+    else
+      if not matches addhash
+        ret ex1_fail 41
+      end
+    end
+  end
+  argc = ulong argcnt
+  if le argc 1
+    ret ex1_run_host code nb
+  end
+  if gt argc 3
+    ex1_wr 2 ex1_s_use
+    ret 2
+  end
+  al = argread 1 ex1_arg 0 255
+  if le al 0
+    ex1_wr 2 ex1_s_use
+    ret 2
+  end
+  ul = ulong al
+  if ex1_arg_eq ul ex1_f_host
+    ret ex1_run_host code nb
+  end
+  if ex1_arg_eq ul ex1_f_run
+    if ne argc 3
+      ret 2
+    end
+    if ne argread 2 ex1_arg 0 255 1
+      ret 2
+    end
+    if ne get ex1_arg 0 add uchar 48 get ptx_kind 0
+      ret ex1_fail 42
+    end
+    ret ex1_run_live code nb
+  end
+  ex1_wr 2 ex1_s_use
+  ret 2
+end

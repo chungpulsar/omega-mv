@@ -1,0 +1,1073 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 exact ByteLevel BPE tokenizer for Dory 2.0 4B NVFP4.
+note Loads tokenizer.json (17,077,484 bytes across two 16 MiB arrays), parses all
+note 1,000 added_tokens, 131,072 vocab entries, and 269,443 BPE merges into O(1) hash
+note tables, and implements Dory2 Split pre-tokenization (including single-digit \p{N}).
+
+const D2_TOK_MAX ulong 131072
+const D2_TOK_HALF ulong 16777216
+const D2_TOK_POOL_CAP ulong 8388608
+const D2_VOC_HASH_CAP ulong 262144
+const D2_VOC_HASH_MASK ulong 262143
+const D2_MRG_HASH_CAP ulong 1048576
+const D2_MRG_HASH_MASK ulong 1048575
+const D2_ADD_MAX ulong 1024
+
+global d2TokF0 uchar 16777216
+global d2TokF1 uchar 16777216
+global d2TokFileLen ulong 1
+global d2TokPool uchar 8388608
+global d2TokPoolPos ulong 1
+global d2TokOff uint 131072
+global d2TokLen ushort 131072
+global d2TokRev uchar 512
+global d2ByteToId uint 256
+global d2VocHash uint 262144
+
+global d2MrgKey ulong 1048576
+global d2MrgRank uint 1048576
+global d2MrgOut uint 1048576
+
+global d2AddOff uint 1024
+global d2AddLen ushort 1024
+global d2AddId uint 1024
+global d2AddCount ulong 1
+global d2TokVocCount ulong 1
+global d2TokMrgCount ulong 1
+
+global d2TokSym uint 4096
+global d2TokTmpA uchar 512
+global d2TokTmpB uchar 512
+
+text d2TokKeyAdded "\"added_tokens\":"
+text d2TokKeyVocab "\"vocab\":"
+text d2TokKeyMerges "\"merges\":"
+
+fn d2TokB p ulong to uchar
+if lt p D2_TOK_HALF
+ret get d2TokF0 p
+end
+ret get d2TokF1 sub p D2_TOK_HALF
+end
+
+fn d2TokInitRev to void
+for i ulong 512
+put d2TokRev i 0
+end
+for b ulong 256
+if or or and ge b 33 le b 126 and ge b 161 le b 172 and ge b 174 le b 255
+put d2TokRev b uchar b
+end
+end
+n = ulong 0
+for b ulong 256
+if not or or and ge b 33 le b 126 and ge b 161 le b 172 and ge b 174 le b 255
+put d2TokRev add 256 n uchar b
+n = add n 1
+end
+end
+end
+
+fn d2TokHex c uchar to ulong
+if and ge c 48 le c 57
+ret ulong sub c 48
+end
+if and ge c 97 le c 102
+ret add 10 ulong sub c 97
+end
+if and ge c 65 le c 70
+ret add 10 ulong sub c 65
+end
+ret 0
+end
+
+fn d2TokHex4 p ulong to ulong
+a = shl d2TokHex d2TokB p 12
+b = shl d2TokHex d2TokB add p 1 8
+c = shl d2TokHex d2TokB add p 2 4
+d = d2TokHex d2TokB add p 3
+ret or or a b or c d
+end
+
+fn d2TokUtf3 c uchar p ulong to ulong
+a = shl ulong and c 15 12
+b = shl ulong and d2TokB p 63 6
+d = ulong and d2TokB add p 1 63
+ret or or a b d
+end
+
+fn d2TokSkipWs p ulong lim ulong to ulong
+cur = p
+while lt cur lim bound 33554432
+c = d2TokB cur
+if and ne c 32 and ne c 9 and ne c 10 ne c 13
+break
+end
+cur = add cur 1
+end
+ret cur
+end
+
+fn d2TokReadStr pos ulong lim ulong rawMode bool outSpan edit ulong 2 to ulong
+st = get d2TokPoolPos 0
+put outSpan 0 st
+p = pos
+while lt p lim bound 16384
+c = d2TokB p
+if eq c 34
+put outSpan 1 sub get d2TokPoolPos 0 st
+ret add p 1
+end
+p = add p 1
+if rawMode
+bt = c
+if eq c 92
+if ge p lim
+break
+end
+e = d2TokB p
+p = add p 1
+if eq e 110
+bt = uchar 10
+else
+if eq e 114
+bt = uchar 13
+else
+if eq e 116
+bt = uchar 9
+else
+if eq e 117
+if le add p 4 lim
+bt = uchar and d2TokHex4 p 255
+p = add p 4
+end
+else
+bt = e
+end
+end
+end
+end
+end
+pp = get d2TokPoolPos 0
+if lt pp D2_TOK_POOL_CAP
+put d2TokPool pp bt
+put d2TokPoolPos 0 add pp 1
+end
+continue
+end
+cp = ulong c
+if eq c 92
+if ge p lim
+break
+end
+e = d2TokB p
+p = add p 1
+if eq e 110
+cp = ulong 10
+else
+if eq e 114
+cp = ulong 13
+else
+if eq e 116
+cp = ulong 9
+else
+if eq e 34
+cp = ulong 34
+else
+if eq e 92
+cp = ulong 92
+else
+if eq e 117
+if le add p 4 lim
+cp = d2TokHex4 p
+p = add p 4
+end
+else
+cp = ulong e
+end
+end
+end
+end
+end
+end
+else
+if ge c 192
+if and lt c 224 lt p lim
+c2 = d2TokB p
+p = add p 1
+cp = or shl ulong and c 31 6 ulong and c2 63
+else
+if and lt c 240 le add p 2 lim
+cp = d2TokUtf3 c p
+p = add p 2
+end
+end
+end
+end
+pp = get d2TokPoolPos 0
+if and lt cp 512 lt pp D2_TOK_POOL_CAP
+put d2TokPool pp get d2TokRev cp
+put d2TokPoolPos 0 add pp 1
+end
+end
+put outSpan 1 sub get d2TokPoolPos 0 st
+ret p
+end
+
+fn d2TokReadMergeBuf pos ulong lim ulong useB bool outLen edit ulong 1 to ulong
+p = pos
+ol = ulong 0
+while lt p lim bound 16384
+c = d2TokB p
+if eq c 34
+put outLen 0 ol
+ret add p 1
+end
+cp = ulong c
+p = add p 1
+if eq c 92
+if ge p lim
+break
+end
+e = d2TokB p
+p = add p 1
+if eq e 110
+cp = ulong 10
+else
+if eq e 114
+cp = ulong 13
+else
+if eq e 116
+cp = ulong 9
+else
+if eq e 34
+cp = ulong 34
+else
+if eq e 92
+cp = ulong 92
+else
+if eq e 117
+if le add p 4 lim
+cp = d2TokHex4 p
+p = add p 4
+end
+else
+cp = ulong e
+end
+end
+end
+end
+end
+end
+else
+if ge c 192
+if and lt c 224 lt p lim
+c2 = d2TokB p
+p = add p 1
+cp = or shl ulong and c 31 6 ulong and c2 63
+else
+if and lt c 240 le add p 2 lim
+cp = d2TokUtf3 c p
+p = add p 2
+end
+end
+end
+end
+if and lt cp 512 lt ol 512
+if useB
+put d2TokTmpB ol get d2TokRev cp
+else
+put d2TokTmpA ol get d2TokRev cp
+end
+ol = add ol 1
+end
+end
+put outLen 0 ol
+ret p
+end
+
+fn d2TokParseU64 pos ulong lim ulong dst edit ulong 2 to ulong
+p = pos
+while lt p lim bound 64
+c = d2TokB p
+if and ne c 32 and ne c 58 and ne c 10 and ne c 9 ne c 13
+break
+end
+p = add p 1
+end
+v = ulong 0
+while lt p lim bound 32
+c = d2TokB p
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+p = add p 1
+end
+put dst 0 v
+put dst 1 p
+ret p
+end
+
+fn d2TokHashPool off ulong n ulong to ulong
+h = ulong 0xcbf29ce484222325
+for i ulong n bound 512
+h = xor h ulong get d2TokPool add off i
+h = mul h ulong 0x100000001b3
+end
+ret h
+end
+
+fn d2TokHashTmpA n ulong to ulong
+h = ulong 0xcbf29ce484222325
+for i ulong n bound 512
+h = xor h ulong get d2TokTmpA i
+h = mul h ulong 0x100000001b3
+end
+ret h
+end
+
+fn d2TokHashTmpB n ulong to ulong
+h = ulong 0xcbf29ce484222325
+for i ulong n bound 512
+h = xor h ulong get d2TokTmpB i
+h = mul h ulong 0x100000001b3
+end
+ret h
+end
+
+fn d2TokPoolEqPool o1 ulong n1 ulong o2 ulong n2 ulong to bool
+if ne n1 n2
+ret false
+end
+for i ulong n1 bound 512
+if ne get d2TokPool add o1 i get d2TokPool add o2 i
+ret false
+end
+end
+ret true
+end
+
+fn d2TokPoolEqTmpA off ulong n ulong klen ulong to bool
+if ne n klen
+ret false
+end
+for i ulong klen bound 512
+if ne get d2TokPool add off i get d2TokTmpA i
+ret false
+end
+end
+ret true
+end
+
+fn d2TokPoolEqTmpB off ulong n ulong klen ulong to bool
+if ne n klen
+ret false
+end
+for i ulong klen bound 512
+if ne get d2TokPool add off i get d2TokTmpB i
+ret false
+end
+end
+ret true
+end
+
+fn d2VocInsert tid ulong off ulong n ulong to void
+h = and d2TokHashPool off n D2_VOC_HASH_MASK
+for probe ulong D2_VOC_HASH_CAP
+slot = and add h probe D2_VOC_HASH_MASK
+cur = get d2VocHash slot
+if eq cur 0
+put d2VocHash slot uint add tid 1
+ret
+end
+old = ulong sub cur 1
+if d2TokPoolEqPool ulong get d2TokOff old ulong get d2TokLen old off n
+ret
+end
+end
+end
+
+fn d2VocFindTmpA klen ulong to long
+h = and d2TokHashTmpA klen D2_VOC_HASH_MASK
+for probe ulong D2_VOC_HASH_CAP
+slot = and add h probe D2_VOC_HASH_MASK
+cur = get d2VocHash slot
+if eq cur 0
+ret -1
+end
+tid = ulong sub cur 1
+if d2TokPoolEqTmpA ulong get d2TokOff tid ulong get d2TokLen tid klen
+ret long tid
+end
+end
+ret -1
+end
+
+fn d2VocFindTmpB klen ulong to long
+h = and d2TokHashTmpB klen D2_VOC_HASH_MASK
+for probe ulong D2_VOC_HASH_CAP
+slot = and add h probe D2_VOC_HASH_MASK
+cur = get d2VocHash slot
+if eq cur 0
+ret -1
+end
+tid = ulong sub cur 1
+if d2TokPoolEqTmpB ulong get d2TokOff tid ulong get d2TokLen tid klen
+ret long tid
+end
+end
+ret -1
+end
+
+fn d2MrgHashPair k ulong to ulong
+x = xor k shr k 30
+x = mul x ulong 0xbf58476d1ce4e5b9
+x = xor x shr x 27
+x = mul x ulong 0x94d049bb133111eb
+ret and xor x shr x 31 D2_MRG_HASH_MASK
+end
+
+fn d2MrgInsert idA ulong idB ulong rank ulong idOut ulong to void
+key = add or shl idA 32 idB 1
+h = d2MrgHashPair key
+for probe ulong D2_MRG_HASH_CAP
+slot = and add h probe D2_MRG_HASH_MASK
+cur = get d2MrgKey slot
+if eq cur 0
+put d2MrgKey slot key
+put d2MrgRank slot uint rank
+put d2MrgOut slot uint idOut
+ret
+end
+if eq cur key
+ret
+end
+end
+end
+
+fn d2MrgFind idA ulong idB ulong outInfo edit ulong 2 to bool
+key = add or shl idA 32 idB 1
+h = d2MrgHashPair key
+for probe ulong D2_MRG_HASH_CAP
+slot = and add h probe D2_MRG_HASH_MASK
+cur = get d2MrgKey slot
+if eq cur 0
+ret false
+end
+if eq cur key
+put outInfo 0 ulong get d2MrgRank slot
+put outInfo 1 ulong get d2MrgOut slot
+ret true
+end
+end
+ret false
+end
+
+fn d2TokReadFile path view uchar * to bool
+fd = fopen path 0 len path 0 0
+if lt fd 0
+ret false
+end
+sz = fseek int fd 0 2
+if or le sz 0 gt ulong sz 33554432
+rc = fclose int fd
+ret false
+end
+fpos = fseek int fd 0 0
+done = ulong 0
+while lt done ulong sz bound 65536
+r = long 0
+if lt done D2_TOK_HALF
+want = sub D2_TOK_HALF done
+if gt want sub ulong sz done
+want = sub ulong sz done
+end
+r = read int fd d2TokF0 done want
+else
+off1 = sub done D2_TOK_HALF
+r = read int fd d2TokF1 off1 sub ulong sz done
+end
+if eq r -4
+continue
+end
+if le r 0
+rc = fclose int fd
+ret false
+end
+done = add done ulong r
+end
+rc = fclose int fd
+put d2TokFileLen 0 done
+ret true
+end
+
+fn d2TokFindKeyLit start ulong done ulong lit view uchar * to ulong
+ll = len lit
+if gt add start ll done
+ret done
+end
+lim = sub done ll
+p = start
+while lt p lim bound 33554432
+if eq d2TokB p get lit 0
+ok = true
+for i ulong ll bound 64
+if ne d2TokB add p i get lit i
+ok = false
+break
+end
+end
+if ok
+ret add p ll
+end
+end
+p = add p 1
+end
+ret done
+end
+
+fn d2TokParseAdded done ulong to bool
+p = d2TokFindKeyLit 0 done d2TokKeyAdded
+if ge p done
+ret false
+end
+while and lt p done ne d2TokB p 91 bound 256
+p = add p 1
+end
+if ge p done
+ret false
+end
+p = add p 1
+sp = new ulong 2 0
+num = new ulong 2 0
+cnt = ulong 0
+curId = ulong 0
+curOff = ulong 0
+curLen = ulong 0
+haveId = false
+haveCt = false
+while lt p done bound 1048576
+c = d2TokB p
+if eq c 93
+break
+end
+if eq c 123
+haveId = false
+haveCt = false
+p = add p 1
+continue
+end
+if eq c 125
+if and haveId haveCt
+if lt cnt D2_ADD_MAX
+put d2AddId cnt uint curId
+put d2AddOff cnt uint curOff
+put d2AddLen cnt ushort curLen
+cnt = add cnt 1
+end
+if lt curId D2_TOK_MAX
+put d2TokOff curId uint curOff
+put d2TokLen curId ushort curLen
+end
+end
+p = add p 1
+continue
+end
+if eq c 34
+if eq d2TokB add p 1 105
+if eq d2TokB add p 2 100
+if eq d2TokB add p 3 34
+p = d2TokParseU64 add p 4 done num
+curId = get num 0
+haveId = true
+continue
+end
+end
+end
+if eq d2TokB add p 1 99
+if eq d2TokB add p 2 111
+if eq d2TokB add p 3 110
+if eq d2TokB add p 4 116
+if eq d2TokB add p 5 101
+if eq d2TokB add p 6 110
+if eq d2TokB add p 7 116
+if eq d2TokB add p 8 34
+p = d2TokSkipWs add p 9 done
+if lt p done
+if eq d2TokB p 58
+p = d2TokSkipWs add p 1 done
+if lt p done
+if eq d2TokB p 34
+p = d2TokReadStr add p 1 done true sp
+curOff = get sp 0
+curLen = get sp 1
+haveCt = true
+continue
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+p = add p 1
+end
+put d2AddCount 0 cnt
+ret gt cnt 0
+end
+
+fn d2TokParseVocab done ulong to bool
+p = d2TokFindKeyLit 0 done d2TokKeyVocab
+if ge p done
+ret false
+end
+while and lt p done ne d2TokB p 123 bound 256
+p = add p 1
+end
+if ge p done
+ret false
+end
+p = add p 1
+sp = new ulong 2 0
+num = new ulong 2 0
+vc = ulong 0
+while lt p done bound 33554432
+c = d2TokB p
+if eq c 125
+break
+end
+if eq c 34
+p = d2TokReadStr add p 1 done false sp
+p = d2TokParseU64 p done num
+tid = get num 0
+if lt tid D2_TOK_MAX
+if eq get d2TokLen tid 0
+put d2TokOff tid uint get sp 0
+put d2TokLen tid ushort get sp 1
+end
+d2VocInsert tid get sp 0 get sp 1
+if eq get sp 1 1
+bt = ulong get d2TokPool get sp 0
+put d2ByteToId bt uint tid
+end
+vc = add vc 1
+end
+else
+p = add p 1
+end
+end
+put d2TokVocCount 0 vc
+ret eq vc D2_TOK_MAX
+end
+
+fn d2TokParseMerges done ulong to bool
+p = d2TokFindKeyLit 0 done d2TokKeyMerges
+if ge p done
+ret false
+end
+while and lt p done ne d2TokB p 91 bound 256
+p = add p 1
+end
+if ge p done
+ret false
+end
+p = add p 1
+lenA = new ulong 1 0
+lenB = new ulong 1 0
+rank = ulong 0
+while lt p done bound 33554432
+c = d2TokB p
+if eq c 93
+break
+end
+if eq c 91
+p = d2TokSkipWs add p 1 done
+if ge p done
+ret false
+end
+if ne d2TokB p 34
+ret false
+end
+p = d2TokReadMergeBuf add p 1 done false lenA
+p = d2TokSkipWs p done
+if ge p done
+ret false
+end
+if ne d2TokB p 44
+ret false
+end
+p = d2TokSkipWs add p 1 done
+if ge p done
+ret false
+end
+if ne d2TokB p 34
+ret false
+end
+p = d2TokReadMergeBuf add p 1 done true lenB
+p = d2TokSkipWs p done
+if ge p done
+ret false
+end
+if ne d2TokB p 93
+ret false
+end
+p = add p 1
+la = get lenA 0
+lb = get lenB 0
+ia = d2VocFindTmpA la
+ib = d2VocFindTmpB lb
+if and ge ia 0 ge ib 0
+if le add la lb 512
+for j ulong lb bound 512
+put d2TokTmpA add la j get d2TokTmpB j
+end
+io = d2VocFindTmpA add la lb
+if ge io 0
+d2MrgInsert ulong ia ulong ib rank ulong io
+end
+end
+end
+rank = add rank 1
+else
+p = add p 1
+end
+end
+put d2TokMrgCount 0 rank
+ret gt rank 0
+end
+
+fn d2TokLoad path view uchar * to bool
+d2TokInitRev
+for i ulong D2_TOK_MAX
+put d2TokOff i 0
+put d2TokLen i 0
+end
+for i ulong D2_VOC_HASH_CAP
+put d2VocHash i 0
+end
+for i ulong D2_MRG_HASH_CAP
+put d2MrgKey i 0
+end
+put d2TokPoolPos 0 0
+put d2AddCount 0 0
+put d2TokVocCount 0 0
+put d2TokMrgCount 0 0
+if not d2TokReadFile path
+ret false
+end
+done = get d2TokFileLen 0
+if not d2TokParseAdded done
+ret false
+end
+if not d2TokParseVocab done
+ret false
+end
+if not d2TokParseMerges done
+ret false
+end
+ret true
+end
+
+fn d2TokDecode tid ulong dst edit uchar * cap ulong to long
+if ge tid D2_TOK_MAX
+ret -1
+end
+tl = ulong get d2TokLen tid
+if gt tl cap
+ret -1
+end
+off = ulong get d2TokOff tid
+for i ulong tl bound 512
+put dst i get d2TokPool add off i
+end
+ret long tl
+end
+
+fn d2TokDecodeSeq ids view uint * nIds ulong dst edit uchar * cap ulong to long
+pos = ulong 0
+for i ulong nIds bound 4096
+tid = ulong get ids i
+if ge tid D2_TOK_MAX
+ret -1
+end
+tl = ulong get d2TokLen tid
+if gt add pos tl cap
+ret -1
+end
+off = ulong get d2TokOff tid
+for j ulong tl bound 512
+put dst add pos j get d2TokPool add off j
+end
+pos = add pos tl
+end
+ret long pos
+end
+
+fn d2TokMatchAdded txt view uchar * pos ulong res edit ulong 2 to bool
+tlen = len txt
+remLen = sub tlen pos
+bestLen = ulong 0
+bestId = ulong 0
+cnt = get d2AddCount 0
+for i ulong cnt bound 1024
+tl = ulong get d2AddLen i
+if and gt tl bestLen le tl remLen
+off = ulong get d2AddOff i
+if eq get d2TokPool off get txt pos
+ok = true
+for j ulong tl bound 128
+if ne get d2TokPool add off j get txt add pos j
+ok = false
+break
+end
+end
+if ok
+bestLen = tl
+bestId = ulong get d2AddId i
+end
+end
+end
+end
+if eq bestLen 0
+ret false
+end
+put res 0 bestId
+put res 1 bestLen
+ret true
+end
+
+fn d2IsAsciiUpper c uchar to bool
+ret and ge c 65 le c 90
+end
+
+fn d2IsAsciiLower c uchar to bool
+ret and ge c 97 le c 122
+end
+
+fn d2IsAsciiLetter c uchar to bool
+ret or d2IsAsciiUpper c d2IsAsciiLower c
+end
+
+fn d2IsAsciiDigit c uchar to bool
+ret and ge c 48 le c 57
+end
+
+fn d2IsWs c uchar to bool
+ret or or eq c 32 eq c 9 or eq c 10 eq c 13
+end
+
+fn d2IsNewline c uchar to bool
+ret or eq c 10 eq c 13
+end
+
+fn d2PreTokNext txt view uchar * pos ulong lim ulong to ulong
+c = get txt pos
+if d2IsAsciiDigit c
+ret add pos 1
+end
+if d2IsAsciiLetter c
+p = pos
+while lt p lim bound 4096
+if not d2IsAsciiUpper get txt p
+break
+end
+p = add p 1
+end
+while lt p lim bound 4096
+if not d2IsAsciiLower get txt p
+break
+end
+p = add p 1
+end
+ret p
+end
+if not d2IsNewline c
+if lt add pos 1 lim
+c1 = get txt add pos 1
+if d2IsAsciiLetter c1
+p = add pos 1
+while lt p lim bound 4096
+if not d2IsAsciiUpper get txt p
+break
+end
+p = add p 1
+end
+while lt p lim bound 4096
+if not d2IsAsciiLower get txt p
+break
+end
+p = add p 1
+end
+ret p
+end
+end
+end
+if eq c 32
+if lt add pos 1 lim
+c1 = get txt add pos 1
+if and not d2IsWs c1 and not d2IsAsciiLetter c1 not d2IsAsciiDigit c1
+p = add pos 2
+while lt p lim bound 4096
+cp = get txt p
+if or d2IsWs cp or d2IsAsciiLetter cp or d2IsAsciiDigit cp ge cp 128
+break
+end
+p = add p 1
+end
+while lt p lim bound 256
+cp = get txt p
+if not or or eq cp 10 eq cp 13 eq cp 47
+break
+end
+p = add p 1
+end
+ret p
+end
+end
+end
+if d2IsWs c
+p = pos
+lastNl = ulong 0
+hasNl = false
+while lt p lim bound 4096
+if not d2IsWs get txt p
+break
+end
+if d2IsNewline get txt p
+hasNl = true
+lastNl = add p 1
+end
+p = add p 1
+end
+if hasNl
+ret lastNl
+end
+if and lt p lim gt sub p pos 1
+ret sub p 1
+end
+ret p
+end
+if ge c 128
+p = add pos 1
+while lt p lim bound 4
+if ne and get txt p 192 128
+break
+end
+p = add p 1
+end
+ret p
+end
+p = add pos 1
+while lt p lim bound 4096
+cp = get txt p
+if or d2IsWs cp or d2IsAsciiLetter cp or d2IsAsciiDigit cp ge cp 128
+break
+end
+p = add p 1
+end
+while lt p lim bound 256
+cp = get txt p
+if not or or eq cp 10 eq cp 13 eq cp 47
+break
+end
+p = add p 1
+end
+ret p
+end
+
+fn d2BpeEncodePiece txt view uchar * st ulong en ulong outIds edit uint * outPos ulong to ulong
+n = sub en st
+if eq n 0
+ret outPos
+end
+if gt n 4096
+ret outPos
+end
+for i ulong n bound 4096
+bt = ulong get txt add st i
+put d2TokSym i get d2ByteToId bt
+end
+info = new ulong 2 0
+while gt n 1 bound 4096
+bestRank = ulong 0xffffffff
+bestIdx = ulong 0
+bestOut = ulong 0
+found = false
+lim = sub n 1
+for i ulong lim bound 4096
+a = ulong get d2TokSym i
+b = ulong get d2TokSym add i 1
+if d2MrgFind a b info
+r = get info 0
+if lt r bestRank
+bestRank = r
+bestIdx = i
+bestOut = get info 1
+found = true
+end
+end
+end
+if not found
+break
+end
+put d2TokSym bestIdx uint bestOut
+j = add bestIdx 1
+while lt j lim bound 4096
+put d2TokSym j get d2TokSym add j 1
+j = add j 1
+end
+n = sub n 1
+end
+cur = outPos
+cap = len outIds
+for i ulong n bound 4096
+if ge cur cap
+break
+end
+put outIds cur get d2TokSym i
+cur = add cur 1
+end
+ret cur
+end
+
+fn d2TokEncode txt view uchar * outIds edit uint * to ulong
+tlen = len txt
+cap = len outIds
+res = new ulong 2 0
+cnt = ulong 0
+pos = ulong 0
+while and lt pos tlen lt cnt cap bound 8192
+if d2TokMatchAdded txt pos res
+put outIds cnt uint get res 0
+cnt = add cnt 1
+pos = add pos get res 1
+continue
+end
+nextAdd = pos
+while lt nextAdd tlen bound 8192
+if d2TokMatchAdded txt nextAdd res
+break
+end
+nextAdd = add nextAdd 1
+end
+p = pos
+while lt p nextAdd bound 8192
+pe = d2PreTokNext txt p nextAdd
+if le pe p
+pe = add p 1
+end
+cnt = d2BpeEncodePiece txt p pe outIds cnt
+p = pe
+end
+pos = nextAdd
+end
+ret cnt
+end

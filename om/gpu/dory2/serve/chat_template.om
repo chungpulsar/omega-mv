@@ -1,0 +1,1101 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 chat template renderer matching Dory 2.0 4B NVFP4 chat_template.jinja.
+note Zero global-as-arg calls, every function <= 6 param slots, reg_over=0, nested_new=0.
+
+text d2ctImStart "<|im_start|>"
+text d2ctImEnd "<|im_end|>\n"
+text d2ctSysHdr "<|im_start|>system\n"
+text d2ctUserHdr "<|im_start|>user\n"
+text d2ctAsstHdr "<|im_start|>assistant\n"
+text d2ctNl "\n"
+text d2ctNl2 "\n\n"
+text d2ctEffort "\n\n{reasoning effort: efficient}"
+text d2ctThinkEmpty "<think></think>"
+text d2ctThinkOpen "<think>\n"
+text d2ctThinkClose "</think>"
+text d2ctThinkTag "<think>"
+text d2ctGenThink "<|im_start|>assistant\n<think>\n"
+text d2ctGenNoThink "<|im_start|>assistant\n<think></think>"
+
+text d2ctToolsPre "# Tools\n\nYou have access to the following functions:\n\n<tools>"
+text d2ctToolsPost "\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>"
+
+text d2ctFnOpen "\n<function>\n<name>"
+text d2ctNameOpen "\n<name>"
+text d2ctNameEnd "</name>"
+text d2ctDescOpen "\n<description>"
+text d2ctDescEnd "</description>"
+text d2ctParamsOpen "\n<parameters>"
+text d2ctParamsEnd "\n</parameters>"
+text d2ctParamOpen "\n<parameter>"
+text d2ctParamEnd "\n</parameter>"
+text d2ctTypeOpen "\n<type>"
+text d2ctTypeEnd "</type>"
+text d2ctEnumOpen "\n<enum>"
+text d2ctEnumEnd "</enum>"
+text d2ctReqOpen "\n<required>"
+text d2ctReqEnd "</required>"
+text d2ctFnEnd "\n</function>"
+text d2ctTcOpen "<tool_call>\n<function="
+text d2ctGtNl ">\n"
+text d2ctPmOpen "<parameter="
+text d2ctPmClose "\n</parameter>\n"
+text d2ctTcClose "</function>\n</tool_call>\n"
+text d2ctTrOpen "<tool_response>\n"
+text d2ctTrClose "\n</tool_response>\n"
+text d2ctLtNl "\n<"
+text d2ctGt ">"
+text d2ctLtSlash "</"
+
+text d2ctKeyMsgs "messages"
+text d2ctKeyTools "tools"
+text d2ctKeyRole "role"
+text d2ctKeyContent "content"
+text d2ctKeyReason "reasoning_content"
+text d2ctKeyTc "tool_calls"
+text d2ctKeyFn "function"
+text d2ctKeyName "name"
+text d2ctKeyDesc "description"
+text d2ctKeyParams "parameters"
+text d2ctKeyProps "properties"
+text d2ctKeyType "type"
+text d2ctKeyEnum "enum"
+text d2ctKeyReq "required"
+text d2ctKeyArgs "arguments"
+text d2ctKeyText "text"
+
+text d2ctRoleSys "system"
+text d2ctRoleUser "user"
+text d2ctRoleAsst "assistant"
+text d2ctRoleTool "tool"
+
+text d2ctKeyEnThink "enable_thinking"
+text d2ctKeyMedEff "medium_effort"
+text d2ctKeyTruncHist "truncate_history_thinking"
+
+global d2ctDst uchar 524288
+global d2ctPos ulong 1
+global d2ctCBuf uchar 262144
+global d2ctTmp2 uchar 262144
+global d2ctStarts ulong 1024
+global d2ctEnds ulong 1024
+global d2ctFlags ulong 8
+global d2ctSysEnd ulong 1
+global d2ctTrunc uchar 1
+
+fn d2ctGetSysEnd to ulong
+ret get d2ctSysEnd 0
+end
+
+fn d2ctWasTruncated to bool
+ret ne get d2ctTrunc 0 0
+end
+
+fn d2ctEmitLit lit view uchar * to void
+p = get d2ctPos 0
+for i ulong len lit bound 4096
+if ge p 524288
+put d2ctTrunc 0 1
+break
+end
+put d2ctDst p get lit i
+p = add p 1
+end
+put d2ctPos 0 p
+end
+
+fn d2ctEmitSlice src view uchar * st ulong en ulong to void
+p = get d2ctPos 0
+i = st
+if ge p 524288
+put d2ctTrunc 0 1
+end
+while and lt i en lt p 524288 bound 524288
+put d2ctDst p get src i
+p = add p 1
+i = add i 1
+end
+if lt i en
+put d2ctTrunc 0 1
+end
+put d2ctPos 0 p
+end
+
+fn d2ctEmitTmp2Slice st ulong en ulong to void
+p = get d2ctPos 0
+i = st
+while and lt i en lt p 524288 bound 262144
+put d2ctDst p get d2ctTmp2 i
+p = add p 1
+i = add i 1
+end
+if lt i en
+put d2ctTrunc 0 1
+end
+put d2ctPos 0 p
+end
+
+fn d2ctEmitCBufSlice st ulong en ulong to void
+p = get d2ctPos 0
+i = st
+while and lt i en lt p 524288 bound 262144
+put d2ctDst p get d2ctCBuf i
+p = add p 1
+i = add i 1
+end
+if lt i en
+put d2ctTrunc 0 1
+end
+put d2ctPos 0 p
+end
+
+fn d2ctFindKey src view uchar * st ulong en ulong key view uchar * to long
+sp = new ulong 2 0
+put sp 0 st
+put sp 1 en
+ret d2jFindKeyInObj src sp key
+end
+
+fn d2ctKeyEq src view uchar * st ulong en ulong lit view uchar * to bool
+sp = new ulong 2 0
+put sp 0 st
+put sp 1 en
+ret d2jSliceEqLit src sp lit
+end
+
+fn d2ctUnesc src view uchar * st ulong en ulong dst edit uchar * to ulong
+sp = new ulong 2 0
+put sp 0 st
+put sp 1 en
+ret d2jUnescape src sp dst 0
+end
+
+fn d2ctReadContentArr src view uchar * p0 ulong lim ulong outBuf edit uchar * to ulong
+sp = new ulong 2 0
+op = ulong 0
+p = add p0 1
+while lt p lim bound 4096
+p = d2jSkipWs src p lim
+if or ge p lim eq get src p 93
+break
+end
+if eq get src p 123
+oe = d2jFindObjEnd src p lim
+if ge oe lim
+break
+end
+tv = d2ctFindKey src p add oe 1 d2ctKeyText
+if ge tv 0
+tp = ulong tv
+if and lt tp oe eq get src tp 34
+te = d2jSkipStr src tp add oe 1
+if and le te add oe 1 ge te add tp 2
+put sp 0 add tp 1
+put sp 1 sub te 1
+op = d2jUnescape src sp outBuf op
+end
+end
+end
+p = add oe 1
+else
+p = d2jSkipVal src p lim
+end
+p = d2jSkipWs src p lim
+if and lt p lim eq get src p 44
+p = add p 1
+end
+end
+ret op
+end
+
+fn d2ctReadContent src view uchar * vp ulong lim ulong outBuf edit uchar * to ulong
+sp = new ulong 2 0
+p = d2jSkipWs src vp lim
+if ge p lim
+ret 0
+end
+c0 = get src p
+if eq c0 34
+endQ = d2jSkipStr src p lim
+if or gt endQ lim lt endQ add p 2
+ret 0
+end
+put sp 0 add p 1
+put sp 1 sub endQ 1
+res = d2jUnescape src sp outBuf 0
+if ge res len outBuf
+put d2ctTrunc 0 1
+end
+ret res
+end
+if eq c0 91
+res = d2ctReadContentArr src p lim outBuf
+if ge res len outBuf
+put d2ctTrunc 0 1
+end
+ret res
+end
+ret 0
+end
+
+fn d2ctEmitJsonStr src view uchar * vp ulong lim ulong to void
+tmp = new uchar 32768 0
+p = d2jSkipWs src vp lim
+if or ge p lim ne get src p 34
+ret
+end
+endQ = d2jSkipStr src p lim
+if or gt endQ lim lt endQ add p 2
+ret
+end
+tl = d2ctUnesc src add p 1 sub endQ 1 tmp
+d2ctEmitSlice tmp 0 tl
+end
+
+fn d2ctEmitJsonStrTrim src view uchar * vp ulong lim ulong to void
+tmp = new uchar 32768 0
+sp = new ulong 2 0
+p = d2jSkipWs src vp lim
+if or ge p lim ne get src p 34
+ret
+end
+endQ = d2jSkipStr src p lim
+if or gt endQ lim lt endQ add p 2
+ret
+end
+tl = d2ctUnesc src add p 1 sub endQ 1 tmp
+d2jTrimRange tmp 0 tl sp
+d2ctEmitSlice tmp get sp 0 get sp 1
+end
+
+fn d2ctEmitRawOrStr src view uchar * vp ulong lim ulong to void
+p = d2jSkipWs src vp lim
+if ge p lim
+ret
+end
+if eq get src p 34
+d2ctEmitJsonStr src p lim
+ret
+end
+ve = d2jSkipVal src p lim
+if le ve lim
+d2ctEmitSlice src p ve
+end
+end
+
+fn d2ctKeyHandled src view uchar * kSp view ulong 2 kind ulong to bool
+s = get kSp 0
+e = get kSp 1
+if eq kind 0
+if d2ctKeyEq src s e d2ctKeyName
+ret true
+end
+if d2ctKeyEq src s e d2ctKeyType
+ret true
+end
+if d2ctKeyEq src s e d2ctKeyDesc
+ret true
+end
+ret d2ctKeyEq src s e d2ctKeyEnum
+end
+if eq kind 1
+if d2ctKeyEq src s e d2ctKeyType
+ret true
+end
+if d2ctKeyEq src s e d2ctKeyProps
+ret true
+end
+ret d2ctKeyEq src s e d2ctKeyReq
+end
+if d2ctKeyEq src s e d2ctKeyType
+ret true
+end
+if d2ctKeyEq src s e d2ctKeyName
+ret true
+end
+if d2ctKeyEq src s e d2ctKeyDesc
+ret true
+end
+ret d2ctKeyEq src s e d2ctKeyParams
+end
+
+fn d2ctRenderExtras src view uchar * oSt ulong oEn ulong kind ulong to void
+if or ge oSt oEn ne get src oSt 123
+ret
+end
+kSp = new ulong 2 0
+p = add oSt 1
+while lt p oEn bound 256
+p = d2jSkipWs src p oEn
+if or ge p oEn eq get src p 125
+break
+end
+if ne get src p 34
+break
+end
+endQ = d2jSkipStr src p oEn
+if gt endQ oEn
+break
+end
+vp = d2jSkipWsColon src endQ oEn
+if ge vp oEn
+break
+end
+ve = d2jSkipVal src vp oEn
+if gt ve oEn
+break
+end
+put kSp 0 add p 1
+put kSp 1 sub endQ 1
+if not d2ctKeyHandled src kSp kind
+d2ctEmitLit d2ctLtNl
+d2ctEmitSlice src get kSp 0 get kSp 1
+d2ctEmitLit d2ctGt
+d2ctEmitRawOrStr src vp oEn
+d2ctEmitLit d2ctLtSlash
+d2ctEmitSlice src get kSp 0 get kSp 1
+d2ctEmitLit d2ctGt
+end
+p = d2jSkipWs src ve oEn
+if and lt p oEn eq get src p 44
+p = add p 1
+else
+break
+end
+end
+end
+
+fn d2ctRenderOneParam src view uchar * kv view ulong 4 to void
+d2ctEmitLit d2ctParamOpen
+d2ctEmitLit d2ctNameOpen
+d2ctEmitSlice src get kv 0 get kv 1
+d2ctEmitLit d2ctNameEnd
+pfSt = get kv 2
+pfLim = get kv 3
+if and lt pfSt pfLim eq get src pfSt 123
+tv = d2ctFindKey src pfSt pfLim d2ctKeyType
+if ge tv 0
+d2ctEmitLit d2ctTypeOpen
+d2ctEmitRawOrStr src ulong tv pfLim
+d2ctEmitLit d2ctTypeEnd
+end
+dv = d2ctFindKey src pfSt pfLim d2ctKeyDesc
+if ge dv 0
+d2ctEmitLit d2ctDescOpen
+d2ctEmitJsonStrTrim src ulong dv pfLim
+d2ctEmitLit d2ctDescEnd
+end
+ev = d2ctFindKey src pfSt pfLim d2ctKeyEnum
+if ge ev 0
+d2ctEmitLit d2ctEnumOpen
+evE = d2jSkipVal src ulong ev pfLim
+if le evE pfLim
+d2ctEmitSlice src ulong ev evE
+end
+d2ctEmitLit d2ctEnumEnd
+end
+d2ctRenderExtras src pfSt pfLim 0
+end
+d2ctEmitLit d2ctParamEnd
+end
+
+fn d2ctRenderProps src view uchar * pp ulong pEnd ulong to void
+kv = new ulong 4 0
+q = add pp 1
+while lt q pEnd bound 128
+q = d2jSkipWs src q pEnd
+if or ge q pEnd eq get src q 125
+break
+end
+if ne get src q 34
+break
+end
+endQ = d2jSkipStr src q pEnd
+if gt endQ pEnd
+break
+end
+vp = d2jSkipWsColon src endQ pEnd
+if ge vp pEnd
+break
+end
+ve = d2jSkipVal src vp pEnd
+if gt ve pEnd
+break
+end
+put kv 0 add q 1
+put kv 1 sub endQ 1
+put kv 2 vp
+put kv 3 ve
+d2ctRenderOneParam src kv
+q = d2jSkipWs src ve pEnd
+if and lt q pEnd eq get src q 44
+q = add q 1
+else
+break
+end
+end
+end
+
+fn d2ctRenderParamsObj src view uchar * prSt ulong prLim ulong to void
+d2ctEmitLit d2ctParamsOpen
+pv = d2ctFindKey src prSt prLim d2ctKeyProps
+if ge pv 0
+pp = d2jSkipWs src ulong pv prLim
+if and lt pp prLim eq get src pp 123
+pEnd = add d2jFindObjEnd src pp prLim 1
+if le pEnd prLim
+d2ctRenderProps src pp pEnd
+end
+end
+end
+d2ctRenderExtras src prSt prLim 1
+rv = d2ctFindKey src prSt prLim d2ctKeyReq
+if ge rv 0
+d2ctEmitLit d2ctReqOpen
+rve = d2jSkipVal src ulong rv prLim
+if le rve prLim
+d2ctEmitSlice src ulong rv rve
+end
+d2ctEmitLit d2ctReqEnd
+end
+d2ctEmitLit d2ctParamsEnd
+end
+
+fn d2ctRenderOneTool src view uchar * tSt0 ulong tLim0 ulong to void
+tSt = tSt0
+tLim = tLim0
+fv = d2ctFindKey src tSt tLim d2ctKeyFn
+if ge fv 0
+fp = d2jSkipWs src ulong fv tLim
+if and lt fp tLim eq get src fp 123
+tSt = fp
+tLim = add d2jFindObjEnd src fp tLim 1
+end
+end
+d2ctEmitLit d2ctFnOpen
+nv = d2ctFindKey src tSt tLim d2ctKeyName
+if ge nv 0
+d2ctEmitJsonStr src ulong nv tLim
+end
+d2ctEmitLit d2ctNameEnd
+dv = d2ctFindKey src tSt tLim d2ctKeyDesc
+if ge dv 0
+d2ctEmitLit d2ctDescOpen
+d2ctEmitJsonStrTrim src ulong dv tLim
+d2ctEmitLit d2ctDescEnd
+end
+pv = d2ctFindKey src tSt tLim d2ctKeyParams
+if ge pv 0
+pp = d2jSkipWs src ulong pv tLim
+if and lt pp tLim eq get src pp 123
+pe = add d2jFindObjEnd src pp tLim 1
+d2ctRenderParamsObj src pp pe
+else
+d2ctEmitLit d2ctParamsOpen
+d2ctEmitLit d2ctParamsEnd
+end
+else
+d2ctEmitLit d2ctParamsOpen
+d2ctEmitLit d2ctParamsEnd
+end
+d2ctRenderExtras src tSt tLim 2
+d2ctEmitLit d2ctFnEnd
+end
+
+fn d2ctRenderToolsArr src view uchar * arrSt ulong lim ulong to void
+p = d2jSkipWs src arrSt lim
+if or ge p lim ne get src p 91
+ret
+end
+p = add p 1
+d2ctEmitLit d2ctToolsPre
+while lt p lim bound 128
+p = d2jSkipWs src p lim
+if or ge p lim eq get src p 93
+break
+end
+if eq get src p 123
+oe = d2jFindObjEnd src p lim
+if ge oe lim
+break
+end
+d2ctRenderOneTool src p add oe 1
+p = add oe 1
+else
+p = d2jSkipVal src p lim
+end
+p = d2jSkipWs src p lim
+if and lt p lim eq get src p 44
+p = add p 1
+end
+end
+d2ctEmitLit d2ctToolsPost
+end
+
+fn d2ctFindTagInCBuf n ulong pat view uchar * findLast bool to long
+pl = len pat
+if lt n pl
+ret -1
+end
+res = long -1
+lim = add 1 sub n pl
+for i ulong lim bound 262144
+ok = true
+for j ulong pl bound 16
+if ne get d2ctCBuf add i j get pat j
+ok = false
+break
+end
+end
+if ok
+if not findLast
+ret long i
+end
+res = long i
+end
+end
+ret res
+end
+
+fn d2ctRenderArgPairs src view uchar * aSt ulong aLim ulong to void
+p = add aSt 1
+while lt p aLim bound 128
+p = d2jSkipWs src p aLim
+if or ge p aLim eq get src p 125
+break
+end
+if ne get src p 34
+break
+end
+endQ = d2jSkipStr src p aLim
+if gt endQ aLim
+break
+end
+vp = d2jSkipWsColon src endQ aLim
+if ge vp aLim
+break
+end
+ve = d2jSkipVal src vp aLim
+if gt ve aLim
+break
+end
+d2ctEmitLit d2ctPmOpen
+d2ctEmitSlice src add p 1 sub endQ 1
+d2ctEmitLit d2ctGtNl
+d2ctEmitRawOrStr src vp aLim
+d2ctEmitLit d2ctPmClose
+p = d2jSkipWs src ve aLim
+if and lt p aLim eq get src p 44
+p = add p 1
+else
+break
+end
+end
+end
+
+fn d2ctEmitTcArgs src view uchar * tSt ulong tLim ulong to void
+tmp = new uchar 8192 0
+av = d2ctFindKey src tSt tLim d2ctKeyArgs
+if lt av 0
+ret
+end
+ap = d2jSkipWs src ulong av tLim
+if and lt ap tLim eq get src ap 123
+ae = add d2jFindObjEnd src ap tLim 1
+d2ctRenderArgPairs src ap ae
+ret
+end
+if and lt ap tLim eq get src ap 34
+endQ = d2jSkipStr src ap tLim
+if and le endQ tLim ge endQ add ap 2
+tl = d2ctUnesc src add ap 1 sub endQ 1 tmp
+if and gt tl 1 eq get tmp 0 123
+d2ctRenderArgPairs tmp 0 tl
+end
+end
+end
+end
+
+fn d2ctRenderOneToolCall src view uchar * tSt0 ulong tLim0 ulong to void
+tSt = tSt0
+tLim = tLim0
+fv = d2ctFindKey src tSt tLim d2ctKeyFn
+if ge fv 0
+fp = d2jSkipWs src ulong fv tLim
+if and lt fp tLim eq get src fp 123
+tSt = fp
+tLim = add d2jFindObjEnd src fp tLim 1
+end
+end
+d2ctEmitLit d2ctTcOpen
+nv = d2ctFindKey src tSt tLim d2ctKeyName
+if ge nv 0
+d2ctEmitJsonStr src ulong nv tLim
+end
+d2ctEmitLit d2ctGtNl
+d2ctEmitTcArgs src tSt tLim
+d2ctEmitLit d2ctTcClose
+end
+
+fn d2ctAppLitToCBuf op0 ulong lit view uchar * to ulong
+op = op0
+for i ulong len lit bound 64
+if lt op 262144
+put d2ctCBuf op get lit i
+op = add op 1
+end
+end
+ret op
+end
+
+fn d2ctAppArrToCBuf op0 ulong arr view uchar * st ulong en ulong to ulong
+op = op0
+i = st
+while and lt i en lt op 262144 bound 262144
+put d2ctCBuf op get arr i
+op = add op 1
+i = add i 1
+end
+if lt i en
+put d2ctTrunc 0 1
+end
+ret op
+end
+
+fn d2ctTrimCBuf cLen ulong sp edit ulong 2 to void
+s = ulong 0
+e = cLen
+while and lt s e d2jIsWs get d2ctCBuf s bound 262144
+s = add s 1
+end
+while and gt e s d2jIsWs get d2ctCBuf sub e 1 bound 262144
+e = sub e 1
+end
+put sp 0 s
+put sp 1 e
+end
+
+fn d2ctTrimTmp2 tp ulong sp edit ulong 2 to void
+s = ulong 0
+e = tp
+while and lt s e d2jIsWs get d2ctTmp2 s bound 262144
+s = add s 1
+end
+while and gt e s d2jIsWs get d2ctTmp2 sub e 1 bound 262144
+e = sub e 1
+end
+put sp 0 s
+put sp 1 e
+end
+
+fn d2ctBuildReasonContent src view uchar * oSt ulong oLim ulong cv long rv long to ulong
+sp = new ulong 2 0
+tmp = new uchar 262144 0
+if ge rv 0
+rp = d2jSkipWs src ulong rv oLim
+if and lt rp oLim eq get src rp 34
+re = d2jSkipStr src rp oLim
+if and le re oLim ge re add rp 2
+rLen = d2ctUnesc src add rp 1 sub re 1 tmp
+d2jTrimRange tmp 0 rLen sp
+if gt get sp 1 get sp 0
+op = d2ctAppLitToCBuf 0 d2ctThinkOpen
+op = d2ctAppArrToCBuf op tmp get sp 0 get sp 1
+op = d2ctAppLitToCBuf op d2ctThinkClose
+if ge cv 0
+cl = d2ctReadContent src ulong cv oLim tmp
+op = d2ctAppArrToCBuf op tmp 0 cl
+end
+ret op
+end
+end
+end
+end
+ret 0
+end
+
+fn d2ctBuildAsstCBuf src view uchar * oSt ulong oLim ulong to ulong
+sp = new ulong 2 0
+tmp = new uchar 262144 0
+rv = d2ctFindKey src oSt oLim d2ctKeyReason
+cv = d2ctFindKey src oSt oLim d2ctKeyContent
+rOp = d2ctBuildReasonContent src oSt oLim cv rv
+if gt rOp 0
+ret rOp
+end
+cl = ulong 0
+if ge cv 0
+cl = d2ctReadContent src ulong cv oLim tmp
+end
+put sp 0 0
+put sp 1 cl
+if and not d2jStrContains tmp sp d2ctThinkTag not d2jStrContains tmp sp d2ctThinkClose
+op = d2ctAppLitToCBuf 0 d2ctThinkEmpty
+ret d2ctAppArrToCBuf op tmp 0 cl
+end
+ret d2ctAppArrToCBuf 0 tmp 0 cl
+end
+
+fn d2ctEmitTruncAsst cLen ulong hasTc bool to void
+sp = new ulong 2 0
+lc = d2ctFindTagInCBuf cLen d2ctThinkClose true
+fo = d2ctFindTagInCBuf cLen d2ctThinkTag false
+tp = ulong 0
+if hasTc
+for i ulong len d2ctThinkEmpty bound 32
+put d2ctTmp2 i get d2ctThinkEmpty i
+end
+tp = len d2ctThinkEmpty
+if ge lc 0
+i = add ulong lc len d2ctThinkClose
+while and lt i cLen lt tp 262144 bound 262144
+put d2ctTmp2 tp get d2ctCBuf i
+tp = add tp 1
+i = add i 1
+end
+else
+en = cLen
+if ge fo 0
+en = ulong fo
+end
+i = ulong 0
+while and lt i en lt tp 262144 bound 262144
+put d2ctTmp2 tp get d2ctCBuf i
+tp = add tp 1
+i = add i 1
+end
+end
+d2ctEmitTmp2Slice 0 tp
+d2ctEmitLit d2ctNl
+ret
+end
+if and ge fo 0 ge lc 0
+for i ulong len d2ctThinkEmpty bound 32
+put d2ctTmp2 i get d2ctThinkEmpty i
+end
+tp = len d2ctThinkEmpty
+i = add ulong lc len d2ctThinkClose
+while and lt i cLen lt tp 262144 bound 262144
+put d2ctTmp2 tp get d2ctCBuf i
+tp = add tp 1
+i = add i 1
+end
+else
+i = ulong 0
+while and lt i cLen lt tp 262144 bound 262144
+put d2ctTmp2 tp get d2ctCBuf i
+tp = add tp 1
+i = add i 1
+end
+end
+d2ctTrimTmp2 tp sp
+d2ctEmitTmp2Slice get sp 0 get sp 1
+end
+
+fn d2ctEmitTcLoop src view uchar * tcSt ulong oLim ulong to void
+p = add tcSt 1
+while lt p oLim bound 64
+p = d2jSkipWs src p oLim
+if or ge p oLim eq get src p 93
+break
+end
+if eq get src p 123
+oe = d2jFindObjEnd src p oLim
+if ge oe oLim
+break
+end
+d2ctRenderOneToolCall src p add oe 1
+p = add oe 1
+else
+p = d2jSkipVal src p oLim
+end
+p = d2jSkipWs src p oLim
+if and lt p oLim eq get src p 44
+p = add p 1
+end
+end
+end
+
+fn d2ctFindTcStart src view uchar * oSt ulong oLim ulong to ulong
+tcv = d2ctFindKey src oSt oLim d2ctKeyTc
+if lt tcv 0
+ret oLim
+end
+tp = d2jSkipWs src ulong tcv oLim
+if or ge tp oLim ne get src tp 91
+ret oLim
+end
+tp2 = d2jSkipWs src add tp 1 oLim
+if or ge tp2 oLim eq get src tp2 93
+ret oLim
+end
+ret tp
+end
+
+fn d2ctRenderAsst src view uchar * oSt ulong oLim ulong to void
+sp = new ulong 2 0
+cLen = d2ctBuildAsstCBuf src oSt oLim
+trunc = ne get d2ctFlags 3 0
+tcSt = d2ctFindTcStart src oSt oLim
+d2ctEmitLit d2ctAsstHdr
+if lt tcSt oLim
+d2ctTrimCBuf cLen sp
+if gt get sp 1 get sp 0
+if not trunc
+d2ctEmitCBufSlice get sp 0 get sp 1
+d2ctEmitLit d2ctNl
+else
+d2ctEmitTruncAsst cLen true
+end
+else
+d2ctEmitLit d2ctThinkEmpty
+end
+d2ctEmitTcLoop src tcSt oLim
+d2ctEmitLit d2ctImEnd
+ret
+end
+if not trunc
+d2ctTrimCBuf cLen sp
+d2ctEmitCBufSlice get sp 0 get sp 1
+else
+d2ctEmitTruncAsst cLen false
+end
+d2ctEmitLit d2ctImEnd
+end
+
+fn d2ctGetRoleCode src view uchar * oSt ulong oLim ulong to ulong
+rBuf = new uchar 64 0
+rv = d2ctFindKey src oSt oLim d2ctKeyRole
+if lt rv 0
+ret 0
+end
+rp = d2jSkipWs src ulong rv oLim
+if or ge rp oLim ne get src rp 34
+ret 0
+end
+re = d2jSkipStr src rp oLim
+if or gt re oLim lt re add rp 2
+ret 0
+end
+rl = d2ctUnesc src add rp 1 sub re 1 rBuf
+if d2jStrEq rBuf rl d2ctRoleSys
+ret 1
+end
+if d2jStrEq rBuf rl d2ctRoleUser
+ret 2
+end
+if d2jStrEq rBuf rl d2ctRoleAsst
+ret 3
+end
+if d2jStrEq rBuf rl d2ctRoleTool
+ret 4
+end
+ret 0
+end
+
+fn d2ctParseMsgs src view uchar * arrSt ulong lim ulong to ulong
+p = d2jSkipWs src arrSt lim
+if or ge p lim ne get src p 91
+ret 0
+end
+p = add p 1
+cnt = ulong 0
+while and lt p lim lt cnt 1024 bound 2048
+p = d2jSkipWs src p lim
+if or ge p lim eq get src p 93
+break
+end
+if eq get src p 123
+oe = d2jFindObjEnd src p lim
+if ge oe lim
+break
+end
+put d2ctStarts cnt p
+put d2ctEnds cnt add oe 1
+cnt = add cnt 1
+p = add oe 1
+else
+p = d2jSkipVal src p lim
+end
+p = d2jSkipWs src p lim
+if and lt p lim eq get src p 44
+p = add p 1
+end
+end
+ret cnt
+end
+
+fn d2ctRenderOneMsg src view uchar * oSt ulong oLim ulong to void
+cBuf = new uchar 262144 0
+rBuf = new uchar 64 0
+rc = d2ctGetRoleCode src oSt oLim
+if eq rc 3
+d2ctRenderAsst src oSt oLim
+ret
+end
+if eq rc 4
+if and ne get d2ctFlags 5 99 ne get d2ctFlags 5 4
+d2ctEmitLit d2ctUserHdr
+end
+d2ctEmitLit d2ctTrOpen
+cv = d2ctFindKey src oSt oLim d2ctKeyContent
+if ge cv 0
+cl = d2ctReadContent src ulong cv oLim cBuf
+d2ctEmitSlice cBuf 0 cl
+end
+d2ctEmitLit d2ctTrClose
+if or ne get d2ctFlags 7 0 ne get d2ctFlags 6 4
+d2ctEmitLit d2ctImEnd
+end
+ret
+end
+rv = d2ctFindKey src oSt oLim d2ctKeyRole
+if lt rv 0
+ret
+end
+rp = d2jSkipWs src ulong rv oLim
+if or ge rp oLim ne get src rp 34
+ret
+end
+re = d2jSkipStr src rp oLim
+if or gt re oLim lt re add rp 2
+ret
+end
+rl = d2ctUnesc src add rp 1 sub re 1 rBuf
+d2ctEmitLit d2ctImStart
+d2ctEmitSlice rBuf 0 rl
+d2ctEmitLit d2ctNl
+cv = d2ctFindKey src oSt oLim d2ctKeyContent
+if ge cv 0
+cl = d2ctReadContent src ulong cv oLim cBuf
+d2ctEmitSlice cBuf 0 cl
+end
+if and eq rc 2 and ne get d2ctFlags 4 0 ne get d2ctFlags 1 0
+d2ctEmitLit d2ctEffort
+end
+d2ctEmitLit d2ctImEnd
+end
+
+fn d2ctRenderHeader src view uchar * n ulong to ulong
+sBuf = new uchar 262144 0
+put d2ctPos 0 0
+d2ctEmitLit d2ctSysHdr
+startIdx = ulong 0
+sysLen = ulong 0
+if eq d2ctGetRoleCode src get d2ctStarts 0 get d2ctEnds 0 1
+cv0 = d2ctFindKey src get d2ctStarts 0 get d2ctEnds 0 d2ctKeyContent
+if ge cv0 0
+sysLen = d2ctReadContent src ulong cv0 get d2ctEnds 0 sBuf
+d2ctEmitSlice sBuf 0 sysLen
+end
+startIdx = ulong 1
+end
+tv = d2jFindTopKey src n d2ctKeyTools
+if ge tv 0
+tp = d2jSkipWs src ulong tv n
+if and lt tp n eq get src tp 91
+tp2 = d2jSkipWs src add tp 1 n
+if and lt tp2 n ne get src tp2 93
+if gt sysLen 0
+d2ctEmitLit d2ctNl2
+end
+d2ctRenderToolsArr src tp n
+end
+end
+end
+d2ctEmitLit d2ctImEnd
+put d2ctSysEnd 0 get d2ctPos 0
+ret startIdx
+end
+
+fn d2ctSetFlags src view uchar * startIdx ulong idx ulong nMsgs ulong lastUser long to void
+put d2ctFlags 3 0
+if and ne get d2ctFlags 2 0 and ge lastUser 0 lt long idx lastUser
+put d2ctFlags 3 1
+end
+put d2ctFlags 4 0
+if and ge lastUser 0 eq long idx lastUser
+put d2ctFlags 4 1
+end
+put d2ctFlags 5 99
+if gt idx startIdx
+put d2ctFlags 5 d2ctGetRoleCode src get d2ctStarts sub idx 1 get d2ctEnds sub idx 1
+end
+put d2ctFlags 6 99
+if lt add idx 1 nMsgs
+put d2ctFlags 6 d2ctGetRoleCode src get d2ctStarts add idx 1 get d2ctEnds add idx 1
+end
+put d2ctFlags 7 0
+if eq add idx 1 nMsgs
+put d2ctFlags 7 1
+end
+end
+
+fn d2ctFindLastUser src view uchar * startIdx ulong nMsgs ulong to long
+lastUser = long -1
+idx = startIdx
+while lt idx nMsgs bound 1024
+if eq d2ctGetRoleCode src get d2ctStarts idx get d2ctEnds idx 2
+lastUser = long idx
+end
+idx = add idx 1
+end
+ret lastUser
+end
+
+fn d2ctRenderBody src view uchar * startIdx ulong nMsgs ulong lastUser long to void
+idx = startIdx
+while lt idx nMsgs bound 1024
+d2ctSetFlags src startIdx idx nMsgs lastUser
+d2ctRenderOneMsg src get d2ctStarts idx get d2ctEnds idx
+idx = add idx 1
+end
+end
+
+fn d2ctRender src view uchar * n ulong dst edit uchar * addGenPrompt bool to ulong
+enThink = d2jFindBoolKey src n d2ctKeyEnThink true
+medEff = d2jFindBoolKey src n d2ctKeyMedEff false
+truncHist = d2jFindBoolKey src n d2ctKeyTruncHist true
+mv = d2jFindTopKey src n d2ctKeyMsgs
+if lt mv 0
+ret 0
+end
+nMsgs = d2ctParseMsgs src ulong mv n
+if eq nMsgs 0
+ret 0
+end
+put d2ctSysEnd 0 0
+put d2ctTrunc 0 0
+put d2ctFlags 0 0
+put d2ctFlags 1 0
+put d2ctFlags 2 0
+if enThink
+put d2ctFlags 0 1
+end
+if medEff
+put d2ctFlags 1 1
+end
+if truncHist
+put d2ctFlags 2 1
+end
+startIdx = d2ctRenderHeader src n
+lastUser = d2ctFindLastUser src startIdx nMsgs
+d2ctRenderBody src startIdx nMsgs lastUser
+if addGenPrompt
+if enThink
+d2ctEmitLit d2ctGenThink
+else
+d2ctEmitLit d2ctGenNoThink
+end
+end
+outLen = get d2ctPos 0
+if gt outLen len dst
+put d2ctTrunc 0 1
+outLen = len dst
+end
+for i ulong outLen bound 524288
+put dst i get d2ctDst i
+end
+ret outLen
+end

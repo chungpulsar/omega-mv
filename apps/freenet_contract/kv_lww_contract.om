@@ -1,0 +1,464 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/freenet_contract/kv_lww_contract.om: Pure Seeded OM-2 Bounded LWW-Map CRDT Contract.
+note Composes after apps/freenet_contract/freenet_abi.om.
+note
+note Designed for both Freenet 1.0 WASM contract execution and Kestrel fleet state sync over NetPI 5.
+note State / Delta wire format ("KVL1"):
+note   [0..3]   magic "KVL1" (LE u32 = 0x314c564b)
+note   [4..7]   count u32 LE (0..64)
+note   [8..]    count * 32B entries, strictly ascending by key:
+note              +0  key:  u64 LE (e.g. (node_id << 32) | slot_id)
+note              +8  ts:   u64 LE (HLC / Lamport timestamp)
+note              +16 val0: u64 LE (primary metric / state value)
+note              +24 val1: u64 LE (secondary digest / epoch)
+note Summary wire format ("KVS1"):
+note   [0..3]   magic "KVS1" (LE u32 = 0x3153564b)
+note   [4..7]   count u32 LE (0..64)
+note   [8..]    count * 20B entries, strictly ascending by key:
+note              +0  key: u64 LE
+note              +8  ts:  u64 LE
+note              +16 fp:  u32 LE (deterministic tie-break fingerprint of val0, val1)
+note
+note Join semilattice (key-wise lexicographic max over (ts, val0, val1)):
+note   Idempotent (A U A = A), Commutative (A U B = B U A), Associative ((A U B) U C = A U (B U C)).
+
+const KV_MAGIC_STATE uint 0x314c564b
+const KV_MAGIC_SUM uint 0x3153564b
+const KV_MAX_ENTRIES ulong 64
+const KV_ENT_BYTES ulong 32
+const KV_SUM_BYTES ulong 20
+const KV_SCR_CUR ulong 229376
+const KV_SCR_TMP ulong 237568
+const KV_SCR_OUT ulong 245760
+
+fn kv_fp u_v0 ulong u_v1 ulong to uint
+  u_x = xor u_v0 rotr u_v1 17
+  u_x = mul u_x 11400714819323198485
+  u_x = xor u_x shr u_x 32
+  ret uint and u_x 4294967295
+end
+
+fn kv_valid_state u_off ulong u_n ulong to uint
+  if lt u_n 8
+    ret 0
+  end
+  if ne abi_rd32 u_off KV_MAGIC_STATE
+    ret 0
+  end
+  u_cnt = ulong abi_rd32 add u_off 4
+  if gt u_cnt KV_MAX_ENTRIES
+    ret 0
+  end
+  if ne u_n add 8 mul u_cnt KV_ENT_BYTES
+    ret 0
+  end
+  u_prev = ulong 0
+  for u_i ulong u_cnt bound 64
+    u_k = abi_rd64 add add u_off 8 mul u_i KV_ENT_BYTES
+    if gt u_i 0
+      if le u_k u_prev
+        ret 0
+      end
+    end
+    u_prev = u_k
+  end
+  ret 1
+end
+
+fn kv_valid_summary u_off ulong u_n ulong to uint
+  if lt u_n 8
+    ret 0
+  end
+  if ne abi_rd32 u_off KV_MAGIC_SUM
+    ret 0
+  end
+  u_cnt = ulong abi_rd32 add u_off 4
+  if gt u_cnt KV_MAX_ENTRIES
+    ret 0
+  end
+  if ne u_n add 8 mul u_cnt KV_SUM_BYTES
+    ret 0
+  end
+  u_prev = ulong 0
+  for u_i ulong u_cnt bound 64
+    u_k = abi_rd64 add add u_off 8 mul u_i KV_SUM_BYTES
+    if gt u_i 0
+      if le u_k u_prev
+        ret 0
+      end
+    end
+    u_prev = u_k
+  end
+  ret 1
+end
+
+fn kv_copy_ent u_dst ulong u_src ulong to void
+  abi_wr64 u_dst abi_rd64 u_src
+  abi_wr64 add u_dst 8 abi_rd64 add u_src 8
+  abi_wr64 add u_dst 16 abi_rd64 add u_src 16
+  abi_wr64 add u_dst 24 abi_rd64 add u_src 24
+end
+
+fn kv_a_wins u_ao ulong u_bo ulong to uint
+  u_at = abi_rd64 add u_ao 8
+  u_bt = abi_rd64 add u_bo 8
+  if gt u_at u_bt
+    ret 1
+  end
+  if lt u_at u_bt
+    ret 0
+  end
+  u_a0 = abi_rd64 add u_ao 16
+  u_b0 = abi_rd64 add u_bo 16
+  if gt u_a0 u_b0
+    ret 1
+  end
+  if lt u_a0 u_b0
+    ret 0
+  end
+  u_a1 = abi_rd64 add u_ao 24
+  u_b1 = abi_rd64 add u_bo 24
+  if ge u_a1 u_b1
+    ret 1
+  end
+  ret 0
+end
+
+fn kv_merge_arrays u_a ulong u_ac ulong u_b ulong u_bc ulong u_out ulong to long
+  u_i = ulong 0
+  u_j = ulong 0
+  u_k = ulong 0
+  while or lt u_i u_ac lt u_j u_bc bound 129
+    if ge u_k KV_MAX_ENTRIES
+      ret -1
+    end
+    u_do = add u_out mul u_k KV_ENT_BYTES
+    if ge u_i u_ac
+      kv_copy_ent u_do add u_b mul u_j KV_ENT_BYTES
+      u_j = add u_j 1
+      u_k = add u_k 1
+      continue
+    end
+    if ge u_j u_bc
+      kv_copy_ent u_do add u_a mul u_i KV_ENT_BYTES
+      u_i = add u_i 1
+      u_k = add u_k 1
+      continue
+    end
+    u_ao = add u_a mul u_i KV_ENT_BYTES
+    u_bo = add u_b mul u_j KV_ENT_BYTES
+    u_ak = abi_rd64 u_ao
+    u_bk = abi_rd64 u_bo
+    if lt u_ak u_bk
+      kv_copy_ent u_do u_ao
+      u_i = add u_i 1
+    else
+      if gt u_ak u_bk
+        kv_copy_ent u_do u_bo
+        u_j = add u_j 1
+      else
+        if eq kv_a_wins u_ao u_bo 1
+          kv_copy_ent u_do u_ao
+        else
+          kv_copy_ent u_do u_bo
+        end
+        u_i = add u_i 1
+        u_j = add u_j 1
+      end
+    end
+    u_k = add u_k 1
+  end
+  ret long u_k
+end
+
+fn kv_valid_related u_off ulong u_n ulong to uint
+  if lt u_n 8
+    ret 0
+  end
+  u_cnt = abi_rd64 u_off
+  if gt u_cnt 64
+    ret 0
+  end
+  u_p = ulong 8
+  for u_i ulong u_cnt bound 64
+    if gt add u_p 33 u_n
+      ret 0
+    end
+    u_p = add u_p 32
+    u_opt = get heap add u_off u_p
+    u_p = add u_p 1
+    if eq u_opt 1
+      if gt add u_p 8 u_n
+        ret 0
+      end
+      u_sl = abi_rd64 add u_off u_p
+      u_p = add u_p 8
+      if gt u_sl sub u_n u_p
+        ret 0
+      end
+      u_p = add u_p u_sl
+    else
+      if ne u_opt 0
+        ret 0
+      end
+    end
+  end
+  if ne u_p u_n
+    ret 0
+  end
+  ret 1
+end
+
+fn kv_apply_one u_cur_cnt ulong u_src ulong u_slen ulong to long
+  if eq kv_valid_state u_src u_slen 0
+    ret -2
+  end
+  u_bc = ulong abi_rd32 add u_src 4
+  u_mc = kv_merge_arrays KV_SCR_CUR u_cur_cnt add u_src 8 u_bc KV_SCR_TMP
+  if lt u_mc 0
+    ret -1
+  end
+  u_cnt = ulong u_mc
+  for u_i ulong u_cnt bound 64
+    kv_copy_ent add KV_SCR_CUR mul u_i KV_ENT_BYTES add KV_SCR_TMP mul u_i KV_ENT_BYTES
+  end
+  ret long u_cnt
+end
+
+fn validate_state u_params long u_state long u_related long to long
+  if eq abi_buf_read u_params 0
+    ret abi_ret_err ABI_KIND_VALIDATE ABI_ERR_INVALID_STATE
+  end
+  if eq abi_buf_read u_related 0
+    ret abi_ret_err ABI_KIND_VALIDATE ABI_ERR_INVALID_STATE
+  end
+  u_ro = abi_rd64 8
+  u_rl = abi_rd64 16
+  if eq kv_valid_related u_ro u_rl 0
+    ret abi_ret_err ABI_KIND_VALIDATE ABI_ERR_INVALID_STATE
+  end
+  if eq abi_buf_read u_state 0
+    ret abi_ret_err ABI_KIND_VALIDATE ABI_ERR_INVALID_STATE
+  end
+  u_so = abi_rd64 8
+  u_sl = abi_rd64 16
+  u_ok = kv_valid_state u_so u_sl
+  u_p = abi_alloc 8
+  abi_wr32 u_p 0
+  if eq u_ok 1
+    abi_wr32 add u_p 4 0
+  else
+    abi_wr32 add u_p 4 1
+  end
+  ret abi_wrap_res u_p ABI_KIND_VALIDATE 8
+end
+
+fn kv_emit_update_ok u_cnt ulong to long
+  u_slen = add 8 mul u_cnt KV_ENT_BYTES
+  u_tot = add 21 u_slen
+  u_p = abi_alloc u_tot
+  note bincode Ok(UpdateModification { new_state: Some(State(bytes)), related: [] })
+  abi_wr32 u_p 0
+  put heap add u_p 4 1
+  abi_wr64 add u_p 5 u_slen
+  u_dst = add u_p 13
+  abi_wr32 u_dst KV_MAGIC_STATE
+  abi_wr32 add u_dst 4 uint u_cnt
+  for u_i ulong u_cnt bound 64
+    kv_copy_ent add add u_dst 8 mul u_i KV_ENT_BYTES add KV_SCR_CUR mul u_i KV_ENT_BYTES
+  end
+  abi_wr64 add u_dst u_slen 0
+  ret abi_wrap_res u_p ABI_KIND_UPDATE uint u_tot
+end
+
+fn kv_apply_vec u_cnt ulong u_uo ulong u_ul ulong to long
+  if lt u_ul 8
+    ret -1
+  end
+  u_nu = abi_rd64 u_uo
+  if gt u_nu 64
+    ret -1
+  end
+  u_pos = ulong 8
+  for u_k ulong u_nu bound 64
+    if gt add u_pos 4 u_ul
+      ret -1
+    end
+    u_var = abi_rd32 add u_uo u_pos
+    u_pos = add u_pos 4
+    if gt u_var 2
+      ret -1
+    end
+    if gt add u_pos 8 u_ul
+      ret -1
+    end
+    u_bl = abi_rd64 add u_uo u_pos
+    u_pos = add u_pos 8
+    if gt u_bl sub u_ul u_pos
+      ret -1
+    end
+    u_rc = kv_apply_one u_cnt add u_uo u_pos u_bl
+    if lt u_rc 0
+      if and eq u_rc -2 eq u_var 1
+        ret -4
+      end
+      if and eq u_rc -2 eq u_var 0
+        ret -3
+      end
+      ret -1
+    end
+    u_cnt = ulong u_rc
+    u_pos = add u_pos u_bl
+    if eq u_var 2
+      if gt add u_pos 8 u_ul
+        ret -1
+      end
+      u_bl = abi_rd64 add u_uo u_pos
+      u_pos = add u_pos 8
+      if gt u_bl sub u_ul u_pos
+        ret -1
+      end
+      u_rc = kv_apply_one u_cnt add u_uo u_pos u_bl
+      if lt u_rc 0
+        if eq u_rc -2
+          ret -4
+        end
+        ret -1
+      end
+      u_cnt = ulong u_rc
+      u_pos = add u_pos u_bl
+    end
+  end
+  if ne u_pos u_ul
+    ret -1
+  end
+  ret long u_cnt
+end
+
+fn update_state u_params long u_state long u_updates long to long
+  if eq abi_buf_read u_params 0
+    ret abi_ret_err ABI_KIND_UPDATE ABI_ERR_INVALID_UPDATE
+  end
+  if eq abi_buf_read u_state 0
+    ret abi_ret_err ABI_KIND_UPDATE ABI_ERR_INVALID_STATE
+  end
+  u_so = abi_rd64 8
+  u_sl = abi_rd64 16
+  if eq kv_valid_state u_so u_sl 0
+    ret abi_ret_err ABI_KIND_UPDATE ABI_ERR_INVALID_STATE
+  end
+  u_cnt = ulong abi_rd32 add u_so 4
+  for u_i ulong u_cnt bound 64
+    kv_copy_ent add KV_SCR_CUR mul u_i KV_ENT_BYTES add add u_so 8 mul u_i KV_ENT_BYTES
+  end
+  if eq abi_buf_read u_updates 0
+    ret abi_ret_err ABI_KIND_UPDATE ABI_ERR_INVALID_UPDATE
+  end
+  u_rc = kv_apply_vec u_cnt abi_rd64 8 abi_rd64 16
+  if eq u_rc -3
+    ret abi_ret_err ABI_KIND_UPDATE ABI_ERR_INVALID_STATE
+  end
+  if eq u_rc -4
+    ret abi_ret_err ABI_KIND_UPDATE ABI_ERR_INVALID_DELTA
+  end
+  if lt u_rc 0
+    ret abi_ret_err ABI_KIND_UPDATE ABI_ERR_INVALID_UPDATE
+  end
+  ret kv_emit_update_ok ulong u_rc
+end
+
+fn summarize_state u_params long u_state long to long
+  if eq abi_buf_read u_params 0
+    ret abi_ret_err ABI_KIND_SUMMARIZE ABI_ERR_INVALID_STATE
+  end
+  if eq abi_buf_read u_state 0
+    ret abi_ret_err ABI_KIND_SUMMARIZE ABI_ERR_INVALID_STATE
+  end
+  u_so = abi_rd64 8
+  u_sl = abi_rd64 16
+  if eq kv_valid_state u_so u_sl 0
+    ret abi_ret_err ABI_KIND_SUMMARIZE ABI_ERR_INVALID_STATE
+  end
+  u_cnt = ulong abi_rd32 add u_so 4
+  abi_wr32 KV_SCR_OUT KV_MAGIC_SUM
+  abi_wr32 add KV_SCR_OUT 4 uint u_cnt
+  for u_i ulong u_cnt bound 64
+    u_e = add add u_so 8 mul u_i KV_ENT_BYTES
+    u_d = add add KV_SCR_OUT 8 mul u_i KV_SUM_BYTES
+    abi_wr64 u_d abi_rd64 u_e
+    abi_wr64 add u_d 8 abi_rd64 add u_e 8
+    u_fp = kv_fp abi_rd64 add u_e 16 abi_rd64 add u_e 24
+    abi_wr32 add u_d 16 u_fp
+  end
+  ret abi_ret_bytes ABI_KIND_SUMMARIZE KV_SCR_OUT add 8 mul u_cnt KV_SUM_BYTES
+end
+
+fn kv_diff_walk u_so ulong u_sc ulong u_mo ulong u_mc ulong to ulong
+  u_i = ulong 0
+  u_j = ulong 0
+  u_outc = ulong 0
+  while lt u_i u_sc bound 129
+    u_e = add add u_so 8 mul u_i KV_ENT_BYTES
+    u_sk = abi_rd64 u_e
+    if ge u_j u_mc
+      kv_copy_ent add add KV_SCR_OUT 8 mul u_outc KV_ENT_BYTES u_e
+      u_outc = add u_outc 1
+      u_i = add u_i 1
+      continue
+    end
+    u_m = add add u_mo 8 mul u_j KV_SUM_BYTES
+    u_mk = abi_rd64 u_m
+    if lt u_sk u_mk
+      kv_copy_ent add add KV_SCR_OUT 8 mul u_outc KV_ENT_BYTES u_e
+      u_outc = add u_outc 1
+      u_i = add u_i 1
+      continue
+    end
+    if gt u_sk u_mk
+      u_j = add u_j 1
+      continue
+    end
+    u_st = abi_rd64 add u_e 8
+    u_mt = abi_rd64 add u_m 8
+    u_send = gt u_st u_mt
+    if eq u_st u_mt
+      if ne kv_fp abi_rd64 add u_e 16 abi_rd64 add u_e 24 abi_rd32 add u_m 16
+        u_send = true
+      end
+    end
+    if u_send
+      kv_copy_ent add add KV_SCR_OUT 8 mul u_outc KV_ENT_BYTES u_e
+      u_outc = add u_outc 1
+    end
+    u_i = add u_i 1
+    u_j = add u_j 1
+  end
+  ret u_outc
+end
+
+fn get_state_delta u_params long u_state long u_summary long to long
+  if eq abi_buf_read u_params 0
+    ret abi_ret_err ABI_KIND_DELTA ABI_ERR_INVALID_STATE
+  end
+  if eq abi_buf_read u_state 0
+    ret abi_ret_err ABI_KIND_DELTA ABI_ERR_INVALID_STATE
+  end
+  u_so = abi_rd64 8
+  u_sl = abi_rd64 16
+  if eq kv_valid_state u_so u_sl 0
+    ret abi_ret_err ABI_KIND_DELTA ABI_ERR_INVALID_STATE
+  end
+  if eq abi_buf_read u_summary 0
+    ret abi_ret_err ABI_KIND_DELTA ABI_ERR_INVALID_STATE
+  end
+  u_mo = abi_rd64 8
+  u_ml = abi_rd64 16
+  if eq kv_valid_summary u_mo u_ml 0
+    ret abi_ret_err ABI_KIND_DELTA ABI_ERR_INVALID_STATE
+  end
+  u_outc = kv_diff_walk u_so ulong abi_rd32 add u_so 4 u_mo ulong abi_rd32 add u_mo 4
+  abi_wr32 KV_SCR_OUT KV_MAGIC_STATE
+  abi_wr32 add KV_SCR_OUT 4 uint u_outc
+  ret abi_ret_bytes ABI_KIND_DELTA KV_SCR_OUT add 8 mul u_outc KV_ENT_BYTES
+end

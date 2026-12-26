@@ -78,6 +78,9 @@ text qsKeyRole "\"role\""
 text qsKeyText "\"text\""
 text qsWordSys "system"
 text qsKeyMaxTok "\"max_tokens\""
+text qsJsonKeyMt "max_tokens"
+text qsJsonKeyMct "max_completion_tokens"
+text qsJsonKeyStrm "stream"
 text qsKeyStream "\"stream\""
 text qsKeyPrompt "\"prompt\""
 text qsKeyClen "content-length:"
@@ -839,19 +842,222 @@ end
 ret v
 end
 
-fn qsFindMaxTokens n ulong to ulong
-if lt n 16
-ret 8192
+note [qs-json-top-begin]
+fn qsJsonIsWs c uchar to bool
+ret or or eq c 32 eq c 9 or eq c 10 eq c 13
 end
-lim = sub n 13
-for i ulong lim bound 524288
-if qsMatchKey qsKeyMaxTok i 12
-v = qsParseReqU add i 12 n
+
+fn qsJsonIsDelim c uchar to bool
+if qsJsonIsWs c
+ret true
+end
+ret or eq c 44 or eq c 125 eq c 93
+end
+
+fn qsJsonSkipWs p0 ulong n ulong to ulong
+p = p0
+while lt p n bound 524288
+if not qsJsonIsWs get qsReqBuf p
+break
+end
+p = add p 1
+end
+ret p
+end
+
+fn qsJsonSkipWsColon p0 ulong n ulong to ulong
+p = qsJsonSkipWs p0 n
+if or ge p n ne get qsReqBuf p 58
+ret n
+end
+ret qsJsonSkipWs add p 1 n
+end
+
+fn qsJsonBodyStart n ulong to ulong
+p = qsJsonSkipWs 0 n
+if and lt p n eq get qsReqBuf p 123
+ret p
+end
+he = qsFindHdrEnd n
+if eq he 0
+ret n
+end
+ret qsJsonSkipWs he n
+end
+
+fn qsJsonSkipStr p0 ulong n ulong to ulong
+p = add p0 1
+while lt p n bound 524288
+c = get qsReqBuf p
+if eq c 92
+p = add p 2
+else
+if eq c 34
+ret add p 1
+end
+p = add p 1
+end
+end
+ret add n 1
+end
+
+fn qsJsonKeyEq st ulong en ulong kbuf view uchar * klen ulong to bool
+if ne sub en st klen
+ret false
+end
+for j ulong klen bound 64
+if ne get qsReqBuf add st j get kbuf j
+ret false
+end
+end
+ret true
+end
+
+fn qsJsonTopFindKey kbuf view uchar * klen ulong n ulong to long
+if gt n 524288
+ret -1
+end
+p = qsJsonBodyStart n
+if or ge p n ne get qsReqBuf p 123
+ret -1
+end
+p = add p 1
+objD = ulong 1
+arrD = ulong 0
+expK = ulong 1
+while lt p n bound 524288
+c = get qsReqBuf p
+if eq c 34
+endQ = qsJsonSkipStr p n
+if gt endQ n
+ret -1
+end
+if and and eq objD 1 eq arrD 0 eq expK 1
+if ge endQ add p 2
+if qsJsonKeyEq add p 1 sub endQ 1 kbuf klen
+vp = qsJsonSkipWsColon endQ n
+if lt vp n
+ret long vp
+end
+ret -1
+end
+end
+expK = ulong 0
+end
+p = endQ
+continue
+end
+if eq c 123
+objD = add objD 1
+expK = ulong 0
+p = add p 1
+continue
+end
+if eq c 125
+if and eq objD 1 eq arrD 0
+ret -1
+end
+if gt objD 0
+objD = sub objD 1
+end
+p = add p 1
+continue
+end
+if eq c 91
+arrD = add arrD 1
+expK = ulong 0
+p = add p 1
+continue
+end
+if eq c 93
+if gt arrD 0
+arrD = sub arrD 1
+end
+p = add p 1
+continue
+end
+if and and eq c 44 eq objD 1 eq arrD 0
+expK = ulong 1
+end
+p = add p 1
+end
+ret -1
+end
+
+fn qsJsonParsePosInt p0 ulong n ulong outStatus edit ulong 1 to ulong
+p = qsJsonSkipWs p0 n
+if ge p n
+put outStatus 0 2
+ret 0
+end
+if le add p 4 n
+if and and eq get qsReqBuf p 110 eq get qsReqBuf add p 1 117 and eq get qsReqBuf add p 2 108 eq get qsReqBuf add p 3 108
+if eq add p 4 n
+put outStatus 0 1
+ret 0
+end
+if qsJsonIsDelim get qsReqBuf add p 4
+put outStatus 0 1
+ret 0
+end
+end
+end
+c0 = get qsReqBuf p
+if or lt c0 48 gt c0 57
+put outStatus 0 2
+ret 0
+end
+v = ulong 0
+ovf = false
+while lt p n bound 64
+c = get qsReqBuf p
+if or lt c 48 gt c 57
+break
+end
+if gt v 100000000
+ovf = true
+else
+v = add mul v 10 ulong sub c 48
+end
+p = add p 1
+end
+if lt p n
+if not qsJsonIsDelim get qsReqBuf p
+put outStatus 0 2
+ret 0
+end
+end
+if ovf
+put outStatus 0 0
+ret 32769
+end
+if eq v 0
+put outStatus 0 2
+ret 0
+end
+put outStatus 0 0
+ret v
+end
+
+fn qsFindMaxTokens n ulong to ulong
+st = new ulong 1 0
+vp = qsJsonTopFindKey qsJsonKeyMct len qsJsonKeyMct n
+if ge vp 0
+v = qsJsonParsePosInt ulong vp n st
+if ne get st 0 1
 ret v
 end
 end
+vp2 = qsJsonTopFindKey qsJsonKeyMt len qsJsonKeyMt n
+if ge vp2 0
+v2 = qsJsonParsePosInt ulong vp2 n st
+if ne get st 0 1
+ret v2
+end
+end
 ret 8192
 end
+note [qs-json-top-end]
 
 fn qsHexNib c uchar to ulong
 if and ge c 48 le c 57
@@ -978,25 +1184,21 @@ ret eq get qsReqBuf add p 3 101
 end
 
 fn qsFindStream n ulong to bool
-if lt n 14
+vp = qsJsonTopFindKey qsJsonKeyStrm len qsJsonKeyStrm n
+if lt vp 0
 ret false
 end
-lim = sub n 9
-for i ulong lim bound 524288
-if qsMatchKey qsKeyStream i 8
-p = add i 8
-while lt p n bound 32
-if not qsIsWsColon get qsReqBuf p
-break
+p = ulong vp
+if gt add p 4 n
+ret false
 end
-p = add p 1
+if not qsIsTrueAt p n
+ret false
 end
-if qsIsTrueAt p n
+if lt add p 4 n
+ret qsJsonIsDelim get qsReqBuf add p 4
+end
 ret true
-end
-end
-end
-ret false
 end
 
 fn qsAppendUsageArbTimings cnts view ulong 4 to void

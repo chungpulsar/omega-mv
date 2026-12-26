@@ -1,0 +1,6 @@
+Earlier failed route, CUDA probe with signed count
+Sat Dec 26 14:24:04 UTC 2026
+PTX_VECTOR FAIL step=29 err=4096 stage=0
+rc=29
+XID_DELTA=0
+spark-window: window 20261226T142406Z-50a5c8 closed (closed). It holds:

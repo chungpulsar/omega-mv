@@ -1,0 +1,65 @@
+Workload scope MICROKERNEL_SASS_PASS for the 20261226T143300Z-dece24 run.
+Verdict PASS for three physical GB10 fixtures. See negative-controls.log for rejected launches.
+Sat Dec 26 14:32:55 UTC 2026
+aarch64
+NVIDIA GB10, 580.173.02
+PASS omc_compose composed omc-uni.units
+PASS omc fixpoint 43fde93ff059a5f2d8b1b66e090316f0a74f9e46ff8b123f5cf81ab1263c4cab
+RC=0
+d75665e9af55f97df97da92ccaeeec7aefe22d81
+43fde93ff059a5f2d8b1b66e090316f0a74f9e46ff8b123f5cf81ab1263c4cab  seed/out/omc
+5b66fdd71c55d9c2b67b2db3416ae0301f7c954a1a051ea7549b7e91d89861bf  gpu/tile/ptx/README.md
+538beb6190fcfd55e0a2cb5540d6a628d6ad42cbde421cf16a0dff1a82e0c9cf  gpu/tile/ptx/add.cu
+91330eeca5d215b6fe1d5fe175e888b77699257bcc12a943a717570cb39aa404  gpu/tile/ptx/add.ptx
+3bfebd2c2ad9d7b88d2e3a3446e9d18585683db62e968ace9fd262469ba82341  gpu/tile/ptx/badguard.ptx
+021f353315d8a3e11a44825358cf06b2d4ef4f35564fc9ac374526c6031fe9cf  gpu/tile/ptx/badop.ptx
+58000008ad10970b46a8e82faf12b41bb2762b3f871128d5ff78f39d989dc7c4  gpu/tile/ptx/badreg.ptx
+2cf482e3369ba01050efe3b009787659906ee39b8fefd02dd1e469343448e595  gpu/tile/ptx/chain.ptx
+ef025e4cdc5b367f127aa751fb763aa7358ecfb06e0aa9aec2598c0dc6282c07  gpu/tile/ptx/ir.om
+56968d71a9006fb00012f6741e267102ca971d74baa36bf6d9c84ad31427f4e4  gpu/tile/ptx/lower.om
+95139c4c0833d2d8529ca31597f07a076994a3d9f7e49f1598f60bfaf0b8bf0f  gpu/tile/ptx/mul.cu
+80afb457cc0da79c7b97ecd7c8f11629f8fc066a6c087490fdb5056d49b90ce6  gpu/tile/ptx/mul.ptx
+0c68bd1eaf968eb20a4a520a95ff5a6497185eb4bd5d9c72607f82dc512bc6e8  gpu/tile/ptx/run_vector.om
+b7f2a54d5daa8f3c91800970bf3678e69fcc5da2a3e21936c1781396f94d5a90  gpu/tile/ptx/select.om
+f77890a4f384a4b29674f6cfbbe2598d7c83eceecd840dd6a280348b92c90de3  gpu/tile/ptx/trailing.ptx
+const PTX_ADD ulong 14
+const PTX_MUL ulong 8
+e1e81e94a8ec05ffa8cc01b2c906f3c3ceadf46cea9a07a607496477781be2f8  /tmp/ptx-live.V3ekjFZS/run
+bcf38195a0eac177614dab56d46ab48399d6e6b43b9ba15f1219a678afb63cdd  /tmp/ptx-live.V3ekjFZS/lower
+6baa5e409ccb1279e45827fb124e06444531ff8cdea092d656f1644d7ff8e1a7  /tmp/ptx-live.V3ekjFZS/select
+d58228c1a6fb4ed238abb74f10f9e128e4498699c845ea41d236e5e890c53153  /tmp/ptx-live.V3ekjFZS/rules
+964162ad83b33ed50bf92ca1d8ef460badc68497e2896d7a4f72e3bda333c5a6  /tmp/ptx-live.V3ekjFZS/add.cubin
+e6b86cf12d43edf31a6b140345d692780a9df6e6a721a5f66cb3d1d4c4ad5a0e  /tmp/ptx-live.V3ekjFZS/add.dis
+f302c1b4e406e8d8d45e7657324f7ff3ee7305d04ff5fa70f4c605b369e2f638  /tmp/ptx-live.V3ekjFZS/add.inspect
+51dc4086348f19c1f5d147e8a4cf7d4d65cdf1799c6e981f28a6ffa866369213  /tmp/ptx-live.V3ekjFZS/add.probe
+39f3dfdfc529a75a8274a27900acf4e7382b7f280a211e0412c51609f44b62a1  /tmp/ptx-live.V3ekjFZS/add.sass
+PTX_VECTOR_HOST_ONLY PASS sass_bytes=512 exit_op=1 neg_unopened=PASS has_dev=1
+71d59582447ff0a64b938ec2793b482820733eda07c2ce5ccbd384723024bd3b  /tmp/ptx-live.V3ekjFZS/mul.cubin
+c1842e03153e820c7f4104c4056ba1f00f1ab09f6b6b364cdf9ff88fd00d6897  /tmp/ptx-live.V3ekjFZS/mul.dis
+f302c1b4e406e8d8d45e7657324f7ff3ee7305d04ff5fa70f4c605b369e2f638  /tmp/ptx-live.V3ekjFZS/mul.inspect
+dcf2e94be0279c4baf1c3ad2170075c0c8151ae269966b541acacfad8ac25eb7  /tmp/ptx-live.V3ekjFZS/mul.probe
+7a4aa5032f3a70177897ddbb51d1b839d99e74638ee9bf8b75ee2b43b4127eac  /tmp/ptx-live.V3ekjFZS/mul.sass
+PTX_VECTOR_HOST_ONLY PASS sass_bytes=512 exit_op=1 neg_unopened=PASS has_dev=1
+b2625424ee264a7f73d3752e8236311da978a9d813b1477d9edc298f8c8207ee  /tmp/ptx-live.V3ekjFZS/chain.cubin
+eb2795918e194721bab706557ac0fc6c4082a1682e8997f31174eb134de458b7  /tmp/ptx-live.V3ekjFZS/chain.dis
+f302c1b4e406e8d8d45e7657324f7ff3ee7305d04ff5fa70f4c605b369e2f638  /tmp/ptx-live.V3ekjFZS/chain.inspect
+2c6ae18844369d8a27932a9d810030c42db506d3065a4b272d5278927ba6b4af  /tmp/ptx-live.V3ekjFZS/chain.sass
+PTX_VECTOR_HOST_ONLY PASS sass_bytes=512 exit_op=1 neg_unopened=PASS has_dev=1
+badop rejected rc=61
+badreg rejected rc=61
+badguard rejected rc=61
+trailing rejected rc=61
+reversed probes rejected rc=62
+spark-window run /tmp/ptx-live.V3ekjFZS/run --run 0 < /tmp/ptx-live.V3ekjFZS/add.sass
+PTX_VECTOR_RUN PASS n=4079 tail_checked=17 inputs_checked=2 mismatch=0 sass_bytes=512 sm_id=2564
+rc=0
+XID_DELTA=0
+spark-window run /tmp/ptx-live.V3ekjFZS/run --run 1 < /tmp/ptx-live.V3ekjFZS/mul.sass
+PTX_VECTOR_RUN PASS n=4079 tail_checked=17 inputs_checked=2 mismatch=0 sass_bytes=512 sm_id=2564
+rc=0
+XID_DELTA=0
+spark-window run /tmp/ptx-live.V3ekjFZS/run --run 2 < /tmp/ptx-live.V3ekjFZS/chain.sass
+PTX_VECTOR_RUN PASS n=4079 tail_checked=17 inputs_checked=2 mismatch=0 sass_bytes=512 sm_id=2564
+rc=0
+XID_DELTA=0
+spark-window: window 20261226T143300Z-dece24 closed (closed). It holds:

@@ -1,0 +1,513 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 Dory 2.0 4B NVFP4 specification, constants, cache maps,
+note lookup tables, and f64/f32 math primitives. Zero external dependencies.
+
+const D2_VOCAB ulong 131072
+const D2_HIDDEN ulong 3072
+const D2_INTER ulong 12288
+const D2_LAYERS ulong 52
+const D2_N_IN ulong 14
+const D2_N_REC ulong 24
+const D2_N_OUT ulong 14
+const D2_MAX_LOOPS ulong 4
+const D2_COND_DIM ulong 256
+const D2_ADAPT_RANK ulong 256
+const D2_COND_ROWS ulong 14
+const D2_COND_LAYERS ulong 38
+
+const D2_Q_HEADS ulong 24
+const D2_KV_HEADS ulong 8
+const D2_HEAD_DIM ulong 128
+const D2_Q_DIM ulong 3072
+const D2_KV_DIM ulong 1024
+
+const D2_GDP_HV ulong 96
+const D2_GDP_V ulong 32
+const D2_GDP_VDIM ulong 3072
+const D2_GDP_H ulong 8
+const D2_GDP_K ulong 64
+const D2_GDP_KDIM ulong 512
+const D2_GDP_M ulong 3
+const D2_GDP_CONV_W ulong 4
+const D2_GDP_CONV_DIM ulong 11264
+const D2_GDP_NORM_GRP ulong 384
+const D2_GDP_B_DIM ulong 288
+
+const D2_TYPE_LIN uchar 0
+const D2_TYPE_MLP uchar 1
+const D2_TYPE_ATTN uchar 2
+
+const D2_RMS_EPS f32 1.0e-5
+const D2_L2_EPS f32 1.0e-6
+const D2_SOFTPLUS_TH f32 20.0
+const D2_ATTN_SCALE f32 0.088388347648318
+const D2_GDP_SCALE f32 0.125
+
+const D2_LN2 f64 0.693147180559945
+const D2_INV_LN2 f64 1.442695040888963
+const D2_LN100 f64 4.605170185988091
+const D2_PI f64 3.141592653589793
+const D2_TWO_PI f64 6.283185307179586
+const D2_HALF_PI f64 1.570796326794896
+
+global d2LayerType uchar 52
+global d2LinBase ulong 52
+global d2AttnBase ulong 52
+global d2CacheCounts ulong 4
+global d2LastLoopMode uchar 1
+
+global d2Fp4Lut f32 16
+global d2Fp8Lut f32 256
+global d2Ue8m0Lut f32 256
+
+global d2PrBuf uchar 512
+
+fn d2Print s view uchar * to void
+w = write 1 s 0 len s
+end
+
+fn d2PrintU x ulong to void
+b = new uchar 24 0
+pos = ulong 24
+v = x
+while true bound 24
+pos = sub pos 1
+put b pos uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+w = write 1 b pos sub 24 pos
+end
+
+fn d2PrintI x long to void
+b = new uchar 1 45
+if lt x 0
+w = write 1 b 0 1
+nx = ulong sub 0 x
+d2PrintU nx
+ret
+end
+d2PrintU ulong x
+end
+
+fn d2PrintHex64 x ulong to void
+b = new uchar 18 0
+put b 0 48
+put b 1 120
+for i ulong 16
+nib = and shr x mul sub 15 i 4 15
+c = uchar add 48 nib
+if ge nib 10
+c = uchar add 87 nib
+end
+put b add 2 i c
+end
+w = write 1 b 0 18
+end
+
+fn d2IsFiniteF32 x f32 to bool
+bits = bitcast uint x
+e = and shr bits 23 255
+ret ne e 255
+end
+
+fn d2PrintF64 x f64 to void
+b = new uchar 32 0
+p = ulong 0
+v = x
+if ne x x
+put b 0 110
+put b 1 97
+put b 2 110
+w = write 1 b 0 3
+ret
+end
+if lt v 0.0f64
+put b p 45
+p = add p 1
+v = neg v
+end
+if gt v 1.0e15f64
+put b p 105
+put b add p 1 110
+put b add p 2 102
+w = write 1 b 0 add p 3
+ret
+end
+ip = ulong v
+frac = sub v f64 ip
+d = new uchar 24 0
+dp = ulong 24
+t = ip
+while true bound 24
+dp = sub dp 1
+put d dp uchar add 48 rem t 10
+t = div t 10
+if eq t 0
+break
+end
+end
+for i ulong sub 24 dp bound 24
+put b p get d add dp i
+p = add p 1
+end
+put b p 46
+p = add p 1
+scaled = mul frac 1000000.0f64
+fi = ulong add scaled 0.5f64
+if ge fi 1000000
+fi = ulong 999999
+end
+fd = ulong 100000
+for k ulong 6
+dig = div fi fd
+put b p uchar add 48 dig
+p = add p 1
+fi = rem fi fd
+fd = div fd 10
+end
+w = write 1 b 0 p
+end
+
+fn d2Pow2Int k long to f64
+if lt k -1022
+ret 0.0f64
+end
+if gt k 1023
+ret 1.0e300f64
+end
+bits = shl ulong add k 1023 52
+ret bitcast f64 bits
+end
+
+fn d2Exp x f64 to f64
+if gt x 88.0f64
+ret 1.0e38f64
+end
+if lt x -88.0f64
+ret 0.0f64
+end
+kf = mul x D2_INV_LN2
+k = long kf
+if lt kf 0.0f64
+if ne f64 k kf
+k = sub k 1
+end
+end
+r = sub x mul f64 k D2_LN2
+if gt r 0.35f64
+k = add k 1
+r = sub r D2_LN2
+end
+if lt r -0.35f64
+k = sub k 1
+r = add r D2_LN2
+end
+s = 1.0f64
+term = 1.0f64
+for i ulong 12
+n = add i 1
+term = div mul term r f64 n
+s = add s term
+end
+ret mul s d2Pow2Int k
+end
+
+fn d2Ln x f64 to f64
+if le x 0.0f64
+ret -1.0e30f64
+end
+bits = bitcast ulong x
+eb = long and shr bits 52 2047
+if eq eb 0
+ret -1.0e30f64
+end
+e = sub eb 1023
+mbits = or and bits 0x000fffffffffffff 0x3ff0000000000000
+m = bitcast f64 mbits
+if gt m 1.414213562373095f64
+m = mul m 0.5f64
+e = add e 1
+end
+z = div sub m 1.0f64 add m 1.0f64
+z2 = mul z z
+pw = z
+s = z
+for i ulong 16
+pw = mul pw z2
+d = f64 add mul add i 1 2 1
+s = add s div pw d
+end
+ret add mul 2.0f64 s mul f64 e D2_LN2
+end
+
+fn d2ReduceAngle theta f64 to f64
+q = long div theta D2_TWO_PI
+r = sub theta mul f64 q D2_TWO_PI
+if gt r D2_PI
+r = sub r D2_TWO_PI
+end
+if lt r neg D2_PI
+r = add r D2_TWO_PI
+end
+ret r
+end
+
+fn d2SinCore r f64 to f64
+r2 = mul r r
+t = r
+s = r
+for i ulong 10
+n = f64 add mul i 2 2
+np = f64 add mul i 2 3
+t = neg div mul t r2 mul n np
+s = add s t
+end
+ret s
+end
+
+fn d2CosCore r f64 to f64
+r2 = mul r r
+t = 1.0f64
+s = 1.0f64
+for i ulong 10
+n = f64 add mul i 2 1
+np = f64 add mul i 2 2
+t = neg div mul t r2 mul n np
+s = add s t
+end
+ret s
+end
+
+fn d2Sin theta f64 to f64
+r = d2ReduceAngle theta
+sgn = 1.0f64
+if lt r 0.0f64
+r = neg r
+sgn = -1.0f64
+end
+if gt r D2_HALF_PI
+r = sub D2_PI r
+end
+ret mul sgn d2SinCore r
+end
+
+fn d2Cos theta f64 to f64
+r = d2ReduceAngle theta
+if lt r 0.0f64
+r = neg r
+end
+if gt r D2_HALF_PI
+ret neg d2CosCore sub D2_PI r
+end
+ret d2CosCore r
+end
+
+fn d2SigmoidF32 x f32 to f32
+if ge x 0.0f32
+z = d2Exp neg f64 x
+ret f32 div 1.0f64 add 1.0f64 z
+end
+z = d2Exp f64 x
+ret f32 div z add 1.0f64 z
+end
+
+fn d2SiluF32 x f32 to f32
+ret mul x d2SigmoidF32 x
+end
+
+fn d2SoftplusF32 x f32 to f32
+if gt x D2_SOFTPLUS_TH
+ret x
+end
+if lt x -40.0f32
+ret f32 d2Exp f64 x
+end
+ret f32 d2Ln add 1.0f64 d2Exp f64 x
+end
+
+fn d2Bf16ToF32 lo uchar hi uchar to f32
+u = or shl uint hi 24 shl uint lo 16
+ret bitcast f32 u
+end
+
+fn d2ReadF32Le buf view uchar * off ulong to f32
+b0 = uint get buf off
+b1 = shl uint get buf add off 1 8
+b2 = shl uint get buf add off 2 16
+b3 = shl uint get buf add off 3 24
+ret bitcast f32 or or b0 b1 or b2 b3
+end
+
+fn d2ReadU64Le buf view uchar * off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get buf add off i mul i 8
+end
+ret v
+end
+
+fn d2InitLuts to void
+put d2Fp4Lut 0 0.0f32
+put d2Fp4Lut 1 0.5f32
+put d2Fp4Lut 2 1.0f32
+put d2Fp4Lut 3 1.5f32
+put d2Fp4Lut 4 2.0f32
+put d2Fp4Lut 5 3.0f32
+put d2Fp4Lut 6 4.0f32
+put d2Fp4Lut 7 6.0f32
+put d2Fp4Lut 8 -0.0f32
+put d2Fp4Lut 9 -0.5f32
+put d2Fp4Lut 10 -1.0f32
+put d2Fp4Lut 11 -1.5f32
+put d2Fp4Lut 12 -2.0f32
+put d2Fp4Lut 13 -3.0f32
+put d2Fp4Lut 14 -4.0f32
+put d2Fp4Lut 15 -6.0f32
+for b ulong 256
+sgn = 1.0f64
+if ne and b 128 0
+sgn = -1.0f64
+end
+e = and shr b 3 15
+m = and b 7
+val = 0.0f64
+if eq e 0
+val = mul sgn mul div f64 m 8.0f64 d2Pow2Int -6
+else
+if and eq e 15 eq m 7
+val = 0.0f64
+else
+ex = sub long e 7
+val = mul sgn mul add 1.0f64 div f64 m 8.0f64 d2Pow2Int ex
+end
+end
+put d2Fp8Lut b f32 val
+end
+for s ulong 256
+if eq s 0
+put d2Ue8m0Lut 0 bitcast f32 uint 0x00400000
+else
+if eq s 255
+put d2Ue8m0Lut 255 0.0f32
+else
+put d2Ue8m0Lut s bitcast f32 shl uint s 23
+end
+end
+end
+end
+
+fn d2InitArch lastLoop bool to void
+d2InitLuts
+if lastLoop
+put d2LastLoopMode 0 1
+else
+put d2LastLoopMode 0 0
+end
+note Input block 0..13: 6 lin, 2 attn (5, 12), 6 mlp
+put d2LayerType 0 D2_TYPE_LIN
+put d2LayerType 1 D2_TYPE_MLP
+put d2LayerType 2 D2_TYPE_LIN
+put d2LayerType 3 D2_TYPE_MLP
+put d2LayerType 4 D2_TYPE_LIN
+put d2LayerType 5 D2_TYPE_ATTN
+put d2LayerType 6 D2_TYPE_MLP
+put d2LayerType 7 D2_TYPE_LIN
+put d2LayerType 8 D2_TYPE_MLP
+put d2LayerType 9 D2_TYPE_LIN
+put d2LayerType 10 D2_TYPE_MLP
+put d2LayerType 11 D2_TYPE_LIN
+put d2LayerType 12 D2_TYPE_ATTN
+put d2LayerType 13 D2_TYPE_MLP
+note Recurrent block 14..37: 11 lin, 3 attn (19, 26, 33), 10 mlp
+put d2LayerType 14 D2_TYPE_LIN
+put d2LayerType 15 D2_TYPE_MLP
+put d2LayerType 16 D2_TYPE_LIN
+put d2LayerType 17 D2_TYPE_MLP
+put d2LayerType 18 D2_TYPE_LIN
+put d2LayerType 19 D2_TYPE_ATTN
+put d2LayerType 20 D2_TYPE_MLP
+put d2LayerType 21 D2_TYPE_LIN
+put d2LayerType 22 D2_TYPE_MLP
+put d2LayerType 23 D2_TYPE_LIN
+put d2LayerType 24 D2_TYPE_MLP
+put d2LayerType 25 D2_TYPE_LIN
+put d2LayerType 26 D2_TYPE_ATTN
+put d2LayerType 27 D2_TYPE_MLP
+put d2LayerType 28 D2_TYPE_LIN
+put d2LayerType 29 D2_TYPE_MLP
+put d2LayerType 30 D2_TYPE_LIN
+put d2LayerType 31 D2_TYPE_MLP
+put d2LayerType 32 D2_TYPE_LIN
+put d2LayerType 33 D2_TYPE_ATTN
+put d2LayerType 34 D2_TYPE_MLP
+put d2LayerType 35 D2_TYPE_LIN
+put d2LayerType 36 D2_TYPE_MLP
+put d2LayerType 37 D2_TYPE_LIN
+note Output block 38..51: 6 lin, 1 attn (42), 7 mlp
+put d2LayerType 38 D2_TYPE_MLP
+put d2LayerType 39 D2_TYPE_LIN
+put d2LayerType 40 D2_TYPE_MLP
+put d2LayerType 41 D2_TYPE_LIN
+put d2LayerType 42 D2_TYPE_ATTN
+put d2LayerType 43 D2_TYPE_MLP
+put d2LayerType 44 D2_TYPE_LIN
+put d2LayerType 45 D2_TYPE_MLP
+put d2LayerType 46 D2_TYPE_LIN
+put d2LayerType 47 D2_TYPE_MLP
+put d2LayerType 48 D2_TYPE_LIN
+put d2LayerType 49 D2_TYPE_MLP
+put d2LayerType 50 D2_TYPE_LIN
+put d2LayerType 51 D2_TYPE_MLP
+linCur = ulong 0
+attnCur = ulong 0
+for i ulong D2_LAYERS
+t = get d2LayerType i
+put d2LinBase i linCur
+put d2AttnBase i attnCur
+slots = ulong 1
+if and ge i D2_N_IN lt i add D2_N_IN D2_N_REC
+slots = D2_MAX_LOOPS
+end
+if eq t D2_TYPE_LIN
+linCur = add linCur slots
+else
+if eq t D2_TYPE_ATTN
+if and lastLoop and ge i D2_N_IN lt i add D2_N_IN D2_N_REC
+attnCur = add attnCur 1
+else
+attnCur = add attnCur slots
+end
+end
+end
+end
+put d2CacheCounts 0 linCur
+put d2CacheCounts 1 attnCur
+end
+
+fn d2LoopTableRow k ulong t ulong to ulong
+ret add div mul sub k 1 add k 2 2 t
+end
+
+fn d2GdpCacheIdx layer ulong loop ulong to ulong
+base = get d2LinBase layer
+if and ge layer D2_N_IN lt layer add D2_N_IN D2_N_REC
+ret add base loop
+end
+ret base
+end
+
+fn d2AttnCacheIdx layer ulong loop ulong to ulong
+base = get d2AttnBase layer
+if and ge layer D2_N_IN lt layer add D2_N_IN D2_N_REC
+if ne get d2LastLoopMode 0 0
+ret base
+end
+ret add base loop
+end
+ret base
+end

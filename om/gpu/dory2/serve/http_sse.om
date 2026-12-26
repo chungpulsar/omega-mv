@@ -1,0 +1,742 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 OpenAI-compatible HTTP/1.1 + SSE streaming codec for dory2-serve.
+note Shares json_top.om, chat_template.om, stream_parse.om, elastic_loop.om, self_spec.om.
+
+text d2hH200 "HTTP/1.1 200 OK\nContent-Type: application/json\nConnection: close\n\n"
+text d2hH200Sse "HTTP/1.1 200 OK\nContent-Type: text/event-stream\nCache-Control: no-cache\nConnection: close\n\n"
+text d2hH400 "HTTP/1.1 400 Bad Request\nContent-Type: application/json\nConnection: close\n\n"
+text d2hH404Hdr "HTTP/1.1 404 Not Found\nContent-Type: application/json\nConnection: close\n\n"
+text d2hH404Body "{\"error\":{\"type\":\"not_found\"}}\n"
+text d2hH500 "HTTP/1.1 500 Internal Server Error\nContent-Type: application/json\nConnection: close\n\n"
+
+text d2hErrGen "{\"error\":{\"type\":\"invalid_generation\"}}\n"
+text d2hErrMod "{\"error\":{\"type\":\"invalid_model\"}}\n"
+text d2hErrReq "{\"error\":{\"type\":\"invalid_request\"}}\n"
+text d2hErrEng "{\"error\":{\"type\":\"engine_failure\"}}\n"
+text d2hErrCtx "{\"error\":{\"type\":\"context_length_exceeded\",\"message\":\"prompt_tokens exceeds context_window\"}}\n"
+
+text d2hHealthA "{\"status\":\"ok\",\"model\":\"dory2-4b\",\"models\":[\"dory2-4b\",\"dory2-4b-k1\",\"dory2-4b-k2\",\"dory2-4b-k4\"],\"engine\":\"omega-native\",\"context_window\":"
+text d2hHealthB ",\"elastic_loop\":{\"k1\":"
+text d2hHealthC ",\"k2\":"
+text d2hHealthD ",\"k4\":"
+text d2hHealthE ",\"escalations\":"
+text d2hHealthF ",\"fast_paths\":"
+text d2hHealthG "},\"spec_stats\":{\"steps\":"
+text d2hHealthH ",\"drafted\":"
+text d2hHealthI ",\"accepted\":"
+text d2hHealthJ ",\"rollbacks\":"
+text d2hHealthK "},\"aborts\":"
+text d2hHealthL ",\"prefix_cache\":{\"hits\":"
+text d2hHealthM ",\"misses\":"
+text d2hHealthN ",\"reused_tokens\":"
+text d2hHealthO ",\"invalidations\":"
+text d2hHealthP ",\"saves\":"
+text d2hHealthQ ",\"cached_len\":"
+text d2hHealthR "}}\n"
+
+text d2hModels "{\"object\":\"list\",\"data\":[{\"id\":\"dory2-4b\",\"object\":\"model\",\"owned_by\":\"omega-native\",\"context_window\":65536},{\"id\":\"dory2-4b-k1\",\"object\":\"model\",\"owned_by\":\"omega-native\",\"context_window\":65536},{\"id\":\"dory2-4b-k2\",\"object\":\"model\",\"owned_by\":\"omega-native\",\"context_window\":65536},{\"id\":\"dory2-4b-k4\",\"object\":\"model\",\"owned_by\":\"omega-native\",\"context_window\":65536}]}\n"
+
+text d2hKeyModel "model"
+text d2hKeyTools "tools"
+text d2hKeyEnThink "enable_thinking"
+
+text d2hPathHealth "/health"
+text d2hPathModels "/v1/models"
+text d2hPathChat "/v1/chat/completions"
+
+text d2hStop "stop"
+text d2hLen "length"
+text d2hTcFin "tool_calls"
+text d2hErrFin "error"
+
+text d2hSseData "data: "
+text d2hSseDone "data: [DONE]\n\n"
+text d2hSseOpen "{\"id\":\"cmpl-dory2\",\"object\":\"chat.completion.chunk\",\"model\":\""
+text d2hSseDeltaR "\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\""
+text d2hSseDeltaC "\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\""
+text d2hSseDeltaT "\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":["
+text d2hSseDeltaEnd "\"},\"finish_reason\":null}]}\n\n"
+text d2hSseDeltaTEnd "]},\"finish_reason\":null}]}\n\n"
+text d2hSseFinA "\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\""
+
+text d2hChatOpen "{\"id\":\"cmpl-dory2\",\"object\":\"chat.completion\",\"model\":\""
+text d2hChatMid "\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":"
+text d2hChatNull "null"
+text d2hChatQuote "\""
+text d2hChatReason ",\"reasoning_content\":\""
+text d2hChatTcs ",\"tool_calls\":["
+text d2hChatRBrack "]"
+text d2hChatFin "},\"finish_reason\":\""
+text d2hUsageA "\"}],\"usage\":{\"prompt_tokens\":"
+text d2hUsageB ",\"completion_tokens\":"
+text d2hUsageC ",\"total_tokens\":"
+text d2hElA "},\"elastic_loop\":{\"mode\":"
+text d2hElB ",\"k_initial\":"
+text d2hElC ",\"k_final\":"
+text d2hElD ",\"margin_milli\":"
+text d2hSpA "},\"spec_stats\":{\"steps\":"
+text d2hSpB ",\"drafted\":"
+text d2hSpC ",\"accepted\":"
+text d2hSpD ",\"rollbacks\":"
+text d2hEndObj "}}\n"
+text d2hSseEndObj "}}\n\n"
+text d2hMinus "-"
+
+global d2hModelBuf uchar 64
+global d2hModelLen ulong 1
+global d2hPromptBuf uchar 524288
+global d2hPromptIds uint 65540
+global d2hGenToks uint 32768
+global d2hRawAll uchar 131072
+global d2hRawLen ulong 1
+global d2hTokRaw uchar 1024
+global d2hPend uchar 16
+global d2hRm ulong 8
+global d2hElCfg ulong 2
+global d2hElSt ulong 6
+global d2hSpSt ulong 8
+global d2hRun ulong 4
+global d2hPfMeta ulong 2
+global d2hPrev ulong 3
+global d2hDefK ulong 1
+global d2hAborts ulong 1
+
+fn d2hAppHdr dst edit uchar * pos ulong src view uchar * n ulong to ulong
+p = pos
+cap = len dst
+for i ulong n bound 512
+c = get src i
+if and eq c 10 lt add p 1 cap
+put dst p 13
+p = add p 1
+end
+if ge p cap
+break
+end
+put dst p c
+p = add p 1
+end
+ret p
+end
+
+fn d2hAppI dst edit uchar * pos ulong v long to ulong
+if lt v 0
+p = d2jAppBytes dst pos d2hMinus 1
+ret d2jAppU dst p ulong sub 0 v
+end
+ret d2jAppU dst pos ulong v
+end
+
+fn d2hMatchPath req view uchar * n ulong method uchar path view uchar * to bool
+if lt n 6
+ret false
+end
+if ne get req 0 method
+ret false
+end
+i = ulong 0
+while and lt i n ne get req i 32 bound 16
+i = add i 1
+end
+if ge add i 1 n
+ret false
+end
+ps = add i 1
+pl = len path
+if gt add ps pl n
+ret false
+end
+for j ulong pl bound 64
+if ne get req add ps j get path j
+ret false
+end
+end
+if lt add ps pl n
+c = get req add ps pl
+ret or eq c 32 eq c 63
+end
+ret false
+end
+
+fn d2hWriteErr dst edit uchar * hdr view uchar * body view uchar * to ulong
+p = d2hAppHdr dst 0 hdr len hdr
+ret d2jAppBytes dst p body len body
+end
+
+fn d2hWriteHealth dst edit uchar * to ulong
+p = d2hAppHdr dst 0 d2hH200 len d2hH200
+p = d2jAppBytes dst p d2hHealthA len d2hHealthA
+p = d2jAppU dst p d2EngMaxCtx
+p = d2jAppBytes dst p d2hHealthB len d2hHealthB
+p = d2jAppU dst p get d2hElSt 0
+p = d2jAppBytes dst p d2hHealthC len d2hHealthC
+p = d2jAppU dst p get d2hElSt 1
+p = d2jAppBytes dst p d2hHealthD len d2hHealthD
+p = d2jAppU dst p get d2hElSt 2
+p = d2jAppBytes dst p d2hHealthE len d2hHealthE
+p = d2jAppU dst p get d2hElSt 3
+p = d2jAppBytes dst p d2hHealthF len d2hHealthF
+p = d2jAppU dst p get d2hElSt 4
+p = d2jAppBytes dst p d2hHealthG len d2hHealthG
+p = d2jAppU dst p get d2hSpSt 0
+p = d2jAppBytes dst p d2hHealthH len d2hHealthH
+p = d2jAppU dst p get d2hSpSt 1
+p = d2jAppBytes dst p d2hHealthI len d2hHealthI
+p = d2jAppU dst p get d2hSpSt 2
+p = d2jAppBytes dst p d2hHealthJ len d2hHealthJ
+p = d2jAppU dst p get d2hSpSt 4
+p = d2jAppBytes dst p d2hHealthK len d2hHealthK
+p = d2jAppU dst p get d2hAborts 0
+p = d2jAppBytes dst p d2hHealthL len d2hHealthL
+p = d2jAppU dst p get d2pcStats 0
+p = d2jAppBytes dst p d2hHealthM len d2hHealthM
+p = d2jAppU dst p get d2pcStats 1
+p = d2jAppBytes dst p d2hHealthN len d2hHealthN
+p = d2jAppU dst p get d2pcStats 2
+p = d2jAppBytes dst p d2hHealthO len d2hHealthO
+p = d2jAppU dst p get d2pcStats 3
+p = d2jAppBytes dst p d2hHealthP len d2hHealthP
+p = d2jAppU dst p get d2pcStats 4
+p = d2jAppBytes dst p d2hHealthQ len d2hHealthQ
+p = d2jAppU dst p d2pcCachedLen
+ret d2jAppBytes dst p d2hHealthR len d2hHealthR
+end
+
+fn d2hAppFinishName dst edit uchar * pos ulong finCode ulong tcCount ulong to ulong
+if and eq finCode D2SS_FIN_EOS gt tcCount 0
+ret d2jAppBytes dst pos d2hTcFin len d2hTcFin
+end
+if eq finCode D2SS_FIN_EOS
+ret d2jAppBytes dst pos d2hStop len d2hStop
+end
+if eq finCode D2SS_FIN_LIMIT
+ret d2jAppBytes dst pos d2hLen len d2hLen
+end
+ret d2jAppBytes dst pos d2hErrFin len d2hErrFin
+end
+
+fn d2hAppUsageAndMeta dst edit uchar * pos ulong to ulong
+p = d2jAppBytes dst pos d2hUsageA len d2hUsageA
+p = d2jAppU dst p get d2hRm 0
+p = d2jAppBytes dst p d2hUsageB len d2hUsageB
+p = d2jAppU dst p get d2hRm 1
+p = d2jAppBytes dst p d2hUsageC len d2hUsageC
+p = d2jAppU dst p add get d2hRm 0 get d2hRm 1
+p = d2jAppBytes dst p d2hElA len d2hElA
+p = d2jAppU dst p get d2hRm 2
+p = d2jAppBytes dst p d2hElB len d2hElB
+p = d2jAppU dst p get d2hRm 3
+p = d2jAppBytes dst p d2hElC len d2hElC
+p = d2jAppU dst p get d2hRm 4
+p = d2jAppBytes dst p d2hElD len d2hElD
+p = d2hAppI dst p long get d2hRm 5
+p = d2jAppBytes dst p d2hSpA len d2hSpA
+p = d2jAppU dst p get d2hSpSt 0
+p = d2jAppBytes dst p d2hSpB len d2hSpB
+p = d2jAppU dst p get d2hSpSt 1
+p = d2jAppBytes dst p d2hSpC len d2hSpC
+p = d2jAppU dst p get d2hSpSt 2
+p = d2jAppBytes dst p d2hSpD len d2hSpD
+ret d2jAppU dst p get d2hSpSt 4
+end
+
+fn d2hAppModel dst edit uchar * pos ulong to ulong
+p = pos
+cap = len dst
+ml = get d2hModelLen 0
+for i ulong ml bound 64
+if ge p cap
+break
+end
+put dst p get d2hModelBuf i
+p = add p 1
+end
+ret p
+end
+
+fn d2hEmitSseChunk dst edit uchar * pos ulong which ulong st ulong en ulong to ulong
+if ge st en
+ret pos
+end
+p = d2jAppBytes dst pos d2hSseData len d2hSseData
+p = d2jAppBytes dst p d2hSseOpen len d2hSseOpen
+p = d2hAppModel dst p
+if eq which 0
+p = d2jAppBytes dst p d2hSseDeltaR len d2hSseDeltaR
+i = st
+while lt i en bound 32768
+p = d2jAppEscByte dst p get d2spReason i
+i = add i 1
+end
+ret d2jAppBytes dst p d2hSseDeltaEnd len d2hSseDeltaEnd
+end
+if eq which 1
+p = d2jAppBytes dst p d2hSseDeltaC len d2hSseDeltaC
+i = st
+while lt i en bound 32768
+p = d2jAppEscByte dst p get d2spContent i
+i = add i 1
+end
+ret d2jAppBytes dst p d2hSseDeltaEnd len d2hSseDeltaEnd
+end
+p = d2jAppBytes dst p d2hSseDeltaT len d2hSseDeltaT
+cap = len dst
+i = st
+while and lt i en lt p cap bound 32768
+put dst p get d2spToolJson i
+p = add p 1
+i = add i 1
+end
+ret d2jAppBytes dst p d2hSseDeltaTEnd len d2hSseDeltaTEnd
+end
+
+fn d2hFlushSseDeltas dst edit uchar * pos ulong to ulong
+p = pos
+if gt get d2spMeta 4 get d2hPrev 0
+p = d2hEmitSseChunk dst p 0 get d2hPrev 0 get d2spMeta 4
+put d2hPrev 0 get d2spMeta 4
+end
+if gt get d2spMeta 3 get d2hPrev 1
+p = d2hEmitSseChunk dst p 1 get d2hPrev 1 get d2spMeta 3
+put d2hPrev 1 get d2spMeta 3
+end
+if gt get d2spMeta 5 get d2hPrev 2
+p = d2hEmitSseChunk dst p 2 get d2hPrev 2 get d2spMeta 5
+put d2hPrev 2 get d2spMeta 5
+end
+ret p
+end
+
+fn d2hParseModelOrDef req view uchar * reqLen ulong to long
+mLocal = new uchar 64 0
+cLocal = new ulong 2 0
+sp = new ulong 2 0
+ok = d2jFindTopStrSpan req reqLen d2hKeyModel sp
+ml = ulong 0
+if ok
+ml = d2jUnescape req sp mLocal 0
+else
+dk = get d2hDefK 0
+if eq dk 1
+ml = d2jAppBytes mLocal 0 d2ElNameK1 len d2ElNameK1
+else
+if eq dk 2
+ml = d2jAppBytes mLocal 0 d2ElNameK2 len d2ElNameK2
+else
+if eq dk 4
+ml = d2jAppBytes mLocal 0 d2ElNameK4 len d2ElNameK4
+else
+ml = d2jAppBytes mLocal 0 d2ElNameAuto len d2ElNameAuto
+end
+end
+end
+end
+if not d2ElParseModel mLocal ml cLocal
+ret -1
+end
+for i ulong ml bound 64
+put d2hModelBuf i get mLocal i
+end
+put d2hModelLen 0 ml
+put d2hElCfg 0 get cLocal 0
+put d2hElCfg 1 get cLocal 1
+ret long ml
+end
+
+fn d2hProcessAllUtf8 nGen ulong finCode ulong to bool
+utfSt = ulong 0
+op = ulong 0
+validEnd = ulong 0
+tLoc = new uchar 1024 0
+for i ulong nGen bound 32768
+tl = d2TokHookDecode ulong get d2hGenToks i tLoc 1024
+if lt tl 0
+ret false
+end
+for b ulong ulong tl bound 1024
+c = get tLoc b
+utfSt = d2jUtf8Step utfSt c
+if eq utfSt 9
+ret false
+end
+if lt op 131072
+put d2hRawAll op c
+op = add op 1
+end
+if eq utfSt 0
+validEnd = op
+end
+end
+end
+if and ne utfSt 0 eq finCode D2SS_FIN_EOS
+ret false
+end
+put d2hRawLen 0 validEnd
+ret true
+end
+
+fn d2hBuildNonStream dst edit uchar * to ulong
+p = d2hAppHdr dst 0 d2hH200 len d2hH200
+p = d2jAppBytes dst p d2hChatOpen len d2hChatOpen
+p = d2hAppModel dst p
+p = d2jAppBytes dst p d2hChatMid len d2hChatMid
+cLen = get d2spMeta 3
+rLen = get d2spMeta 4
+tLen = get d2spMeta 5
+tCnt = get d2spMeta 6
+if and eq cLen 0 gt tCnt 0
+p = d2jAppBytes dst p d2hChatNull len d2hChatNull
+else
+p = d2jAppBytes dst p d2hChatQuote 1
+i = ulong 0
+while lt i cLen bound 32768
+p = d2jAppEscByte dst p get d2spContent i
+i = add i 1
+end
+p = d2jAppBytes dst p d2hChatQuote 1
+end
+if gt rLen 0
+p = d2jAppBytes dst p d2hChatReason len d2hChatReason
+i = ulong 0
+while lt i rLen bound 32768
+p = d2jAppEscByte dst p get d2spReason i
+i = add i 1
+end
+p = d2jAppBytes dst p d2hChatQuote 1
+end
+if gt tCnt 0
+p = d2jAppBytes dst p d2hChatTcs len d2hChatTcs
+cap = len dst
+i = ulong 0
+while and lt i tLen lt p cap bound 32768
+put dst p get d2spToolJson i
+p = add p 1
+i = add i 1
+end
+p = d2jAppBytes dst p d2hChatRBrack 1
+end
+p = d2jAppBytes dst p d2hChatFin len d2hChatFin
+p = d2hAppFinishName dst p get d2hRm 6 tCnt
+p = d2hAppUsageAndMeta dst p
+ret d2jAppBytes dst p d2hEndObj len d2hEndObj
+end
+
+fn d2hStreamOneTok dst edit uchar * pos ulong tid ulong pendLen edit ulong 1 utfSt edit ulong 1 to long
+tLoc = new uchar 1024 0
+p = pos
+pl = get pendLen 0
+us = get utfSt 0
+tl = d2TokHookDecode tid tLoc 1024
+if lt tl 0
+ret -1
+end
+for b ulong ulong tl bound 1024
+c = get tLoc b
+us = d2jUtf8Step us c
+if eq us 9
+ret -1
+end
+if lt pl 16
+put d2hPend pl c
+pl = add pl 1
+end
+if eq us 0
+for k ulong pl bound 16
+d2spFeedByte get d2hPend k
+end
+pl = ulong 0
+p = d2hFlushSseDeltas dst p
+end
+end
+put pendLen 0 pl
+put utfSt 0 us
+ret long p
+end
+
+fn d2hBuildStream dst edit uchar * nGen ulong enThink bool to ulong
+p = d2hAppHdr dst 0 d2hH200Sse len d2hH200Sse
+d2spInit enThink
+put d2hPrev 0 0
+put d2hPrev 1 0
+put d2hPrev 2 0
+pendLen = new ulong 1 0
+utfSt = new ulong 1 0
+badUtf = false
+for i ulong nGen bound 32768
+r = d2hStreamOneTok dst p ulong get d2hGenToks i pendLen utfSt
+if lt r 0
+badUtf = true
+break
+end
+p = ulong r
+end
+if and ne get utfSt 0 0 eq get d2hRm 6 D2SS_FIN_EOS
+badUtf = true
+end
+d2spFinish
+p = d2hFlushSseDeltas dst p
+if badUtf
+put d2hRm 6 D2SS_FIN_ERR
+end
+p = d2jAppBytes dst p d2hSseData len d2hSseData
+p = d2jAppBytes dst p d2hSseOpen len d2hSseOpen
+p = d2hAppModel dst p
+p = d2jAppBytes dst p d2hSseFinA len d2hSseFinA
+p = d2hAppFinishName dst p get d2hRm 6 get d2spMeta 6
+p = d2hAppUsageAndMeta dst p
+p = d2jAppBytes dst p d2hSseEndObj len d2hSseEndObj
+ret d2jAppBytes dst p d2hSseDone len d2hSseDone
+end
+fn d2hDoDecode maxGen ulong kFin ulong firstTok uint useSpec bool to ulong
+gLoc = new uint 32768 0
+sLoc = new ulong 8 0
+rLoc = new ulong 4 0
+d2ssInitStats sLoc
+put rLoc 0 0
+put rLoc 1 maxGen
+put rLoc 2 kFin
+put rLoc 3 0
+if useSpec
+put rLoc 3 1
+end
+nGen = d2ssDecodeLoop firstTok gLoc rLoc sLoc
+for i ulong nGen bound 32768
+put d2hGenToks i get gLoc i
+end
+for i ulong 8
+put d2hSpSt i get sLoc i
+end
+put d2hRm 6 get sLoc 7
+ret nGen
+end
+
+fn d2hLoadEl cLoc edit ulong 2 eLoc edit ulong 6 to void
+put cLoc 0 get d2hElCfg 0
+put cLoc 1 get d2hElCfg 1
+for i ulong 6
+put eLoc i get d2hElSt i
+end
+end
+
+fn d2hSaveEl eLoc view ulong 6 to void
+for i ulong 6
+put d2hElSt i get eLoc i
+end
+end
+
+fn d2hVerifiedSysToks pBuf view uchar * sysEnd ulong pIds view uint * nT ulong to ulong
+if or eq sysEnd 0 ge sysEnd len pBuf
+ret 0
+end
+sysIds = new uint 65540 0
+sN = d2TokHookEncode part pBuf 0 sysEnd sysEnd sysIds
+if or eq sN 0 ge sN nT
+ret 0
+end
+for i ulong sN bound 65536
+if ne get sysIds i get pIds i
+ret 0
+end
+end
+ret sN
+end
+
+fn d2hPrefillChunks pIds view uint * pfCtl edit ulong 4 pfM edit ulong 2 to long
+pos = get pfCtl 0
+snapT = get pfCtl 1
+kLoops = get pfCtl 2
+nT = get pfCtl 3
+saved = ne pos 0
+while lt pos nT bound 65536
+if d2EngCheckAbort
+ret -4
+end
+chunk = sub nT pos
+if gt chunk D2_PREFILL_CHUNK
+chunk = D2_PREFILL_CHUNK
+end
+if and not saved and gt snapT 0 lt pos snapT
+if lt sub snapT pos chunk
+chunk = sub snapT pos
+end
+end
+put pfM 0 0
+if eq add pos chunk nT
+put pfM 0 1
+end
+if not d2EngPrefillChunk pIds pos chunk kLoops pfM
+ret -2
+end
+pos = add pos chunk
+if and not saved and gt snapT 0 eq pos snapT
+okS = d2pcSave pIds snapT kLoops
+saved = true
+end
+end
+if d2EngCheckAbort
+ret -4
+end
+ret 0
+end
+
+fn d2hDoPrefillAtK pIds view uint * nT ulong kVal ulong snapT ulong pfM edit ulong 2 to long
+if d2EngCheckAbort
+d2pcInvalidate
+d2EngReset
+put d2hAborts 0 add get d2hAborts 0 1
+ret -4
+end
+pos0 = d2pcTryReuse pIds nT kVal
+if eq pos0 0
+d2pcInvalidate
+d2EngReset
+end
+pfCtl = new ulong 4 0
+put pfCtl 0 pos0
+put pfCtl 1 snapT
+put pfCtl 2 kVal
+put pfCtl 3 nT
+rc = d2hPrefillChunks pIds pfCtl pfM
+if lt rc 0
+d2pcInvalidate
+d2EngReset
+if eq rc -4
+put d2hAborts 0 add get d2hAborts 0 1
+end
+ret rc
+end
+ret 0
+end
+
+fn d2hDoPrefill nTok ulong k0 ulong flags ulong pBuf view uchar * to long
+pIds = new uint 65540 0
+pfM = new ulong 2 0
+cLoc = new ulong 2 0
+eLoc = new ulong 6 0
+d2hLoadEl cLoc eLoc
+nT = d2TokHookEncode pBuf nTok pIds
+if eq nT 0
+ret -1
+end
+if gt nT d2EngMaxCtx
+ret -3
+end
+kInit = d2ElSelectInitial cLoc pBuf nTok flags eLoc
+snapT = d2pcChooseSnapPos nT d2hVerifiedSysToks pBuf d2ctGetSysEnd pIds nT
+rc = d2hDoPrefillAtK pIds nT kInit snapT pfM
+if lt rc 0
+ret rc
+end
+kFin = d2ElAdaptMargin cLoc kInit long get pfM 1 eLoc
+if ne kFin kInit
+rc = d2hDoPrefillAtK pIds nT kFin snapT pfM
+if lt rc 0
+ret rc
+end
+end
+d2hSaveEl eLoc
+put d2hRm 0 nT
+put d2hRm 2 get cLoc 0
+put d2hRm 3 kInit
+put d2hRm 4 kFin
+put d2hRm 5 get pfM 1
+put d2hPfMeta 0 get pfM 0
+ret 0
+end
+
+fn d2hRunModel maxGen ulong pLen ulong flags ulong useSpec bool pBuf view uchar * to long
+rc = d2hDoPrefill pLen 0 flags part pBuf 0 pLen
+if lt rc 0
+ret rc
+end
+nGen = d2hDoDecode maxGen get d2hRm 4 uint get d2hPfMeta 0 useSpec
+put d2hRm 1 nGen
+ret long nGen
+end
+
+fn d2hChatFlags req view uchar * reqLen ulong to ulong
+flags = ulong 0
+if ge d2jFindTopKey req reqLen d2hKeyTools 0
+flags = or flags 1
+end
+if d2jFindBoolKey req reqLen d2hKeyEnThink true
+flags = or flags 2
+end
+ret flags
+end
+
+fn d2hFinishNonStream dst edit uchar * nGen ulong enThink bool to ulong
+if not d2hProcessAllUtf8 nGen get d2hSpSt 7
+put d2hRm 6 D2SS_FIN_ERR
+end
+d2spInit enThink
+i = ulong 0
+while lt i get d2hRawLen 0 bound 131072
+d2spFeedByte get d2hRawAll i
+i = add i 1
+end
+d2spFinish
+put d2hRm 7 get d2spMeta 6
+ret d2hBuildNonStream dst
+end
+
+fn d2hHandleChat req view uchar * reqLen ulong dst edit uchar * useSpec bool to ulong
+maxGen = d2jFindMaxTokens req reqLen 4096
+if or eq maxGen 0 gt maxGen 32768
+ret d2hWriteErr dst d2hH400 d2hErrGen
+end
+if lt d2hParseModelOrDef req reqLen 0
+put d2hElSt 5 add get d2hElSt 5 1
+ret d2hWriteErr dst d2hH400 d2hErrMod
+end
+pBuf = new uchar 524288 0
+pLen = d2ctRender req reqLen pBuf true
+if d2ctWasTruncated
+ret d2hWriteErr dst d2hH400 d2hErrCtx
+end
+if eq pLen 0
+ret d2hWriteErr dst d2hH400 d2hErrReq
+end
+rc = d2hRunModel maxGen pLen d2hChatFlags req reqLen useSpec part pBuf 0 pLen
+if eq rc -1
+ret d2hWriteErr dst d2hH400 d2hErrReq
+end
+if eq rc -2
+ret d2hWriteErr dst d2hH500 d2hErrEng
+end
+if eq rc -3
+ret d2hWriteErr dst d2hH400 d2hErrCtx
+end
+if eq rc -4
+ret 0
+end
+if eq get d2hRm 6 D2SS_FIN_ABORT
+d2pcInvalidate
+d2EngReset
+put d2hAborts 0 add get d2hAborts 0 1
+ret 0
+end
+enThink = d2jFindBoolKey req reqLen d2hKeyEnThink true
+if d2jFindStream req reqLen
+ret d2hBuildStream dst ulong rc enThink
+end
+ret d2hFinishNonStream dst ulong rc enThink
+end
+
+fn d2HttpHandleMem req view uchar * reqLen ulong dst edit uchar * useSpec bool to ulong
+if le reqLen 4
+ret d2hWriteErr dst d2hH400 d2hErrReq
+end
+if d2hMatchPath req reqLen 71 d2hPathHealth
+ret d2hWriteHealth dst
+end
+if d2hMatchPath req reqLen 71 d2hPathModels
+p = d2hAppHdr dst 0 d2hH200 len d2hH200
+ret d2jAppBytes dst p d2hModels len d2hModels
+end
+if d2hMatchPath req reqLen 80 d2hPathChat
+ret d2hHandleChat req reqLen dst useSpec
+end
+ret d2hWriteErr dst d2hH404Hdr d2hH404Body
+end

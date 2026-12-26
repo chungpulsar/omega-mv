@@ -1,0 +1,380 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 dory2-serve main entry point over GB10 SM121 gpu_run.om.
+note CLI:
+note   dory2-serve [--model-dir PATH] [--port PORT] [--default-k 0|1|2|4]
+note               [--kv-max-seq N] [--self-spec] [--diag] [--parity-check] [--max-reqs N]
+
+text d2mDefDir "/home/drakestapleton/models/dory2.0-4b-nvfp4"
+text d2mSufTok "/tokenizer.json"
+text d2mBanner "=== DORY2.0-4B-NVFP4 PURE-OM-2 SERVER (dory2-serve) ===\n"
+text d2mTokOk "TOK_OK vocab=131072\n"
+text d2mTokFail "FAIL: tokenizer load failed\n"
+text d2mGpuOk "GPU_OK kv_max_seq="
+text d2mGpuFail "FAIL: gpu init err="
+text d2mListenMsg "LISTEN 127.0.0.1:"
+text d2mNl "\n"
+text d2mP1 "The capital of France is"
+text d2mP2 "2 + 2 = "
+text d2mParHdr "PARITY_CHECK "
+text d2mParOk "PASS "
+text d2mParFail "FAIL "
+text d2mParToks " toks="
+text d2mParSteps " steps="
+text d2mParAcc " acc="
+text d2mParRb " rb="
+text d2mParK4Us " k4_us="
+text d2mParSpUs " spec_us="
+text d2mParK4Tps " k4_tps_x100="
+text d2mParSpTps " spec_tps_x100="
+text d2mFlagPort "--port"
+text d2mFlagDir "--model-dir"
+text d2mFlagDefK "--default-k"
+text d2mFlagKv "--kv-max-seq"
+text d2mFlagSpec "--self-spec"
+text d2mFlagDiag "--diag"
+text d2mFlagPar "--parity-check"
+text d2mFlagMaxR "--max-reqs"
+
+global d2mPort ulong 1
+global d2mDefK ulong 1
+global d2mKvMax ulong 1
+global d2mUseSpec uchar 1
+global d2mDiag uchar 1
+global d2mParity uchar 1
+global d2mMaxReqs ulong 1
+global d2mDir uchar 512
+global d2mDirLen ulong 1
+global d2mTokPath uchar 600
+global d2mParPIds uint 256
+global d2mParTK4 uint 64
+global d2mParTSp uint 64
+global d2mParS1 ulong 8
+global d2mParS2 ulong 8
+global d2mParU1 ulong 1
+global d2mParU2 ulong 1
+
+fn d2mPr s view uchar * to void
+w = write 1 s 0 len s
+end
+
+fn d2mPrU x ulong to void
+b = new uchar 24 0
+p = ulong 24
+v = x
+while true bound 24
+p = sub p 1
+put b p uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+w = write 1 b p sub 24 p
+end
+
+fn d2mArgEq a view uchar * n ulong lit view uchar * to bool
+if ne n len lit
+ret false
+end
+for i ulong n bound 64
+if ne get a i get lit i
+ret false
+end
+end
+ret true
+end
+
+fn d2mParseU a view uchar * n ulong to ulong
+v = ulong 0
+for i ulong n bound 20
+c = get a i
+if or lt c 48 gt c 57
+ret 0
+end
+v = add mul v 10 ulong sub c 48
+end
+ret v
+end
+
+fn d2mSetDefDir to void
+for i ulong len d2mDefDir bound 512
+put d2mDir i get d2mDefDir i
+end
+put d2mDirLen 0 len d2mDefDir
+end
+
+fn d2mParseOneArg ai ulong argc ulong a edit uchar * to ulong
+n = ulong argread ai a 0 60
+if d2mArgEq a n d2mFlagSpec
+put d2mUseSpec 0 1
+ret ai
+end
+if d2mArgEq a n d2mFlagDiag
+put d2mDiag 0 1
+ret ai
+end
+if d2mArgEq a n d2mFlagPar
+put d2mParity 0 1
+ret ai
+end
+if lt add ai 1 argc
+nx = add ai 1
+if d2mArgEq a n d2mFlagPort
+l2 = ulong argread nx a 0 60
+put d2mPort 0 d2mParseU a l2
+ret nx
+end
+if d2mArgEq a n d2mFlagDefK
+l2 = ulong argread nx a 0 60
+put d2mDefK 0 d2mParseU a l2
+ret nx
+end
+if d2mArgEq a n d2mFlagKv
+l2 = ulong argread nx a 0 60
+put d2mKvMax 0 d2mParseU a l2
+ret nx
+end
+if d2mArgEq a n d2mFlagMaxR
+l2 = ulong argread nx a 0 60
+put d2mMaxReqs 0 d2mParseU a l2
+ret nx
+end
+if d2mArgEq a n d2mFlagDir
+dl = argread nx d2mDir 0 500
+if gt dl 0
+put d2mDirLen 0 ulong dl
+end
+ret nx
+end
+end
+ret ai
+end
+
+fn d2mParseArgs to void
+put d2mPort 0 18092
+put d2mDefK 0 0
+put d2mKvMax 0 D2G_MAX_SEQ
+put d2mUseSpec 0 0
+put d2mDiag 0 0
+put d2mParity 0 0
+put d2mMaxReqs 0 0
+d2mSetDefDir
+a = new uchar 64 0
+argc = ulong argcnt
+ai = ulong 1
+while lt ai argc bound 64
+ai = add d2mParseOneArg ai argc a 1
+end
+end
+
+fn d2mLoadTok to bool
+dl = get d2mDirLen 0
+p = new uchar 600 0
+for i ulong dl bound 512
+put p i get d2mDir i
+end
+for i ulong len d2mSufTok bound 64
+put p add dl i get d2mSufTok i
+end
+tot = add dl len d2mSufTok
+ret d2TokLoad part p 0 tot
+end
+
+fn d2mInitGpu to bool
+dl = get d2mDirLen 0
+p = new uchar 512 0
+for i ulong dl bound 512
+put p i get d2mDir i
+end
+if not d2GpuInit part p 0 dl
+d2mPr d2mGpuFail
+d2mPrU d2GpuLastErr
+d2mPr d2mNl
+ret false
+end
+d2GpuSetDiagWant get d2mDiag 0
+d2gaSetMaxCtx get d2mKvMax 0
+d2pcResetAll
+put d2hDefK 0 get d2mDefK 0
+d2mPr d2mGpuOk
+d2mPrU d2EngMaxCtx
+d2mPr d2mNl
+ret true
+end
+
+fn d2mSaveArm outT view uint * st view ulong 8 ng ulong us ulong useSpec bool to void
+if useSpec
+for i ulong ng bound 64
+put d2mParTSp i get outT i
+end
+for i ulong 8
+put d2mParS2 i get st i
+end
+put d2mParU2 0 us
+ret
+end
+for i ulong ng bound 64
+put d2mParTK4 i get outT i
+end
+for i ulong 8
+put d2mParS1 i get st i
+end
+put d2mParU1 0 us
+end
+
+fn d2mRunArm nTok ulong maxGen ulong useSpec bool to long
+pIds = new uint 256 0
+outT = new uint 64 0
+pf = new ulong 2 0
+run = new ulong 4 0
+st = new ulong 8 0
+for i ulong nTok bound 256
+put pIds i get d2mParPIds i
+end
+d2EngReset
+t0 = monons
+if not d2EngPrefill pIds nTok 4 pf
+ret -1
+end
+d2ssInitStats st
+put run 0 0
+put run 1 maxGen
+put run 2 4
+put run 3 0
+if useSpec
+put run 3 1
+end
+ng = d2ssDecodeLoop uint get pf 0 outT run st
+d2mSaveArm outT st ng div ulong sub monons t0 1000 useSpec
+ret long ng
+end
+
+fn d2mPrintTps n1 ulong n2 ulong to void
+k4Us = get d2mParU1 0
+spUs = get d2mParU2 0
+d2mPr d2mParK4Us
+d2mPrU k4Us
+d2mPr d2mParSpUs
+d2mPrU spUs
+k4Tps = ulong 0
+if gt k4Us 0
+k4Tps = div mul n1 100000000 k4Us
+end
+spTps = ulong 0
+if gt spUs 0
+spTps = div mul n2 100000000 spUs
+end
+d2mPr d2mParK4Tps
+d2mPrU k4Tps
+d2mPr d2mParSpTps
+d2mPrU spTps
+d2mPr d2mNl
+end
+
+fn d2mPrintParity match bool n1 ulong n2 ulong to void
+d2mPr d2mParHdr
+if match
+d2mPr d2mParOk
+else
+d2mPr d2mParFail
+end
+d2mPr d2mParToks
+d2mPrU n1
+d2mPr d2mParSteps
+d2mPrU get d2mParS2 0
+d2mPr d2mParAcc
+d2mPrU get d2mParS2 2
+d2mPr d2mParRb
+d2mPrU get d2mParS2 4
+d2mPrintTps n1 n2
+end
+
+fn d2mRunOneParity prompt view uchar * maxGen ulong to int
+pIds = new uint 256 0
+nTok = d2TokHookEncode prompt len prompt pIds
+if eq nTok 0
+ret 1
+end
+for i ulong nTok bound 256
+put d2mParPIds i get pIds i
+end
+n1 = d2mRunArm nTok maxGen false
+if lt n1 0
+ret 2
+end
+n2 = d2mRunArm nTok maxGen true
+if lt n2 0
+ret 3
+end
+match = eq n1 n2
+for i ulong ulong n1 bound 64
+if ne get d2mParTK4 i get d2mParTSp i
+match = false
+end
+end
+d2mPrintParity match ulong n1 ulong n2
+if or or eq get d2mParS1 7 D2SS_FIN_ERR eq get d2mParS2 7 D2SS_FIN_ERR or eq get d2mParS1 7 D2SS_FIN_ABORT eq get d2mParS2 7 D2SS_FIN_ABORT
+ret 5
+end
+if not match
+ret 4
+end
+ret 0
+end
+
+fn d2mServeLoop lfd int to int
+useSpec = ne get d2mUseSpec 0 0
+maxR = get d2mMaxReqs 0
+reqs = ulong 0
+while true bound 1000000
+if and gt maxR 0 ge reqs maxR
+break
+end
+cfd = accept lfd 0
+if lt cfd 0
+if eq cfd -4
+continue
+end
+break
+end
+d2nServeOne int cfd useSpec
+r = fclose int cfd
+reqs = add reqs 1
+end
+ret 0
+end
+
+fn main to int
+d2mPr d2mBanner
+d2mParseArgs
+if not d2mLoadTok
+d2mPr d2mTokFail
+ret 2
+end
+d2mPr d2mTokOk
+if not d2mInitGpu
+ret 3
+end
+if ne get d2mParity 0 0
+rc1 = d2mRunOneParity d2mP1 12
+rc2 = d2mRunOneParity d2mP2 12
+d2GpuClose
+if ne rc1 0
+ret rc1
+end
+ret rc2
+end
+lfd = d2nListen get d2mPort 0
+if lt lfd 0
+d2GpuClose
+ret 4
+end
+d2mPr d2mListenMsg
+d2mPrU get d2mPort 0
+d2mPr d2mNl
+rc = d2mServeLoop int lfd
+c = fclose int lfd
+d2GpuClose
+ret rc
+end

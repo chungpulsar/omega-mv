@@ -1,0 +1,248 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 self-speculative decode controller (k=1 draft -> k=4 verify accept/rollback).
+note Decoupled behind the d2Eng* interface matching cpu_ref.om / gpu_run.om.
+note M6: checks d2EngCheckAbort between decode steps and returns D2SS_FIN_ABORT on client disconnect.
+
+const D2SS_FIN_PENDING ulong 0
+const D2SS_FIN_EOS ulong 1
+const D2SS_FIN_LIMIT ulong 2
+const D2SS_FIN_ERR ulong 3
+const D2SS_FIN_ABORT ulong 4
+
+note ssStats[8]: 0=steps, 1=drafted, 2=accepted_drafts, 3=emitted, 4=rollbacks, 5=direct_steps, 6=replays, 7=finish
+note ssRun[4]:   0=outCnt, 1=maxGen, 2=kLoops, 3=draftM_or_useSpec
+
+global d2ssVIn uint 17
+global d2ssVTop uint 17
+global d2ssTmp uint 17
+global d2ssDraft uint 16
+global d2ssMeta ulong 2
+
+fn d2ssInitStats st edit ulong 8 to void
+for i ulong 8
+put st i 0
+end
+end
+
+fn d2ssRunDirectStep curTok uint outToks edit uint * run edit ulong 4 st edit ulong 8 to bool
+put d2ssVIn 0 curTok
+vInL = new uint 1 0
+vOutL = new uint 1 0
+put vInL 0 curTok
+if not d2EngVerifyBatch vInL 1 get run 2 vOutL
+put st 7 D2SS_FIN_ERR
+ret false
+end
+put st 5 add get st 5 1
+nextTok = get vOutL 0
+if d2IsStopTok ulong nextTok
+put st 7 D2SS_FIN_EOS
+ret true
+end
+cnt = get run 0
+if ge cnt get run 1
+put st 7 D2SS_FIN_LIMIT
+ret true
+end
+if lt cnt len outToks
+put outToks cnt nextTok
+end
+put run 0 add cnt 1
+put st 3 add get st 3 1
+ret true
+end
+
+fn d2ssDraftLoop curTok uint m ulong to ulong
+dMeta = new ulong 2 0
+draftOk = ulong 0
+prev = curTok
+for d ulong m bound 16
+if not d2EngDraftStep prev 1 dMeta
+break
+end
+dt = uint get dMeta 0
+if ge ulong dt d2EngVocab
+break
+end
+put d2ssDraft d dt
+prev = dt
+draftOk = add draftOk 1
+if d2IsStopTok ulong dt
+break
+end
+end
+ret draftOk
+end
+
+fn d2ssClampM pos ulong mReq ulong to ulong
+maxCtx = d2EngMaxCtx
+maxBat = d2EngMaxBatch
+if ge add pos 1 maxCtx
+ret 0
+end
+m = mReq
+if gt add m 1 maxBat
+m = sub maxBat 1
+end
+if gt add add pos m 1 maxCtx
+m = sub sub maxCtx pos 1
+end
+ret m
+end
+
+fn d2ssReplayPrefix acc ulong st edit ulong 8 to bool
+vLoc = new uint 17 0
+tLoc = new uint 17 0
+for j ulong acc bound 17
+put vLoc j get d2ssVIn j
+end
+if not d2EngRestoreSnapshot 0
+put st 7 D2SS_FIN_ERR
+ret false
+end
+if not d2EngVerifyBatch vLoc acc 4 tLoc
+put st 7 D2SS_FIN_ERR
+ret false
+end
+put st 6 add get st 6 1
+ret true
+end
+
+fn d2ssCommitAcc acc ulong outToks edit uint * run edit ulong 4 st edit ulong 8 to void
+cnt = get run 0
+cap = get run 1
+for k ulong acc bound 17
+if ge cnt cap
+put st 7 D2SS_FIN_LIMIT
+put run 0 cnt
+ret
+end
+tk = get d2ssVTop k
+if d2IsStopTok ulong tk
+put st 7 D2SS_FIN_EOS
+put run 0 cnt
+ret
+end
+if lt cnt len outToks
+put outToks cnt tk
+end
+cnt = add cnt 1
+put st 3 add get st 3 1
+end
+put run 0 cnt
+end
+
+fn d2ssVerifyOnce curTok uint draftOk ulong st edit ulong 8 to ulong
+vLen = add draftOk 1
+vLoc = new uint 17 0
+tLoc = new uint 17 0
+put d2ssVIn 0 curTok
+put vLoc 0 curTok
+for j ulong draftOk bound 16
+put d2ssVIn add j 1 get d2ssDraft j
+put vLoc add j 1 get d2ssDraft j
+end
+if not d2EngVerifyBatch vLoc vLen 4 tLoc
+put st 7 D2SS_FIN_ERR
+ret 0
+end
+for j ulong vLen bound 17
+put d2ssVTop j get tLoc j
+end
+put st 0 add get st 0 1
+put st 1 add get st 1 draftOk
+acc = ulong 1
+for j ulong draftOk bound 16
+if eq get d2ssVTop j get d2ssDraft j
+acc = add acc 1
+else
+break
+end
+end
+put st 2 add get st 2 sub acc 1
+ret acc
+end
+
+fn d2ssOneStep curTok uint outToks edit uint * run edit ulong 4 st edit ulong 8 to bool
+pos = d2EngSeqPos
+if ge add pos 1 d2EngMaxCtx
+put st 7 D2SS_FIN_LIMIT
+ret true
+end
+m = d2ssClampM pos get run 3
+if eq m 0
+ret d2ssRunDirectStep curTok outToks run st
+end
+if not d2EngSaveSnapshot 0
+ret d2ssRunDirectStep curTok outToks run st
+end
+draftOk = d2ssDraftLoop curTok m
+if not d2EngRestoreSnapshot 0
+put st 7 D2SS_FIN_ERR
+ret false
+end
+if eq draftOk 0
+ret d2ssRunDirectStep curTok outToks run st
+end
+acc = d2ssVerifyOnce curTok draftOk st
+if eq acc 0
+ret false
+end
+if lt acc add draftOk 1
+put st 4 add get st 4 1
+if not d2EngRollbackTo add pos acc
+if not d2ssReplayPrefix acc st
+ret false
+end
+end
+end
+d2ssCommitAcc acc outToks run st
+ret true
+end
+
+note run[0..3] input: run[1]=maxGen, run[2]=kLoops, run[3]=1 if useSpec else 0.
+fn d2ssDecodeLoop firstTok uint outToks edit uint * run edit ulong 4 st edit ulong 8 to ulong
+if eq get run 1 0
+put st 7 D2SS_FIN_LIMIT
+ret 0
+end
+if d2IsStopTok ulong firstTok
+put st 7 D2SS_FIN_EOS
+ret 0
+end
+if ge ulong firstTok d2EngVocab
+put st 7 D2SS_FIN_ERR
+ret 0
+end
+useSpec = and ne get run 3 0 eq get run 2 4
+put run 3 4
+put st 7 D2SS_FIN_PENDING
+put outToks 0 firstTok
+put run 0 1
+put st 3 1
+curTok = firstTok
+while and lt get run 0 get run 1 eq get st 7 D2SS_FIN_PENDING bound 32768
+if d2EngCheckAbort
+put st 7 D2SS_FIN_ABORT
+ret get run 0
+end
+ok = false
+if useSpec
+ok = d2ssOneStep curTok outToks run st
+else
+ok = d2ssRunDirectStep curTok outToks run st
+end
+if not ok
+put st 7 D2SS_FIN_ERR
+ret get run 0
+end
+if gt get run 0 0
+curTok = get outToks sub get run 0 1
+end
+end
+if eq get st 7 D2SS_FIN_PENDING
+put st 7 D2SS_FIN_LIMIT
+end
+ret get run 0
+end

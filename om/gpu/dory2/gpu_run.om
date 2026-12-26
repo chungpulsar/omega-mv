@@ -1,0 +1,1786 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 Blackwell GB10 SM121 GPU runner for Dory 2.0 4B NVFP4.
+note Composes after:
+note   spec.om, safetensors.om, tokenizer.om, cpu_ref.om,
+note   gpu/nvidia/native/nvrm/context.om,
+note   gpu/nvidia/native/blackwell/vector.om,
+note   gpu/nvidia/native/blackwell/launch.om,
+note   gpu/nvidia/native/blackwell/batch.om,
+note   om/encoder/bw_enc_sm121.om,
+note   gpu/tile/dory2_ir.om,
+note   om/gpu/dory2/emit_sm121.om,
+note   om/gpu/dory2/gpu_weights.om
+note
+note Public API for M3 serving (dory2-serve):
+note   d2GpuInit(dir view uchar *) -> bool
+note   d2GpuClose() -> void
+note   d2GpuReset() -> bool
+note   d2GpuGetPos() -> ulong
+note   d2GpuSetPos(pos ulong) -> bool
+note   d2GpuSnapshotCaches(slot ulong) -> bool
+note   d2GpuRestoreCaches(slot ulong) -> bool
+note   d2GpuForwardToken(tokId uint, kLoops ulong, needLogits bool) -> bool
+note   d2GpuForwardPrompt(ids view uint *, count ulong, kLoops ulong, needLogits bool) -> bool
+note   d2GpuArgmax() -> uint
+note   d2GpuReadDiag(idx ulong) -> f64
+note   d2GpuReadTopId(k ulong) -> uint
+note   d2GpuReadTopLogit(k ulong) -> f32
+note   d2GpuLastErr() -> ulong
+note   d2GpuReemitKernels() -> bool
+note   d2GpuSetMutate(mutId ulong, val uchar) -> void
+
+const D2G_PREFILL_BT ulong 128
+const D2G_PKT_CAP ulong 8388608
+const D2G_IN_BYTES ulong 2097152
+const D2G_WORK_BYTES ulong 65011712
+const D2G_GDPS_FLOATS ulong 11010048
+const D2G_GDPC_FLOATS ulong 1892352
+const D2G_KV_FLOATS ulong 1006632960
+
+note Activation float offsets inside d2MWork (BT=128, every offset multiple of 64 floats = 256 B)
+const D2O_H ulong 0
+const D2O_INH ulong 393216
+const D2O_ST ulong 786432
+const D2O_LIN ulong 1179648
+const D2O_NORM ulong 1572864
+const D2O_MOD ulong 1966080
+const D2O_MIX ulong 2359296
+const D2O_MLP ulong 2752512
+const D2O_Q ulong 4325376
+const D2O_K ulong 4718592
+const D2O_V ulong 4849664
+const D2O_Z ulong 4980736
+const D2O_QKV ulong 5373952
+const D2O_QKV_K ulong 5383168
+const D2O_QKV_Q ulong 5384704
+const D2O_COUT ulong 6815744
+const D2O_B ulong 8257536
+const D2O_A ulong 8294400
+const D2O_CORE ulong 8306688
+const D2O_ADAPT ulong 8699904
+const D2O_LOGITS ulong 8732672
+
+note 2-slice BF16 HMMA scratch (BT=128, max K=12288 -> 786432 u32s = 3 MiB each)
+const D2O_XHI ulong 8888320
+const D2O_XLO ulong 9674752
+
+note Static table float offsets inside d2MWork (multiple of 64 floats = 256 B)
+const D2O_ENORM ulong 10461184
+const D2O_BALPHA ulong 10464256
+const D2O_NORMF ulong 10467328
+const D2O_CSCAL ulong 10470400
+const D2O_CSHFT ulong 12104704
+const D2O_CGATE ulong 13739008
+const D2O_CAGAT ulong 15373312
+const D2O_SES ulong 15509504
+const D2O_SEB ulong 15552512
+const D2O_SIM ulong 15595520
+const D2O_SEG ulong 15638528
+
+global d2GReady uchar 1
+global d2GErr ulong 1
+global d2GPos ulong 1
+global d2GMaxSeq ulong 1
+global d2GWantDiag uchar 1
+global d2GDirty uchar 1
+global d2GMutWs2 uchar 1
+global d2GMutLoop uchar 1
+
+global d2MCode long 1
+global d2MLut long 1
+global d2MWork long 1
+global d2MIn long 1
+global d2MPkt long 1
+global d2MKvK long 1
+global d2MKvV long 1
+global d2MGdpS long 1
+global d2MGdpConv long 1
+global d2MSnapS long 2
+global d2MSnapC long 2
+
+global d2GCodePos ulong 1
+global d2GCodeFail uint 1
+global d2GKEntry ulong 29
+global d2GBind uint 32
+global d2GBindN ulong 1
+global d2GPktPos ulong 1
+global d2GFirstPkt uchar 1
+global d2GPktLaunches ulong 1
+global d2GSBaseTmp ulong 1
+global d2GCoreTmp ulong 1
+global d2GBTmpYStride ulong 1
+global d2GBTmpT ulong 1
+
+global d2GDiag f64 8
+global d2GTopIds uint 5
+global d2GTopLogits f32 5
+global d2GLogits f32 131072
+global d2GTmpVec f32 3072
+global d2GZeroBuf uchar 65536
+
+fn d2EmitWord w view ulong 4 to void
+pos = get d2GCodePos 0
+b = new uchar 16 0
+if gt get d2MCode 0 0
+for i ulong 16
+put b i uchar and shr get w div i 4 mul rem i 4 8 255
+end
+if ne mapwrite get d2MCode 0 pos b 0 16 16
+put d2GCodeFail 0 1
+end
+end
+put d2GCodePos 0 add pos 16
+end
+
+fn d2GSetErr code ulong to bool
+put d2GErr 0 code
+ret false
+end
+
+fn d2GpuLastErr to ulong
+ret get d2GErr 0
+end
+
+fn d2GpuGetPos to ulong
+ret get d2GPos 0
+end
+
+fn d2GpuGetMaxSeq to ulong
+ms = get d2GMaxSeq 0
+if eq ms 0
+ret D2G_MAX_SEQ
+end
+ret ms
+end
+
+fn d2GpuSetMaxSeq maxSeq ulong to bool
+if or eq maxSeq 0 gt maxSeq D2G_MAX_SEQ
+ret d2GSetErr 29
+end
+put d2GMaxSeq 0 maxSeq
+ret true
+end
+
+fn d2GpuSetPos pos ulong to bool
+if ge pos d2GpuGetMaxSeq
+ret d2GSetErr 29
+end
+put d2GPos 0 pos
+ret true
+end
+
+fn d2GpuArgmax to uint
+ret get d2GTopIds 0
+end
+
+fn d2GpuReadDiag idx ulong to f64
+if ge idx 8
+ret 0.0f64
+end
+ret get d2GDiag idx
+end
+
+fn d2GpuReadTopId k ulong to uint
+if ge k 5
+ret 0
+end
+ret get d2GTopIds k
+end
+
+fn d2GpuReadTopLogit k ulong to f32
+if ge k 5
+ret 0.0f32
+end
+ret get d2GTopLogits k
+end
+
+fn d2GpuSetDiagWant v uchar to void
+put d2GWantDiag 0 v
+end
+
+fn d2GpuSetMutate mutId ulong val uchar to void
+if eq mutId 1
+put d2fMutNibble 0 val
+end
+if eq mutId 2
+put d2fMutGdpScale 0 val
+end
+if eq mutId 3
+put d2GMutWs2 0 val
+end
+if eq mutId 6
+put d2fMutPrefillPos 0 val
+end
+if eq mutId 7
+put d2fMutPrefillYStride 0 val
+end
+if eq mutId 4
+put d2GMutLoop 0 val
+end
+if eq mutId 5
+put d2fMutWarHaz 0 val
+end
+end
+
+fn d2GVa offF32 ulong to ulong
+ret add mapaddr get d2MWork 0 mul offF32 4
+end
+
+fn d2GArg u uint to void
+i = get d2GBindN 0
+put d2GBind i u
+put d2GBindN 0 add i 1
+end
+
+fn d2GPtr va ulong to void
+d2GArg gblo va
+d2GArg gbhi va
+end
+
+fn d2GZeroMap m long nBytes ulong to bool
+done = ulong 0
+while lt done nBytes bound 4096
+ch = sub nBytes done
+if gt ch 65536
+ch = ulong 65536
+end
+wr = mapwrite m done d2GZeroBuf 0 ch
+if ne wr long ch
+ret false
+end
+done = add done ch
+end
+ret true
+end
+
+fn d2GReadF32FromMap m long byteOff ulong dst edit f32 * count ulong to bool
+done = ulong 0
+while lt done count bound 256
+ch = sub count done
+if gt ch 262144
+ch = ulong 262144
+end
+nb = mul ch 4
+rd = mapread m add byteOff mul done 4 d2IoBuf 0 nb
+if ne rd long nb
+ret false
+end
+for i ulong ch bound 262144
+put dst add done i d2ReadF32Le d2IoBuf mul i 4
+end
+done = add done ch
+end
+ret true
+end
+
+fn d2GReadTmpVec m long byteOff ulong count ulong to bool
+if gt count 3072
+ret false
+end
+nb = mul count 4
+rd = mapread m byteOff d2IoBuf 0 nb
+if ne rd long nb
+ret false
+end
+for i ulong count bound 3072
+put d2GTmpVec i d2ReadF32Le d2IoBuf mul i 4
+end
+ret true
+end
+
+fn d2GReadLogitsGpu to bool
+done = ulong 0
+while lt done D2_VOCAB bound 16
+ch = sub D2_VOCAB done
+if gt ch 131072
+ch = ulong 131072
+end
+nb = mul ch 4
+rd = mapread get d2MWork 0 add mul D2O_LOGITS 4 mul done 4 d2IoBuf 0 nb
+if ne rd long nb
+ret false
+end
+for i ulong ch bound 131072
+put d2GLogits add done i d2ReadF32Le d2IoBuf mul i 4
+end
+done = add done ch
+end
+ret true
+end
+
+fn d2GVecL2Gpu offF32 ulong n ulong to f64
+if not d2GReadTmpVec get d2MWork 0 mul offF32 4 n
+ret -1.0f64
+end
+ss = 0.0f64
+for i ulong n bound 3072
+v = f64 get d2GTmpVec i
+ss = add ss mul v v
+end
+ret fsqrt ss
+end
+
+fn d2GVecSumGpu offF32 ulong n ulong to f64
+if not d2GReadTmpVec get d2MWork 0 mul offF32 4 n
+ret -1.0e30f64
+end
+ss = 0.0f64
+for i ulong n bound 3072
+ss = add ss f64 get d2GTmpVec i
+end
+ret ss
+end
+
+fn d2GWaitFast timeoutNs ulong to bool
+t0 = monons
+while lt ulong sub monons t0 timeoutNs bound 10000000
+if eq mapget get gbmem 3 16 4 1179010630
+put nvret 0 get nvput 0
+ret true
+end
+r = sleepns long 5000
+end
+ret false
+end
+
+fn d2GPktBegin to void
+put d2GPktPos 0 0
+put d2GFirstPkt 0 1
+put d2GPktLaunches 0 0
+end
+
+fn d2GPktFlush to bool
+if eq get d2GPktLaunches 0 0
+put d2GPktPos 0 0
+put d2GFirstPkt 0 1
+ret true
+end
+put gbused 0 0
+gbflush
+mark = mapaddr get gbmem 3
+gbrel mark 1145324612
+gbflush
+gbrel add mark 16 1179010630
+tn = get gbused 0
+tp = get d2GPktPos 0
+if gt add tp tn D2G_PKT_CAP
+ret d2GSetErr 21
+end
+wr = mapwrite get d2MPkt 0 tp gbcmd 0 tn
+if ne wr long tn
+ret d2GSetErr 22
+end
+tot = add tp tn
+r = mapset get gbmem 2 8192 4 0
+r = mapset get gbmem 3 0 4 0
+r = mapset get gbmem 3 16 4 0
+if not nvsend get d2MPkt 0 0 uint div tot 4
+ret d2GSetErr 23
+end
+if not d2GWaitFast 30000000000
+ret d2GSetErr 24
+end
+if ne mapget get gbmem 3 0 4 1145324612
+ret d2GSetErr 25
+end
+if ne mapget get gbmem 2 8192 4 6
+ret d2GSetErr 26
+end
+put d2GPktPos 0 0
+put d2GFirstPkt 0 1
+put d2GPktLaunches 0 0
+ret true
+end
+
+fn d2GRecEmit cb ulong words ulong to bool
+put gbused 0 0
+if ne get d2GFirstPkt 0 0
+gbsetup
+if ne get d2GDirty 0 0
+gbmth 0 40 4
+gbemit 0
+gbemit 0
+gbemit 0
+gbemit 2281701376
+put d2GDirty 0 0
+end
+gbdma cb 224
+for j ulong 224
+gbemit get gbcb j
+end
+put d2GFirstPkt 0 0
+else
+gbdma add cb 848 11
+for j ulong 11
+gbemit get gbcb add 212 j
+end
+end
+gbdma add cb 896 uint words
+for j ulong words
+gbemit get d2GBind j
+end
+q = mapaddr get gbmem 2
+gbinline q false
+gbdma add q 8192 1
+gbemit 1
+gbinline add q 4096 true
+gbrel add mapaddr get gbmem 3 32 6
+put d2GBindN 0 0
+n = get gbused 0
+pos = get d2GPktPos 0
+if gt add pos n D2G_PKT_CAP
+ret d2GSetErr 20
+end
+wr = mapwrite get d2MPkt 0 pos gbcmd 0 n
+if ne wr long n
+ret d2GSetErr 22
+end
+put d2GPktPos 0 add pos n
+put d2GPktLaunches 0 add get d2GPktLaunches 0 1
+ret true
+end
+
+fn d2GRec id ulong gx uint gy uint gz uint bx uint to bool
+if gt add get d2GPktPos 0 4096 D2G_PKT_CAP
+if not d2GPktFlush
+ret false
+end
+end
+gbqmd 1
+a = add mapaddr get d2MCode 0 get d2GKEntry id
+put gbq1 32 gblo shr a 4
+put gbq1 33 or uint and shr a 36 2097151 20971520
+put gbq1 59 gblo shr a 8
+put gbq1 34 or uint 65536 bx
+put gbq1 35 or uint 131073 shl uint 64 8
+sm = ulong get d2KSmem id
+s7 = ulong 8
+if ne sm 0
+s7 = div add sm 127 128
+end
+put gbq1 36 uint or 78923776 s7
+put gbq1 37 0
+put gbq1 39 gx
+put gbq1 40 gy
+put gbq1 41 gz
+put gbcb 216 bx
+put gbcb 220 gx
+put gbcb 221 gy
+put gbcb 222 gz
+cb = mapaddr get gbmem 1
+words = get d2GBindN 0
+endva = add cb add 896 mul words 4
+put gbcb 212 gbhi endva
+put gbcb 213 gblo endva
+ret d2GRecEmit cb words
+end
+
+fn d2GEmitAllKernels to bool
+put d2GCodePos 0 0
+for s ulong D2_NUM_KERNELS
+p = d2GAlign256 get d2GCodePos 0
+put d2GKEntry s p
+put d2GCodePos 0 p
+if not d2fKernel s
+ret false
+end
+end
+ret eq get d2GCodeFail 0 0
+end
+
+fn d2GpuReemitKernels to bool
+if le get d2MCode 0 0
+ret d2GSetErr 10
+end
+put d2GCodeFail 0 0
+if not d2GEmitAllKernels
+ret d2GSetErr 11
+end
+put d2GDirty 0 1
+ret true
+end
+
+fn d2GWriteLut to bool
+m = get d2MLut 0
+for i ulong 256
+bits = bitcast uint get d2Fp8Lut i
+r = mapset m mul i 4 4 ulong bits
+end
+for j ulong 16
+bits = bitcast uint get d2Fp4Lut j
+r = mapset m add 1024 mul j 4 4 ulong bits
+end
+ret true
+end
+
+fn d2GUpRange m long baseOff ulong done ulong ch ulong to bool
+cb = mul ch 4
+wr = mapwrite m add baseOff mul done 4 d2IoBuf 0 cb
+ret eq wr long cb
+end
+
+fn d2GUpCondOne m long baseOff ulong kind ulong n ulong to bool
+done = ulong 0
+while lt done n bound 256
+ch = sub n done
+if gt ch 262144
+ch = ulong 262144
+end
+for i ulong ch bound 262144
+idx = add done i
+fv = f32 0.0f32
+if eq kind 0
+fv = get d2EntryNorm idx
+end
+if eq kind 1
+fv = get d2BaseAlpha idx
+end
+if eq kind 2
+fv = get d2NormF idx
+end
+if eq kind 3
+fv = get d2CondScale idx
+end
+if eq kind 4
+fv = get d2CondShift idx
+end
+if eq kind 5
+fv = get d2CondGate idx
+end
+if eq kind 6
+fv = get d2CondAgate idx
+end
+if eq kind 7
+fv = get d2SeamES idx
+end
+if eq kind 8
+fv = get d2SeamEB idx
+end
+if eq kind 9
+fv = get d2SeamIM idx
+end
+if eq kind 10
+fv = get d2SeamEG idx
+end
+bits = bitcast uint fv
+bp = mul i 4
+put d2IoBuf bp uchar and bits 255
+put d2IoBuf add bp 1 uchar and shr bits 8 255
+put d2IoBuf add bp 2 uchar and shr bits 16 255
+put d2IoBuf add bp 3 uchar and shr bits 24 255
+end
+if not d2GUpRange m baseOff done ch
+ret false
+end
+done = add done ch
+end
+ret true
+end
+
+fn d2GUploadStaticTables to bool
+m = get d2MWork 0
+if not d2GUpCondOne m mul D2O_ENORM 4 0 D2_HIDDEN
+ret false
+end
+if not d2GUpCondOne m mul D2O_BALPHA 4 1 D2_HIDDEN
+ret false
+end
+if not d2GUpCondOne m mul D2O_NORMF 4 2 D2_HIDDEN
+ret false
+end
+if not d2GUpCondOne m mul D2O_CSCAL 4 3 1634304
+ret false
+end
+if not d2GUpCondOne m mul D2O_CSHFT 4 4 1634304
+ret false
+end
+if not d2GUpCondOne m mul D2O_CGATE 4 5 1634304
+ret false
+end
+if not d2GUpCondOne m mul D2O_CAGAT 4 6 136192
+ret false
+end
+if not d2GUpCondOne m mul D2O_SES 4 7 43008
+ret false
+end
+if not d2GUpCondOne m mul D2O_SEB 4 8 43008
+ret false
+end
+if not d2GUpCondOne m mul D2O_SIM 4 9 43008
+ret false
+end
+ret d2GUpCondOne m mul D2O_SEG 4 10 43008
+end
+
+fn d2GZeroGpu dstVa ulong nFloats ulong to bool
+done = ulong 0
+while lt done nFloats bound 128
+ch = sub nFloats done
+if gt ch 16777216
+ch = ulong 16777216
+end
+if not d2GCopy 0 add dstVa mul done 4 ch
+ret false
+end
+done = add done ch
+end
+ret true
+end
+
+fn d2GpuReset to bool
+if eq get d2GReady 0 0
+ret d2GSetErr 1
+end
+d2GPktBegin
+if not d2GZeroGpu mapaddr get d2MGdpS 0 D2G_GDPS_FLOATS
+ret d2GSetErr 14
+end
+if not d2GZeroGpu mapaddr get d2MGdpConv 0 D2G_GDPC_FLOATS
+ret d2GSetErr 15
+end
+if not d2GZeroGpu mapaddr get d2MKvK 0 D2G_KV_FLOATS
+ret d2GSetErr 16
+end
+if not d2GZeroGpu mapaddr get d2MKvV 0 D2G_KV_FLOATS
+ret d2GSetErr 17
+end
+if not d2GPktFlush
+ret false
+end
+put d2GPos 0 0
+ret true
+end
+
+fn d2GpuInit dir view uchar * to bool
+put d2GErr 0 0
+put d2GReady 0 0
+put d2GMutWs2 0 0
+put d2GMutLoop 0 0
+put d2fMutNibble 0 0
+put d2fMutGdpScale 0 0
+put d2fMutWarHaz 0 0
+put d2fMutPrefillPos 0 0
+put d2fMutPrefillYStride 0 0
+put d2GMaxSeq 0 D2G_MAX_SEQ
+put d2GWantDiag 0 1
+put d2MSnapS 0 -1
+put d2MSnapS 1 -1
+put d2MSnapC 0 -1
+put d2MSnapC 1 -1
+d2InitLuts
+d2InitArch false
+d2InitKernelMeta
+if not d2StOpen dir
+ret d2GSetErr 2
+end
+if not d2BuildLoopTables
+d2StClose
+ret d2GSetErr 3
+end
+if not d2GMemHeadroomOk 14680064
+d2StClose
+ret d2GSetErr 4
+end
+if not gbopen 1
+d2StClose
+ret d2GSetErr 5
+end
+pm = nvalloc D2G_PKT_CAP false
+if le pm 0
+rc = nvmclose
+d2StClose
+ret d2GSetErr 6
+end
+put d2MPkt 0 pm
+put d2MCode 0 0
+if not d2GEmitAllKernels
+rc = nvmclose
+d2StClose
+ret d2GSetErr 7
+end
+csz = mul div add get d2GCodePos 0 4095 4096 4096
+cm = nvalloc csz false
+if le cm 0
+rc = nvmclose
+d2StClose
+ret d2GSetErr 8
+end
+put d2MCode 0 cm
+put d2GCodeFail 0 0
+if not d2GEmitAllKernels
+rc = nvmclose
+d2StClose
+ret d2GSetErr 9
+end
+put d2GDirty 0 1
+lm = nvalloc 4096 true
+if le lm 0
+rc = nvmclose
+d2StClose
+ret d2GSetErr 12
+end
+put d2MLut 0 lm
+okL = d2GWriteLut
+wm = nvalloc D2G_WORK_BYTES true
+inm = nvalloc D2G_IN_BYTES false
+if or le wm 0 le inm 0
+rc = nvmclose
+d2StClose
+ret d2GSetErr 13
+end
+put d2MWork 0 wm
+put d2MIn 0 inm
+if not d2GUploadStaticTables
+rc = nvmclose
+d2StClose
+ret d2GSetErr 18
+end
+sM = nvalloc mul D2G_GDPS_FLOATS 4 true
+cM = nvalloc mul D2G_GDPC_FLOATS 4 true
+kM = nvalloc mul D2G_KV_FLOATS 4 true
+vM = nvalloc mul D2G_KV_FLOATS 4 true
+if or le sM 0 or le cM 0 or le kM 0 le vM 0
+rc = nvmclose
+d2StClose
+ret d2GSetErr 19
+end
+put d2MGdpS 0 sM
+put d2MGdpConv 0 cM
+put d2MKvK 0 kM
+put d2MKvV 0 vM
+if not d2GLoadAllWeights
+rc = nvmclose
+d2StClose
+ret d2GSetErr 27
+end
+put d2GReady 0 1
+if not d2GpuReset
+ret false
+end
+d2GPktBegin
+ret true
+end
+
+fn d2GpuClose to void
+if ne get d2GReady 0 0
+rc = nvmclose
+put d2GReady 0 0
+end
+d2StClose
+put d2MCode 0 0
+end
+
+note Kernel dispatch helpers
+fn d2GLinSlot slot ulong xVa ulong yVa ulong to bool
+kind = get d2GMatKind slot
+wVa = get d2GMatWVa slot
+sVa = get d2GMatSVa slot
+bVa = get d2GMatBVa slot
+k = get d2GMatK slot
+n = get d2GMatN slot
+gx = div add n 15 16
+put d2GBindN 0 0
+if eq kind D2G_K_NVFP4
+ws2 = get d2GMatWs2 slot
+if ne get d2GMutWs2 0 0
+ws2 = f32 0.0f32
+end
+d2GPtr xVa
+d2GPtr wVa
+d2GPtr sVa
+d2GPtr mapaddr get d2MLut 0
+d2GPtr yVa
+d2GPtr bVa
+d2GArg k
+d2GArg n
+d2GArg bitcast uint ws2
+ret d2GRec 0 gx 1 1 256
+end
+if eq kind D2G_K_MXFP8
+d2GPtr xVa
+d2GPtr wVa
+d2GPtr sVa
+d2GPtr mapaddr get d2MLut 0
+d2GPtr yVa
+d2GPtr bVa
+d2GArg k
+d2GArg n
+ret d2GRec 1 gx 1 1 256
+end
+if eq kind D2G_K_BF16
+d2GPtr xVa
+d2GPtr wVa
+d2GPtr yVa
+d2GPtr bVa
+d2GArg k
+d2GArg n
+ret d2GRec 2 gx 1 1 256
+end
+ret d2GSetErr 28
+end
+
+fn d2GCopy srcVa ulong dstVa ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr srcVa
+d2GPtr dstVa
+d2GArg uint n
+ret d2GRec 14 uint div add n 255 256 1 1 256
+end
+
+fn d2GRms xVa ulong wVa ulong yVa ulong d ulong to bool
+put d2GBindN 0 0
+d2GPtr xVa
+d2GPtr wVa
+d2GPtr yVa
+d2GArg uint d
+ret d2GRec 3 1 1 1 256
+end
+
+fn d2GFilm xVa ulong scVa ulong shVa ulong yVa ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr xVa
+d2GPtr scVa
+d2GPtr shVa
+d2GPtr yVa
+d2GArg uint n
+ret d2GRec 4 uint div add n 255 256 1 1 256
+end
+
+fn d2GMul aVa ulong bVa ulong yVa ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr aVa
+d2GPtr bVa
+d2GPtr yVa
+d2GArg uint n
+ret d2GRec 5 uint div add n 255 256 1 1 256
+end
+
+fn d2GResAdd dstVa ulong aVa ulong bVa ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr dstVa
+d2GPtr aVa
+d2GPtr bVa
+d2GArg uint n
+ret d2GRec 6 uint div add n 255 256 1 1 256
+end
+
+fn d2GRelu2 xVa ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr xVa
+d2GArg uint n
+ret d2GRec 7 uint div add n 255 256 1 1 256
+end
+
+fn d2GStateExit stVa ulong xVa ulong uVa ulong alphaVa ulong egVa ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr stVa
+d2GPtr xVa
+d2GPtr uVa
+d2GPtr alphaVa
+d2GPtr egVa
+d2GArg uint n
+ret d2GRec 8 uint div add n 255 256 1 1 256
+end
+
+fn d2GKvStore kVa ulong vVa ulong kvKBase ulong kvVBase ulong pos ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr kVa
+d2GPtr vVa
+d2GPtr kvKBase
+d2GPtr kvVBase
+d2GArg uint pos
+d2GArg uint n
+ret d2GRec 9 uint div add n 255 256 1 1 256
+end
+
+fn d2GGqaAttn qVa ulong kvKBase ulong kvVBase ulong oVa ulong pos ulong to bool
+put d2GBindN 0 0
+d2GPtr qVa
+d2GPtr kvKBase
+d2GPtr kvVBase
+d2GPtr oVa
+d2GArg uint pos
+ret d2GRec 10 24 1 1 128
+end
+
+fn d2GGdpConv qkvVa ulong wVa ulong stBase ulong outVa ulong n ulong to bool
+put d2GBindN 0 0
+d2GPtr qkvVa
+d2GPtr wVa
+d2GPtr stBase
+d2GPtr outVa
+d2GArg uint n
+ret d2GRec 11 uint div add n 255 256 1 1 256
+end
+
+fn d2GGdpStep cOutVa ulong bVa ulong aVa ulong aLogVa ulong dtVa ulong to bool
+put d2GBindN 0 0
+d2GPtr cOutVa
+d2GPtr bVa
+d2GPtr aVa
+d2GPtr aLogVa
+d2GPtr dtVa
+d2GPtr get d2GSBaseTmp 0
+d2GPtr get d2GCoreTmp 0
+ret d2GRec 12 96 1 1 32
+end
+
+fn d2GGdpNorm coreVa ulong zVa ulong wVa ulong dstVa ulong to bool
+put d2GBindN 0 0
+d2GPtr coreVa
+d2GPtr zVa
+d2GPtr wVa
+d2GPtr dstVa
+ret d2GRec 13 8 1 1 128
+end
+
+fn d2GpuSnapshotCaches slot ulong to bool
+if or eq get d2GReady 0 0 ge slot 2
+ret false
+end
+if le get d2MSnapS slot 0
+sH = nvalloc mul D2G_GDPS_FLOATS 4 true
+cH = nvalloc mul D2G_GDPC_FLOATS 4 true
+if or le sH 0 le cH 0
+ret d2GSetErr 30
+end
+put d2MSnapS slot sH
+put d2MSnapC slot cH
+end
+d2GPktBegin
+if not d2GCopy mapaddr get d2MGdpS 0 mapaddr get d2MSnapS slot D2G_GDPS_FLOATS
+ret false
+end
+if not d2GCopy mapaddr get d2MGdpConv 0 mapaddr get d2MSnapC slot D2G_GDPC_FLOATS
+ret false
+end
+ret d2GPktFlush
+end
+
+fn d2GpuRestoreCaches slot ulong to bool
+if or eq get d2GReady 0 0 ge slot 2
+ret false
+end
+if le get d2MSnapS slot 0
+ret false
+end
+d2GPktBegin
+if not d2GCopy mapaddr get d2MSnapS slot mapaddr get d2MGdpS 0 D2G_GDPS_FLOATS
+ret false
+end
+if not d2GCopy mapaddr get d2MSnapC slot mapaddr get d2MGdpConv 0 D2G_GDPC_FLOATS
+ret false
+end
+ret d2GPktFlush
+end
+
+fn d2GRunLayer li ulong loop ulong row ulong condOn bool pos ulong to bool
+if not d2GRms d2GVa D2O_H get d2GLNormVa li d2GVa D2O_NORM D2_HIDDEN
+ret false
+end
+if condOn
+ci = sub li D2_N_IN
+cOff = mul add mul ci D2_COND_ROWS row D2_HIDDEN
+aOff = mul add mul ci D2_COND_ROWS row D2_ADAPT_RANK
+if not d2GFilm d2GVa D2O_NORM d2GVa add D2O_CSCAL cOff d2GVa add D2O_CSHFT cOff d2GVa D2O_MOD D2_HIDDEN
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_DOWN d2GVa D2O_MOD d2GVa D2O_ADAPT
+ret false
+end
+if not d2GMul d2GVa D2O_ADAPT d2GVa add D2O_CAGAT aOff d2GVa D2O_ADAPT D2_ADAPT_RANK
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_UP d2GVa D2O_ADAPT d2GVa D2O_MIX
+ret false
+end
+if not d2GResAdd d2GVa D2O_MOD d2GVa D2O_MIX 0 D2_HIDDEN
+ret false
+end
+else
+if not d2GCopy d2GVa D2O_NORM d2GVa D2O_MOD D2_HIDDEN
+ret false
+end
+end
+ltp = get d2LayerType li
+if eq ltp D2_TYPE_MLP
+if not d2GLinSlot d2GSlotLayer li D2G_MID_MLP_UP d2GVa D2O_MOD d2GVa D2O_MLP
+ret false
+end
+if not d2GRelu2 d2GVa D2O_MLP D2_INTER
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_MLP_DN d2GVa D2O_MLP d2GVa D2O_MIX
+ret false
+end
+else
+if eq ltp D2_TYPE_ATTN
+cIdx = d2AttnCacheIdx li loop
+kBase = add mapaddr get d2MKvK 0 mul mul mul cIdx D2G_MAX_SEQ D2_KV_DIM 4
+vBase = add mapaddr get d2MKvV 0 mul mul mul cIdx D2G_MAX_SEQ D2_KV_DIM 4
+if not d2GLinSlot d2GSlotLayer li D2G_MID_AQ d2GVa D2O_MOD d2GVa D2O_Q
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_AK d2GVa D2O_MOD d2GVa D2O_K
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_AV d2GVa D2O_MOD d2GVa D2O_V
+ret false
+end
+if not d2GKvStore d2GVa D2O_K d2GVa D2O_V kBase vBase pos D2_KV_DIM
+ret false
+end
+if not d2GGqaAttn d2GVa D2O_Q kBase vBase d2GVa D2O_CORE pos
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_AO d2GVa D2O_CORE d2GVa D2O_MIX
+ret false
+end
+else
+cIdx = d2GdpCacheIdx li loop
+sBase = add mapaddr get d2MGdpS 0 mul mul cIdx 196608 4
+csBase = add mapaddr get d2MGdpConv 0 mul mul cIdx 33792 4
+if not d2GLinSlot d2GSlotLayer li D2G_MID_GZ d2GVa D2O_MOD d2GVa D2O_Z
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_GV d2GVa D2O_MOD d2GVa D2O_QKV
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_GK d2GVa D2O_MOD d2GVa D2O_QKV_K
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_GQ d2GVa D2O_MOD d2GVa D2O_QKV_Q
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_GB d2GVa D2O_MOD d2GVa D2O_B
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_GA d2GVa D2O_MOD d2GVa D2O_A
+ret false
+end
+if not d2GGdpConv d2GVa D2O_QKV get d2GLGConvVa li csBase d2GVa D2O_COUT D2_GDP_CONV_DIM
+ret false
+end
+put d2GSBaseTmp 0 sBase
+put d2GCoreTmp 0 d2GVa D2O_CORE
+if not d2GGdpStep d2GVa D2O_COUT d2GVa D2O_B d2GVa D2O_A get d2GLGAlogVa li get d2GLGDtVa li
+ret false
+end
+if not d2GGdpNorm d2GVa D2O_CORE d2GVa D2O_Z get d2GLGNormVa li d2GVa D2O_NORM
+ret false
+end
+if not d2GLinSlot d2GSlotLayer li D2G_MID_GOUT d2GVa D2O_NORM d2GVa D2O_MIX
+ret false
+end
+end
+end
+if condOn
+ci = sub li D2_N_IN
+cOff = mul add mul ci D2_COND_ROWS row D2_HIDDEN
+ret d2GResAdd d2GVa D2O_H d2GVa D2O_MIX d2GVa add D2O_CGATE cOff D2_HIDDEN
+end
+ret d2GResAdd d2GVa D2O_H d2GVa D2O_MIX 0 D2_HIDDEN
+end
+
+fn d2GpuScanTop5 to bool
+if not d2GReadLogitsGpu
+ret d2GSetErr 27
+end
+for k ulong 5
+put d2GTopIds k 0
+put d2GTopLogits k -1.0e30f32
+end
+badL = ulong 0
+for vid ulong D2_VOCAB
+lv = get d2GLogits vid
+if not d2IsFiniteF32 lv
+badL = add badL 1
+end
+if gt lv get d2GTopLogits 4
+ins = ulong 4
+while gt ins 0 bound 8
+if gt lv get d2GTopLogits sub ins 1
+put d2GTopLogits ins get d2GTopLogits sub ins 1
+put d2GTopIds ins get d2GTopIds sub ins 1
+ins = sub ins 1
+else
+break
+end
+end
+put d2GTopLogits ins lv
+put d2GTopIds ins uint vid
+end
+end
+put d2GDiag 5 f64 get d2GTopLogits 0
+ret eq badL 0
+end
+
+fn d2GpuForwardToken tokId uint kLoops ulong needLogits bool to bool
+if eq get d2GReady 0 0
+ret d2GSetErr 1
+end
+if or eq kLoops 0 gt kLoops D2_MAX_LOOPS
+ret d2GSetErr 29
+end
+pos = get d2GPos 0
+if ge pos d2GpuGetMaxSeq
+ret d2GSetErr 29
+end
+if not d2LoadEmbedRowToLinY ulong tokId D2_HIDDEN
+ret d2GSetErr 29
+end
+if not d2GUploadLinYToHandle get d2MIn 0 0 D2_HIDDEN
+ret d2GSetErr 29
+end
+d2GPktBegin
+if not d2GCopy mapaddr get d2MIn 0 d2GVa D2O_H D2_HIDDEN
+ret false
+end
+for li ulong D2_N_IN
+if not d2GRunLayer li 0 0 false pos
+ret false
+end
+if and eq li 0 ne get d2GWantDiag 0 0
+if not d2GPktFlush
+ret false
+end
+put d2GDiag 4 d2GVecL2Gpu D2O_H D2_HIDDEN
+end
+end
+if not d2GCopy d2GVa D2O_H d2GVa D2O_INH D2_HIDDEN
+ret false
+end
+if not d2GCopy d2GVa D2O_H d2GVa D2O_ST D2_HIDDEN
+ret false
+end
+if ne get d2GWantDiag 0 0
+if not d2GPktFlush
+ret false
+end
+put d2GDiag 0 d2GVecL2Gpu D2O_INH D2_HIDDEN
+end
+for lp ulong kLoops bound 4
+row = d2LoopTableRow kLoops lp
+if ne get d2GMutLoop 0 0
+row = get d2ForceLoopRow 0
+end
+if not d2GCopy d2GVa D2O_ST d2GVa D2O_LIN D2_HIDDEN
+ret false
+end
+if not d2GResAdd d2GVa D2O_LIN d2GVa D2O_INH 0 D2_HIDDEN
+ret false
+end
+if eq lp 0
+if not d2GCopy d2GVa D2O_LIN d2GVa D2O_H D2_HIDDEN
+ret false
+end
+else
+sOff = mul row D2_HIDDEN
+if not d2GRms d2GVa D2O_LIN d2GVa D2O_ENORM d2GVa D2O_NORM D2_HIDDEN
+ret false
+end
+if not d2GFilm d2GVa D2O_NORM d2GVa add D2O_SES sOff d2GVa add D2O_SEB sOff d2GVa D2O_H D2_HIDDEN
+ret false
+end
+if not d2GResAdd d2GVa D2O_H d2GVa D2O_INH d2GVa add D2O_SIM sOff D2_HIDDEN
+ret false
+end
+end
+for r ulong D2_N_REC
+li = add D2_N_IN r
+if not d2GRunLayer li lp row true pos
+ret false
+end
+end
+if not d2GLinSlot D2G_MAT_STATE_PROJ d2GVa D2O_LIN d2GVa D2O_MIX
+ret false
+end
+sOff2 = mul row D2_HIDDEN
+if not d2GStateExit d2GVa D2O_ST d2GVa D2O_H d2GVa D2O_MIX d2GVa D2O_BALPHA d2GVa add D2O_SEG sOff2 D2_HIDDEN
+ret false
+end
+end
+if not d2GCopy d2GVa D2O_ST d2GVa D2O_H D2_HIDDEN
+ret false
+end
+if ne get d2GWantDiag 0 0
+if not d2GPktFlush
+ret false
+end
+put d2GDiag 1 d2GVecL2Gpu D2O_ST D2_HIDDEN
+end
+rOut = d2LoopTableRow kLoops kLoops
+if ne get d2GMutLoop 0 0
+rOut = get d2ForceLoopRow 0
+end
+for o ulong D2_N_OUT
+li = add add D2_N_IN D2_N_REC o
+if not d2GRunLayer li 0 rOut true pos
+ret false
+end
+end
+if not d2GRms d2GVa D2O_H d2GVa D2O_NORMF d2GVa D2O_NORM D2_HIDDEN
+ret false
+end
+if not d2GCopy d2GVa D2O_NORM d2GVa D2O_H D2_HIDDEN
+ret false
+end
+if needLogits
+if not d2GLinSlot D2G_MAT_LM_HEAD d2GVa D2O_H d2GVa D2O_LOGITS
+ret false
+end
+end
+if not d2GPktFlush
+ret false
+end
+put d2GPos 0 add pos 1
+if ne get d2GWantDiag 0 0
+put d2GDiag 2 d2GVecL2Gpu D2O_H D2_HIDDEN
+put d2GDiag 3 d2GVecSumGpu D2O_H D2_HIDDEN
+end
+if needLogits
+ret d2GpuScanTop5
+end
+ret true
+end
+
+
+note =========================================================================
+note M6a Batched Prefill Dispatch (BT <= 64, slots 15..27)
+note =========================================================================
+
+fn d2GPack2s xVa ulong elems ulong to bool
+nPairs = shr elems 1
+gx = uint div add nPairs 255 256
+put d2GBindN 0 0
+d2GPtr xVa
+d2GPtr d2GVa D2O_XHI
+d2GPtr d2GVa D2O_XLO
+d2GArg uint nPairs
+ret d2GRec 28 gx 1 1 256
+end
+
+fn d2GLinSlotB slot ulong xVa ulong yVa ulong tCount ulong yStride ulong to bool
+kind = get d2GMatKind slot
+k = get d2GMatK slot
+n = get d2GMatN slot
+if not d2GPack2s xVa mul tCount ulong k
+ret false
+end
+gx = uint div add tCount 31 32
+gy = uint div add n 63 64
+put d2GBindN 0 0
+if eq kind D2G_K_NVFP4
+ws2 = get d2GMatWs2 slot
+if ne get d2GMutWs2 0 0
+ws2 = f32 0.0f32
+end
+d2GPtr d2GVa D2O_XHI
+d2GPtr d2GVa D2O_XLO
+d2GPtr get d2GMatWVa slot
+d2GPtr get d2GMatSVa slot
+d2GPtr mapaddr get d2MLut 0
+d2GPtr yVa
+d2GPtr get d2GMatBVa slot
+d2GArg uint k
+d2GArg uint n
+d2GArg bitcast uint ws2
+d2GArg uint tCount
+d2GArg uint yStride
+ret d2GRec 15 gx gy 1 128
+end
+if eq kind D2G_K_MXFP8
+d2GPtr d2GVa D2O_XHI
+d2GPtr d2GVa D2O_XLO
+d2GPtr get d2GMatWVa slot
+d2GPtr get d2GMatSVa slot
+d2GPtr mapaddr get d2MLut 0
+d2GPtr yVa
+d2GPtr get d2GMatBVa slot
+d2GArg uint k
+d2GArg uint n
+d2GArg uint tCount
+d2GArg uint yStride
+ret d2GRec 16 gx gy 1 128
+end
+if eq kind D2G_K_BF16
+d2GPtr d2GVa D2O_XHI
+d2GPtr d2GVa D2O_XLO
+d2GPtr get d2GMatWVa slot
+d2GPtr yVa
+d2GPtr get d2GMatBVa slot
+d2GArg uint k
+d2GArg uint n
+d2GArg uint tCount
+d2GArg uint yStride
+ret d2GRec 17 gx gy 1 128
+end
+ret d2GSetErr 28
+end
+
+fn d2GLinSlotBReady slot ulong yVa ulong tCount ulong yStride ulong to bool
+kind = get d2GMatKind slot
+k = get d2GMatK slot
+n = get d2GMatN slot
+gx = uint div add tCount 31 32
+gy = uint div add n 63 64
+put d2GBindN 0 0
+if eq kind D2G_K_NVFP4
+ws2 = get d2GMatWs2 slot
+if ne get d2GMutWs2 0 0
+ws2 = f32 0.0f32
+end
+d2GPtr d2GVa D2O_XHI
+d2GPtr d2GVa D2O_XLO
+d2GPtr get d2GMatWVa slot
+d2GPtr get d2GMatSVa slot
+d2GPtr mapaddr get d2MLut 0
+d2GPtr yVa
+d2GPtr get d2GMatBVa slot
+d2GArg uint k
+d2GArg uint n
+d2GArg bitcast uint ws2
+d2GArg uint tCount
+d2GArg uint yStride
+ret d2GRec 15 gx gy 1 128
+end
+if eq kind D2G_K_MXFP8
+d2GPtr d2GVa D2O_XHI
+d2GPtr d2GVa D2O_XLO
+d2GPtr get d2GMatWVa slot
+d2GPtr get d2GMatSVa slot
+d2GPtr mapaddr get d2MLut 0
+d2GPtr yVa
+d2GPtr get d2GMatBVa slot
+d2GArg uint k
+d2GArg uint n
+d2GArg uint tCount
+d2GArg uint yStride
+ret d2GRec 16 gx gy 1 128
+end
+if eq kind D2G_K_BF16
+d2GPtr d2GVa D2O_XHI
+d2GPtr d2GVa D2O_XLO
+d2GPtr get d2GMatWVa slot
+d2GPtr yVa
+d2GPtr get d2GMatBVa slot
+d2GArg uint k
+d2GArg uint n
+d2GArg uint tCount
+d2GArg uint yStride
+ret d2GRec 17 gx gy 1 128
+end
+ret d2GSetErr 28
+end
+
+fn d2GLinBReady slot ulong yVa ulong tCount ulong to bool
+ret d2GLinSlotBReady slot yVa tCount ulong get d2GMatN slot
+end
+
+fn d2GLinB slot ulong xVa ulong yVa ulong tCount ulong to bool
+ret d2GLinSlotB slot xVa yVa tCount ulong get d2GMatN slot
+end
+
+fn d2GRmsB xVa ulong wVa ulong yVa ulong d ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr xVa
+d2GPtr wVa
+d2GPtr yVa
+d2GArg uint d
+ret d2GRec 18 1 uint tCount 1 256
+end
+
+fn d2GFilmB xVa ulong scVa ulong shVa ulong yVa ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr xVa
+d2GPtr scVa
+d2GPtr shVa
+d2GPtr yVa
+d2GArg uint D2_HIDDEN
+ret d2GRec 19 uint div add D2_HIDDEN 255 256 uint tCount 1 256
+end
+
+fn d2GMulB aVa ulong bVa ulong yVa ulong n ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr aVa
+d2GPtr bVa
+d2GPtr yVa
+d2GArg uint n
+ret d2GRec 20 uint div add n 255 256 uint tCount 1 256
+end
+
+fn d2GResAddB dstVa ulong aVa ulong bVa ulong n ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr dstVa
+d2GPtr aVa
+d2GPtr bVa
+d2GArg uint n
+ret d2GRec 21 uint div add n 255 256 uint tCount 1 256
+end
+
+fn d2GStateExitB stVa ulong xVa ulong uVa ulong alphaVa ulong egVa ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr stVa
+d2GPtr xVa
+d2GPtr uVa
+d2GPtr alphaVa
+d2GPtr egVa
+d2GArg uint D2_HIDDEN
+ret d2GRec 22 uint div add D2_HIDDEN 255 256 uint tCount 1 256
+end
+
+fn d2GKvStoreB kIn ulong vIn ulong kvK ulong kvV ulong pos0 ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr kIn
+d2GPtr vIn
+d2GPtr kvK
+d2GPtr kvV
+d2GArg uint pos0
+d2GArg uint D2_KV_DIM
+ret d2GRec 23 uint div add D2_KV_DIM 255 256 uint tCount 1 256
+end
+
+fn d2GGqaAttnB qVa ulong kvK ulong kvV ulong oVa ulong pos0 ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr qVa
+d2GPtr kvK
+d2GPtr kvV
+d2GPtr oVa
+d2GArg uint pos0
+ret d2GRec 24 24 uint tCount 1 32
+end
+
+fn d2GGdpConvB qkvVa ulong wVa ulong csVa ulong outVa ulong n ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr qkvVa
+d2GPtr wVa
+d2GPtr csVa
+d2GPtr outVa
+d2GArg uint n
+d2GArg uint tCount
+ret d2GRec 25 uint div add n 255 256 1 1 256
+end
+
+fn d2GGdpStepB coutVa ulong bVa ulong aVa ulong alogVa ulong dtVa ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr coutVa
+d2GPtr bVa
+d2GPtr aVa
+d2GPtr alogVa
+d2GPtr dtVa
+d2GPtr get d2GSBaseTmp 0
+d2GPtr get d2GCoreTmp 0
+d2GArg uint tCount
+ret d2GRec 26 96 1 1 32
+end
+
+fn d2GGdpNormB coreVa ulong zVa ulong wVa ulong dstVa ulong tCount ulong to bool
+put d2GBindN 0 0
+d2GPtr coreVa
+d2GPtr zVa
+d2GPtr wVa
+d2GPtr dstVa
+ret d2GRec 27 8 uint tCount 1 128
+end
+
+fn d2GRunGdpB li ulong cIdx ulong tCount ulong to bool
+sBase = add mapaddr get d2MGdpS 0 mul mul cIdx 196608 4
+csBase = add mapaddr get d2MGdpConv 0 mul mul cIdx 33792 4
+if not d2GPack2s d2GVa D2O_MOD mul tCount D2_HIDDEN
+ret false
+end
+if not d2GLinBReady d2GSlotLayer li D2G_MID_GZ d2GVa D2O_Z tCount
+ret false
+end
+if not d2GLinSlotBReady d2GSlotLayer li D2G_MID_GV d2GVa D2O_QKV tCount D2_GDP_CONV_DIM
+ret false
+end
+if not d2GLinSlotBReady d2GSlotLayer li D2G_MID_GK d2GVa D2O_QKV_K tCount D2_GDP_CONV_DIM
+ret false
+end
+if not d2GLinSlotBReady d2GSlotLayer li D2G_MID_GQ d2GVa D2O_QKV_Q tCount D2_GDP_CONV_DIM
+ret false
+end
+if not d2GLinBReady d2GSlotLayer li D2G_MID_GB d2GVa D2O_B tCount
+ret false
+end
+if not d2GLinBReady d2GSlotLayer li D2G_MID_GA d2GVa D2O_A tCount
+ret false
+end
+if not d2GGdpConvB d2GVa D2O_QKV get d2GLGConvVa li csBase d2GVa D2O_COUT D2_GDP_CONV_DIM tCount
+ret false
+end
+put d2GSBaseTmp 0 sBase
+put d2GCoreTmp 0 d2GVa D2O_CORE
+if not d2GGdpStepB d2GVa D2O_COUT d2GVa D2O_B d2GVa D2O_A get d2GLGAlogVa li get d2GLGDtVa li tCount
+ret false
+end
+if not d2GGdpNormB d2GVa D2O_CORE d2GVa D2O_Z get d2GLGNormVa li d2GVa D2O_NORM tCount
+ret false
+end
+ret d2GLinB d2GSlotLayer li D2G_MID_GOUT d2GVa D2O_NORM d2GVa D2O_MIX tCount
+end
+
+fn d2GRunAttnB li ulong cIdx ulong pos0 ulong tCount ulong to bool
+kBase = add mapaddr get d2MKvK 0 mul mul mul cIdx D2G_MAX_SEQ D2_KV_DIM 4
+vBase = add mapaddr get d2MKvV 0 mul mul mul cIdx D2G_MAX_SEQ D2_KV_DIM 4
+if not d2GPack2s d2GVa D2O_MOD mul tCount D2_HIDDEN
+ret false
+end
+if not d2GLinBReady d2GSlotLayer li D2G_MID_AQ d2GVa D2O_Q tCount
+ret false
+end
+if not d2GLinBReady d2GSlotLayer li D2G_MID_AK d2GVa D2O_K tCount
+ret false
+end
+if not d2GLinBReady d2GSlotLayer li D2G_MID_AV d2GVa D2O_V tCount
+ret false
+end
+if not d2GKvStoreB d2GVa D2O_K d2GVa D2O_V kBase vBase pos0 tCount
+ret false
+end
+if not d2GGqaAttnB d2GVa D2O_Q kBase vBase d2GVa D2O_CORE pos0 tCount
+ret false
+end
+ret d2GLinB d2GSlotLayer li D2G_MID_AO d2GVa D2O_CORE d2GVa D2O_MIX tCount
+end
+
+fn d2GRunLayerB li ulong loop ulong row ulong condOn bool pos0 ulong tCount ulong to bool
+if not d2GRmsB d2GVa D2O_H get d2GLNormVa li d2GVa D2O_NORM D2_HIDDEN tCount
+ret false
+end
+if condOn
+ci = sub li D2_N_IN
+cOff = mul add mul ci D2_COND_ROWS row D2_HIDDEN
+aOff = mul add mul ci D2_COND_ROWS row D2_ADAPT_RANK
+if not d2GFilmB d2GVa D2O_NORM d2GVa add D2O_CSCAL cOff d2GVa add D2O_CSHFT cOff d2GVa D2O_MOD tCount
+ret false
+end
+if not d2GLinB d2GSlotLayer li D2G_MID_DOWN d2GVa D2O_MOD d2GVa D2O_ADAPT tCount
+ret false
+end
+if not d2GMulB d2GVa D2O_ADAPT d2GVa add D2O_CAGAT aOff d2GVa D2O_ADAPT D2_ADAPT_RANK tCount
+ret false
+end
+if not d2GLinB d2GSlotLayer li D2G_MID_UP d2GVa D2O_ADAPT d2GVa D2O_MIX tCount
+ret false
+end
+if not d2GResAddB d2GVa D2O_MOD d2GVa D2O_MIX 0 D2_HIDDEN tCount
+ret false
+end
+else
+if not d2GCopy d2GVa D2O_NORM d2GVa D2O_MOD mul tCount D2_HIDDEN
+ret false
+end
+end
+ltp = get d2LayerType li
+if eq ltp D2_TYPE_MLP
+if not d2GLinB d2GSlotLayer li D2G_MID_MLP_UP d2GVa D2O_MOD d2GVa D2O_MLP tCount
+ret false
+end
+if not d2GRelu2 d2GVa D2O_MLP mul tCount D2_INTER
+ret false
+end
+if not d2GLinB d2GSlotLayer li D2G_MID_MLP_DN d2GVa D2O_MLP d2GVa D2O_MIX tCount
+ret false
+end
+else
+if eq ltp D2_TYPE_ATTN
+if not d2GRunAttnB li d2AttnCacheIdx li loop pos0 tCount
+ret false
+end
+else
+if not d2GRunGdpB li d2GdpCacheIdx li loop tCount
+ret false
+end
+end
+end
+if condOn
+cOff = mul add mul sub li D2_N_IN D2_COND_ROWS row D2_HIDDEN
+ret d2GResAddB d2GVa D2O_H d2GVa D2O_MIX d2GVa add D2O_CGATE cOff D2_HIDDEN tCount
+end
+ret d2GResAddB d2GVa D2O_H d2GVa D2O_MIX 0 D2_HIDDEN tCount
+end
+
+fn d2GChunkLoopBody lp ulong kLoops ulong pos0 ulong tCount ulong to bool
+row = d2LoopTableRow kLoops lp
+if ne get d2GMutLoop 0 0
+row = get d2ForceLoopRow 0
+end
+tot = mul tCount D2_HIDDEN
+if not d2GCopy d2GVa D2O_ST d2GVa D2O_LIN tot
+ret false
+end
+if not d2GResAddB d2GVa D2O_LIN d2GVa D2O_INH 0 D2_HIDDEN tCount
+ret false
+end
+if eq lp 0
+if not d2GCopy d2GVa D2O_LIN d2GVa D2O_H tot
+ret false
+end
+else
+sOff = mul row D2_HIDDEN
+if not d2GRmsB d2GVa D2O_LIN d2GVa D2O_ENORM d2GVa D2O_NORM D2_HIDDEN tCount
+ret false
+end
+if not d2GFilmB d2GVa D2O_NORM d2GVa add D2O_SES sOff d2GVa add D2O_SEB sOff d2GVa D2O_H tCount
+ret false
+end
+if not d2GResAddB d2GVa D2O_H d2GVa D2O_INH d2GVa add D2O_SIM sOff D2_HIDDEN tCount
+ret false
+end
+end
+for r ulong D2_N_REC
+if not d2GRunLayerB add D2_N_IN r lp row true pos0 tCount
+ret false
+end
+end
+if not d2GLinB D2G_MAT_STATE_PROJ d2GVa D2O_LIN d2GVa D2O_MIX tCount
+ret false
+end
+sOff2 = mul row D2_HIDDEN
+ret d2GStateExitB d2GVa D2O_ST d2GVa D2O_H d2GVa D2O_MIX d2GVa D2O_BALPHA d2GVa add D2O_SEG sOff2 tCount
+end
+
+fn d2GChunkEmbed ids view uint * off ulong count ulong to bool
+for t ulong count bound 128
+if not d2LoadEmbedRowToLinY ulong get ids add off t D2_HIDDEN
+ret d2GSetErr 29
+end
+if not d2GUploadLinYToHandle get d2MIn 0 mul mul t D2_HIDDEN 4 D2_HIDDEN
+ret d2GSetErr 29
+end
+end
+ret true
+end
+
+fn d2GChunkDiagLast baseOff ulong count ulong to void
+lastOff = add baseOff mul sub count 1 D2_HIDDEN
+put d2GDiag 2 d2GVecL2Gpu lastOff D2_HIDDEN
+put d2GDiag 3 d2GVecSumGpu lastOff D2_HIDDEN
+end
+
+fn d2GpuForwardChunk ids view uint * off ulong count ulong kLoops ulong needLogits bool to bool
+if eq get d2GReady 0 0
+ret d2GSetErr 1
+end
+if or eq count 0 gt count D2G_PREFILL_BT
+ret d2GSetErr 29
+end
+if gt add off count len ids
+ret d2GSetErr 29
+end
+if or eq kLoops 0 gt kLoops D2_MAX_LOOPS
+ret d2GSetErr 29
+end
+pos0 = get d2GPos 0
+if gt add pos0 count d2GpuGetMaxSeq
+ret d2GSetErr 29
+end
+if eq count 1
+ret d2GpuForwardToken get ids off kLoops needLogits
+end
+if not d2GChunkEmbed ids off count
+ret false
+end
+tot = mul count D2_HIDDEN
+lastOff = mul sub count 1 D2_HIDDEN
+d2GPktBegin
+if not d2GCopy mapaddr get d2MIn 0 d2GVa D2O_H tot
+ret false
+end
+for li ulong D2_N_IN
+if not d2GRunLayerB li 0 0 false pos0 count
+ret false
+end
+if and eq li 0 ne get d2GWantDiag 0 0
+if not d2GPktFlush
+ret false
+end
+put d2GDiag 4 d2GVecL2Gpu add D2O_H lastOff D2_HIDDEN
+end
+end
+if not d2GCopy d2GVa D2O_H d2GVa D2O_INH tot
+ret false
+end
+if not d2GCopy d2GVa D2O_H d2GVa D2O_ST tot
+ret false
+end
+if ne get d2GWantDiag 0 0
+if not d2GPktFlush
+ret false
+end
+put d2GDiag 0 d2GVecL2Gpu add D2O_INH lastOff D2_HIDDEN
+end
+for lp ulong kLoops bound 4
+if not d2GChunkLoopBody lp kLoops pos0 count
+ret false
+end
+end
+if not d2GCopy d2GVa D2O_ST d2GVa D2O_H tot
+ret false
+end
+if ne get d2GWantDiag 0 0
+if not d2GPktFlush
+ret false
+end
+put d2GDiag 1 d2GVecL2Gpu add D2O_ST lastOff D2_HIDDEN
+end
+rOut = d2LoopTableRow kLoops kLoops
+if ne get d2GMutLoop 0 0
+rOut = get d2ForceLoopRow 0
+end
+for o ulong D2_N_OUT
+if not d2GRunLayerB add add D2_N_IN D2_N_REC o 0 rOut true pos0 count
+ret false
+end
+end
+if not d2GRmsB d2GVa D2O_H d2GVa D2O_NORMF d2GVa D2O_NORM D2_HIDDEN count
+ret false
+end
+if not d2GCopy d2GVa D2O_NORM d2GVa D2O_H tot
+ret false
+end
+if needLogits
+if not d2GLinSlot D2G_MAT_LM_HEAD d2GVa add D2O_H lastOff d2GVa D2O_LOGITS
+ret false
+end
+end
+if not d2GPktFlush
+ret false
+end
+put d2GPos 0 add pos0 count
+if ne get d2GWantDiag 0 0
+d2GChunkDiagLast D2O_H count
+end
+if needLogits
+ret d2GpuScanTop5
+end
+ret true
+end
+
+fn d2GpuForwardPrompt ids view uint * count ulong kLoops ulong needLogits bool to bool
+if or eq count 0 gt count len ids
+ret d2GSetErr 29
+end
+if gt add get d2GPos 0 count d2GpuGetMaxSeq
+ret d2GSetErr 29
+end
+off = ulong 0
+while lt off count bound 1024
+ch = sub count off
+if gt ch D2G_PREFILL_BT
+ch = D2G_PREFILL_BT
+end
+wantL = false
+if and eq add off ch count needLogits
+wantL = true
+end
+if not d2GpuForwardChunk ids off ch kLoops wantL
+ret false
+end
+off = add off ch
+end
+ret true
+end

@@ -1,0 +1,965 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 CPU reference forward pass for Dory 2.0 4B NVFP4.
+note Exact 52-layer hybrid: 23 GDP (Householder m=3), 6 NoPE GQA, 23 relu2 MLP,
+note elastic loops k=1..4 with precomputed Dory2LoopTables, seam, and state_update.
+
+const D2_MAX_T ulong 16
+const D2_MAX_SEQ ulong 64
+
+global d2CondScale f32 1634304
+global d2CondShift f32 1634304
+global d2CondGate f32 1634304
+global d2CondAgate f32 136192
+global d2SeamES f32 43008
+global d2SeamEB f32 43008
+global d2SeamIM f32 43008
+global d2SeamEG f32 43008
+
+global d2KvK f32 983040
+global d2KvV f32 983040
+global d2GdpS f32 11010048
+global d2GdpConv f32 1892352
+global d2SeqPos ulong 1
+global d2BatchIds uint 16
+global d2TablesReady uchar 1
+
+global d2H f32 49152
+global d2InputH f32 49152
+global d2State f32 49152
+global d2LoopIn f32 49152
+global d2NormBuf f32 49152
+global d2ModBuf f32 49152
+global d2MixBuf f32 49152
+global d2MlpBuf f32 196608
+global d2QBuf f32 49152
+global d2KBuf f32 16384
+global d2VBuf f32 16384
+global d2AttnOut f32 49152
+global d2ZBuf f32 49152
+global d2QkvBuf f32 180224
+global d2ConvOut f32 180224
+global d2BBuf f32 4608
+global d2ABuf f32 1536
+global d2CoreOut f32 49152
+global d2AdaptH f32 4096
+global d2Logits f32 131072
+
+global d2Vec3k f32 3072
+global d2Vec96a f32 96
+global d2Vec96b f32 96
+global d2ConvW f32 45056
+global d2EntryNorm f32 3072
+global d2BaseAlpha f32 3072
+global d2NormF f32 3072
+global d2CondIn f32 512
+global d2CondVec f32 256
+global d2ScoreBuf f32 64
+global d2TmpK f32 64
+global d2TmpQ f32 64
+global d2TmpDelta f32 32
+
+note Stage summaries for diagnostics & golden checks
+note 0=input_h_l2, 1=state_l2, 2=final_l2, 3=final_sum, 4=layer0_l2, 5=logits_max
+global d2Diag f64 8
+global d2TopIds uint 5
+global d2TopLogits f32 5
+global d2BadNaN ulong 1
+
+note Fault-injection hooks for M1 negative controls & Rule 24 checks (0 in production)
+global d2MutWrongLoopRow uchar 1
+global d2ForceLoopRow ulong 1
+
+text d2KeyCondMlp0 "model.loop_conditioner.mlp.0"
+text d2KeyCondMlp2 "model.loop_conditioner.mlp.2"
+text d2KeySeamNorm "model.loop_seam.entry_norm.weight"
+text d2KeySeamEGam "model.loop_seam.entry_gamma"
+text d2KeySeamEBet "model.loop_seam.entry_beta"
+text d2KeySeamIMix "model.loop_seam.input_mix"
+text d2KeySeamExG "model.loop_seam.exit_gate"
+text d2KeyStateProj "model.state_update.proj"
+text d2KeyStateAlpha "model.state_update.base_alpha_raw"
+text d2KeyNormF "model.norm_f.weight"
+text d2KeyLmHead "lm_head"
+
+text d2MidNorm ".norm.weight"
+text d2MidGam ".loop_conditioning.gamma_head"
+text d2MidBet ".loop_conditioning.beta_head"
+text d2MidGat ".loop_conditioning.gate_head"
+text d2MidAgat ".loop_conditioning.adapter_gate"
+text d2MidDown ".loop_conditioning.down_proj"
+text d2MidUp ".loop_conditioning.up_proj"
+text d2MidMlpUp ".mixer.up_proj"
+text d2MidMlpDn ".mixer.down_proj"
+text d2MidAQ ".mixer.q_proj"
+text d2MidAK ".mixer.k_proj"
+text d2MidAV ".mixer.v_proj"
+text d2MidAO ".mixer.o_proj"
+text d2MidGZ ".mixer.z_proj"
+text d2MidGV ".mixer.v_proj"
+text d2MidGK ".mixer.k_proj"
+text d2MidGQ ".mixer.q_proj"
+text d2MidGB ".mixer.b_proj"
+text d2MidGA ".mixer.a_proj"
+text d2MidGConv ".mixer.conv1d.weight"
+text d2MidGAlog ".mixer.A_log"
+text d2MidGDt ".mixer.dt_bias"
+text d2MidGNorm ".mixer.norm.weight"
+text d2MidGOut ".mixer.out_proj"
+
+fn d2CopyLinXFromH tCount ulong n ulong to void
+total = mul tCount n
+for i ulong total bound 196608
+put d2LinX i get d2H i
+end
+end
+
+fn d2CopyLinXFromNorm tCount ulong n ulong to void
+total = mul tCount n
+for i ulong total bound 196608
+put d2LinX i get d2NormBuf i
+end
+end
+
+fn d2CopyLinXFromMod tCount ulong n ulong to void
+total = mul tCount n
+for i ulong total bound 196608
+put d2LinX i get d2ModBuf i
+end
+end
+
+fn d2CopyLinXFromMlp tCount ulong n ulong to void
+total = mul tCount n
+for i ulong total bound 196608
+put d2LinX i get d2MlpBuf i
+end
+end
+
+fn d2CopyLinXFromLoopIn tCount ulong n ulong to void
+total = mul tCount n
+for i ulong total bound 196608
+put d2LinX i get d2LoopIn i
+end
+end
+
+fn d2RmsNormVecH t ulong to void
+base = mul t D2_HIDDEN
+ss = 0.0f64
+for i ulong D2_HIDDEN
+v = f64 get d2H add base i
+ss = add ss mul v v
+end
+inv = f32 div 1.0f64 fsqrt add div ss f64 D2_HIDDEN f64 D2_RMS_EPS
+for i ulong D2_HIDDEN
+x = get d2H add base i
+w = get d2Vec3k i
+put d2NormBuf add base i mul mul x inv w
+end
+end
+
+fn d2RmsNormLoopIn t ulong to void
+base = mul t D2_HIDDEN
+ss = 0.0f64
+for i ulong D2_HIDDEN
+v = f64 get d2LoopIn add base i
+ss = add ss mul v v
+end
+inv = f32 div 1.0f64 fsqrt add div ss f64 D2_HIDDEN f64 D2_RMS_EPS
+for i ulong D2_HIDDEN
+x = get d2LoopIn add base i
+w = get d2EntryNorm i
+put d2NormBuf add base i mul mul x inv w
+end
+end
+
+fn d2SinusoidalEmb val f64 baseOff ulong to void
+half = div D2_COND_DIM 2
+for i ulong half
+freq = d2Exp mul div neg D2_LN100 f64 half f64 i
+ang = mul mul val freq 100.0f64
+put d2CondIn add baseOff i f32 d2Cos ang
+put d2CondIn add add baseOff half i f32 d2Sin ang
+end
+end
+
+fn d2BuildOneCondRow k ulong t ulong to bool
+row = d2LoopTableRow k t
+prog = 1.0f64
+if lt t k
+prog = div f64 add t 1 f64 k
+end
+bud = div f64 k f64 D2_MAX_LOOPS
+d2SinusoidalEmb prog 0
+d2SinusoidalEmb bud D2_COND_DIM
+for i ulong mul D2_COND_DIM 2
+put d2LinX i get d2CondIn i
+end
+if not d2LinearGlobal d2KeyCondMlp0 1 mul D2_COND_DIM 2 D2_COND_DIM true
+ret false
+end
+for i ulong D2_COND_DIM
+put d2LinX i d2SiluF32 get d2LinY i
+end
+if not d2LinearGlobal d2KeyCondMlp2 1 D2_COND_DIM D2_COND_DIM true
+ret false
+end
+for i ulong D2_COND_DIM
+c = get d2LinY i
+put d2CondVec i c
+put d2LinX i c
+end
+if not d2LinearGlobal d2KeySeamEGam 1 D2_COND_DIM D2_HIDDEN true
+ret false
+end
+sOff = mul row D2_HIDDEN
+for i ulong D2_HIDDEN
+put d2SeamES add sOff i add 1.0f32 get d2LinY i
+end
+if not d2LinearGlobal d2KeySeamEBet 1 D2_COND_DIM D2_HIDDEN true
+ret false
+end
+for i ulong D2_HIDDEN
+put d2SeamEB add sOff i get d2LinY i
+end
+if not d2LinearGlobal d2KeySeamIMix 1 D2_COND_DIM D2_HIDDEN true
+ret false
+end
+for i ulong D2_HIDDEN
+put d2SeamIM add sOff i get d2LinY i
+end
+if not d2LinearGlobal d2KeySeamExG 1 D2_COND_DIM D2_HIDDEN true
+ret false
+end
+prior = 0.0f32
+if eq t 0
+prior = 1.0f32
+end
+for i ulong D2_HIDDEN
+put d2SeamEG add sOff i add prior get d2LinY i
+end
+if eq row 0
+cs = 0.0f64
+es2 = 0.0f64
+for i ulong D2_COND_DIM
+cv = f64 get d2CondVec i
+cs = add cs mul cv cv
+end
+for i ulong D2_HIDDEN
+ev = f64 get d2SeamEG i
+es2 = add es2 mul ev ev
+end
+put d2Diag 6 fsqrt cs
+put d2Diag 7 fsqrt es2
+end
+for li ulong D2_LAYERS
+if ge li D2_N_IN
+ci = sub li D2_N_IN
+cOff = mul add mul ci D2_COND_ROWS row D2_HIDDEN
+aOff = mul add mul ci D2_COND_ROWS row D2_ADAPT_RANK
+if not d2LinearLayer li d2MidGam 1 D2_COND_DIM D2_HIDDEN
+ret false
+end
+bi = d2FindLayerSuf li d2MidGam d2SufBias
+if ge bi 0
+for i ulong D2_HIDDEN
+put d2Vec3k i get d2LinY i
+end
+nread = d2LoadVecIdxToLinY ulong bi D2_HIDDEN
+if lt nread 0
+ret false
+end
+for i ulong D2_HIDDEN
+put d2CondScale add cOff i add add 1.0f32 get d2Vec3k i get d2LinY i
+end
+else
+for i ulong D2_HIDDEN
+put d2CondScale add cOff i add 1.0f32 get d2LinY i
+end
+end
+if not d2LinearLayer li d2MidBet 1 D2_COND_DIM D2_HIDDEN
+ret false
+end
+bi = d2FindLayerSuf li d2MidBet d2SufBias
+if ge bi 0
+for i ulong D2_HIDDEN
+put d2Vec3k i get d2LinY i
+end
+nread = d2LoadVecIdxToLinY ulong bi D2_HIDDEN
+if lt nread 0
+ret false
+end
+for i ulong D2_HIDDEN
+put d2CondShift add cOff i add get d2Vec3k i get d2LinY i
+end
+else
+for i ulong D2_HIDDEN
+put d2CondShift add cOff i get d2LinY i
+end
+end
+if not d2LinearLayer li d2MidGat 1 D2_COND_DIM D2_HIDDEN
+ret false
+end
+bi = d2FindLayerSuf li d2MidGat d2SufBias
+if ge bi 0
+for i ulong D2_HIDDEN
+put d2Vec3k i get d2LinY i
+end
+nread = d2LoadVecIdxToLinY ulong bi D2_HIDDEN
+if lt nread 0
+ret false
+end
+for i ulong D2_HIDDEN
+put d2CondGate add cOff i add add 1.0f32 get d2Vec3k i get d2LinY i
+end
+else
+for i ulong D2_HIDDEN
+put d2CondGate add cOff i add 1.0f32 get d2LinY i
+end
+end
+if not d2LinearLayer li d2MidAgat 1 D2_COND_DIM D2_ADAPT_RANK
+ret false
+end
+bi = d2FindLayerSuf li d2MidAgat d2SufBias
+if ge bi 0
+for i ulong D2_ADAPT_RANK
+put d2Vec3k i get d2LinY i
+end
+nread = d2LoadVecIdxToLinY ulong bi D2_ADAPT_RANK
+if lt nread 0
+ret false
+end
+for i ulong D2_ADAPT_RANK
+put d2CondAgate add aOff i add get d2Vec3k i get d2LinY i
+end
+else
+for i ulong D2_ADAPT_RANK
+put d2CondAgate add aOff i get d2LinY i
+end
+end
+end
+end
+ret true
+end
+
+fn d2BuildLoopTables to bool
+if lt d2LoadVecF32ToLinY d2KeySeamNorm D2_HIDDEN 0
+ret false
+end
+for i ulong D2_HIDDEN
+put d2EntryNorm i get d2LinY i
+end
+if lt d2LoadVecF32ToLinY d2KeyStateAlpha D2_HIDDEN 0
+ret false
+end
+for i ulong D2_HIDDEN
+put d2BaseAlpha i get d2LinY i
+end
+if lt d2LoadVecF32ToLinY d2KeyNormF D2_HIDDEN 0
+ret false
+end
+for i ulong D2_HIDDEN
+put d2NormF i get d2LinY i
+end
+for k ulong D2_MAX_LOOPS
+kk = add k 1
+for t ulong add kk 1 bound 8
+if not d2BuildOneCondRow kk t
+ret false
+end
+end
+end
+put d2TablesReady 0 1
+ret true
+end
+
+fn d2ResetCaches to void
+for i ulong 983040
+put d2KvK i 0.0f32
+put d2KvV i 0.0f32
+end
+for i ulong 11010048
+put d2GdpS i 0.0f32
+end
+for i ulong 1892352
+put d2GdpConv i 0.0f32
+end
+put d2SeqPos 0 0
+put d2BadNaN 0 0
+end
+
+fn d2ModulateLayer li ulong row ulong tCount ulong to bool
+if lt li D2_N_IN
+total = mul tCount D2_HIDDEN
+for i ulong total bound 49152
+put d2ModBuf i get d2NormBuf i
+end
+ret true
+end
+ci = sub li D2_N_IN
+cOff = mul add mul ci D2_COND_ROWS row D2_HIDDEN
+aOff = mul add mul ci D2_COND_ROWS row D2_ADAPT_RANK
+for t ulong tCount bound 16
+base = mul t D2_HIDDEN
+for i ulong D2_HIDDEN
+nv = get d2NormBuf add base i
+sc = get d2CondScale add cOff i
+sh = get d2CondShift add cOff i
+y = add mul sc nv sh
+put d2ModBuf add base i y
+put d2LinX add base i y
+end
+end
+if not d2LinearLayer li d2MidDown tCount D2_HIDDEN D2_ADAPT_RANK
+ret false
+end
+for t ulong tCount bound 16
+base = mul t D2_ADAPT_RANK
+for i ulong D2_ADAPT_RANK
+v = mul get d2LinY add base i get d2CondAgate add aOff i
+put d2LinX add base i v
+end
+end
+if not d2LinearLayer li d2MidUp tCount D2_ADAPT_RANK D2_HIDDEN
+ret false
+end
+total = mul tCount D2_HIDDEN
+for i ulong total bound 49152
+put d2ModBuf i add get d2ModBuf i get d2LinY i
+end
+ret true
+end
+
+fn d2RunMlp li ulong tCount ulong to bool
+d2CopyLinXFromMod tCount D2_HIDDEN
+if not d2LinearLayer li d2MidMlpUp tCount D2_HIDDEN D2_INTER
+ret false
+end
+total = mul tCount D2_INTER
+for i ulong total bound 196608
+v = get d2LinY i
+if lt v 0.0f32
+v = 0.0f32
+end
+put d2LinX i mul v v
+end
+if not d2LinearLayer li d2MidMlpDn tCount D2_INTER D2_HIDDEN
+ret false
+end
+mt = mul tCount D2_HIDDEN
+for i ulong mt bound 49152
+put d2MixBuf i get d2LinY i
+end
+ret true
+end
+
+fn d2RunFullAttn li ulong cacheIdx ulong tCount ulong to bool
+d2CopyLinXFromMod tCount D2_HIDDEN
+if not d2LinearLayer li d2MidAQ tCount D2_HIDDEN D2_Q_DIM
+ret false
+end
+qTot = mul tCount D2_Q_DIM
+for i ulong qTot bound 49152
+put d2QBuf i get d2LinY i
+end
+if not d2LinearLayer li d2MidAK tCount D2_HIDDEN D2_KV_DIM
+ret false
+end
+kvTot = mul tCount D2_KV_DIM
+for i ulong kvTot bound 16384
+put d2KBuf i get d2LinY i
+end
+if not d2LinearLayer li d2MidAV tCount D2_HIDDEN D2_KV_DIM
+ret false
+end
+for i ulong kvTot bound 16384
+put d2VBuf i get d2LinY i
+end
+seq0 = get d2SeqPos 0
+cBase = mul mul cacheIdx D2_MAX_SEQ D2_KV_DIM
+for t ulong tCount bound 16
+pos = add seq0 t
+if ge pos D2_MAX_SEQ
+ret false
+end
+dstOff = add cBase mul pos D2_KV_DIM
+srcOff = mul t D2_KV_DIM
+for i ulong D2_KV_DIM
+put d2KvK add dstOff i get d2KBuf add srcOff i
+put d2KvV add dstOff i get d2VBuf add srcOff i
+end
+end
+for t ulong tCount bound 16
+pos = add seq0 t
+nCtx = add pos 1
+qBase = mul t D2_Q_DIM
+for qh ulong D2_Q_HEADS
+kvh = div qh 3
+qhOff = add qBase mul qh D2_HEAD_DIM
+kvHeadOff = mul kvh D2_HEAD_DIM
+mx = -1.0e30f64
+for s ulong nCtx bound 64
+kOff = add add cBase mul s D2_KV_DIM kvHeadOff
+dot = 0.0f64
+for d ulong D2_HEAD_DIM
+qv = f64 get d2QBuf add qhOff d
+kv = f64 get d2KvK add kOff d
+dot = add dot mul qv kv
+end
+sc = mul dot f64 D2_ATTN_SCALE
+put d2ScoreBuf s f32 sc
+if gt sc mx
+mx = sc
+end
+end
+sumE = 0.0f64
+for s ulong nCtx bound 64
+e = d2Exp sub f64 get d2ScoreBuf s mx
+put d2ScoreBuf s f32 e
+sumE = add sumE e
+end
+invS = div 1.0f64 sumE
+for d ulong D2_HEAD_DIM
+acc = 0.0f64
+for s ulong nCtx bound 64
+vOff = add add cBase mul s D2_KV_DIM kvHeadOff
+w = mul f64 get d2ScoreBuf s invS
+acc = add acc mul w f64 get d2KvV add vOff d
+end
+put d2LinX add qhOff d f32 acc
+end
+end
+end
+if not d2LinearLayer li d2MidAO tCount D2_Q_DIM D2_HIDDEN
+ret false
+end
+for i ulong qTot bound 49152
+put d2MixBuf i get d2LinY i
+end
+ret true
+end
+
+fn d2GdpConvOneToken cIdx ulong t ulong to void
+cStateBase = mul mul cIdx 3 D2_GDP_CONV_DIM
+inBase = mul t D2_GDP_CONV_DIM
+for ch ulong D2_GDP_CONV_DIM bound 16384
+s0 = get d2GdpConv add cStateBase ch
+s1 = get d2GdpConv add add cStateBase D2_GDP_CONV_DIM ch
+s2 = get d2GdpConv add add cStateBase mul 2 D2_GDP_CONV_DIM ch
+cur = get d2QkvBuf add inBase ch
+wOff = mul ch 4
+acc = mul get d2ConvW wOff s0
+acc = add acc mul get d2ConvW add wOff 1 s1
+acc = add acc mul get d2ConvW add wOff 2 s2
+acc = add acc mul get d2ConvW add wOff 3 cur
+put d2ConvOut add inBase ch d2SiluF32 acc
+put d2GdpConv add cStateBase ch s1
+put d2GdpConv add add cStateBase D2_GDP_CONV_DIM ch s2
+put d2GdpConv add add cStateBase mul 2 D2_GDP_CONV_DIM ch cur
+end
+end
+
+fn d2GdpUpdateOneHead cIdx ulong t ulong hv ulong to void
+kh = div hv 12
+sBase = add mul mul cIdx D2_GDP_HV mul D2_GDP_V D2_GDP_K mul hv mul D2_GDP_V D2_GDP_K
+cBase = mul t D2_GDP_CONV_DIM
+bBase = mul t D2_GDP_B_DIM
+aVal = get d2ABuf add mul t D2_GDP_HV hv
+negA = neg d2Exp f64 get d2Vec96a hv
+sp = f64 d2SoftplusF32 add aVal get d2Vec96b hv
+dec = f32 d2Exp mul negA sp
+for j ulong mul D2_GDP_V D2_GDP_K bound 4096
+put d2GdpS add sBase j mul get d2GdpS add sBase j dec
+end
+for st ulong D2_GDP_M
+kOff = add add cBase mul D2_GDP_M D2_GDP_VDIM add mul st D2_GDP_KDIM mul kh D2_GDP_K
+kn2 = 0.0f64
+for ki ulong D2_GDP_K
+kv = f64 get d2ConvOut add kOff ki
+kn2 = add kn2 mul kv kv
+end
+kinv = f32 div 1.0f64 fsqrt add kn2 f64 D2_L2_EPS
+for ki ulong D2_GDP_K
+put d2TmpK ki mul get d2ConvOut add kOff ki kinv
+end
+beta = d2SigmoidF32 get d2BBuf add add bBase mul st D2_GDP_HV hv
+vOff = add add cBase mul st D2_GDP_VDIM mul hv D2_GDP_V
+for vi ulong D2_GDP_V
+rowOff = add sBase mul vi D2_GDP_K
+proj = 0.0f64
+for ki ulong D2_GDP_K
+proj = add proj mul f64 get d2GdpS add rowOff ki f64 get d2TmpK ki
+end
+vs = get d2ConvOut add vOff vi
+del = mul beta sub vs f32 proj
+put d2TmpDelta vi del
+for ki ulong D2_GDP_K
+old = get d2GdpS add rowOff ki
+put d2GdpS add rowOff ki add old mul del get d2TmpK ki
+end
+end
+end
+qOff = add add cBase mul D2_GDP_M add D2_GDP_VDIM D2_GDP_KDIM mul kh D2_GDP_K
+qn2 = 0.0f64
+for ki ulong D2_GDP_K
+qv = f64 get d2ConvOut add qOff ki
+qn2 = add qn2 mul qv qv
+end
+qinv = mul f32 div 1.0f64 fsqrt add qn2 f64 D2_L2_EPS D2_GDP_SCALE
+for ki ulong D2_GDP_K
+put d2TmpQ ki mul get d2ConvOut add qOff ki qinv
+end
+oBase = add mul t D2_GDP_VDIM mul hv D2_GDP_V
+for vi ulong D2_GDP_V
+rowOff = add sBase mul vi D2_GDP_K
+acc = 0.0f64
+for ki ulong D2_GDP_K
+acc = add acc mul f64 get d2GdpS add rowOff ki f64 get d2TmpQ ki
+end
+put d2CoreOut add oBase vi f32 acc
+end
+end
+
+fn d2GdpGatedNorm t ulong to void
+base = mul t D2_GDP_VDIM
+for g ulong D2_GDP_H
+gOff = add base mul g D2_GDP_NORM_GRP
+wOff = mul g D2_GDP_NORM_GRP
+ss = 0.0f64
+for j ulong D2_GDP_NORM_GRP
+idx = add gOff j
+xv = get d2CoreOut idx
+zv = d2SiluF32 get d2ZBuf idx
+yv = mul xv zv
+ss = add ss mul f64 yv f64 yv
+end
+rstd = f32 div 1.0f64 fsqrt add div ss f64 D2_GDP_NORM_GRP f64 D2_RMS_EPS
+for j ulong D2_GDP_NORM_GRP
+idx = add gOff j
+xv = get d2CoreOut idx
+zv = d2SiluF32 get d2ZBuf idx
+nw = get d2Vec3k add wOff j
+put d2LinX idx mul mul mul xv zv rstd nw
+end
+end
+end
+
+fn d2RunGdp li ulong cacheIdx ulong tCount ulong to bool
+d2CopyLinXFromMod tCount D2_HIDDEN
+if not d2LinearLayer li d2MidGZ tCount D2_HIDDEN D2_GDP_VDIM
+ret false
+end
+for i ulong mul tCount D2_GDP_VDIM bound 49152
+put d2ZBuf i get d2LinY i
+end
+if not d2LinearLayer li d2MidGV tCount D2_HIDDEN mul D2_GDP_M D2_GDP_VDIM
+ret false
+end
+vAll = mul D2_GDP_M D2_GDP_VDIM
+for t ulong tCount bound 16
+for i ulong vAll bound 16384
+put d2QkvBuf add mul t D2_GDP_CONV_DIM i get d2LinY add mul t vAll i
+end
+end
+if not d2LinearLayer li d2MidGK tCount D2_HIDDEN mul D2_GDP_M D2_GDP_KDIM
+ret false
+end
+kAll = mul D2_GDP_M D2_GDP_KDIM
+for t ulong tCount bound 16
+for i ulong kAll bound 4096
+put d2QkvBuf add add mul t D2_GDP_CONV_DIM vAll i get d2LinY add mul t kAll i
+end
+end
+if not d2LinearLayer li d2MidGQ tCount D2_HIDDEN D2_GDP_KDIM
+ret false
+end
+qOff = add vAll kAll
+for t ulong tCount bound 16
+for i ulong D2_GDP_KDIM
+put d2QkvBuf add add mul t D2_GDP_CONV_DIM qOff i get d2LinY add mul t D2_GDP_KDIM i
+end
+end
+if not d2LinearLayer li d2MidGB tCount D2_HIDDEN D2_GDP_B_DIM
+ret false
+end
+for i ulong mul tCount D2_GDP_B_DIM bound 4608
+put d2BBuf i get d2LinY i
+end
+if not d2LinearLayer li d2MidGA tCount D2_HIDDEN D2_GDP_HV
+ret false
+end
+for i ulong mul tCount D2_GDP_HV bound 1536
+put d2ABuf i get d2LinY i
+end
+if lt d2LoadVecLayerToLinY li d2MidGConv mul D2_GDP_CONV_DIM 4 0
+ret false
+end
+for i ulong mul D2_GDP_CONV_DIM 4
+put d2ConvW i get d2LinY i
+end
+if lt d2LoadVecLayerToLinY li d2MidGAlog D2_GDP_HV 0
+ret false
+end
+for i ulong D2_GDP_HV
+put d2Vec96a i get d2LinY i
+end
+if lt d2LoadVecLayerToLinY li d2MidGDt D2_GDP_HV 0
+ret false
+end
+for i ulong D2_GDP_HV
+put d2Vec96b i get d2LinY i
+end
+if lt d2LoadVecLayerToLinY li d2MidGNorm D2_GDP_VDIM 0
+ret false
+end
+for i ulong D2_GDP_VDIM
+put d2Vec3k i get d2LinY i
+end
+for t ulong tCount bound 16
+d2GdpConvOneToken cacheIdx t
+for hv ulong D2_GDP_HV
+d2GdpUpdateOneHead cacheIdx t hv
+end
+d2GdpGatedNorm t
+end
+if not d2LinearLayer li d2MidGOut tCount D2_GDP_VDIM D2_HIDDEN
+ret false
+end
+for i ulong mul tCount D2_HIDDEN bound 49152
+put d2MixBuf i get d2LinY i
+end
+ret true
+end
+
+fn d2RunLayer li ulong loop ulong row ulong condOn bool tCount ulong to bool
+if lt d2LoadVecLayerToLinY li d2MidNorm D2_HIDDEN 0
+ret false
+end
+for i ulong D2_HIDDEN
+put d2Vec3k i get d2LinY i
+end
+for t ulong tCount bound 16
+d2RmsNormVecH t
+end
+if condOn
+if not d2ModulateLayer li row tCount
+ret false
+end
+else
+total = mul tCount D2_HIDDEN
+for i ulong total bound 49152
+put d2ModBuf i get d2NormBuf i
+end
+end
+ltp = get d2LayerType li
+if eq ltp D2_TYPE_MLP
+if not d2RunMlp li tCount
+ret false
+end
+else
+if eq ltp D2_TYPE_ATTN
+ci = d2AttnCacheIdx li loop
+if not d2RunFullAttn li ci tCount
+ret false
+end
+else
+ci = d2GdpCacheIdx li loop
+if not d2RunGdp li ci tCount
+ret false
+end
+end
+end
+if condOn
+ci = sub li D2_N_IN
+cOff = mul add mul ci D2_COND_ROWS row D2_HIDDEN
+for t ulong tCount bound 16
+base = mul t D2_HIDDEN
+for i ulong D2_HIDDEN
+g = get d2CondGate add cOff i
+put d2H add base i add get d2H add base i mul get d2MixBuf add base i g
+end
+end
+else
+total = mul tCount D2_HIDDEN
+for i ulong total bound 49152
+put d2H i add get d2H i get d2MixBuf i
+end
+end
+ret true
+end
+
+fn d2VecL2Last tCount ulong to f64
+base = mul sub tCount 1 D2_HIDDEN
+ss = 0.0f64
+for i ulong D2_HIDDEN
+v = f64 get d2H add base i
+ss = add ss mul v v
+end
+ret fsqrt ss
+end
+
+fn d2ForwardBatch tCount ulong kLoops ulong needLogits bool to bool
+if or eq tCount 0 gt tCount D2_MAX_T
+ret false
+end
+if or eq kLoops 0 gt kLoops D2_MAX_LOOPS
+ret false
+end
+if eq get d2TablesReady 0 0
+ret false
+end
+for t ulong tCount bound 16
+base = mul t D2_HIDDEN
+if not d2LoadEmbedRowToLinY ulong get d2BatchIds t D2_HIDDEN
+ret false
+end
+for i ulong D2_HIDDEN
+put d2H add base i get d2LinY i
+end
+end
+for li ulong D2_N_IN
+if not d2RunLayer li 0 0 false tCount
+ret false
+end
+if eq li 0
+put d2Diag 4 d2VecL2Last tCount
+end
+end
+total = mul tCount D2_HIDDEN
+for i ulong total bound 49152
+hv = get d2H i
+put d2InputH i hv
+put d2State i hv
+end
+put d2Diag 0 d2VecL2Last tCount
+for lp ulong kLoops bound 4
+row = d2LoopTableRow kLoops lp
+if ne get d2MutWrongLoopRow 0 0
+row = get d2ForceLoopRow 0
+end
+for i ulong total bound 49152
+liVal = add get d2State i get d2InputH i
+put d2LoopIn i liVal
+end
+if eq lp 0
+for i ulong total bound 49152
+put d2H i get d2LoopIn i
+end
+else
+sOff = mul row D2_HIDDEN
+for t ulong tCount bound 16
+d2RmsNormLoopIn t
+base = mul t D2_HIDDEN
+for i ulong D2_HIDDEN
+es = get d2SeamES add sOff i
+eb = get d2SeamEB add sOff i
+im = get d2SeamIM add sOff i
+xv = add add mul es get d2NormBuf add base i eb mul im get d2InputH add base i
+put d2H add base i xv
+end
+end
+end
+for r ulong D2_N_REC
+li = add D2_N_IN r
+if not d2RunLayer li lp row true tCount
+ret false
+end
+end
+d2CopyLinXFromLoopIn tCount D2_HIDDEN
+if not d2LinearGlobal d2KeyStateProj tCount D2_HIDDEN D2_HIDDEN true
+ret false
+end
+sOff = mul row D2_HIDDEN
+for t ulong tCount bound 16
+base = mul t D2_HIDDEN
+for i ulong D2_HIDDEN
+idx = add base i
+st = get d2State idx
+xv = get d2H idx
+beta = mul d2SigmoidF32 get d2LinY idx d2SoftplusF32 get d2BaseAlpha i
+ns = add st mul beta sub xv st
+eg = get d2SeamEG add sOff i
+put d2State idx add st mul eg sub ns st
+end
+end
+end
+for i ulong total bound 49152
+put d2H i get d2State i
+end
+put d2Diag 1 d2VecL2Last tCount
+rOut = d2LoopTableRow kLoops kLoops
+if ne get d2MutWrongLoopRow 0 0
+rOut = get d2ForceLoopRow 0
+end
+for o ulong D2_N_OUT
+li = add add D2_N_IN D2_N_REC o
+if not d2RunLayer li 0 rOut true tCount
+ret false
+end
+end
+for i ulong D2_HIDDEN
+put d2Vec3k i get d2NormF i
+end
+for t ulong tCount bound 16
+d2RmsNormVecH t
+end
+for i ulong total bound 49152
+put d2H i get d2NormBuf i
+end
+put d2SeqPos 0 add get d2SeqPos 0 tCount
+put d2Diag 2 d2VecL2Last tCount
+lastBase = mul sub tCount 1 D2_HIDDEN
+ss = 0.0f64
+bad = ulong 0
+for i ulong D2_HIDDEN
+fv = get d2H add lastBase i
+if not d2IsFiniteF32 fv
+bad = add bad 1
+end
+ss = add ss f64 fv
+end
+put d2Diag 3 ss
+put d2BadNaN 0 bad
+if gt bad 0
+ret false
+end
+if needLogits
+for i ulong D2_HIDDEN
+put d2LinX i get d2H add lastBase i
+end
+if not d2LinearGlobal d2KeyLmHead 1 D2_HIDDEN D2_VOCAB false
+ret false
+end
+for k ulong 5
+put d2TopIds k 0
+put d2TopLogits k -1.0e30f32
+end
+badL = ulong 0
+for vid ulong D2_VOCAB
+lv = get d2LinY vid
+put d2Logits vid lv
+if not d2IsFiniteF32 lv
+badL = add badL 1
+end
+if gt lv get d2TopLogits 4
+ins = ulong 4
+while gt ins 0 bound 8
+if gt lv get d2TopLogits sub ins 1
+put d2TopLogits ins get d2TopLogits sub ins 1
+put d2TopIds ins get d2TopIds sub ins 1
+ins = sub ins 1
+else
+break
+end
+end
+put d2TopLogits ins lv
+put d2TopIds ins uint vid
+end
+end
+put d2Diag 5 f64 get d2TopLogits 0
+put d2BadNaN 0 badL
+if gt badL 0
+ret false
+end
+end
+ret true
+end

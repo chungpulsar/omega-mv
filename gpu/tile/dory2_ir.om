@@ -1,0 +1,46 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Dory 2.0 4B NVFP4 Tile IR kernel slot registry for Blackwell GB10 SM121.
+
+const D2_NUM_KERNELS ulong 29
+global d2KThreads uint 29
+global d2KSmem uint 29
+global d2KRegs uint 29
+
+fn d2SetKMeta s ulong thr uint sm uint rg uint to void
+put d2KThreads s thr
+put d2KSmem s sm
+put d2KRegs s rg
+end
+
+fn d2InitKernelMeta to void
+d2SetKMeta 0 256 1088 62
+d2SetKMeta 1 256 1024 62
+d2SetKMeta 2 256 0 62
+d2SetKMeta 3 256 256 62
+d2SetKMeta 4 256 0 62
+d2SetKMeta 5 256 0 62
+d2SetKMeta 6 256 0 62
+d2SetKMeta 7 256 0 62
+d2SetKMeta 8 256 0 62
+d2SetKMeta 9 256 0 62
+d2SetKMeta 10 128 64 62
+d2SetKMeta 11 256 0 62
+d2SetKMeta 12 32 1024 62
+d2SetKMeta 13 128 64 62
+d2SetKMeta 14 256 0 62
+d2SetKMeta 15 128 5184 62
+d2SetKMeta 16 128 5120 62
+d2SetKMeta 17 128 4096 62
+d2SetKMeta 18 256 256 62
+d2SetKMeta 19 256 0 62
+d2SetKMeta 20 256 0 62
+d2SetKMeta 21 256 0 62
+d2SetKMeta 22 256 0 62
+d2SetKMeta 23 256 0 62
+d2SetKMeta 24 32 0 62
+d2SetKMeta 25 256 0 62
+d2SetKMeta 26 32 9216 62
+d2SetKMeta 27 128 64 62
+d2SetKMeta 28 256 0 62
+end

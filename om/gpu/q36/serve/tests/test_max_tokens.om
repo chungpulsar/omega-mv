@@ -1,0 +1,224 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 unit tests for q36-serve nested-JSON-safe max_tokens/stream parser.
+note Note: Omega text literals allow only \n \t \\ \"; byte 13 (CR) is encoded as ` (96) and expanded by loadReq.
+
+text tPass "PASS q36 max_tokens test suite (37/37 cases)\n"
+text tFail "FAIL case="
+text tGot " got="
+text tExp " exp="
+text tNl "\n"
+
+text tc1 "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"parameters\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"max_tokens\":{\"type\":\"number\",\"description\":\"limit\"},\"stream\":{\"type\":\"boolean\"}}}}}],\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}],\"max_tokens\":4096,\"stream\":false}"
+text tc2 "{\"tools\":[{\"desc\":\"a \\\"max_tokens\\\": 99 \\\\\",\"params\":{\"max_tokens\":{\"type\":\"number\"},\"arr\":[{\"max_tokens\":12}]}}],\"messages\":[{\"role\":\"user\",\"content\":\"say \\\"max_tokens\\\": 5 \\\\\\\"max_tokens\\\": 6\"}],\"max_tokens\":2048,\"stream\":true}"
+text tc3 "{\"tools\":[{\"max_tokens\":1}],\"max_tokens\":4096,\"max_completion_tokens\":1024}"
+text tc4 "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_completion_tokens\":512}"
+text tc5 "{\"max_completion_tokens\":null,\"max_tokens\":777}"
+text tc6 "{\"tools\":[{\"parameters\":{\"properties\":{\"max_tokens\":{\"type\":\"number\"},\"stream\":{\"type\":\"boolean\"}}}}],\"messages\":[{\"role\":\"user\",\"content\":\"test\"}]}"
+text tc7 "{\"messages\":[],\"max_tokens\":null}"
+text tc8 "{\"a\":\"end \\\\\",\"max_tokens\":321}"
+text tc9 "  {\n  \"tools\" : [ ] ,\t\"max_tokens\"`\n : \t 640 \n }"
+text tc10 "POST /v1/chat/completions HTTP/1.1\nHost: x\n\n{\"tools\":[{\"max_tokens\":7}],\"max_tokens\":256,\"stream\":true}"
+text tc11 "{\"foo\":\"\\\"max_tokens\\\": 13, \\\"stream\\\": true\",\"max_tokens\":888}"
+text tc12 "{\"max_tokens\":1}"
+text tc13 "{\"max_tokens\":32768}"
+text tc14 "{\"a\":\"\\\"{\",\"max_tokens\":888}"
+text tc15 "{\"a\":\"\\\"}\",\"max_tokens\":999}"
+
+text tn1 "{\"tools\":[{\"max_tokens\":100}],\"max_tokens\":0}"
+text tn2 "{\"max_tokens\":-1}"
+text tn3 "{\"max_tokens\":-4096}"
+text tn4 "{\"max_tokens\":{\"type\":\"number\"}}"
+text tn5 "{\"max_tokens\":\"4096\"}"
+text tn6 "{\"max_tokens\":12.5}"
+text tn7 "{\"max_tokens\":100abc}"
+text tn8 "{\"max_completion_tokens\":0,\"max_tokens\":4096}"
+text tn9 "{\"max_completion_tokens\":-5,\"max_tokens\":4096}"
+text tn10 "{\"max_tokens\":999999999999999999999}"
+text tn11 "{\"max_tokens\":32769}"
+text tn12 "{\"messages\":[{\"role\":\"user\",\"content\":\"unterminated"
+text tn13 "{\"stream\":trueish}"
+text tn14 "{\"max_tokens\":4096,\"max_completion_tokens\":0}"
+text tn15 "{\"max_tokens\":true}"
+text tn16 "{\"foo\":\"bar\"}"
+text tn17 "{\"max_tokens\":}"
+
+fn prU x ulong to void
+b = new uchar 24 0
+p = ulong 24
+v = x
+while true bound 24
+p = sub p 1
+put b p uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+w = write 1 b p sub 24 p
+end
+
+fn loadReq s view uchar * to ulong
+n = len s
+for i ulong n bound 524288
+c = get s i
+if eq c 96
+c = uchar 13
+end
+put qsReqBuf i c
+end
+ret n
+end
+
+fn failCase cid ulong got ulong exp ulong to int
+w = write 1 tFail 0 len tFail
+prU cid
+w = write 1 tGot 0 len tGot
+prU got
+w = write 1 tExp 0 len tExp
+prU exp
+w = write 1 tNl 0 len tNl
+ret 1
+end
+
+fn expectMt cid ulong s view uchar * exp ulong to int
+n = loadReq s
+got = qsFindMaxTokens n
+if ne got exp
+ret failCase cid got exp
+end
+ret 0
+end
+
+fn expectStream cid ulong s view uchar * exp bool to int
+n = loadReq s
+got = qsFindStream n
+if ne got exp
+g = ulong 0
+e = ulong 0
+if got
+g = ulong 1
+end
+if exp
+e = ulong 1
+end
+ret failCase cid g e
+end
+ret 0
+end
+
+fn main to int
+if ne expectMt 1 tc1 4096 0
+ret 1
+end
+if ne expectStream 101 tc1 false 0
+ret 1
+end
+if ne expectMt 2 tc2 2048 0
+ret 1
+end
+if ne expectStream 102 tc2 true 0
+ret 1
+end
+if ne expectMt 3 tc3 1024 0
+ret 1
+end
+if ne expectMt 4 tc4 512 0
+ret 1
+end
+if ne expectMt 5 tc5 777 0
+ret 1
+end
+if ne expectMt 6 tc6 8192 0
+ret 1
+end
+if ne expectStream 106 tc6 false 0
+ret 1
+end
+if ne expectMt 7 tc7 8192 0
+ret 1
+end
+if ne expectMt 8 tc8 321 0
+ret 1
+end
+if ne expectMt 9 tc9 640 0
+ret 1
+end
+if ne expectMt 10 tc10 256 0
+ret 1
+end
+if ne expectStream 110 tc10 true 0
+ret 1
+end
+if ne expectMt 11 tc11 888 0
+ret 1
+end
+if ne expectStream 111 tc11 false 0
+ret 1
+end
+if ne expectMt 12 tc12 1 0
+ret 1
+end
+if ne expectMt 13 tc13 32768 0
+ret 1
+end
+if ne expectMt 14 tc14 888 0
+ret 1
+end
+if ne expectMt 15 tc15 999 0
+ret 1
+end
+if ne expectMt 201 tn1 0 0
+ret 1
+end
+if ne expectMt 202 tn2 0 0
+ret 1
+end
+if ne expectMt 203 tn3 0 0
+ret 1
+end
+if ne expectMt 204 tn4 0 0
+ret 1
+end
+if ne expectMt 205 tn5 0 0
+ret 1
+end
+if ne expectMt 206 tn6 0 0
+ret 1
+end
+if ne expectMt 207 tn7 0 0
+ret 1
+end
+if ne expectMt 208 tn8 0 0
+ret 1
+end
+if ne expectMt 209 tn9 0 0
+ret 1
+end
+if ne expectMt 210 tn10 32769 0
+ret 1
+end
+if ne expectMt 211 tn11 32769 0
+ret 1
+end
+if ne expectMt 212 tn12 8192 0
+ret 1
+end
+if ne expectStream 213 tn13 false 0
+ret 1
+end
+if ne expectMt 214 tn14 0 0
+ret 1
+end
+if ne expectMt 215 tn15 0 0
+ret 1
+end
+if ne expectStream 216 tn16 false 0
+ret 1
+end
+if ne expectMt 217 tn17 0 0
+ret 1
+end
+w = write 1 tPass 0 len tPass
+ret 0
+end

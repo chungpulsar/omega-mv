@@ -1,0 +1,41 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 Engine Interface Contract for dory2-serve (M6: chunked prefill, abort, prefix cache).
+note
+note Any engine backend (host mock, M1 cpu_ref.om adapter, or M6a batched gpu_run.om adapter)
+note implements these exact functions so self_spec.om, prefix_cache.om, and http_sse.om require zero edits:
+note
+note   fn d2EngReset to void
+note   fn d2EngSaveSnapshot slot ulong to bool   (slot 0 = self_spec, slot 1 = prefix_cache)
+note   fn d2EngRestoreSnapshot slot ulong to bool
+note   fn d2EngRollbackTo newPos ulong to bool
+note   fn d2EngSeqPos to ulong
+note   fn d2EngMaxBatch to ulong
+note   fn d2EngMaxCtx to ulong
+note   fn d2EngVocab to ulong
+note   fn d2EngCheckAbort to bool               (non-blocking client disconnect check)
+note   fn d2EngPrefill ids view uint * nTok ulong kLoops ulong outMeta edit ulong 2 to bool
+note   fn d2EngPrefillChunk ids view uint * off ulong count ulong kLoops ulong outMeta edit ulong 2 to bool
+note     on input: outMeta[0] == 1 requests logits on last token of chunk, 0 skips lm_head
+note     on output (when requested): outMeta[0] = top1 token id, outMeta[1] = margin_milli bits
+note   fn d2EngDraftStep tok uint kDraft ulong outMeta edit ulong 2 to bool
+note   fn d2EngVerifyBatch toks view uint * nTok ulong kVerify ulong outTops edit uint * to bool
+note
+note Tokenizer hooks:
+note   fn d2TokHookEncode txt view uchar * nBytes ulong outIds edit uint * to ulong
+note   fn d2TokHookDecode tid ulong dst edit uchar * cap ulong to long
+
+const D2_BOS_ID ulong 1
+const D2_EOS_ID_ALT ulong 2
+const D2_EOS_ID ulong 11
+const D2_IM_START_ID ulong 10
+const D2_IM_END_ID ulong 11
+const D2_SERVE_MAX_CTX ulong 65536
+const D2_PREFILL_CHUNK ulong 128
+
+fn d2IsStopTok tid ulong to bool
+if eq tid D2_EOS_ID
+ret true
+end
+ret eq tid D2_EOS_ID_ALT
+end

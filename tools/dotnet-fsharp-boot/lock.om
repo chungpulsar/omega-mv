@@ -1,0 +1,155 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure Seeded OM-2 SHA-256 source, seed, and artifact lock for Track B
+note (Mono 6.12.0.199 + F# 10.2.3 bootstrap & Tier-2 .NET VMR handoff).
+note Compose after seed/build/common.om using seed/omc/uni/omc_compose.om.
+
+text df_usage "usage: dotnet-boot-lock sources ARCHIVES | seed TCCGO_DIR | hash FILE | verify FILE SHA256\n"
+text df_cmd_sources "sources"
+text df_cmd_seed "seed"
+text df_cmd_hash "hash"
+text df_cmd_verify "verify"
+text df_read "dotnet-boot-lock: cannot read: "
+text df_pin "dotnet-boot-lock: SHA-256 mismatch: "
+text df_bind "dotnet-boot-lock: invalid or missing path argument\n"
+text df_ok "OK "
+text df_sp2 "  "
+
+text df_mono_arc "mono-6.12.0.199.tar.xz"
+text df_mono_sha "c0850d545353a6ba2238d45f0914490c6a14a0017f151d3905b558f033478ef5"
+text df_fs_arc "fsharp-10.2.3.tar.gz"
+text df_fs_sha "527e4bad7a6d71668e905608c82db7c6eda44d9fd2ed9ce3c758e291e024cc4d"
+
+text df_t3_rel "minic/t3"
+text df_t3_sha "8d93ae5b87d9625b3954c3c71126fb38d1da8d627d3a51c9fd64eca00e81468a"
+text df_rt_rel "minic/tinycc/libtcc1.a"
+text df_rt_sha "b8f49a54a5e412ac8c8588a6c2f033b87b921aa54620ecabde8caf1145c58b68"
+
+fn df_fail msg view uchar * to void
+cb_err msg
+cb_wbuf_pa 2
+cb_err cb_nl
+exit 1
+end
+
+fn df_join_arg idx ulong rel view uchar * to void
+if not cb_pa_arg idx
+cb_err df_bind
+exit 2
+end
+if eq get cb_n 3 0
+cb_err df_bind
+exit 2
+end
+cb_pa_tx cb_slash
+cb_pa_tx rel
+end
+
+fn df_check_rel rel view uchar * digest view uchar * to void
+df_join_arg 2 rel
+if not cb_sha_file_pa
+df_fail df_read
+end
+if ne len digest 64
+df_fail df_pin
+end
+for i ulong 64
+if ne get digest i get cb_shex i
+df_fail df_pin
+end
+end
+cb_out df_ok
+cb_wbuf_hex 1
+cb_out cb_sp
+cb_out rel
+cb_out cb_nl
+end
+
+fn df_do_hash to int
+if not cb_pa_arg 2
+cb_err df_bind
+ret 2
+end
+if eq get cb_n 3 0
+cb_err df_bind
+ret 2
+end
+if not cb_sha_file_pa
+df_fail df_read
+end
+cb_wbuf_hex 1
+cb_out df_sp2
+cb_wbuf_pa 1
+cb_out cb_nl
+ret 0
+end
+
+fn df_do_verify to int
+if not cb_pa_arg 3
+cb_err df_bind
+ret 2
+end
+cb_pb_from_pa
+if ne get cb_n 4 64
+cb_err df_pin
+cb_wbuf_pb 2
+cb_err cb_nl
+ret 1
+end
+if not cb_pa_arg 2
+cb_err df_bind
+ret 2
+end
+if eq get cb_n 3 0
+cb_err df_bind
+ret 2
+end
+if not cb_sha_file_pa
+df_fail df_read
+end
+for i ulong 64
+if ne get cb_pb i get cb_shex i
+df_fail df_pin
+end
+end
+cb_out df_ok
+cb_wbuf_hex 1
+cb_out cb_sp
+cb_wbuf_pa 1
+cb_out cb_nl
+ret 0
+end
+
+fn main to int
+ac = argcnt
+if and ne ac 3 ne ac 4
+cb_err df_usage
+ret 2
+end
+if not cb_pa_arg 1
+cb_err df_usage
+ret 2
+end
+if eq ac 4
+if cb_pa_eq df_cmd_verify
+ret df_do_verify
+end
+cb_err df_usage
+ret 2
+end
+if cb_pa_eq df_cmd_sources
+df_check_rel df_mono_arc df_mono_sha
+df_check_rel df_fs_arc df_fs_sha
+ret 0
+end
+if cb_pa_eq df_cmd_seed
+df_check_rel df_t3_rel df_t3_sha
+df_check_rel df_rt_rel df_rt_sha
+ret 0
+end
+if cb_pa_eq df_cmd_hash
+ret df_do_hash
+end
+cb_err df_usage
+ret 2
+end

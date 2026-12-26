@@ -1,0 +1,857 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Comprehensive Pure-OM-2 host test suite for dory2-serve modules:
+note   1. json_top.om (nested tools, max_completion_tokens, escapes, null, negative controls, UTF-8)
+note   2. chat_template.om (system/user/assistant/tool, tools XML, reasoning_content, tool_calls, truncate, effort, parts)
+note   3. stream_parse.om (byte-by-byte <think>, partial <th, <<think>, multi <tool_call>, JSON params, malformed XML)
+note   4. elastic_loop.om (dory2-4b auto k=1/2/4, explicit k1/k2/k4, invalid model, margin escalation)
+note   5. self_spec.om (all-accept, diverge mid, diverge 0, EOS mid-batch, maxGen limit, O(1) rollback & replay, draft fail)
+note   6. http_sse.om (/health, /v1/models, /404, non-stream + tool_calls/reasoning, SSE + split U+1F9EA, 400s, 500)
+
+text pNl "\n"
+text pPass "PASS dory2-serve host test suite (all checks green)\n"
+text pFail "FAIL test="
+text pGot " got="
+text pExp " exp="
+
+text jTc1 "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"parameters\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"max_tokens\":{\"type\":\"number\"},\"stream\":{\"type\":\"boolean\"}}}}}],\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":4096,\"stream\":false}"
+text jTc2 "{\"a\":\"\\\"{\",\"max_tokens\":888,\"max_completion_tokens\":512}"
+text jTc3 "{\"max_completion_tokens\":null,\"max_tokens\":777}"
+text jTc4 "{\"tools\":[{\"max_tokens\":1,\"stream\":true}],\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}"
+text jTn1 "{\"max_tokens\":0}"
+text jTn2 "{\"max_tokens\":-1}"
+text jTn3 "{\"max_tokens\":12.5}"
+text jTn4 "{\"max_tokens\":\"4096\"}"
+text jTn5 "{\"max_tokens\":99999999999999999999}"
+text jModelK2 "{\"model\":\"dory2-4b-k2\",\"messages\":[]}"
+text jEscSrc "a\"b\\c\nd`e\tf"
+text jEscExp "a\\\"b\\\\c\\nd\\re\\tf"
+
+text ctIn1 "{\"messages\":[{\"role\":\"system\",\"content\":\"You are Dory.\"},{\"role\":\"user\",\"content\":\"Hi\"}],\"enable_thinking\":false}"
+text ctExp1 "<|im_start|>system\nYou are Dory.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>"
+
+text ctIn2 "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello \"},{\"type\":\"text\",\"text\":\"world\"}]}],\"enable_thinking\":true,\"medium_effort\":true}"
+text ctExp2 "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nHello world\n\n{reasoning effort: efficient}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+
+text ctIn3 "{\"messages\":[{\"role\":\"user\",\"content\":\"q1\"},{\"role\":\"assistant\",\"reasoning_content\":\"old r\",\"content\":\"a1\"},{\"role\":\"user\",\"content\":\"q2\"}],\"enable_thinking\":true,\"truncate_history_thinking\":true}"
+text ctExp3 "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nq1<|im_end|>\n<|im_start|>assistant\n<think></think>a1<|im_end|>\n<|im_start|>user\nq2<|im_end|>\n<|im_start|>assistant\n<think>\n"
+
+text ctIn4 "{\"messages\":[{\"role\":\"user\",\"content\":\"q1\"},{\"role\":\"assistant\",\"reasoning_content\":\"keep\",\"content\":\"a1\"},{\"role\":\"user\",\"content\":\"q2\"}],\"enable_thinking\":true,\"truncate_history_thinking\":false}"
+text ctExp4 "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nq1<|im_end|>\n<|im_start|>assistant\n<think>\nkeep</think>a1<|im_end|>\n<|im_start|>user\nq2<|im_end|>\n<|im_start|>assistant\n<think>\n"
+
+text ctIn5 "{\"messages\":[{\"role\":\"user\",\"content\":\"search\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"function\":{\"name\":\"web_search\",\"arguments\":{\"q\":\"omega\",\"n\":3}}}]},{\"role\":\"tool\",\"content\":\"r1\"},{\"role\":\"tool\",\"content\":\"r2\"}],\"enable_thinking\":false}"
+text ctExp5 "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nsearch<|im_end|>\n<|im_start|>assistant\n<think></think>\n<tool_call>\n<function=web_search>\n<parameter=q>\nomega\n</parameter>\n<parameter=n>\n3\n</parameter>\n</function>\n</tool_call>\n<|im_end|>\n<|im_start|>user\n<tool_response>\nr1\n</tool_response>\n<tool_response>\nr2\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n<think></think>"
+
+text ctInTools "{\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"ping\",\"description\":\" test \",\"parameters\":{\"type\":\"object\",\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"h\"}},\"required\":[\"host\"]}}}],\"messages\":[{\"role\":\"user\",\"content\":\"p\"}],\"enable_thinking\":false}"
+text ctToolNeedle "<tools>\n<function>\n<name>ping</name>\n<description>test</description>\n<parameters>\n<parameter>\n<name>host</name>\n<type>string</type>\n<description>h</description>\n</parameter>\n<required>[\"host\"]</required>\n</parameters>\n</function>\n</tools>"
+
+text spIn1 "<think>\nplan</think>hi <th! <<think>r2</think>ok\n<tool_call>\n<function=web_search>\n<parameter=query>\nhello\nworld\n</parameter>\n<parameter=limit>\n5\n</parameter>\n</function>\n</tool_call>"
+text spExpR1 "\nplanr2"
+text spExpC1 "hi <th! <ok\n"
+text spExpT1 "{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"hello\\\\nworld\\\",\\\"limit\\\":5}\"}}"
+text spIn2 "<tool_call>\n<function=a>\n<parameter=x>\n{\"k\":1}\n</parameter>\n</function>\n</tool_call><tool_call>\n<function=b>\n</function>\n</tool_call>"
+text spInBad "<tool_call>\n<function=oops>\n<parameter=x>\nunclosed"
+
+text elShort "hi"
+text elHard "please debug this parser"
+text elBadModel "gpt-99"
+
+text hGetHealth "GET /health HTTP/1.1`\nHost: x`\n`\n"
+text hGetModels "GET /v1/models HTTP/1.1`\nHost: x`\n`\n"
+text hGet404 "GET /missing HTTP/1.1`\nHost: x`\n`\n"
+text hPostChat "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"dory2-4b\",\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"parameters\":{\"properties\":{\"max_tokens\":{\"type\":\"number\"},\"stream\":{\"type\":\"boolean\"}}}}}],\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"max_tokens\":128,\"enable_thinking\":true}"
+text hPostStream "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"dory2-4b-k4\",\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"max_tokens\":128,\"stream\":true,\"enable_thinking\":true}"
+text hPostBadMt0 "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"max_tokens\":0}"
+text hPostBadMtNeg "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"max_tokens\":-1}"
+text hPostBadMod "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"nope-9b\",\"messages\":[{\"role\":\"user\",\"content\":\"go\"}]}"
+text hPostEmpty "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"messages\":[]}"
+text hPostLenBad "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"dory2-4b-k4\",\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"max_tokens\":10,\"stream\":true,\"enable_thinking\":true}"
+text hOut1 "step</think>ans"
+text hOut2 "</think>done<tool_call>\n<function=ping>\n<parameter=n>\n1\n</parameter>\n</function>\n</tool_call>"
+
+text nd200 "HTTP/1.1 200 OK"
+text nd400 "HTTP/1.1 400 Bad Request"
+text nd404 "HTTP/1.1 404 Not Found"
+text nd500 "HTTP/1.1 500 Internal Server Error"
+text ndSse "text/event-stream"
+text ndDone "data: [DONE]"
+text ndModK4 "\"dory2-4b-k4\""
+text ndModAuto "\"dory2-4b\""
+text ndCtx64k "\"context_window\":65536"
+text ndCtxErr "context_length_exceeded"
+text ndAbortsKey "\"aborts\":"
+text ndPcKey "\"prefix_cache\":"
+text m6PreMeta "{\"model\":\"dory2-4b-k4\",\"metadata\":\""
+text m6PostMeta "\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":16}"
+text m6PreMsg "{\"model\":\"dory2-4b-k4\",\"messages\":[{\"role\":\"user\",\"content\":\""
+text m6PostMsg "\"}],\"max_tokens\":16}"
+text m6PostHttp "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n"
+text m6SysA "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"dory2-4b-k4\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Dory, a careful pure Omega coding assistant with a long shared prefix block.\"},{\"role\":\"user\",\"content\":\"alpha\"}],\"max_tokens\":16}"
+text m6SysB "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"dory2-4b-k4\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Dory, a careful pure Omega coding assistant with a long shared prefix block.\"},{\"role\":\"user\",\"content\":\"beta\"}],\"max_tokens\":16}"
+text m6SysBK1 "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"dory2-4b-k1\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Dory, a careful pure Omega coding assistant with a long shared prefix block.\"},{\"role\":\"user\",\"content\":\"beta\"}],\"max_tokens\":16}"
+text m6SysCK1 "POST /v1/chat/completions HTTP/1.1`\nContent-Type: application/json`\n`\n{\"model\":\"dory2-4b-k1\",\"messages\":[{\"role\":\"system\",\"content\":\"You are OTHER, a careful pure Omega coding assistant with a long shared prefix block.\"},{\"role\":\"user\",\"content\":\"beta\"}],\"max_tokens\":16}"
+text ndReason "\"reasoning_content\":\"step\""
+text ndAns "\"content\":\"ans\""
+text ndTcFin "\"finish_reason\":\"tool_calls\""
+text ndErrGen "invalid_generation"
+text ndErrMod "invalid_model"
+text ndCallFn "\"name\":\"ping\""
+text ndErrFin "\"finish_reason\":\"error\""
+
+
+fn prU x ulong to void
+b = new uchar 24 0
+p = ulong 24
+v = x
+while true bound 24
+p = sub p 1
+put b p uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+w = write 1 b p sub 24 p
+end
+
+fn failT tid ulong got ulong exp ulong to int
+w = write 1 pFail 0 len pFail
+prU tid
+w = write 1 pGot 0 len pGot
+prU got
+w = write 1 pExp 0 len pExp
+prU exp
+w = write 1 pNl 0 len pNl
+ret 1
+end
+
+fn loadCr s view uchar * dst edit uchar * to ulong
+n = len s
+for i ulong n bound 65536
+c = get s i
+if eq c 96
+c = uchar 13
+end
+put dst i c
+end
+ret n
+end
+
+fn eqBuf a view uchar * aLen ulong b view uchar * to bool
+if ne aLen len b
+ret false
+end
+for i ulong aLen bound 65536
+if ne get a i get b i
+ret false
+end
+end
+ret true
+end
+
+fn hasStr buf view uchar * n ulong pat view uchar * to bool
+sp = new ulong 2 0
+put sp 0 0
+put sp 1 n
+ret d2jStrContains buf sp pat
+end
+
+fn testJsonTop to int
+b = new uchar 1024 0
+sp = new ulong 2 0
+mOut = new uchar 64 0
+n = loadCr jTc1 b
+if ne d2jFindMaxTokens b n 4096 4096
+ret failT 101 0 4096
+end
+if d2jFindStream b n
+ret failT 102 1 0
+end
+n = loadCr jTc2 b
+if ne d2jFindMaxTokens b n 4096 512
+ret failT 103 0 512
+end
+n = loadCr jTc3 b
+if ne d2jFindMaxTokens b n 4096 777
+ret failT 104 0 777
+end
+n = loadCr jTc4 b
+if ne d2jFindMaxTokens b n 8192 8192
+ret failT 105 0 8192
+end
+if d2jFindStream b n
+ret failT 106 1 0
+end
+n = loadCr jTn1 b
+if ne d2jFindMaxTokens b n 4096 0
+ret failT 107 1 0
+end
+n = loadCr jTn2 b
+if ne d2jFindMaxTokens b n 4096 0
+ret failT 108 1 0
+end
+n = loadCr jTn3 b
+if ne d2jFindMaxTokens b n 4096 0
+ret failT 109 1 0
+end
+n = loadCr jTn4 b
+if ne d2jFindMaxTokens b n 4096 0
+ret failT 110 1 0
+end
+n = loadCr jTn5 b
+if ne d2jFindMaxTokens b n 4096 32769
+ret failT 111 0 32769
+end
+n = loadCr jModelK2 b
+if not d2jFindTopStrSpan b n d2hKeyModel sp
+ret failT 112 0 1
+end
+ml = d2jUnescape b sp mOut 0
+if not d2jStrEq mOut ml d2ElNameK2
+ret failT 112 ml 11
+end
+eSrc = new uchar 64 0
+eLen = loadCr jEscSrc eSrc
+eDst = new uchar 128 0
+put sp 0 0
+put sp 1 eLen
+eOutLen = d2jAppJsonEsc eDst 0 eSrc sp
+if not eqBuf eDst eOutLen jEscExp
+ret failT 113 eOutLen len jEscExp
+end
+st = d2jUtf8Step 0 240
+st = d2jUtf8Step st 159
+st = d2jUtf8Step st 167
+st = d2jUtf8Step st 170
+if ne st 0
+ret failT 114 st 0
+end
+if ne d2jUtf8Step 0 192 9
+ret failT 115 0 9
+end
+st2 = d2jUtf8Step 0 237
+if ne d2jUtf8Step st2 160 9
+ret failT 116 0 9
+end
+ret 0
+end
+
+fn testChatTemplate to int
+inB = new uchar 4096 0
+outB = new uchar 8192 0
+n = loadCr ctIn1 inB
+ol = d2ctRender inB n outB true
+if not eqBuf outB ol ctExp1
+ret failT 201 ol len ctExp1
+end
+n = loadCr ctIn2 inB
+ol = d2ctRender inB n outB true
+if not eqBuf outB ol ctExp2
+ret failT 202 ol len ctExp2
+end
+n = loadCr ctIn3 inB
+ol = d2ctRender inB n outB true
+if not eqBuf outB ol ctExp3
+ret failT 203 ol len ctExp3
+end
+n = loadCr ctIn4 inB
+ol = d2ctRender inB n outB true
+if not eqBuf outB ol ctExp4
+ret failT 204 ol len ctExp4
+end
+n = loadCr ctIn5 inB
+ol = d2ctRender inB n outB true
+if not eqBuf outB ol ctExp5
+ret failT 205 ol len ctExp5
+end
+n = loadCr ctInTools inB
+ol = d2ctRender inB n outB true
+if not hasStr outB ol ctToolNeedle
+ret failT 206 ol len ctToolNeedle
+end
+ret 0
+end
+
+fn eqSpBuf which ulong b view uchar * to bool
+if eq which 0
+if ne get d2spMeta 4 len b
+ret false
+end
+for i ulong len b bound 32768
+if ne get d2spReason i get b i
+ret false
+end
+end
+ret true
+end
+if eq which 1
+if ne get d2spMeta 3 len b
+ret false
+end
+for i ulong len b bound 32768
+if ne get d2spContent i get b i
+ret false
+end
+end
+ret true
+end
+if ne get d2spMeta 5 len b
+ret false
+end
+for i ulong len b bound 32768
+if ne get d2spToolJson i get b i
+ret false
+end
+end
+ret true
+end
+
+fn testStreamParse to int
+d2spInit false
+for i ulong len spIn1 bound 32768
+d2spFeedByte get spIn1 i
+end
+d2spFinish
+if or ne get d2spMeta 6 1 ne get d2spMeta 7 0
+ret failT 301 get d2spMeta 6 1
+end
+if not eqSpBuf 0 spExpR1
+ret failT 302 get d2spMeta 4 len spExpR1
+end
+if not eqSpBuf 1 spExpC1
+ret failT 303 get d2spMeta 3 len spExpC1
+end
+if not eqSpBuf 2 spExpT1
+ret failT 304 get d2spMeta 5 len spExpT1
+end
+d2spInit false
+for i ulong len spIn2 bound 32768
+d2spFeedByte get spIn2 i
+end
+d2spFinish
+if or ne get d2spMeta 6 2 ne get d2spMeta 7 0
+ret failT 305 get d2spMeta 6 2
+end
+d2spInit false
+for i ulong len spInBad bound 32768
+d2spFeedByte get spInBad i
+end
+d2spFinish
+if or ne get d2spMeta 6 0 eq get d2spMeta 7 0
+ret failT 306 get d2spMeta 7 1
+end
+ret 0
+end
+
+fn testElasticLoop to int
+st = new ulong 6 0
+cfg = new ulong 2 0
+d2ElInitStats st
+if not d2ElParseModel d2ElNameAuto len d2ElNameAuto cfg
+ret failT 401 0 1
+end
+if ne d2ElSelectInitial cfg elShort len elShort 0 st 1
+ret failT 402 0 1
+end
+if ne d2ElSelectInitial cfg elShort len elShort 2 st 2
+ret failT 403 0 2
+end
+if ne d2ElSelectInitial cfg elHard len elHard 0 st 4
+ret failT 404 0 4
+end
+if ne d2ElSelectInitial cfg elShort len elShort 1 st 4
+ret failT 405 0 4
+end
+if ne d2ElAdaptMargin cfg 1 5000 st 1
+ret failT 406 0 1
+end
+if ne d2ElAdaptMargin cfg 1 2000 st 2
+ret failT 407 0 2
+end
+if ne d2ElAdaptMargin cfg 2 500 st 4
+ret failT 408 0 4
+end
+if lt get st 3 2
+ret failT 409 get st 3 2
+end
+if not d2ElParseModel d2ElNameK1 len d2ElNameK1 cfg
+ret failT 410 0 1
+end
+if ne d2ElSelectInitial cfg elHard len elHard 3 st 1
+ret failT 411 0 1
+end
+if ne d2ElAdaptMargin cfg 1 100 st 1
+ret failT 412 0 1
+end
+if not d2ElParseModel d2ElNameK2 len d2ElNameK2 cfg
+ret failT 413 0 1
+end
+if ne d2ElSelectInitial cfg elShort len elShort 0 st 2
+ret failT 414 0 2
+end
+if not d2ElParseModel d2ElNameK4 len d2ElNameK4 cfg
+ret failT 415 0 1
+end
+if ne d2ElSelectInitial cfg elShort len elShort 0 st 4
+ret failT 416 0 4
+end
+if d2ElParseModel elBadModel len elBadModel cfg
+ret failT 417 1 0
+end
+ret 0
+end
+
+fn runSelfSpecOracle outB edit uint * st edit ulong 8 maxGen ulong to ulong
+d2EngReset
+pf = new ulong 2 0
+ids = new uint 1 0
+run = new ulong 4 0
+ok = d2EngPrefill ids 1 4 pf
+d2ssInitStats st
+put run 0 0
+put run 1 maxGen
+put run 2 4
+put run 3 1
+ret d2ssDecodeLoop uint get pf 0 outB run st
+end
+
+fn testSelfSpec to int
+put mUseOracleSeq 0 1
+put mFailPrefill 0 0
+put mFailDraft 0 0
+put mNoO1Rollback 0 0
+outB = new uint 32 0
+st = new ulong 8 0
+for i ulong 6
+put mK1Tok i uint add 50 i
+put mK4Tok i uint add 50 i
+end
+put mK1Tok 6 uint D2_EOS_ID
+put mK4Tok 6 uint D2_EOS_ID
+put mK1Len 0 7
+put mK4Len 0 7
+ng = runSelfSpecOracle outB st 20
+if or ne ng 6 ne get st 4 0
+ret failT 501 get st 4 0
+end
+for i ulong 6
+if ne get outB i uint add 50 i
+ret failT 502 ulong get outB i add 50 i
+end
+end
+put mK4Tok 0 50
+put mK4Tok 1 51
+put mK4Tok 2 52
+put mK4Tok 3 99
+put mK4Tok 4 88
+put mK4Tok 5 uint D2_EOS_ID
+put mK4Len 0 6
+put mK1Tok 0 50
+put mK1Tok 1 51
+put mK1Tok 2 52
+put mK1Tok 3 44
+put mK1Tok 4 55
+put mK1Tok 5 66
+put mK1Len 0 6
+ng = runSelfSpecOracle outB st 20
+if or ne ng 5 eq get st 4 0
+ret failT 503 ng 5
+end
+for i ulong 5
+if ne get outB i get mK4Tok i
+ret failT 504 ulong get outB i ulong get mK4Tok i
+end
+end
+put mNoO1Rollback 0 1
+ng = runSelfSpecOracle outB st 20
+if or ne ng 5 eq get st 6 0
+ret failT 505 get st 6 1
+end
+for i ulong 5
+if ne get outB i get mK4Tok i
+ret failT 506 ulong get outB i ulong get mK4Tok i
+end
+end
+put mNoO1Rollback 0 0
+put mK1Tok 1 77
+ng = runSelfSpecOracle outB st 20
+if or ne ng 5 eq get st 4 0
+ret failT 507 ng 5
+end
+for i ulong 5
+if ne get outB i get mK4Tok i
+ret failT 508 ulong get outB i ulong get mK4Tok i
+end
+end
+ng = runSelfSpecOracle outB st 3
+if or ne ng 3 ne get st 7 D2SS_FIN_LIMIT
+ret failT 509 ng 3
+end
+put mFailDraft 0 1
+ng = runSelfSpecOracle outB st 20
+put mFailDraft 0 0
+if or ne ng 5 eq get st 5 0
+ret failT 510 get st 5 1
+end
+for i ulong 5
+if ne get outB i get mK4Tok i
+ret failT 511 ulong get outB i ulong get mK4Tok i
+end
+end
+put mUseOracleSeq 0 0
+ret 0
+end
+
+fn testHttpSse to int
+tReq = new uchar 65536 0
+tResp = new uchar 131072 0
+mockTokInit
+put mUseOracleSeq 0 1
+put mFailPrefill 0 0
+put mFailDraft 0 0
+put mNoO1Rollback 0 0
+put mPrefillMargin 0 5000
+n = loadCr hGetHealth tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or not hasStr tResp rl nd200 not hasStr tResp rl ndModK4
+ret failT 601 rl 200
+end
+n = loadCr hGetModels tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or or not hasStr tResp rl nd200 not hasStr tResp rl ndModAuto not hasStr tResp rl ndCtx64k
+ret failT 602 rl 200
+end
+n = loadCr hGet404 tReq
+rl = d2HttpHandleMem tReq n tResp true
+if not hasStr tResp rl nd404
+ret failT 603 rl 404
+end
+mockSetStrToK4 hOut1
+for i ulong get mK4Len 0 bound 128
+put mK1Tok i get mK4Tok i
+end
+put mK1Len 0 get mK4Len 0
+n = loadCr hPostChat tReq
+rl = d2HttpHandleMem tReq n tResp true
+if not hasStr tResp rl nd200
+ret failT 604 rl 200
+end
+if or not hasStr tResp rl ndReason not hasStr tResp rl ndAns
+ret failT 605 rl 1
+end
+mockSetStrToK4 hOut2
+for i ulong get mK4Len 0 bound 128
+put mK1Tok i get mK4Tok i
+end
+put mK1Len 0 get mK4Len 0
+n = loadCr hPostChat tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or not hasStr tResp rl ndTcFin not hasStr tResp rl ndCallFn
+ret failT 606 rl 1
+end
+put mK4Tok 0 115
+put mK4Tok 1 60
+put mK4Tok 2 47
+put mK4Tok 3 116
+put mK4Tok 4 104
+put mK4Tok 5 105
+put mK4Tok 6 110
+put mK4Tok 7 107
+put mK4Tok 8 62
+put mK4Tok 9 200
+put mK4Tok 10 201
+put mK4Tok 11 202
+put mK4Tok 12 107
+put mK4Tok 13 uint D2_EOS_ID
+put mK4Len 0 14
+for i ulong 14
+put mK1Tok i get mK4Tok i
+end
+put mK1Len 0 14
+n = loadCr hPostStream tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or not hasStr tResp rl ndSse not hasStr tResp rl ndDone
+ret failT 607 rl 1
+end
+found = false
+for i ulong sub rl 4 bound 131072
+if and and eq get tResp i 240 eq get tResp add i 1 159 and eq get tResp add i 2 167 eq get tResp add i 3 170
+found = true
+break
+end
+end
+if not found
+ret failT 608 rl 1
+end
+uSt = ulong 0
+for i ulong rl bound 131072
+uSt = d2jUtf8Step uSt get tResp i
+if eq uSt 9
+ret failT 609 i 0
+end
+end
+if ne uSt 0
+ret failT 610 uSt 0
+end
+n = loadCr hPostBadMt0 tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or not hasStr tResp rl nd400 not hasStr tResp rl ndErrGen
+ret failT 611 rl 400
+end
+n = loadCr hPostBadMtNeg tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or not hasStr tResp rl nd400 not hasStr tResp rl ndErrGen
+ret failT 612 rl 400
+end
+n = loadCr hPostBadMod tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or not hasStr tResp rl nd400 not hasStr tResp rl ndErrMod
+ret failT 613 rl 400
+end
+n = loadCr hPostEmpty tReq
+rl = d2HttpHandleMem tReq n tResp true
+if not hasStr tResp rl nd400
+ret failT 614 rl 400
+end
+put mK4Tok 9 204
+put mK4Tok 10 uint D2_EOS_ID
+put mK4Len 0 11
+put mK1Tok 9 204
+put mK1Tok 10 uint D2_EOS_ID
+put mK1Len 0 11
+n = loadCr hPostStream tReq
+rl = d2HttpHandleMem tReq n tResp true
+if not hasStr tResp rl ndErrFin
+ret failT 616 rl 1
+end
+n = loadCr hPostLenBad tReq
+rl = d2HttpHandleMem tReq n tResp true
+if not hasStr tResp rl ndErrFin
+ret failT 617 rl 1
+end
+put mFailPrefill 0 1
+n = loadCr hPostChat tReq
+rl = d2HttpHandleMem tReq n tResp true
+put mFailPrefill 0 0
+if not hasStr tResp rl nd500
+ret failT 615 rl 500
+end
+ret 0
+end
+
+fn m6BuildPadded dst edit uchar * padLen ulong isMeta bool to ulong
+p = loadCr m6PostHttp dst
+if isMeta
+p = d2jAppBytes dst p m6PreMeta len m6PreMeta
+else
+p = d2jAppBytes dst p m6PreMsg len m6PreMsg
+end
+for i ulong padLen bound 524288
+put dst p 97
+p = add p 1
+end
+if isMeta
+ret d2jAppBytes dst p m6PostMeta len m6PostMeta
+end
+ret d2jAppBytes dst p m6PostMsg len m6PostMsg
+end
+fn m6TestLargeAndCtx to int
+tBig = new uchar 524288 0
+tResp = new uchar 131072 0
+put mMaxCtx 0 0
+put mAbortAt 0 0
+mockResetCounters
+d2pcResetAll
+put d2hAborts 0 0
+n = loadCr hGetHealth tBig
+rl = d2HttpHandleMem tBig n tResp true
+if or or not hasStr tResp rl ndCtx64k not hasStr tResp rl ndAbortsKey not hasStr tResp rl ndPcKey
+ret failT 701 rl 65536
+end
+n = m6BuildPadded tBig 440000 true
+rl = d2HttpHandleMem tBig n tResp true
+if not hasStr tResp rl nd200
+ret failT 702 rl 200
+end
+n = m6BuildPadded tBig 70000 false
+rl = d2HttpHandleMem tBig n tResp true
+if or not hasStr tResp rl nd400 not hasStr tResp rl ndCtxErr
+ret failT 703 rl 400
+end
+put mMaxCtx 0 16384
+n = m6BuildPadded tBig 20000 false
+rl = d2HttpHandleMem tBig n tResp true
+put mMaxCtx 0 0
+if or not hasStr tResp rl nd400 not hasStr tResp rl ndCtxErr
+ret failT 704 rl 400
+end
+put mMaxCtx 0 300000
+n = m6BuildPadded tBig 270000 false
+rl = d2HttpHandleMem tBig n tResp true
+put mMaxCtx 0 0
+if or not hasStr tResp rl nd400 not hasStr tResp rl ndCtxErr
+ret failT 705 rl 400
+end
+mockResetCounters
+d2pcResetAll
+n = m6BuildPadded tBig 60000 false
+rl = d2HttpHandleMem tBig n tResp true
+if or not hasStr tResp rl nd200 eq get mSkippedLmHead 0 0
+ret failT 706 get mSkippedLmHead 0 1
+end
+ret 0
+end
+
+fn m6TestAborts to int
+tReq = new uchar 4096 0
+tResp = new uchar 131072 0
+put mMaxCtx 0 0
+mockSetStrToK4 hOut1
+for i ulong get mK4Len 0 bound 128
+put mK1Tok i get mK4Tok i
+end
+put mK1Len 0 get mK4Len 0
+d2pcResetAll
+put d2hAborts 0 0
+mockResetCounters
+n = loadCr m6SysA tReq
+rl = d2HttpHandleMem tReq n tResp true
+if or not hasStr tResp rl nd200 eq d2pcCachedLen 0
+ret failT 7070 d2pcCachedLen 1
+end
+rc0 = get mResetCalls 0
+put mAbortChecks 0 0
+put mAbortAt 0 2
+rl = d2HttpHandleMem tReq n tResp true
+if or or ne rl 0 ne get d2hAborts 0 1 or ne d2pcCachedLen 0 le get mResetCalls 0 rc0
+ret failT 707 rl get d2hAborts 0
+end
+rl = d2HttpHandleMem tReq n tResp true
+if not hasStr tResp rl nd200
+ret failT 7071 rl 200
+end
+if eq d2pcCachedLen 0
+ret failT 7072 d2pcCachedLen 1
+end
+rc1 = get mResetCalls 0
+put mAbortChecks 0 0
+put mAbortAt 0 6
+rl = d2HttpHandleMem tReq n tResp true
+if or or ne rl 0 ne get d2hRm 6 D2SS_FIN_ABORT or ne get d2hAborts 0 2 or ne d2pcCachedLen 0 le get mResetCalls 0 rc1
+ret failT 708 get d2hRm 6 D2SS_FIN_ABORT
+end
+rl = d2HttpHandleMem tReq n tResp true
+if not hasStr tResp rl nd200
+ret failT 7081 rl 200
+end
+ret 0
+end
+
+fn m6TestPrefixCache to int
+tReq = new uchar 4096 0
+tResp = new uchar 131072 0
+put mMaxCtx 0 0
+put mAbortAt 0 0
+mockResetCounters
+d2pcResetAll
+put d2hAborts 0 0
+n1 = loadCr m6SysA tReq
+rl = d2HttpHandleMem tReq n1 tResp true
+if or or not hasStr tResp rl nd200 ne get d2pcStats 1 1 ne get d2pcStats 4 1
+ret failT 7090 get d2pcStats 4 1
+end
+cl1 = d2pcCachedLen
+toks1 = get mPrefillToks 0
+if or eq cl1 0 ne get mSaveCalls 1 1
+ret failT 7091 cl1 1
+end
+put mPrefillToks 0 0
+n2 = loadCr m6SysB tReq
+rl = d2HttpHandleMem tReq n2 tResp true
+if or or not hasStr tResp rl nd200 ne get d2pcStats 0 1 ne get d2pcStats 2 cl1
+ret failT 7092 get d2pcStats 0 1
+end
+if or ne get mRestoreCalls 1 1 ge get mPrefillToks 0 toks1
+ret failT 7093 get mPrefillToks 0 toks1
+end
+n3 = loadCr m6SysBK1 tReq
+rl = d2HttpHandleMem tReq n3 tResp true
+if or or not hasStr tResp rl nd200 ne get d2pcStats 1 2 eq get d2pcStats 3 0
+ret failT 7094 get d2pcStats 1 2
+end
+inv1 = get d2pcStats 3
+n4 = loadCr m6SysCK1 tReq
+rl = d2HttpHandleMem tReq n4 tResp true
+if or or not hasStr tResp rl nd200 ne get d2pcStats 1 3 le get d2pcStats 3 inv1
+ret failT 7095 get d2pcStats 1 3
+end
+if or or ne d2pcChooseSnapPos 100 40 40 ne d2pcChooseSnapPos 130 0 128 or ne d2pcChooseSnapPos 127 0 0 or ne d2pcChooseSnapPos 100 0 0 ne d2pcChooseSnapPos 260 0 256
+ret failT 710 d2pcChooseSnapPos 130 0 128
+end
+ids = new uint 128 0
+for i ulong 100
+put ids i uint add i 10
+end
+d2EngReset
+d2pcResetAll
+put mSeqPos 0 40
+if not d2pcSave ids 40 4
+ret failT 7101 0 1
+end
+if d2pcPrefixMatches ids 40 4
+ret failT 7102 1 0
+end
+if d2pcPrefixMatches ids 50 1
+ret failT 7103 1 0
+end
+put ids 0 999
+if d2pcPrefixMatches ids 50 4
+ret failT 7104 1 0
+end
+ret 0
+end
+
+fn testM6Serve to int
+rc = m6TestLargeAndCtx
+if ne rc 0
+ret rc
+end
+rc = m6TestAborts
+if ne rc 0
+ret rc
+end
+ret m6TestPrefixCache
+end
+
+fn main to int
+rc = testJsonTop
+if ne rc 0
+ret rc
+end
+rc = testChatTemplate
+if ne rc 0
+ret rc
+end
+rc = testStreamParse
+if ne rc 0
+ret rc
+end
+rc = testElasticLoop
+if ne rc 0
+ret rc
+end
+rc = testSelfSpec
+if ne rc 0
+ret rc
+end
+rc = testHttpSse
+if ne rc 0
+ret rc
+end
+rc = testM6Serve
+if ne rc 0
+ret rc
+end
+w = write 1 pPass 0 len pPass
+ret 0
+end

@@ -1,0 +1,557 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 streaming <think>/<tool_call> XML parser and OpenAI tool_calls JSON emitter.
+note Compact module globals keep every function <= 5 param slots and reg_over=0.
+
+const D2SP_NORM ulong 0
+const D2SP_THINK ulong 1
+const D2SP_TC ulong 2
+
+text d2spOpenThink "<think>"
+text d2spCloseThink "</think>"
+text d2spOpenTc "<tool_call>"
+text d2spCloseTc "</tool_call>"
+text d2spFnPre "<function="
+text d2spFnEnd "</function>"
+text d2spPmPre "<parameter="
+text d2spPmEnd "</parameter>"
+text d2spNull "null"
+text d2spComma ","
+text d2spQuote "\""
+text d2spQColon "\":"
+text d2spLBrace "{"
+text d2spRBrace "}"
+
+text d2spTcHdrA "{\"index\":"
+text d2spTcHdrB ",\"id\":\"call_"
+text d2spTcHdrC "\",\"type\":\"function\",\"function\":{\"name\":\""
+text d2spTcHdrD "\",\"arguments\":\""
+text d2spTcHdrE "\"}}"
+
+note d2spMeta[8]: 0=mode, 1=tagLen, 2=tcLen, 3=contentLen, 4=reasonLen, 5=toolJsonLen, 6=toolCount, 7=errCount
+global d2spMeta ulong 8
+global d2spTag uchar 64
+global d2spTc uchar 32768
+global d2spContent uchar 32768
+global d2spReason uchar 32768
+global d2spToolJson uchar 32768
+global d2spArgs uchar 16384
+
+fn d2spInit startThinking bool to void
+for i ulong 8
+put d2spMeta i 0
+end
+if startThinking
+put d2spMeta 0 D2SP_THINK
+end
+end
+
+fn d2spTagIsPrefix tlen ulong pat view uchar * to bool
+if gt tlen len pat
+ret false
+end
+for i ulong tlen bound 32
+if ne get d2spTag i get pat i
+ret false
+end
+end
+ret true
+end
+
+fn d2spTagIsExact tlen ulong pat view uchar * to bool
+if ne tlen len pat
+ret false
+end
+ret d2spTagIsPrefix tlen pat
+end
+
+fn d2spEmitByte which ulong c uchar to void
+if eq which 2
+p = get d2spMeta 2
+if lt p 32768
+put d2spTc p c
+put d2spMeta 2 add p 1
+end
+ret
+end
+if eq which 3
+p = get d2spMeta 3
+if lt p 32768
+put d2spContent p c
+put d2spMeta 3 add p 1
+end
+ret
+end
+p = get d2spMeta 4
+if lt p 32768
+put d2spReason p c
+put d2spMeta 4 add p 1
+end
+end
+
+fn d2spFlushTag which ulong to void
+tl = get d2spMeta 1
+for i ulong tl bound 32
+d2spEmitByte which get d2spTag i
+end
+put d2spMeta 1 0
+end
+
+fn d2spKeepLastLt which ulong to void
+tl = get d2spMeta 1
+for i ulong sub tl 1 bound 32
+d2spEmitByte which get d2spTag i
+end
+put d2spTag 0 60
+put d2spMeta 1 1
+end
+
+fn d2spFindInTc st ulong en ulong pat view uchar * to ulong
+pl = len pat
+if or eq pl 0 gt pl sub en st
+ret en
+end
+lim = add 1 sub sub en st pl
+for i ulong lim bound 32768
+ok = true
+for j ulong pl bound 32
+if ne get d2spTc add add st i j get pat j
+ok = false
+break
+end
+end
+if ok
+ret add st i
+end
+end
+ret en
+end
+
+fn d2spIsJsonNumTc st ulong en ulong to bool
+if ge st en
+ret false
+end
+p = st
+if eq get d2spTc p 45
+p = add p 1
+if ge p en
+ret false
+end
+end
+c0 = get d2spTc p
+if or lt c0 48 gt c0 57
+ret false
+end
+sawDot = false
+while lt p en bound 64
+c = get d2spTc p
+if and ge c 48 le c 57
+p = add p 1
+continue
+end
+if and eq c 46 not sawDot
+sawDot = true
+p = add p 1
+if or ge p en or lt get d2spTc p 48 gt get d2spTc p 57
+ret false
+end
+continue
+end
+ret false
+end
+ret true
+end
+
+fn d2spTcEqLit st ulong en ulong lit view uchar * to bool
+if or lt en st ne sub en st len lit
+ret false
+end
+for j ulong len lit bound 16
+if ne get d2spTc add st j get lit j
+ret false
+end
+end
+ret true
+end
+
+fn d2spIsRawJsonTc st ulong en ulong to bool
+if ge st en
+ret false
+end
+c0 = get d2spTc st
+if or eq c0 123 eq c0 91
+ret true
+end
+if d2spTcEqLit st en d2jLitTrue
+ret true
+end
+if d2spTcEqLit st en d2jLitFalse
+ret true
+end
+if d2spTcEqLit st en d2spNull
+ret true
+end
+ret d2spIsJsonNumTc st en
+end
+
+fn d2spAppArgsLit lit view uchar * aPos ulong to ulong
+p = aPos
+for i ulong len lit bound 64
+if ge p 16384
+break
+end
+put d2spArgs p get lit i
+p = add p 1
+end
+ret p
+end
+
+fn d2spAppArgsEscTc st ulong en ulong aPos ulong to ulong
+p = aPos
+i = st
+while lt i en bound 16384
+c = get d2spTc i
+if ge add p 6 16384
+break
+end
+if or eq c 34 eq c 92
+put d2spArgs p 92
+put d2spArgs add p 1 c
+p = add p 2
+else
+if eq c 10
+put d2spArgs p 92
+put d2spArgs add p 1 110
+p = add p 2
+else
+if eq c 13
+put d2spArgs p 92
+put d2spArgs add p 1 114
+p = add p 2
+else
+if eq c 9
+put d2spArgs p 92
+put d2spArgs add p 1 116
+p = add p 2
+else
+put d2spArgs p c
+p = add p 1
+end
+end
+end
+end
+i = add i 1
+end
+ret p
+end
+
+fn d2spAppParam aPos ulong kv view ulong 4 first bool to ulong
+p = aPos
+if not first
+p = d2spAppArgsLit d2spComma p
+end
+p = d2spAppArgsLit d2spQuote p
+p = d2spAppArgsEscTc get kv 0 get kv 1 p
+p = d2spAppArgsLit d2spQColon p
+vSt = get kv 2
+vEn = get kv 3
+if d2spIsRawJsonTc vSt vEn
+i = vSt
+while and lt i vEn lt p 16384 bound 16384
+put d2spArgs p get d2spTc i
+p = add p 1
+i = add i 1
+end
+else
+p = d2spAppArgsLit d2spQuote p
+p = d2spAppArgsEscTc vSt vEn p
+p = d2spAppArgsLit d2spQuote p
+end
+ret p
+end
+
+fn d2spAppToolLit lit view uchar * tPos ulong to ulong
+p = tPos
+for i ulong len lit bound 128
+if ge p 32768
+break
+end
+put d2spToolJson p get lit i
+p = add p 1
+end
+ret p
+end
+
+fn d2spAppToolU v ulong tPos ulong to ulong
+tmp = new uchar 24 0
+p = tPos
+if eq v 0
+if lt p 32768
+put d2spToolJson p 48
+ret add p 1
+end
+ret p
+end
+n = ulong 0
+x = v
+while gt x 0 bound 24
+put tmp n uchar add 48 rem x 10
+x = div x 10
+n = add n 1
+end
+for i ulong n bound 24
+if lt p 32768
+put d2spToolJson p get tmp sub sub n 1 i
+p = add p 1
+end
+end
+ret p
+end
+
+fn d2spAppToolEscByte c uchar tPos ulong to ulong
+if ge add tPos 6 32768
+ret tPos
+end
+if or eq c 34 eq c 92
+put d2spToolJson tPos 92
+put d2spToolJson add tPos 1 c
+ret add tPos 2
+end
+if eq c 10
+put d2spToolJson tPos 92
+put d2spToolJson add tPos 1 110
+ret add tPos 2
+end
+if eq c 13
+put d2spToolJson tPos 92
+put d2spToolJson add tPos 1 114
+ret add tPos 2
+end
+if eq c 9
+put d2spToolJson tPos 92
+put d2spToolJson add tPos 1 116
+ret add tPos 2
+end
+put d2spToolJson tPos c
+ret add tPos 1
+end
+
+fn d2spEmitTcJson nSt ulong nEn ulong aLen ulong to void
+tPos = get d2spMeta 5
+tIdx = get d2spMeta 6
+if gt tIdx 0
+tPos = d2spAppToolLit d2spComma tPos
+end
+tPos = d2spAppToolLit d2spTcHdrA tPos
+tPos = d2spAppToolU tIdx tPos
+tPos = d2spAppToolLit d2spTcHdrB tPos
+tPos = d2spAppToolU add tIdx 1 tPos
+tPos = d2spAppToolLit d2spTcHdrC tPos
+i = nSt
+while lt i nEn bound 256
+tPos = d2spAppToolEscByte get d2spTc i tPos
+i = add i 1
+end
+tPos = d2spAppToolLit d2spTcHdrD tPos
+i = ulong 0
+while lt i aLen bound 16384
+tPos = d2spAppToolEscByte get d2spArgs i tPos
+i = add i 1
+end
+tPos = d2spAppToolLit d2spTcHdrE tPos
+put d2spMeta 5 tPos
+put d2spMeta 6 add tIdx 1
+end
+
+fn d2spTrimParam vSt ulong vEn ulong kv edit ulong 4 to void
+s = vSt
+e = vEn
+if and lt s e eq get d2spTc s 10
+s = add s 1
+end
+if and gt e s eq get d2spTc sub e 1 10
+e = sub e 1
+end
+if and gt e s eq get d2spTc sub e 1 13
+e = sub e 1
+end
+put kv 2 s
+put kv 3 e
+end
+
+fn d2spParseAllParams cur0 ulong fnEnd ulong to long
+cur = cur0
+aPos = d2spAppArgsLit d2spLBrace 0
+first = true
+kv = new ulong 4 0
+while lt cur fnEnd bound 256
+pmPos = d2spFindInTc cur fnEnd d2spPmPre
+if ge pmPos fnEnd
+break
+end
+kSt = add pmPos len d2spPmPre
+kEn = kSt
+while and lt kEn fnEnd ne get d2spTc kEn 62 bound 256
+kEn = add kEn 1
+end
+if or ge kEn fnEnd eq kEn kSt
+ret -1
+end
+vRawSt = add kEn 1
+vRawEn = d2spFindInTc vRawSt fnEnd d2spPmEnd
+if ge vRawEn fnEnd
+ret -1
+end
+put kv 0 kSt
+put kv 1 kEn
+d2spTrimParam vRawSt vRawEn kv
+aPos = d2spAppParam aPos kv first
+first = false
+cur = add vRawEn len d2spPmEnd
+end
+ret long d2spAppArgsLit d2spRBrace aPos
+end
+
+fn d2spParseTcBody to bool
+rlen = get d2spMeta 2
+fnPos = d2spFindInTc 0 rlen d2spFnPre
+if ge fnPos rlen
+ret false
+end
+nameSt = add fnPos len d2spFnPre
+nameEn = nameSt
+while and lt nameEn rlen ne get d2spTc nameEn 62 bound 256
+nameEn = add nameEn 1
+end
+if or ge nameEn rlen eq nameEn nameSt
+ret false
+end
+cur = add nameEn 1
+fnEnd = d2spFindInTc cur rlen d2spFnEnd
+if ge fnEnd rlen
+ret false
+end
+aLen = d2spParseAllParams cur fnEnd
+if lt aLen 0
+ret false
+end
+d2spEmitTcJson nameSt nameEn ulong aLen
+ret true
+end
+
+fn d2spFeedTcByte c uchar to void
+tl = get d2spMeta 1
+if or gt tl 0 eq c 60
+if lt tl 30
+put d2spTag tl c
+tl = add tl 1
+put d2spMeta 1 tl
+end
+if d2spTagIsExact tl d2spCloseTc
+put d2spMeta 1 0
+if not d2spParseTcBody
+put d2spMeta 7 add get d2spMeta 7 1
+end
+put d2spMeta 2 0
+put d2spMeta 0 D2SP_NORM
+ret
+end
+if d2spTagIsPrefix tl d2spCloseTc
+ret
+end
+if and gt tl 1 eq c 60
+d2spKeepLastLt 2
+ret
+end
+d2spFlushTag 2
+ret
+end
+d2spEmitByte 2 c
+end
+
+fn d2spFeedThinkByte c uchar to void
+tl = get d2spMeta 1
+if or gt tl 0 eq c 60
+if lt tl 30
+put d2spTag tl c
+tl = add tl 1
+put d2spMeta 1 tl
+end
+if d2spTagIsExact tl d2spCloseThink
+put d2spMeta 1 0
+put d2spMeta 0 D2SP_NORM
+ret
+end
+if d2spTagIsPrefix tl d2spCloseThink
+ret
+end
+if and gt tl 1 eq c 60
+d2spKeepLastLt 4
+ret
+end
+d2spFlushTag 4
+ret
+end
+d2spEmitByte 4 c
+end
+
+fn d2spFeedNormByte c uchar to void
+tl = get d2spMeta 1
+if or gt tl 0 eq c 60
+if lt tl 30
+put d2spTag tl c
+tl = add tl 1
+put d2spMeta 1 tl
+end
+if d2spTagIsExact tl d2spOpenThink
+put d2spMeta 1 0
+put d2spMeta 0 D2SP_THINK
+ret
+end
+if d2spTagIsExact tl d2spOpenTc
+put d2spMeta 1 0
+put d2spMeta 0 D2SP_TC
+put d2spMeta 2 0
+ret
+end
+if or d2spTagIsPrefix tl d2spOpenThink d2spTagIsPrefix tl d2spOpenTc
+ret
+end
+if and gt tl 1 eq c 60
+d2spKeepLastLt 3
+ret
+end
+d2spFlushTag 3
+ret
+end
+d2spEmitByte 3 c
+end
+
+fn d2spFeedByte c uchar to void
+mode = get d2spMeta 0
+if eq mode D2SP_NORM
+d2spFeedNormByte c
+ret
+end
+if eq mode D2SP_THINK
+d2spFeedThinkByte c
+ret
+end
+d2spFeedTcByte c
+end
+
+fn d2spFinish to void
+mode = get d2spMeta 0
+if eq mode D2SP_TC
+put d2spMeta 7 add get d2spMeta 7 1
+put d2spMeta 1 0
+put d2spMeta 2 0
+put d2spMeta 0 D2SP_NORM
+ret
+end
+if eq mode D2SP_THINK
+d2spFlushTag 4
+ret
+end
+d2spFlushTag 3
+end

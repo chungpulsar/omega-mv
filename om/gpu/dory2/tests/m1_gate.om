@@ -1,0 +1,579 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 M1 Gate for Dory 2.0 4B NVFP4:
+note   1. Math & quantization unit tests (f64 transcendentals, BF16, MXFP8, NVFP4, arch maps)
+note   2. Real 2-shard checkpoint audit (1,382 tensors, finite ws2, 14 loop table rows)
+note   3. Real tokenizer tests (131,072 vocab, 269,443 merges, special IDs, round-trips, \p{N})
+note   4. Real 52-layer forward pass (k=1, 2, 4, determinism, distinctness, greedy decode, Prompt 2)
+note   5. Negative controls (NC1 missing dir, NC2 ws2=0, NC3 wrong loop row, NC4 OOB decode)
+
+text gModelDir "/home/drakestapleton/models/dory2.0-4b-nvfp4"
+text gTokPath "/home/drakestapleton/models/dory2.0-4b-nvfp4/tokenizer.json"
+text gBadDir "/tmp/dory2-nonexistent-dir-check"
+text gNl "\n"
+text gSp " "
+text gComma ","
+text gColon ":"
+text gPass "PASS "
+text gFail "FAIL "
+
+text gMsgStart "=== DORY2 M1 GATE START ===\n"
+text gMsgMath "unit.math"
+text gMsgQuant "unit.quant"
+text gMsgArch "unit.arch"
+text gMsgCkpt "ckpt.audit_1382"
+text gMsgTables "ckpt.loop_tables_14"
+text gMsgTokLoad "tok.load"
+text gMsgTokSpec "tok.special_ids"
+text gMsgTokRt "tok.roundtrip"
+text gMsgTokDig "tok.digit_split"
+text gMsgFwd1 "fwd.paris_k"
+text gMsgFwdDet "fwd.determinism_k1"
+text gMsgFwdDiff "fwd.distinct_k1_k2_k4"
+text gMsgFwdCont "fwd.greedy_cont_k4"
+text gMsgFwd2 "fwd.arith_k4"
+text gMsgNc1 "nc1.missing_dir"
+text gMsgNc2 "nc2.ws2_zero_diverges"
+text gMsgNc3 "nc3.wrong_loop_row_diverges"
+text gMsgNc4 "nc4.oob_token_decode"
+text gMsgDoneOk "=== DORY2 M1 GATE PASS failures=0 ===\n"
+text gMsgDoneBad "=== DORY2 M1 GATE FAIL failures="
+
+text gP1 "The capital of France is"
+text gP2 "2 + 2 = "
+text gRt1 "The capital of France is"
+text gRt2 "2026 + 42 = 2068"
+text gRt3 "fn main to int\n  ret 0\nend\n"
+text gRt4 "<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>"
+text gRt5 "Hello, world! Don't stop: 3.14."
+
+text gDig "2026"
+text gParisWord " Paris"
+text gFourWord " 4"
+text gFourBare "4"
+
+text gSp0 "<unk>"
+text gSp1 "<s>"
+text gSp2 "</s>"
+text gSp10 "<|im_start|>"
+text gSp11 "<|im_end|>"
+text gSp12 "<think>"
+text gSp13 "</think>"
+text gSp14 "<tool_call>"
+text gSp15 "</tool_call>"
+text gSp16 "<tool_response>"
+text gSp17 "</tool_response>"
+
+global gFails ulong 1
+global gRefDiag f64 8
+global gK1L2 f64 1
+global gK2L2 f64 1
+global gK4L2 f64 1
+global gK1Top uint 1
+global gK2Top uint 1
+global gK4Top uint 1
+
+text gLit0 "DIAG k="
+text gLit1 " ms="
+text gLit2 " l0_l2="
+text gLit3 " inh_l2="
+text gLit4 " st_l2="
+text gLit5 " fin_l2="
+text gLit6 " fin_sum="
+text gLit7 " top5="
+text gLit8 "("
+text gLit9 ")"
+text gLit10 "TOK vocab="
+text gLit11 " merges="
+text gLit12 " added="
+text gLit13 "TOK p1_ids("
+text gLit14 ")="
+text gLit15 "CKPT tensors="
+text gLit16 "fwd.paris_k1"
+text gLit17 "fwd.paris_k2"
+text gLit18 "fwd.paris_k4"
+text gLit19 "CONT k=4:"
+text gLit20 " ===\n"
+text gLit21 "COND r0 c_l2="
+text gLit22 " eg_l2="
+text gLit23 "fwd.golden_lock"
+fn gChk ok bool name view uchar * to void
+if ok
+d2Print gPass
+d2Print name
+d2Print gNl
+else
+d2Print gFail
+d2Print name
+d2Print gNl
+put gFails 0 add get gFails 0 1
+end
+end
+
+fn gAbsF64 x f64 to f64
+if lt x 0.0f64
+ret neg x
+end
+ret x
+end
+
+fn gEqBytes a view uchar * b view uchar * blen ulong to bool
+if ne len a blen
+ret false
+end
+for i ulong blen bound 4096
+if ne get a i get b i
+ret false
+end
+end
+ret true
+end
+
+fn gTestMath to void
+ok = true
+if gt gAbsF64 sub d2Exp 0.0f64 1.0f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub d2Exp 1.0f64 2.718281828459045f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub d2Exp -1.0f64 0.367879441171442f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub d2Ln 2.718281828459045f64 1.0f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub d2Ln 100.0f64 D2_LN100 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub d2Cos 0.0f64 1.0f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub d2Sin D2_HALF_PI 1.0f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub d2Cos D2_PI -1.0f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub f64 d2SigmoidF32 0.0f32 0.5f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub f64 d2SoftplusF32 25.0f32 25.0f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub f64 d2SoftplusF32 0.0f32 D2_LN2 1.0e-6f64
+ok = false
+end
+gChk ok gMsgMath
+end
+
+fn gTestQuant to void
+ok = true
+note BF16 0x3f80 = 1.0, 0xbf00 = -0.5
+if ne d2Bf16ToF32 0x80 0x3f 1.0f32
+ok = false
+end
+if ne d2Bf16ToF32 0x00 0xbf -0.5f32
+ok = false
+end
+note FP4 nibbles: low=0x7 (6.0), high=0xe (-4.0), byte=0xe7, scByte=0x38 (1.0), ws2=0.25
+pair = new f32 2 0.0f32
+d2DequantNvfp4Byte 0xe7 0x38 0.25f32 pair
+if gt gAbsF64 sub f64 get pair 0 1.5f64 1.0e-6f64
+ok = false
+end
+if gt gAbsF64 sub f64 get pair 1 -1.0f64 1.0e-6f64
+ok = false
+end
+note MXFP8: wByte=0x38 (1.0), scByte=128 (2^1 = 2.0) -> 2.0
+v = d2DequantMxfp8Byte 0x38 128
+if gt gAbsF64 sub f64 v 2.0f64 1.0e-6f64
+ok = false
+end
+note E4M3FN subnormal: 0x01 = 1/8 * 2^-6 = 2^-9 = 0.001953125
+if gt gAbsF64 sub f64 get d2Fp8Lut 1 0.001953125f64 1.0e-8f64
+ok = false
+end
+note UE8M0 s=0 -> 2^-127
+u0 = get d2Ue8m0Lut 0
+if or le u0 0.0f32 not d2IsFiniteF32 u0
+ok = false
+end
+gChk ok gMsgQuant
+end
+
+fn gTestArch to void
+nLin = ulong 0
+nMlp = ulong 0
+nAttn = ulong 0
+for i ulong D2_LAYERS
+t = get d2LayerType i
+if eq t D2_TYPE_LIN
+nLin = add nLin 1
+else
+if eq t D2_TYPE_MLP
+nMlp = add nMlp 1
+else
+nAttn = add nAttn 1
+end
+end
+end
+ok = true
+if or ne nLin 23 or ne nMlp 23 ne nAttn 6
+ok = false
+end
+if or ne get d2CacheCounts 0 56 ne get d2CacheCounts 1 15
+ok = false
+end
+if or ne d2LoopTableRow 1 0 0 or ne d2LoopTableRow 1 1 1 ne d2LoopTableRow 4 4 13
+ok = false
+end
+gChk ok gMsgArch
+end
+
+fn gTokCheckId tid ulong expect view uchar * to bool
+dec = new uchar 4096 0
+dl = d2TokDecode tid dec 4096
+if ne dl long len expect
+ret false
+end
+for i ulong len expect bound 128
+if ne get dec i get expect i
+ret false
+end
+end
+ret true
+end
+
+fn gRoundTrip s view uchar * to bool
+ids = new uint 256 0
+dec = new uchar 4096 0
+n = d2TokEncode s ids
+if eq n 0
+ret false
+end
+dl = d2TokDecodeSeq ids n dec 4096
+if ne dl long len s
+ret false
+end
+for i ulong len s bound 4096
+if ne get dec i get s i
+ret false
+end
+end
+ret true
+end
+
+fn gPrintTop5 k ulong ms ulong to void
+dec = new uchar 64 0
+d2Print gLit0
+d2PrintU k
+d2Print gLit1
+d2PrintU ms
+d2Print gLit2
+d2PrintF64 get d2Diag 4
+d2Print gLit3
+d2PrintF64 get d2Diag 0
+d2Print gLit4
+d2PrintF64 get d2Diag 1
+d2Print gLit5
+d2PrintF64 get d2Diag 2
+d2Print gLit6
+d2PrintF64 get d2Diag 3
+d2Print gLit7
+for i ulong 5
+if gt i 0
+d2Print gComma
+end
+tid = ulong get d2TopIds i
+d2PrintU tid
+d2Print gColon
+d2PrintF64 f64 get d2TopLogits i
+d2Print gLit8
+dl = d2TokDecode tid dec 64
+if gt dl 0
+w = write 1 dec 0 ulong dl
+end
+d2Print gLit9
+end
+d2Print gNl
+end
+
+fn gTopMatchesWord tid uint word view uchar * to bool
+dec = new uchar 64 0
+dl = d2TokDecode ulong tid dec 64
+if ne dl long len word
+ret false
+end
+for i ulong len word bound 64
+if ne get dec i get word i
+ret false
+end
+end
+ret true
+end
+
+fn gRunP1ForK k ulong saveSel ulong to bool
+ids = new uint 256 0
+t0 = monons
+d2ResetCaches
+n = d2TokEncode gP1 ids
+for i ulong n bound 16
+put d2BatchIds i get ids i
+end
+ok = d2ForwardBatch n k true
+t1 = monons
+ms = div ulong sub t1 t0 1000000
+if not ok
+ret false
+end
+gPrintTop5 k ms
+if eq saveSel 1
+put gK1L2 0 get d2Diag 2
+put gK1Top 0 get d2TopIds 0
+end
+if eq saveSel 2
+put gK2L2 0 get d2Diag 2
+put gK2Top 0 get d2TopIds 0
+end
+if eq saveSel 4
+put gK4L2 0 get d2Diag 2
+put gK4Top 0 get d2TopIds 0
+end
+ret gTopMatchesWord get d2TopIds 0 gParisWord
+end
+
+fn gTestTables to bool
+bad = ulong 0
+nonZero = ulong 0
+for i ulong 1634304
+v = get d2CondScale i
+if not d2IsFiniteF32 v
+bad = add bad 1
+end
+if ne v 1.0f32
+nonZero = add nonZero 1
+end
+end
+for i ulong 43008
+if not d2IsFiniteF32 get d2SeamES i
+bad = add bad 1
+end
+if not d2IsFiniteF32 get d2SeamEG i
+bad = add bad 1
+end
+end
+ret and eq bad 0 gt nonZero 1000
+end
+
+fn gTestTok to void
+ids = new uint 256 0
+okL = d2TokLoad gTokPath
+d2Print gLit10
+d2PrintU get d2TokVocCount 0
+d2Print gLit11
+d2PrintU get d2TokMrgCount 0
+d2Print gLit12
+d2PrintU get d2AddCount 0
+d2Print gNl
+okLoad = and okL and eq get d2TokVocCount 0 131072 and eq get d2TokMrgCount 0 269443 eq get d2AddCount 0 1000
+gChk okLoad gMsgTokLoad
+okSp = true
+if not gTokCheckId 0 gSp0
+okSp = false
+end
+if not gTokCheckId 1 gSp1
+okSp = false
+end
+if not gTokCheckId 2 gSp2
+okSp = false
+end
+if not gTokCheckId 10 gSp10
+okSp = false
+end
+if not gTokCheckId 11 gSp11
+okSp = false
+end
+if not gTokCheckId 12 gSp12
+okSp = false
+end
+if not gTokCheckId 13 gSp13
+okSp = false
+end
+if not gTokCheckId 14 gSp14
+okSp = false
+end
+if not gTokCheckId 15 gSp15
+okSp = false
+end
+if not gTokCheckId 16 gSp16
+okSp = false
+end
+if not gTokCheckId 17 gSp17
+okSp = false
+end
+gChk okSp gMsgTokSpec
+okRt = true
+if not gRoundTrip gRt1
+okRt = false
+end
+if not gRoundTrip gRt2
+okRt = false
+end
+if not gRoundTrip gRt3
+okRt = false
+end
+if not gRoundTrip gRt4
+okRt = false
+end
+if not gRoundTrip gRt5
+okRt = false
+end
+nEnc = d2TokEncode gP1 ids
+d2Print gLit13
+d2PrintU nEnc
+d2Print gLit14
+for i ulong nEnc bound 32
+if gt i 0
+d2Print gComma
+end
+d2PrintU ulong get ids i
+end
+d2Print gNl
+gChk okRt gMsgTokRt
+nDig = d2TokEncode gDig ids
+gChk eq nDig 4 gMsgTokDig
+end
+
+fn main to int
+ids = new uint 256 0
+dec = new uchar 64 0
+put gFails 0 0
+d2Print gMsgStart
+d2InitArch false
+gTestMath
+gTestQuant
+gTestArch
+okOpen = d2StOpen gModelDir
+d2Print gLit15
+d2PrintU get d2StCount 0
+d2Print gNl
+gChk and okOpen eq get d2StCount 0 1382 gMsgCkpt
+if not okOpen
+ret 1
+end
+okTab = d2BuildLoopTables
+d2Print gLit21
+d2PrintF64 get d2Diag 6
+d2Print gLit22
+d2PrintF64 get d2Diag 7
+d2Print gNl
+okCondRef = and lt gAbsF64 sub get d2Diag 6 5.586670f64 1.0e-3f64 lt gAbsF64 sub get d2Diag 7 57.483196f64 1.0e-2f64
+gChk and okTab and gTestTables okCondRef gMsgTables
+gTestTok
+
+ok1 = gRunP1ForK 1 1
+gChk ok1 gLit16
+note Determinism check on k=1
+refL2 = get gK1L2 0
+refTop = get gK1Top 0
+d2ResetCaches
+n1 = d2TokEncode gP1 ids
+for i ulong n1 bound 16
+put d2BatchIds i get ids i
+end
+ok1b = d2ForwardBatch n1 1 true
+gChk and ok1b and eq get d2TopIds 0 refTop lt gAbsF64 sub get d2Diag 2 refL2 1.0e-5f64 gMsgFwdDet
+
+ok2 = gRunP1ForK 2 2
+gChk ok2 gLit17
+
+ok4 = gRunP1ForK 4 4
+gChk ok4 gLit18
+
+diff12 = gt gAbsF64 sub get gK1L2 0 get gK2L2 0 1.0e-4f64
+diff24 = gt gAbsF64 sub get gK2L2 0 get gK4L2 0 1.0e-4f64
+diff14 = gt gAbsF64 sub get gK1L2 0 get gK4L2 0 1.0e-4f64
+gChk and diff12 and diff24 diff14 gMsgFwdDiff
+goldOk = and and lt gAbsF64 sub get gK1L2 0 143.944983f64 5.0e-2f64 lt gAbsF64 sub get gK2L2 0 141.031518f64 5.0e-2f64 and lt gAbsF64 sub get gK4L2 0 140.724283f64 5.0e-2f64 and eq get gK1Top 0 6993 and eq get gK2Top 0 6993 eq get gK4Top 0 6993
+gChk goldOk gLit23
+
+note 3-token greedy continuation on k=4 (tests multi-step KV + GDP + conv1d cache)
+d2Print gLit19
+nxt = get gK4Top 0
+contOk = true
+for step ulong 2
+dl = d2TokDecode ulong nxt dec 64
+if gt dl 0
+w = write 1 dec 0 ulong dl
+end
+put d2BatchIds 0 nxt
+if not d2ForwardBatch 1 4 true
+contOk = false
+break
+end
+nxt = get d2TopIds 0
+end
+d2Print gNl
+gChk contOk gMsgFwdCont
+
+note Prompt 2: "2 + 2 ="
+d2ResetCaches
+n2 = d2TokEncode gP2 ids
+for i ulong n2 bound 16
+put d2BatchIds i get ids i
+end
+okP2 = d2ForwardBatch n2 4 true
+if okP2
+gPrintTop5 4 0
+end
+p2Match = or gTopMatchesWord get d2TopIds 0 gFourWord gTopMatchesWord get d2TopIds 0 gFourBare
+gChk and okP2 p2Match gMsgFwd2
+
+note NC1: missing directory returns false cleanly
+d2StClose
+nc1Ok = not d2StOpen gBadDir
+gChk nc1Ok gMsgNc1
+
+note Re-open real checkpoint for NC2 & NC3
+okRe = d2StOpen gModelDir
+if not okRe
+put gFails 0 add get gFails 0 1
+end
+
+note NC2: weight_scale_2 forced to 0 must diverge sharply from golden k=1
+put d2ForceWs2Zero 0 1
+d2ResetCaches
+nNc = d2TokEncode gP1 ids
+for i ulong nNc bound 16
+put d2BatchIds i get ids i
+end
+okNc2Run = d2ForwardBatch nNc 1 true
+put d2ForceWs2Zero 0 0
+nc2Div = or not okNc2Run gt gAbsF64 sub get d2Diag 2 get gK1L2 0 0.5f64
+gChk nc2Div gMsgNc2
+
+note NC3: feeding k=1 row (0) during k=4 run must diverge from golden k=4
+put d2MutWrongLoopRow 0 1
+put d2ForceLoopRow 0 0
+d2ResetCaches
+okNc3Run = d2ForwardBatch nNc 4 true
+put d2MutWrongLoopRow 0 0
+nc3Div = or not okNc3Run gt gAbsF64 sub get d2Diag 2 get gK4L2 0 1.0e-3f64
+gChk nc3Div gMsgNc3
+
+note NC4: out-of-range token decode returns -1 without trap
+nc4Ok = eq d2TokDecode 131072 dec 64 -1
+gChk nc4Ok gMsgNc4
+
+d2StClose
+f = get gFails 0
+if eq f 0
+d2Print gMsgDoneOk
+ret 0
+end
+d2Print gMsgDoneBad
+d2PrintU f
+d2Print gLit20
+ret 1
+end

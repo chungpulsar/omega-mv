@@ -1,0 +1,111 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Host loopback TCP test verifying net_srv.om d2nClientGone detects peer FIN and SO_LINGER=0 RST.
+
+text dsPass "DISCONNECT_SOCK_PASS\n"
+text dsFail "DISCONNECT_SOCK_FAIL code="
+text dsNl "\n"
+
+fn d2HttpHandleMem req view uchar * reqLen ulong dst edit uchar * useSpec bool to ulong
+ret 0
+end
+
+fn dsFailCode c ulong to int
+b = new uchar 24 0
+p = ulong 24
+v = c
+while true bound 24
+p = sub p 1
+put b p uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+w1 = write 1 dsFail 0 len dsFail
+w2 = write 1 b p sub 24 p
+w3 = write 1 dsNl 0 1
+ret 1
+end
+
+fn dsMakeLoopAddr addr edit uchar 16 to void
+for i ulong 16
+put addr i 0
+end
+put addr 0 2
+put addr 4 127
+put addr 7 1
+end
+
+fn dsCheckOne lfd int doRst bool to int
+lg = new uchar 8 0
+baddr = new uchar 16 0
+if lt sockname lfd baddr 0 16 0
+ret 4
+end
+cOut = socknew 2 1 0
+if lt cOut 0
+ret 5
+end
+if lt connect int cOut baddr 0 16 0
+c1 = fclose int cOut
+ret 6
+end
+sfd = accept lfd 0
+if lt sfd 0
+c1 = fclose int cOut
+ret 7
+end
+if doRst
+put lg 0 1
+slg = sockopt int cOut 1 13 lg 0 8
+end
+if d2nClientGone int sfd
+c1 = fclose int sfd
+c2 = fclose int cOut
+ret 8
+end
+c1 = fclose int cOut
+sl = sleepns 25000000
+gone = d2nClientGone int sfd
+c2 = fclose int sfd
+if not gone
+ret 9
+end
+ret 0
+end
+
+fn main to int
+if d2nActiveClientGone
+ret dsFailCode 20
+end
+lfd = socknew 2 1 0
+if lt lfd 0
+ret dsFailCode 1
+end
+one = new uchar 4 0
+put one 0 1
+ro = sockopt int lfd 1 2 one 0 4
+addr = new uchar 16 0
+dsMakeLoopAddr addr
+if lt bind int lfd addr 0 16 0
+cl = fclose int lfd
+ret dsFailCode 2
+end
+if lt listen int lfd 4 0
+cl = fclose int lfd
+ret dsFailCode 3
+end
+rc1 = dsCheckOne int lfd false
+if ne rc1 0
+cl = fclose int lfd
+ret dsFailCode ulong rc1
+end
+rc2 = dsCheckOne int lfd true
+cl = fclose int lfd
+if ne rc2 0
+ret dsFailCode add 10 ulong rc2
+end
+w = write 1 dsPass 0 len dsPass
+ret 0
+end

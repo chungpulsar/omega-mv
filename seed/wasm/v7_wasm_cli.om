@@ -1,0 +1,217 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/wasm/v7_wasm_cli.om: Standalone Rung-6 OSC1IR v7 + WebAssembly CLI driver.
+note Composes after seed/wasm/v7_front_lib.om and seed/wasm/irwasm_lib.om (prepend `om2\n`).
+note Flags: [--target wasm] [--emit-ir] [--out <path>] [input.om] (default stdin -> stdout).
+note Fails closed on any error: empty stdout and no --out file written.
+
+global w7c_rbuf uchar 65536
+global w7c_arg uchar 1024
+global w7c_outp uchar 1024
+global w7c_inp uchar 1024
+global w7c_st ulong 8
+
+text w7c_f_tgt "--target"
+text w7c_f_wasm "wasm"
+text w7c_f_ir "--emit-ir"
+text w7c_f_out "--out"
+text w7c_e_arg "v7_wasm_cli: bad argument\n"
+text w7c_e_io "v7_wasm_cli: I/O error\n"
+
+fn w7c_arg_eq u_n ulong u_t view uchar * to bool
+  if ne u_n len u_t
+    ret false
+  end
+  for u_i ulong u_n bound 1024
+    if ne get w7c_arg u_i get u_t u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn w7c_read_fd u_fd int to ulong
+  u_tot = ulong 0
+  while true bound 100000
+    u_r = read u_fd w7c_rbuf 0 65536
+    if lt u_r 0
+      ret 1
+    end
+    if eq u_r 0
+      break
+    end
+    u_c = ulong u_r
+    if gt add u_tot u_c W7_MAX_IN
+      ret 14
+    end
+    w7_ens_in add u_tot u_c
+    for u_i ulong u_c bound 65536
+      put w7_in add u_tot u_i get w7c_rbuf u_i
+    end
+    u_tot = add u_tot u_c
+  end
+  put w7_in_len 0 u_tot
+  ret 0
+end
+
+fn w7c_write_wm u_fd int to ulong
+  u_n = get wm_out_len 0
+  u_p = ulong 0
+  while lt u_p u_n bound 100000
+    u_c = sub u_n u_p
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write u_fd wm_out u_p u_c
+    if le u_w 0
+      ret 2
+    end
+    u_p = add u_p ulong u_w
+  end
+  ret 0
+end
+
+fn w7c_write_ir u_fd int to ulong
+  u_n = get w7_out_len 0
+  u_p = ulong 0
+  while lt u_p u_n bound 100000
+    u_c = sub u_n u_p
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write u_fd w7_out u_p u_c
+    if le u_w 0
+      ret 2
+    end
+    u_p = add u_p ulong u_w
+  end
+  ret 0
+end
+
+fn w7c_parse_args to ulong
+  u_ac = ulong argcnt
+  u_i = ulong 1
+  while lt u_i u_ac bound 64
+    u_l = argread u_i w7c_arg 0 1024
+    if lt u_l 0
+      ret 2
+    end
+    u_n = ulong u_l
+    if w7c_arg_eq u_n w7c_f_tgt
+      u_i = add u_i 1
+      if ge u_i u_ac
+        ret 2
+      end
+      u_l2 = argread u_i w7c_arg 0 1024
+      if or lt u_l2 0 not w7c_arg_eq ulong u_l2 w7c_f_wasm
+        ret 25
+      end
+      u_i = add u_i 1
+      continue
+    end
+    if w7c_arg_eq u_n w7c_f_ir
+      put w7c_st 0 1
+      u_i = add u_i 1
+      continue
+    end
+    if w7c_arg_eq u_n w7c_f_out
+      u_i = add u_i 1
+      if ge u_i u_ac
+        ret 2
+      end
+      u_l3 = argread u_i w7c_outp 0 1024
+      if le u_l3 0
+        ret 2
+      end
+      put w7c_st 1 1
+      put w7c_st 2 ulong u_l3
+      u_i = add u_i 1
+      continue
+    end
+    if ne get w7c_st 3 0
+      ret 2
+    end
+    for u_j ulong u_n bound 1024
+      put w7c_inp u_j get w7c_arg u_j
+    end
+    put w7c_st 3 1
+    put w7c_st 4 u_n
+    u_i = add u_i 1
+  end
+  ret 0
+end
+
+fn w7c_copy_ir_to_wm to void
+  u_irn = get w7_out_len 0
+  wm_ens_in add u_irn 1
+  u_k = ulong 0
+  while lt u_k u_irn bound 8388608
+    put wm_in u_k get w7_out u_k
+    u_k = add u_k 1
+  end
+  put wm_in_len 0 u_irn
+  put wm_allow_rec 0 1
+end
+
+fn w7c_emit_out to ulong
+  u_ofd = int 1
+  if ne get w7c_st 1 0
+    u_fd = fopen w7c_outp 0 get w7c_st 2 577 420
+    if lt u_fd 0
+      ret 2
+    end
+    u_ofd = int u_fd
+  end
+  u_rc = ulong 0
+  if eq get w7c_st 0 0
+    u_rc = w7c_write_wm u_ofd
+  else
+    u_rc = w7c_write_ir u_ofd
+  end
+  if ne get w7c_st 1 0
+    u_cl = fclose u_ofd
+  end
+  ret u_rc
+end
+
+fn main to int
+  u_rc = w7c_parse_args
+  if ne u_rc 0
+    u_e = write 2 w7c_e_arg 0 len w7c_e_arg
+    ret int u_rc
+  end
+  u_ifd = int 0
+  if ne get w7c_st 3 0
+    u_fd = fopen w7c_inp 0 get w7c_st 4 0 0
+    if lt u_fd 0
+      u_e = write 2 w7c_e_io 0 len w7c_e_io
+      ret 1
+    end
+    u_ifd = int u_fd
+  end
+  u_rc = w7c_read_fd u_ifd
+  if ne get w7c_st 3 0
+    u_cl = fclose u_ifd
+  end
+  if ne u_rc 0
+    u_e = write 2 w7c_e_io 0 len w7c_e_io
+    ret int u_rc
+  end
+  u_rc = w7_run_in
+  if ne u_rc 0
+    ret int u_rc
+  end
+  if eq get w7c_st 0 0
+    w7c_copy_ir_to_wm
+    u_rc = wm_run_in
+    if ne u_rc 0
+      ret int u_rc
+    end
+  end
+  u_rc = w7c_emit_out
+  if ne u_rc 0
+    u_e = write 2 w7c_e_io 0 len w7c_e_io
+    ret int u_rc
+  end
+  ret 0
+end

@@ -1,0 +1,111 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 prompt-prefix KV/GDP cache coordinator for dory2-serve (uses engine snapshot slot 1).
+note Requires exact token match [0..snapPos-1], matching kLoops, and nTok > snapPos so final token yields logits.
+
+const D2PC_SNAP_SLOT ulong 1
+const D2PC_CAP ulong 65536
+
+global d2pcIds uint 65536
+global d2pcSnapPos ulong 1
+global d2pcK ulong 1
+global d2pcValid uchar 1
+note d2pcStats[5]: 0=hits, 1=misses, 2=reused_tokens, 3=invalidations, 4=saves
+global d2pcStats ulong 5
+
+fn d2pcResetAll to void
+put d2pcSnapPos 0 0
+put d2pcK 0 0
+put d2pcValid 0 0
+for i ulong 5
+put d2pcStats i 0
+end
+end
+
+fn d2pcInvalidate to void
+if ne get d2pcValid 0 0
+put d2pcStats 3 add get d2pcStats 3 1
+end
+put d2pcValid 0 0
+put d2pcSnapPos 0 0
+put d2pcK 0 0
+end
+
+fn d2pcPrefixMatches ids view uint * nTok ulong kLoops ulong to bool
+if eq get d2pcValid 0 0
+ret false
+end
+if ne get d2pcK 0 kLoops
+ret false
+end
+sp = get d2pcSnapPos 0
+if or eq sp 0 le nTok sp
+ret false
+end
+if gt sp D2PC_CAP
+ret false
+end
+for i ulong sp bound 65536
+if ne get ids i get d2pcIds i
+ret false
+end
+end
+ret true
+end
+
+note Attempt to restore cached prefix snapshot slot 1. Returns resumed pos (>0) on hit, 0 on miss.
+fn d2pcTryReuse ids view uint * nTok ulong kLoops ulong to ulong
+if not d2pcPrefixMatches ids nTok kLoops
+put d2pcStats 1 add get d2pcStats 1 1
+ret 0
+end
+if not d2EngRestoreSnapshot D2PC_SNAP_SLOT
+d2pcInvalidate
+put d2pcStats 1 add get d2pcStats 1 1
+ret 0
+end
+sp = get d2pcSnapPos 0
+put d2pcStats 0 add get d2pcStats 0 1
+put d2pcStats 2 add get d2pcStats 2 sp
+ret sp
+end
+
+note Save snapshot slot 1 for ids[0..snapPos-1] at current engine seqPos == snapPos.
+fn d2pcSave ids view uint * snapPos ulong kLoops ulong to bool
+if or eq snapPos 0 gt snapPos D2PC_CAP
+ret false
+end
+if ne d2EngSeqPos snapPos
+ret false
+end
+if not d2EngSaveSnapshot D2PC_SNAP_SLOT
+ret false
+end
+for i ulong snapPos bound 65536
+put d2pcIds i get ids i
+end
+put d2pcSnapPos 0 snapPos
+put d2pcK 0 kLoops
+put d2pcValid 0 1
+put d2pcStats 4 add get d2pcStats 4 1
+ret true
+end
+
+note Choose target snapshot position (< nTok) for a prompt of length nTok.
+note Prefers system/tools boundary sysToks if > 0 and < nTok; else last D2_PREFILL_CHUNK (128-token) boundary.
+fn d2pcChooseSnapPos nTok ulong sysToks ulong to ulong
+if and gt sysToks 0 lt sysToks nTok
+ret sysToks
+end
+if lt nTok D2_PREFILL_CHUNK
+ret 0
+end
+ret mul div sub nTok 1 D2_PREFILL_CHUNK D2_PREFILL_CHUNK
+end
+
+fn d2pcCachedLen to ulong
+if eq get d2pcValid 0 0
+ret 0
+end
+ret get d2pcSnapPos 0
+end

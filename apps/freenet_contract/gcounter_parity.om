@@ -1,0 +1,34 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/freenet_contract/gcounter_parity.om: Compact 8-slot G-Counter CRDT over OSC1IR v7 linear memory.
+note Designed as the shared 3-language parity benchmark (.om, F#, C#) compiling byte-identically
+note through Rung-6 v7_front_lib + irwasm_lib (--target wasm) with 63-byte-capable export names.
+om2
+target wasm
+
+global gcounter_slots ulong 8
+
+fn gcounter_merge_slot u_idx ulong u_incoming ulong to ulong
+  u_cur = get gcounter_slots u_idx
+  if gt u_incoming u_cur
+    put gcounter_slots u_idx u_incoming
+    ret u_incoming
+  end
+  ret u_cur
+end
+
+fn gcounter_total_count to ulong
+  u_sum = ulong 0
+  for u_i ulong 8 bound 8
+    u_sum = add u_sum get gcounter_slots u_i
+  end
+  ret u_sum
+end
+
+fn gcounter_delta_needed u_idx ulong u_peer_val ulong to ulong
+  u_cur = get gcounter_slots u_idx
+  if gt u_cur u_peer_val
+    ret u_cur
+  end
+  ret 0
+end

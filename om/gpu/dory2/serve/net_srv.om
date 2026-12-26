@@ -1,0 +1,213 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 HTTP/1.1 TCP socket wrapper for dory2-serve (512 KiB requests + pollfds disconnect check).
+
+text d2nClen "content-length:"
+
+global d2nReq uchar 524288
+global d2nResp uchar 800000
+global d2nActiveFd int 1
+global d2nHasActive uchar 1
+
+fn d2nMatchClen pos ulong hdrEnd ulong to bool
+if gt add pos 15 hdrEnd
+ret false
+end
+for j ulong 15 bound 32
+c = get d2nReq add pos j
+if and ge c 65 le c 90
+c = add c 32
+end
+if ne c get d2nClen j
+ret false
+end
+end
+ret true
+end
+
+fn d2nFindHdrEnd n ulong to ulong
+if lt n 4
+ret 0
+end
+i = ulong 0
+while lt add i 1 n bound 32768
+if le add i 4 n
+if and and eq get d2nReq i 13 eq get d2nReq add i 1 10 and eq get d2nReq add i 2 13 eq get d2nReq add i 3 10
+ret add i 4
+end
+end
+if and eq get d2nReq i 10 eq get d2nReq add i 1 10
+ret add i 2
+end
+i = add i 1
+end
+ret 0
+end
+
+fn d2nParseClen hdrEnd ulong to ulong
+if lt hdrEnd 16
+ret 0
+end
+lim = sub hdrEnd 15
+for i ulong lim bound 32768
+if d2nMatchClen i hdrEnd
+p = add i 15
+while and lt p hdrEnd or eq get d2nReq p 32 eq get d2nReq p 9 bound 32
+p = add p 1
+end
+v = ulong 0
+while lt p hdrEnd bound 16
+c = get d2nReq p
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+p = add p 1
+end
+ret v
+end
+end
+ret 0
+end
+
+fn d2nReadReq fd int to ulong
+tot = ulong 0
+hdrEnd = ulong 0
+need = ulong 0
+for it ulong 2048
+if ge tot 524280
+break
+end
+nr = read fd d2nReq tot sub 524280 tot
+if eq nr -4
+continue
+end
+if le nr 0
+break
+end
+tot = add tot ulong nr
+if eq hdrEnd 0
+hdrEnd = d2nFindHdrEnd tot
+if gt hdrEnd 0
+need = add hdrEnd d2nParseClen hdrEnd
+if gt need 524280
+ret 0
+end
+end
+end
+if and gt hdrEnd 0 ge tot need
+break
+end
+end
+if or eq hdrEnd 0 lt tot need
+ret 0
+end
+ret need
+end
+
+fn d2nSendAll fd int n ulong to bool
+p = ulong 0
+while lt p n bound 800000
+sent = send fd d2nResp p sub n p 0
+if eq sent -4
+continue
+end
+if le sent 0
+ret false
+end
+p = add p ulong sent
+end
+ret true
+end
+
+note Non-blocking disconnect check via pollfds (POLLIN=1, POLLERR=8, POLLHUP=16, POLLNVAL=32, POLLRDHUP=8192)
+note plus recv MSG_PEEK|MSG_DONTWAIT (66) when POLLIN is set.
+fn d2nClientGone fd int to bool
+if lt fd 0
+ret false
+end
+pfd = new uchar 8 0
+pkBuf = new uchar 1 0
+uFd = uint fd
+put pfd 0 uchar and uFd 255
+put pfd 1 uchar and shr uFd 8 255
+put pfd 2 uchar and shr uFd 16 255
+put pfd 3 uchar and shr uFd 24 255
+put pfd 4 1
+put pfd 5 32
+pr = pollfds pfd 0 8 0
+if le pr 0
+ret false
+end
+rev = or uint get pfd 6 shl uint get pfd 7 8
+if ne and rev 0x2038 0
+ret true
+end
+if ne and rev 1 0
+pk = recv fd pkBuf 0 1 66
+if eq pk 0
+ret true
+end
+if and lt pk 0 and ne pk -11 ne pk -4
+ret true
+end
+end
+ret false
+end
+
+fn d2nActiveClientGone to bool
+if eq get d2nHasActive 0 0
+ret false
+end
+ret d2nClientGone get d2nActiveFd 0
+end
+
+fn d2nListen port ulong to long
+put d2nHasActive 0 0
+put d2nActiveFd 0 -1
+addr = new uchar 16 0
+one = new uchar 4 0
+put addr 0 2
+put addr 2 uchar shr port 8
+put addr 3 uchar and port 255
+put one 0 1
+fd = socknew 2 524289 0
+if lt fd 0
+ret fd
+end
+r = sockopt int fd 1 2 one 0 4
+if eq r 0
+r = bind int fd addr 0 16
+end
+if eq r 0
+r = listen int fd 16
+end
+if ne r 0
+c = fclose int fd
+ret r
+end
+ret fd
+end
+
+fn d2nServeOne fd int useSpec bool to void
+reqLoc = new uchar 524288 0
+respLoc = new uchar 800000 0
+n = d2nReadReq fd
+if le n 4
+ret
+end
+for i ulong n bound 524288
+put reqLoc i get d2nReq i
+end
+put d2nActiveFd 0 fd
+put d2nHasActive 0 1
+rl = d2HttpHandleMem reqLoc n respLoc useSpec
+put d2nHasActive 0 0
+put d2nActiveFd 0 -1
+if gt rl 0
+for i ulong rl bound 800000
+put d2nResp i get respLoc i
+end
+ok = d2nSendAll fd rl
+end
+end

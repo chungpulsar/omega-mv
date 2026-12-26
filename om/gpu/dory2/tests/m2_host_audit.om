@@ -1,0 +1,104 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Host-only Tile IR + SM121 address-lifetime hazard audit (ZERO GPU access).
+note Emits all 15 Dory 2.0 SM121 kernels, runs taCheck (gpu/tile/sm121_addresses.om)
+note on every kernel, plus a deliberate WAR clobber negative control.
+
+global sh_dat uchar 131072
+global d2AuditPos ulong 1
+
+text haHdr "=== DORY2 M2 HOST SM121 AUDIT START ===\n"
+text haSlot "SLOT "
+text haInsns " insns="
+text haBytes " bytes="
+text haSmem " smem="
+text haThr " thr="
+text haRc " taCheck="
+text haPass " PASS\n"
+text haFail " FAIL\n"
+text haNcOk "PASS nc.war_hazard_caught rc="
+text haNcBad "FAIL nc.war_hazard_missed\n"
+text haDoneOk "=== DORY2 M2 HOST AUDIT PASS kernels=29/29 ===\n"
+text haDoneBad "=== DORY2 M2 HOST AUDIT FAIL ===\n"
+text haNl "\n"
+
+fn haPrint s view uchar * to void
+w = write 1 s 0 len s
+end
+
+fn haPrintU v ulong to void
+b = new uchar 24 0
+p = ulong 24
+x = v
+while true bound 24
+p = sub p 1
+put b p uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+w = write 1 b p sub 24 p
+end
+
+fn d2EmitWord w view ulong 4 to void
+pos = get d2AuditPos 0
+for i ulong 16
+put sh_dat add pos i uchar and shr get w div i 4 mul rem i 4 8 255
+end
+put d2AuditPos 0 add pos 16
+end
+
+fn main to int
+haPrint haHdr
+d2InitKernelMeta
+fails = ulong 0
+put d2fMutNibble 0 0
+put d2fMutGdpScale 0 0
+put d2fMutWarHaz 0 0
+for s ulong D2_NUM_KERNELS
+put d2AuditPos 0 0
+ok = d2fKernel s
+nb = get d2AuditPos 0
+rc = taCheck nb
+haPrint haSlot
+haPrintU s
+haPrint haInsns
+haPrintU div nb 16
+haPrint haBytes
+haPrintU nb
+haPrint haSmem
+haPrintU ulong get d2KSmem s
+haPrint haThr
+haPrintU ulong get d2KThreads s
+haPrint haRc
+haPrintU rc
+if and ok and gt nb 0 eq rc 0
+haPrint haPass
+else
+haPrint haFail
+fails = add fails 1
+end
+end
+note Negative control: inject WAR clobber in slot 0 before cwW0
+put d2fMutWarHaz 0 1
+put d2AuditPos 0 0
+okNc = d2fKernel 0
+nbNc = get d2AuditPos 0
+rcNc = taCheck nbNc
+put d2fMutWarHaz 0 0
+if ne rcNc 0
+haPrint haNcOk
+haPrintU rcNc
+haPrint haNl
+else
+haPrint haNcBad
+fails = add fails 1
+end
+if eq fails 0
+haPrint haDoneOk
+ret 0
+end
+haPrint haDoneBad
+ret 1
+end

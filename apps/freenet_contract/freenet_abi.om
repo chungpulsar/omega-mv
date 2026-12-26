@@ -1,0 +1,169 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/freenet_contract/freenet_abi.om: Pure Seeded OM-2 Freenet 1.0 WASM ABI Library.
+note Zero Rust, zero Cargo, zero host imports. Compiles via Rung-6 OSC1IR v7 + irwasm_lib.
+note
+note Linear memory layout in global heap (262144 bytes = 4 WASM 64 KiB pages, region 0 at offset 0):
+note   [0..3]       u32 LE bump cursor (0 => lazily initialized to 64)
+note   [8..15]      u64 LE scratch last decoded buffer start
+note   [16..23]     u64 LE scratch last decoded buffer written length
+note   [64..229375] 224 KiB 8-byte-aligned bump arena (disjoint BufferBuilders, counters, data, results)
+note   [229376..262143] 32 KiB fixed scratch workspace for CRDT merge passes
+
+const ABI_HEAP_SIZE ulong 262144
+const ABI_BUMP_START ulong 64
+const ABI_BUMP_LIMIT ulong 229376
+const ABI_SCRATCH_BASE ulong 229376
+const ABI_MAX_BUF ulong 65536
+
+note Freenet 1.0 ContractResultKind discriminants (freenet-core guest_mem.rs)
+const ABI_KIND_VALIDATE uint 0
+const ABI_KIND_UPDATE uint 2
+const ABI_KIND_SUMMARIZE uint 3
+const ABI_KIND_DELTA uint 4
+
+note Freenet 1.0 ContractError bincode 1.3 enum variants (freenet-stdlib error.rs)
+const ABI_ERR_INVALID_UPDATE uint 1
+const ABI_ERR_INVALID_STATE uint 3
+const ABI_ERR_INVALID_DELTA uint 4
+
+global heap uchar 262144
+
+fn abi_rd32 u_off ulong to uint
+  u_b0 = uint get heap u_off
+  u_b1 = uint get heap add u_off 1
+  u_b2 = uint get heap add u_off 2
+  u_b3 = uint get heap add u_off 3
+  u_lo = or u_b0 shl u_b1 8
+  u_hi = or shl u_b2 16 shl u_b3 24
+  ret or u_lo u_hi
+end
+
+fn abi_rd64 u_off ulong to ulong
+  u_lo = ulong abi_rd32 u_off
+  u_hi = ulong abi_rd32 add u_off 4
+  ret or u_lo shl u_hi 32
+end
+
+fn abi_wr32 u_off ulong u_v uint to void
+  put heap u_off uchar and u_v 255
+  put heap add u_off 1 uchar and shr u_v 8 255
+  put heap add u_off 2 uchar and shr u_v 16 255
+  put heap add u_off 3 uchar and shr u_v 24 255
+end
+
+fn abi_wr64 u_off ulong u_v ulong to void
+  abi_wr32 u_off uint and u_v 4294967295
+  abi_wr32 add u_off 4 uint and shr u_v 32 4294967295
+end
+
+fn abi_alloc u_sz ulong to ulong
+  u_cur = ulong abi_rd32 0
+  if lt u_cur ABI_BUMP_START
+    u_cur = ABI_BUMP_START
+  end
+  u_cur = and add u_cur 7 18446744073709551608
+  u_need = u_sz
+  if eq u_need 0
+    u_need = ulong 8
+  end
+  u_need = and add u_need 7 18446744073709551608
+  if gt u_need ABI_BUMP_LIMIT
+    trap 11
+  end
+  u_end = add u_cur u_need
+  if gt u_end ABI_BUMP_LIMIT
+    trap 11
+  end
+  abi_wr32 0 uint u_end
+  ret u_cur
+end
+
+fn abi_buf_read u_bptr long to uint
+  if lt u_bptr long ABI_BUMP_START
+    ret 0
+  end
+  u_b = ulong u_bptr
+  if ne and u_b 7 0
+    ret 0
+  end
+  if gt add u_b 32 ABI_BUMP_LIMIT
+    ret 0
+  end
+  u_start = abi_rd64 u_b
+  u_cap = ulong abi_rd32 add u_b 8
+  u_lwp = abi_rd64 add u_b 24
+  if ne and u_lwp 3 0
+    ret 0
+  end
+  if gt add u_lwp 4 ABI_BUMP_LIMIT
+    ret 0
+  end
+  u_w = ulong abi_rd32 u_lwp
+  if gt u_w u_cap
+    ret 0
+  end
+  if gt add u_start u_cap ABI_BUMP_LIMIT
+    ret 0
+  end
+  abi_wr64 8 u_start
+  abi_wr64 16 u_w
+  ret 1
+end
+
+fn abi_wrap_res u_ptr ulong u_kind uint u_sz uint to long
+  u_desc = abi_alloc 16
+  abi_wr64 u_desc u_ptr
+  abi_wr32 add u_desc 8 u_kind
+  abi_wr32 add u_desc 12 u_sz
+  ret long u_desc
+end
+
+fn abi_ret_err u_kind uint u_code uint to long
+  u_p = abi_alloc 8
+  abi_wr32 u_p 1
+  abi_wr32 add u_p 4 u_code
+  ret abi_wrap_res u_p u_kind 8
+end
+
+fn abi_ret_bytes u_kind uint u_src ulong u_n ulong to long
+  u_tot = add 12 u_n
+  u_p = abi_alloc u_tot
+  abi_wr32 u_p 0
+  abi_wr64 add u_p 4 u_n
+  for u_i ulong u_n bound 65536
+    put heap add add u_p 12 u_i get heap add u_src u_i
+  end
+  ret abi_wrap_res u_p u_kind uint u_tot
+end
+
+fn __frnt__initiate_buffer u_size int to long
+  if lt u_size 0
+    trap 11
+  end
+  u_cap = ulong u_size
+  if gt u_cap ABI_MAX_BUF
+    trap 11
+  end
+  u_data_sz = u_cap
+  if eq u_data_sz 0
+    u_data_sz = ulong 8
+  end
+  u_b = abi_alloc add 48 u_data_sz
+  note BufferBuilder (32B @ b): start(i64), capacity(u32)+pad(4), last_read(i64), last_write(i64)
+  note Disjoint u32 counters @ b+32 (last_read) and b+40 (last_write), data @ b+48
+  abi_wr64 u_b add u_b 48
+  abi_wr32 add u_b 8 uint u_cap
+  abi_wr32 add u_b 12 0
+  abi_wr64 add u_b 16 add u_b 32
+  abi_wr64 add u_b 24 add u_b 40
+  abi_wr32 add u_b 32 0
+  abi_wr32 add u_b 36 0
+  abi_wr32 add u_b 40 0
+  abi_wr32 add u_b 44 0
+  ret long u_b
+end
+
+fn __frnt__update_validates to int
+  ret int 1
+end

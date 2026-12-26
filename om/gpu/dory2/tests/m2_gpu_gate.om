@@ -1,0 +1,1057 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 M2 GB10 SM121 GPU verification gate for Dory 2.0 4B NVFP4.
+note Stage 1: per-kernel numerical parity vs M1 CPU reference.
+note Stage 2: full 52-layer paris_k1, paris_k2, paris_k4, arith_k4 vs m1_golden.tsv,
+note          determinism, snapshot/restore, multi-token greedy decode, and k=1,2,4 tok/s.
+note CLI: [--mut 1..4] [--bench] [--no-stage1]
+
+text mgDir "/home/drakestapleton/models/dory2.0-4b-nvfp4"
+text mgTokPath "/home/drakestapleton/models/dory2.0-4b-nvfp4/tokenizer.json"
+text mgArith "2 + 2 = "
+text mgMutFlag "--mut"
+text mgBenchFlag "--bench"
+text mgNoS1Flag "--no-stage1"
+text mgHdr "=== DORY2 M2 GPU GATE START ===\n"
+text mgInitOk "PASS gpu.init slabs="
+text mgBytes " bytes="
+text mgAlignOk "PASS gpu.align_256\n"
+text mgAlignBad "FAIL gpu.align_256\n"
+text mgInitBad "FAIL gpu.init err="
+text mgPass "PASS "
+text mgFail "FAIL "
+text mgSp " "
+text mgNl "\n"
+text mgMaxErr " max_err="
+text mgRelErr " rel_err="
+text mgL2 " fin_l2="
+text mgInh " inh_l2="
+text mgSt " st_l2="
+text mgTop1 " top1="
+text mgLogit " logit="
+text mgMs " us_per_tok="
+text mgTokS " tok_s_x100="
+text mgDoneOk "=== DORY2 M2 GPU GATE PASS failures=0 ===\n"
+text mgDoneBad "=== DORY2 M2 GPU GATE FAIL failures="
+text mgTokLbl "TOK="
+text mgContLbl "CONT "
+text mgBenchLbl "BENCH k="
+text mgSnapLbl "gpu.snapshot_restore"
+text mgDetLbl "gpu.determinism_k1"
+text mgP1Lbl "fwd.paris_k"
+text mgP2Lbl "fwd.arith_k4"
+text mgS1Lbl0 "s1.nvfp4_gemv"
+text mgS1Lbl1 "s1.mxfp8_gemv"
+text mgS1Lbl2 "s1.bf16_gemv"
+text mgS1Lbl3 "s1.rmsnorm"
+text mgS1Lbl4 "s1.film_mod"
+text mgS1Lbl5 "s1.elem_mul"
+text mgS1Lbl6 "s1.res_gate_add_nz"
+text mgS1Lbl7 "s1.res_gate_add_z"
+text mgS1Lbl8 "s1.relu2"
+text mgS1Lbl9 "s1.state_update_exit"
+text mgS1Lbl10 "s1.copy_vec"
+text mgS1Lbl11 "s1.gqa_attn_causal"
+text mgS1Lbl12 "s1.gdp_conv_step_norm"
+text mgM0 "model.layers.0.mixer.v_proj"
+text mgM1 "model.state_update.proj"
+text mgM2 "model.layers.14.loop_conditioning.down_proj"
+text mgMutOn "MUTATION_ACTIVE mut="
+text mgArgBad "FAIL bad_cli_arg\n"
+text mgParis0 "paris_k1"
+text mgParis1 "paris_k2"
+text mgParis2 "paris_k4"
+text mgTokErr "FAIL tok.load\n"
+
+global mgFails ulong 1
+global mgMutMode ulong 1
+global mgBenchOnly uchar 1
+global mgSkipS1 uchar 1
+global mgX f32 12288
+global mgYRef f32 12288
+global mgYGpu f32 12288
+global mgA f32 12288
+global mgB f32 12288
+global mgC f32 12288
+global mgD f32 12288
+global mgE f32 12288
+global mgGenIds uint 32
+global mgP1Ids uint 5
+global mgP2Ids uint 16
+global mgP2Len ulong 1
+global mgExpL2 f64 1
+global mgExpTop uint 1
+global mgExpLog f64 1
+global mgTolL2 f64 1
+global mgTolLog f64 1
+global mgDecBuf uchar 512
+
+fn mgEqArg a view uchar * n ulong lit view uchar * to bool
+if ne n len lit
+ret false
+end
+for i ulong n bound 64
+if ne get a i get lit i
+ret false
+end
+end
+ret true
+end
+
+fn mgParseU64 a view uchar * n ulong to ulong
+if eq n 0
+ret 999
+end
+v = ulong 0
+for i ulong n bound 16
+c = get a i
+if or lt c 48 gt c 57
+ret 999
+end
+v = add mul v 10 ulong sub c 48
+end
+ret v
+end
+
+fn mgParseArgs to bool
+buf = new uchar 64 0
+put mgMutMode 0 0
+put mgBenchOnly 0 0
+put mgSkipS1 0 0
+ac = argcnt
+if le ac 1
+ret true
+end
+i = ulong 1
+while lt i ulong ac bound 16
+got = argread i buf 0 64
+if lt got 0
+ret false
+end
+n = ulong got
+if mgEqArg buf n mgBenchFlag
+put mgBenchOnly 0 1
+i = add i 1
+continue
+end
+if mgEqArg buf n mgNoS1Flag
+put mgSkipS1 0 1
+i = add i 1
+continue
+end
+if mgEqArg buf n mgMutFlag
+if ge add i 1 ulong ac
+ret false
+end
+got2 = argread add i 1 buf 0 64
+if lt got2 0
+ret false
+end
+mv = mgParseU64 buf ulong got2
+if or eq mv 0 gt mv 4
+ret false
+end
+put mgMutMode 0 mv
+i = add i 2
+continue
+end
+ret false
+end
+ret true
+end
+
+fn mgAbsF64 x f64 to f64
+if lt x 0.0f64
+ret neg x
+end
+ret x
+end
+
+fn mgRelDiff rv f64 gv f64 to f64
+den = mgAbsF64 rv
+if lt den 1.0f64
+den = 1.0f64
+end
+ret div mgAbsF64 sub gv rv den
+end
+
+fn mgCmpVec lbl view uchar * n ulong tolAbs f64 tolRel f64 to bool
+mxA = 0.0f64
+mxR = 0.0f64
+badNan = ulong 0
+for i ulong n bound 131072
+rv = f64 get mgYRef i
+gv = f64 get mgYGpu i
+if or ne rv rv ne gv gv
+badNan = add badNan 1
+else
+if gt mgAbsF64 sub gv rv mxA
+mxA = mgAbsF64 sub gv rv
+end
+if gt mgRelDiff rv gv mxR
+mxR = mgRelDiff rv gv
+end
+end
+end
+ok = and eq badNan 0 or le mxA tolAbs le mxR tolRel
+if ok
+d2Print mgPass
+else
+d2Print mgFail
+put mgFails 0 add get mgFails 0 1
+end
+d2Print lbl
+d2Print mgMaxErr
+d2PrintF64 mxA
+d2Print mgRelErr
+d2PrintF64 mxR
+d2Print mgNl
+ret ok
+end
+
+fn mgChkAlign to void
+ok = true
+for s ulong D2G_MAT_CAP
+if ne get d2GMatKind s D2G_K_NONE
+if ne and get d2GMatWVa s 255 0
+ok = false
+end
+if and ne get d2GMatSVa s 0 ne and get d2GMatSVa s 255 0
+ok = false
+end
+if and ne get d2GMatBVa s 0 ne and get d2GMatBVa s 255 0
+ok = false
+end
+end
+end
+if ok
+d2Print mgAlignOk
+else
+d2Print mgAlignBad
+put mgFails 0 add get mgFails 0 1
+end
+end
+
+fn mgFillPatA n ulong seed f64 to void
+for i ulong n bound 16384
+v = mul add seed f64 rem i 37 0.03125f64
+if eq rem i 2 1
+v = neg v
+end
+put mgA i f32 v
+end
+end
+fn mgFillPatB n ulong seed f64 to void
+for i ulong n bound 16384
+v = mul add seed f64 rem i 37 0.03125f64
+if eq rem i 2 1
+v = neg v
+end
+put mgB i f32 v
+end
+end
+fn mgFillPatC n ulong seed f64 to void
+for i ulong n bound 16384
+v = mul add seed f64 rem i 37 0.03125f64
+if eq rem i 2 1
+v = neg v
+end
+put mgC i f32 v
+end
+end
+fn mgFillPatD n ulong seed f64 to void
+for i ulong n bound 16384
+v = mul add seed f64 rem i 37 0.03125f64
+if eq rem i 2 1
+v = neg v
+end
+put mgD i f32 v
+end
+end
+fn mgFillPatE n ulong seed f64 to void
+for i ulong n bound 16384
+v = mul add seed f64 rem i 37 0.03125f64
+if eq rem i 2 1
+v = neg v
+end
+put mgE i f32 v
+end
+end
+fn mgFillPatX n ulong seed f64 to void
+for i ulong n bound 16384
+v = mul add seed f64 rem i 37 0.03125f64
+if eq rem i 2 1
+v = neg v
+end
+put mgX i f32 v
+end
+end
+fn mgUpGlobal offF32 ulong kind ulong n ulong to bool
+if gt n 12288
+ret false
+end
+for i ulong n bound 12288
+fv = f32 0.0f32
+if eq kind 0
+fv = get mgX i
+end
+if eq kind 1
+fv = get mgA i
+end
+if eq kind 2
+fv = get mgB i
+end
+if eq kind 3
+fv = get mgC i
+end
+if eq kind 4
+fv = get mgD i
+end
+if eq kind 5
+fv = get mgE i
+end
+if eq kind 6
+fv = get d2QkvBuf i
+end
+if eq kind 7
+fv = get d2BBuf i
+end
+if eq kind 8
+fv = get d2ABuf i
+end
+if eq kind 9
+fv = get d2ZBuf i
+end
+bits = bitcast uint fv
+bp = mul i 4
+put d2IoBuf bp uchar and bits 255
+put d2IoBuf add bp 1 uchar and shr bits 8 255
+put d2IoBuf add bp 2 uchar and shr bits 16 255
+put d2IoBuf add bp 3 uchar and shr bits 24 255
+end
+cb = mul n 4
+wr = mapwrite get d2MIn 0 0 d2IoBuf 0 cb
+if ne wr long cb
+ret false
+end
+d2GPktBegin
+okC = d2GCopy mapaddr get d2MIn 0 d2GVa offF32 n
+okF = d2GPktFlush
+ret and okC okF
+end
+fn mgReadYGpu offF32 ulong n ulong to bool
+if gt n 12288
+ret false
+end
+nb = mul n 4
+rd = mapread get d2MWork 0 mul offF32 4 d2IoBuf 0 nb
+if ne rd long nb
+ret false
+end
+for i ulong n bound 12288
+put mgYGpu i d2ReadF32Le d2IoBuf mul i 4
+end
+ret true
+end
+fn mgUpGdpState to bool
+for t ulong 3
+nb = mul D2_GDP_CONV_DIM 4
+for i ulong D2_GDP_CONV_DIM bound 16384
+bits = bitcast uint get d2GdpConv add mul t D2_GDP_CONV_DIM i
+bp = mul i 4
+put d2IoBuf bp uchar and bits 255
+put d2IoBuf add bp 1 uchar and shr bits 8 255
+put d2IoBuf add bp 2 uchar and shr bits 16 255
+put d2IoBuf add bp 3 uchar and shr bits 24 255
+end
+wr = mapwrite get d2MIn 0 0 d2IoBuf 0 nb
+if ne wr long nb
+ret false
+end
+d2GPktBegin
+okC1 = d2GCopy mapaddr get d2MIn 0 add mapaddr get d2MGdpConv 0 mul t nb D2_GDP_CONV_DIM
+if not and okC1 d2GPktFlush
+ret false
+end
+end
+ret mgUpGdpS
+end
+
+fn mgUpGdpS to bool
+for hv ulong D2_GDP_HV
+hBase = mul hv 2048
+for ki ulong 64
+for vi ulong 32
+bits = bitcast uint get d2GdpS add add hBase mul vi 64 ki
+bp = mul add mul ki 32 vi 4
+put d2IoBuf bp uchar and bits 255
+put d2IoBuf add bp 1 uchar and shr bits 8 255
+put d2IoBuf add bp 2 uchar and shr bits 16 255
+put d2IoBuf add bp 3 uchar and shr bits 24 255
+end
+end
+wr2 = mapwrite get d2MIn 0 0 d2IoBuf 0 8192
+if ne wr2 long 8192
+ret false
+end
+d2GPktBegin
+okC2 = d2GCopy mapaddr get d2MIn 0 add mapaddr get d2MGdpS 0 mul hBase 4 2048
+if not and okC2 d2GPktFlush
+ret false
+end
+end
+ret true
+end
+
+fn mgRunS1Mat lbl view uchar * slot ulong k ulong n ulong to void
+mgFillPatX k 1.0f64
+for i ulong k bound 16384
+put d2LinX i get mgX i
+end
+okCpu = true
+if eq slot D2G_MAT_STATE_PROJ
+okCpu = d2LinearGlobal d2KeyStateProj 1 k n true
+else
+if eq slot d2GSlotLayer 0 D2G_MID_GV
+okCpu = d2LinearLayer 0 d2MidGV 1 k n
+else
+okCpu = d2LinearLayer 14 d2MidDown 1 k n
+end
+end
+if not okCpu
+d2Print mgFail
+d2Print lbl
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+ret
+end
+for j ulong n bound 16384
+put mgYRef j get d2LinY j
+end
+okU = mgUpGlobal D2O_H 0 k
+d2GPktBegin
+okG = d2GLinSlot slot d2GVa D2O_H d2GVa D2O_MLP
+okF = d2GPktFlush
+okR = mgReadYGpu D2O_MLP n
+if not and okU and okG and okF okR
+d2Print mgFail
+d2Print lbl
+d2Print mgInitBad
+d2PrintU d2GpuLastErr
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+ret
+end
+okC = mgCmpVec lbl n 0.005f64 0.001f64
+end
+
+fn mgRunS1Elem to void
+n = ulong 3072
+mgFillPatA n 3.0f64
+mgFillPatB n 2.0f64
+mgFillPatC n -1.5f64
+mgFillPatD n 0.5f64
+mgFillPatE n 1.25f64
+note rmsnorm
+ss = 0.0f64
+for i ulong n
+v = f64 get mgA i
+ss = add ss mul v v
+end
+inv = f32 div 1.0f64 fsqrt add div ss f64 n f64 D2_RMS_EPS
+for i ulong n
+put mgYRef i mul mul get mgA i inv get mgB i
+end
+ok1 = mgUpGlobal D2O_H 1 n
+ok2 = mgUpGlobal D2O_INH 2 n
+d2GPktBegin
+ok3 = d2GRms d2GVa D2O_H d2GVa D2O_INH d2GVa D2O_NORM n
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_NORM n
+okC = mgCmpVec mgS1Lbl3 n 0.0005f64 0.0005f64
+
+note film_mod
+for i ulong n
+put mgYRef i add mul get mgA i get mgB i get mgC i
+end
+ok1 = mgUpGlobal D2O_NORM 3 n
+d2GPktBegin
+ok3 = d2GFilm d2GVa D2O_H d2GVa D2O_INH d2GVa D2O_NORM d2GVa D2O_MOD n
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_MOD n
+okC = mgCmpVec mgS1Lbl4 n 0.0001f64 0.0001f64
+
+note elem_mul
+for i ulong 256
+put mgYRef i mul get mgA i get mgB i
+end
+d2GPktBegin
+ok3 = d2GMul d2GVa D2O_H d2GVa D2O_INH d2GVa D2O_MIX 256
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_MIX 256
+okC = mgCmpVec mgS1Lbl5 256 0.0001f64 0.0001f64
+
+end
+
+fn mgRunS1ElemB to void
+n = ulong 3072
+note res_gate_add b!=0 and b==0
+for i ulong n
+put mgYRef i add get mgA i mul get mgB i get mgC i
+end
+ok1 = mgUpGlobal D2O_H 1 n
+d2GPktBegin
+ok3 = d2GResAdd d2GVa D2O_H d2GVa D2O_INH d2GVa D2O_NORM n
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_H n
+okC = mgCmpVec mgS1Lbl6 n 0.0001f64 0.0001f64
+
+for i ulong n
+put mgYRef i add get mgA i get mgB i
+end
+ok1 = mgUpGlobal D2O_H 1 n
+d2GPktBegin
+ok3 = d2GResAdd d2GVa D2O_H d2GVa D2O_INH 0 n
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_H n
+okC = mgCmpVec mgS1Lbl7 n 0.0001f64 0.0001f64
+
+note relu2
+for i ulong n
+rv = get mgA i
+if lt rv 0.0f32
+rv = 0.0f32
+end
+put mgYRef i mul rv rv
+end
+ok1 = mgUpGlobal D2O_H 1 n
+d2GPktBegin
+ok3 = d2GRelu2 d2GVa D2O_H n
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_H n
+okC = mgCmpVec mgS1Lbl8 n 0.0001f64 0.0001f64
+
+end
+
+fn mgRunS1StateExit to void
+n = ulong 3072
+note state_update_exit (include alpha > 20.0 branch at even indices)
+for i ulong n
+if eq rem i 4 0
+put mgD i 25.0f32
+end
+st = get mgA i
+xv = get mgB i
+bt = mul d2SigmoidF32 get mgC i d2SoftplusF32 get mgD i
+ns = add st mul bt sub xv st
+put mgYRef i add st mul get mgE i sub ns st
+end
+ok1 = mgUpGlobal D2O_H 1 n
+ok2 = mgUpGlobal D2O_INH 2 n
+ok1 = mgUpGlobal D2O_NORM 3 n
+ok1 = mgUpGlobal D2O_MOD 4 n
+ok1 = mgUpGlobal D2O_MIX 5 n
+d2GPktBegin
+ok3 = d2GStateExit d2GVa D2O_H d2GVa D2O_INH d2GVa D2O_NORM d2GVa D2O_MOD d2GVa D2O_MIX n
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_H n
+okC = mgCmpVec mgS1Lbl9 n 0.002f64 0.001f64
+
+note copy_vec nonzero
+d2GPktBegin
+ok3 = d2GCopy d2GVa D2O_INH d2GVa D2O_MIX n
+ok4 = d2GPktFlush
+ok5 = mgReadYGpu D2O_MIX n
+for i ulong n
+put mgYRef i get mgB i
+end
+okC = mgCmpVec mgS1Lbl10 n 0.0f64 0.0f64
+end
+
+fn mgAttnScore qhOff ulong kvhOff ulong to f64
+mx = -1.0e30f64
+for s ulong 4
+dot = 0.0f64
+for d ulong D2_HEAD_DIM
+dot = add dot mul f64 get mgC add qhOff d f64 get d2KvK add add mul s D2_KV_DIM kvhOff d
+end
+sc = mul dot f64 D2_ATTN_SCALE
+put d2ScoreBuf s f32 sc
+if gt sc mx
+mx = sc
+end
+end
+ret mx
+end
+
+fn mgAttnSoftmax mx f64 to f64
+sumE = 0.0f64
+for s ulong 4
+e = d2Exp sub f64 get d2ScoreBuf s mx
+put d2ScoreBuf s f32 e
+sumE = add sumE e
+end
+ret div 1.0f64 sumE
+end
+
+fn mgAttnCpuHead qh ulong to void
+qhOff = mul qh D2_HEAD_DIM
+kvhOff = mul div qh 3 D2_HEAD_DIM
+invS = mgAttnSoftmax mgAttnScore qhOff kvhOff
+for d ulong D2_HEAD_DIM
+acc = 0.0f64
+for s ulong 4
+acc = add acc mul mul f64 get d2ScoreBuf s invS f64 get d2KvV add add mul s D2_KV_DIM kvhOff d
+end
+put mgYRef add qhOff d f32 acc
+end
+end
+
+fn mgAttnCpuRef to void
+for qh ulong D2_Q_HEADS
+mgAttnCpuHead qh
+end
+end
+
+fn mgRunS1Attn to void
+okR = d2GpuReset
+for s ulong 4
+mgFillPatA D2_KV_DIM add 1.0f64 mul f64 s 0.7f64
+mgFillPatB D2_KV_DIM add 2.0f64 mul f64 s 0.9f64
+for i ulong D2_KV_DIM
+put d2KvK add mul s D2_KV_DIM i get mgA i
+put d2KvV add mul s D2_KV_DIM i get mgB i
+end
+ok1 = mgUpGlobal D2O_K 1 D2_KV_DIM
+ok2 = mgUpGlobal D2O_V 2 D2_KV_DIM
+d2GPktBegin
+ok3 = d2GKvStore d2GVa D2O_K d2GVa D2O_V mapaddr get d2MKvK 0 mapaddr get d2MKvV 0 s D2_KV_DIM
+ok4 = d2GPktFlush
+end
+mgFillPatC D2_Q_DIM 4.0f64
+mgAttnCpuRef
+ok1 = mgUpGlobal D2O_Q 3 D2_Q_DIM
+d2GPktBegin
+ok3 = d2GGqaAttn d2GVa D2O_Q mapaddr get d2MKvK 0 mapaddr get d2MKvV 0 d2GVa D2O_MIX 3
+ok4 = d2GPktFlush
+if not ok4
+d2Print mgFail
+d2Print mgS1Lbl11
+d2Print mgInitBad
+d2PrintU d2GpuLastErr
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+ret
+end
+ok5 = mgReadYGpu D2O_MIX D2_Q_DIM
+okC = mgCmpVec mgS1Lbl11 D2_Q_DIM 0.0005f64 0.0005f64
+end
+
+fn mgLoadGdpL0Vecs to void
+rv = d2LoadVecLayerToLinY 0 d2MidGConv mul D2_GDP_CONV_DIM 4
+for w ulong mul D2_GDP_CONV_DIM 4
+put d2ConvW w get d2LinY w
+end
+rv = d2LoadVecLayerToLinY 0 d2MidGAlog D2_GDP_HV
+for hv ulong D2_GDP_HV
+put d2Vec96a hv get d2LinY hv
+end
+rv = d2LoadVecLayerToLinY 0 d2MidGDt D2_GDP_HV
+for hv ulong D2_GDP_HV
+put d2Vec96b hv get d2LinY hv
+end
+rv = d2LoadVecLayerToLinY 0 d2MidGNorm D2_GDP_VDIM
+for i ulong D2_GDP_VDIM
+put d2Vec3k i get d2LinY i
+end
+end
+
+fn mgSeedGdpState to void
+for b ulong D2_GDP_B_DIM
+put d2BBuf b f32 mul f64 rem b 7 0.05f64
+end
+for i ulong D2_GDP_VDIM
+put d2ZBuf i f32 mul f64 rem i 19 0.03f64
+end
+okR = d2GpuReset
+mgLoadGdpL0Vecs
+for ch ulong D2_GDP_CONV_DIM
+put d2GdpConv ch f32 mul f64 rem ch 13 0.01f64
+put d2GdpConv add D2_GDP_CONV_DIM ch f32 mul f64 rem ch 17 -0.01f64
+put d2GdpConv add mul 2 D2_GDP_CONV_DIM ch f32 mul f64 rem ch 19 0.005f64
+put d2QkvBuf ch f32 mul f64 rem ch 23 0.02f64
+end
+for j ulong 196608
+put d2GdpS j f32 mul f64 rem j 29 0.01f64
+end
+okR = mgUpGdpState
+okR = mgUpGlobal D2O_QKV 6 D2_GDP_CONV_DIM
+okR = mgUpGlobal D2O_B 7 D2_GDP_B_DIM
+okR = mgUpGlobal D2O_A 8 D2_GDP_HV
+okR = mgUpGlobal D2O_Z 9 D2_GDP_VDIM
+end
+
+fn mgRunS1Gdp to void
+mgSeedGdpState
+
+d2GdpConvOneToken 0 0
+for hv ulong D2_GDP_HV
+d2GdpUpdateOneHead 0 0 hv
+end
+d2GdpGatedNorm 0
+for i ulong D2_GDP_VDIM
+put mgYRef i get d2LinX i
+end
+
+d2GPktBegin
+ok1 = d2GGdpConv d2GVa D2O_QKV get d2GLGConvVa 0 mapaddr get d2MGdpConv 0 d2GVa D2O_COUT D2_GDP_CONV_DIM
+put d2GSBaseTmp 0 mapaddr get d2MGdpS 0
+put d2GCoreTmp 0 d2GVa D2O_CORE
+ok1 = d2GGdpStep d2GVa D2O_COUT d2GVa D2O_B d2GVa D2O_A get d2GLGAlogVa 0 get d2GLGDtVa 0
+ok1 = d2GGdpNorm d2GVa D2O_CORE d2GVa D2O_Z get d2GLGNormVa 0 d2GVa D2O_MIX
+ok4 = d2GPktFlush
+if not ok4
+d2Print mgFail
+d2Print mgS1Lbl12
+d2Print mgInitBad
+d2PrintU d2GpuLastErr
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+ret
+end
+ok5 = mgReadYGpu D2O_MIX D2_GDP_VDIM
+okC = mgCmpVec mgS1Lbl12 D2_GDP_VDIM 0.005f64 0.002f64
+end
+
+fn mgStage1 to void
+mgRunS1Mat mgS1Lbl0 d2GSlotLayer 0 D2G_MID_GV D2_HIDDEN 9216
+mgRunS1Mat mgS1Lbl1 D2G_MAT_STATE_PROJ D2_HIDDEN D2_HIDDEN
+mgRunS1Mat mgS1Lbl2 d2GSlotLayer 14 D2G_MID_DOWN D2_HIDDEN D2_ADAPT_RANK
+mgRunS1Elem
+mgRunS1ElemB
+mgRunS1StateExit
+mgRunS1Attn
+mgRunS1Gdp
+end
+
+fn mgPrintCaseTail lbl view uchar * l2 f64 tid uint lg f64 us ulong to void
+d2Print lbl
+d2Print mgInh
+d2PrintF64 d2GpuReadDiag 0
+d2Print mgSt
+d2PrintF64 d2GpuReadDiag 1
+d2Print mgL2
+d2PrintF64 l2
+d2Print mgTop1
+d2PrintU ulong tid
+d2Print mgLogit
+d2PrintF64 lg
+d2Print mgMs
+d2PrintU us
+d2Print mgNl
+end
+
+fn mgCheckCase lbl view uchar * cnt ulong k ulong to bool
+ok = d2GpuReset
+ids = new uint 16 0
+t0 = monons
+for i ulong cnt bound 16
+put ids i get mgP2Ids i
+end
+if not d2GpuForwardPrompt ids cnt k true
+ok = false
+end
+dt = ulong sub monons t0
+if not ok
+d2Print mgFail
+d2Print lbl
+d2Print mgInitBad
+d2PrintU d2GpuLastErr
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+ret false
+end
+l2 = d2GpuReadDiag 2
+tid = d2GpuReadTopId 0
+lg = f64 d2GpuReadTopLogit 0
+dL2 = mgAbsF64 sub l2 get mgExpL2 0
+dLg = mgAbsF64 sub lg get mgExpLog 0
+ok = and eq tid get mgExpTop 0 and le dL2 get mgTolL2 0 le dLg get mgTolLog 0
+if ok
+d2Print mgPass
+else
+d2Print mgFail
+put mgFails 0 add get mgFails 0 1
+end
+mgPrintCaseTail lbl l2 tid lg div dt mul cnt 1000
+ret ok
+end
+
+fn mgPrintCont lbl view uchar * genN ulong to void
+gen = new uint 16 0
+dec = new uchar 512 0
+d2Print mgContLbl
+d2Print lbl
+d2Print mgSp
+for g ulong genN bound 16
+tid = get mgGenIds g
+put gen g tid
+d2PrintU ulong tid
+if lt add g 1 genN
+d2Print mgSp
+end
+end
+d2Print mgSp
+d2Print mgTokLbl
+dlen = d2TokDecodeSeq gen genN dec 512
+if gt dlen 0
+w = write 1 dec 0 ulong dlen
+end
+d2Print mgNl
+end
+
+fn mgGreedyCont lbl view uchar * cnt ulong k ulong genN ulong to void
+ids = new uint 16 0
+for i ulong cnt bound 16
+put ids i get mgP2Ids i
+end
+okR = d2GpuReset
+okP = d2GpuForwardPrompt ids cnt k true
+if not and okR okP
+d2Print mgFail
+d2Print lbl
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+ret
+end
+nxt = d2GpuArgmax
+for g ulong genN bound 16
+put mgGenIds g nxt
+if eq add g 1 genN
+break
+end
+okN = d2GpuForwardToken nxt k true
+if not okN
+d2Print mgFail
+d2Print lbl
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+ret
+end
+nxt = d2GpuArgmax
+end
+mgPrintCont lbl genN
+end
+
+fn mgBenchK k ulong to void
+put d2GWantDiag 0 0
+ok = d2GpuReset
+ids = new uint 5 0
+for i ulong 5
+put ids i get mgP1Ids i
+end
+ok = and ok d2GpuForwardPrompt ids 5 k true
+nxt = d2GpuArgmax
+note 1 warmup decode token
+ok = and ok d2GpuForwardToken nxt k true
+nxt = d2GpuArgmax
+steps = ulong 16
+t0 = monons
+for s ulong steps bound 32
+if not d2GpuForwardToken nxt k true
+d2Print mgFail
+d2Print mgBenchLbl
+d2PrintU k
+d2Print mgNl
+put mgFails 0 add get mgFails 0 1
+put d2GWantDiag 0 1
+ret
+end
+nxt = d2GpuArgmax
+end
+dt = ulong sub monons t0
+usPerTok = div dt mul steps 1000
+tokSX100 = div ulong 100000000 usPerTok
+d2Print mgBenchLbl
+d2PrintU k
+d2Print mgMs
+d2PrintU usPerTok
+d2Print mgTokS
+d2PrintU tokSX100
+d2Print mgNl
+put d2GWantDiag 0 1
+end
+
+fn mgTestSnap tok uint to void
+ok = d2GpuSnapshotCaches 0
+posSav = d2GpuGetPos
+if not d2GpuForwardToken tok 1 true
+ok = false
+end
+l2sA = d2GpuReadDiag 2
+t1sA = d2GpuArgmax
+if not d2GpuRestoreCaches 0
+ok = false
+end
+if not d2GpuSetPos posSav
+ok = false
+end
+if not d2GpuForwardToken tok 1 true
+ok = false
+end
+if and ok and eq t1sA d2GpuArgmax le mgAbsF64 sub l2sA d2GpuReadDiag 2 0.0001f64
+d2Print mgPass
+else
+d2Print mgFail
+put mgFails 0 add get mgFails 0 1
+end
+d2Print mgSnapLbl
+d2Print mgNl
+end
+
+fn mgTestSnapAndDet to void
+ids = new uint 5 0
+for i ulong 5
+put ids i get mgP1Ids i
+end
+ok = d2GpuReset
+if not d2GpuForwardPrompt ids 5 1 true
+ok = false
+end
+l2a = d2GpuReadDiag 2
+t1a = d2GpuArgmax
+if not d2GpuReset
+ok = false
+end
+if not d2GpuForwardPrompt ids 5 1 true
+ok = false
+end
+if and ok and eq t1a d2GpuArgmax eq bitcast ulong l2a bitcast ulong d2GpuReadDiag 2
+d2Print mgPass
+else
+d2Print mgFail
+put mgFails 0 add get mgFails 0 1
+end
+d2Print mgDetLbl
+d2Print mgNl
+mgTestSnap t1a
+end
+
+fn main to int
+p2Buf = new uint 16 0
+put mgFails 0 0
+d2Print mgHdr
+if not mgParseArgs
+d2Print mgArgBad
+ret 2
+end
+put mgP1Ids 0 1784
+put mgP1Ids 1 8961
+put mgP1Ids 2 1307
+put mgP1Ids 3 5498
+put mgP1Ids 4 1395
+if not d2GpuInit mgDir
+d2Print mgInitBad
+d2PrintU d2GpuLastErr
+d2Print mgNl
+ret 1
+end
+d2Print mgInitOk
+d2PrintU get d2GWSlabCnt 0
+d2Print mgBytes
+d2PrintU get d2GTotalBytes 0
+d2Print mgNl
+mgChkAlign
+
+mv = get mgMutMode 0
+if ne mv 0
+d2Print mgMutOn
+d2PrintU mv
+d2Print mgNl
+d2GpuSetMutate mv 1
+if or eq mv 1 eq mv 2
+if not d2GpuReemitKernels
+d2GpuClose
+ret 3
+end
+end
+end
+
+if ne get mgBenchOnly 0 0
+mgBenchK 1
+mgBenchK 2
+mgBenchK 4
+d2GpuClose
+if eq get mgFails 0 0
+d2Print mgDoneOk
+ret 0
+end
+d2Print mgDoneBad
+d2PrintU get mgFails 0
+d2Print mgNl
+ret 1
+end
+
+if eq get mgSkipS1 0 0
+mgStage1
+end
+
+put mgTolL2 0 0.01f64
+put mgTolLog 0 0.01f64
+put mgExpL2 0 143.944983f64
+put mgExpTop 0 6993
+put mgExpLog 0 16.708429f64
+for ci ulong 5
+put mgP2Ids ci get mgP1Ids ci
+end
+okC1 = mgCheckCase mgParis0 5 1
+put mgExpL2 0 141.031518f64
+put mgExpTop 0 6993
+put mgExpLog 0 14.644744f64
+okC2 = mgCheckCase mgParis1 5 2
+put mgExpL2 0 140.724283f64
+put mgExpTop 0 6993
+put mgExpLog 0 14.458249f64
+okC3 = mgCheckCase mgParis2 5 4
+
+if not d2TokLoad mgTokPath
+d2Print mgTokErr
+put mgFails 0 add get mgFails 0 1
+else
+p2n = d2TokEncode mgArith p2Buf
+for i ulong p2n bound 16
+put mgP2Ids i get p2Buf i
+end
+put mgP2Len 0 p2n
+put mgTolL2 0 0.01f64
+put mgTolLog 0 0.01f64
+put mgExpL2 0 170.439934f64
+put mgExpTop 0 1052
+put mgExpLog 0 24.131073f64
+okC4 = mgCheckCase mgP2Lbl p2n 4
+if eq mv 0
+mgTestSnapAndDet
+for gi ulong 5
+put mgP2Ids gi get mgP1Ids gi
+end
+mgGreedyCont mgParis2 5 4 8
+for gj ulong p2n bound 16
+put mgP2Ids gj get p2Buf gj
+end
+mgGreedyCont mgP2Lbl p2n 4 8
+mgBenchK 1
+mgBenchK 2
+mgBenchK 4
+end
+end
+
+d2GpuClose
+if eq get mgFails 0 0
+d2Print mgDoneOk
+ret 0
+end
+d2Print mgDoneBad
+d2PrintU get mgFails 0
+d2Print mgNl
+ret 1
+end

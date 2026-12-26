@@ -1,0 +1,79 @@
+note SPDX-License-Identifier: MIT
+note Recover BlackwellIR selection by encoding candidates at the probe register assignment.
+note Compare instruction payload only. Schedule and register assignment belong to the consumer.
+global probe_one uchar 1024
+text out_a "const PTX_ADD ulong "
+text out_b "const PTX_MUL ulong "
+text nl "\n"
+
+fn solve off ulong to ulong
+ hits = ulong 0
+ answer = ulong 0
+ for opcode ulong 64
+   put count_ir 0 0
+   issue opcode 13 10 11 255 absent 0 0
+   if eq encode_ir 1 0 16
+     ok = true
+     for j ulong 12
+       if ne get sass j get probe_one add off j
+         ok = false
+       end
+     end
+     if ok
+       hits = add hits 1
+       answer = opcode
+     end
+   end
+ end
+ if ne hits 1
+   ret 255
+ end
+ ret answer
+end
+
+fn output_rule label view uchar * value ulong to bool
+ if ne write 1 label 0 len label long len label
+   ret false
+ end
+ p = ulong 1
+ if ge value 10
+   p = 0
+   put sass 0 uchar add 48 div value 10
+ end
+ put sass 1 uchar add 48 rem value 10
+ if ne write 1 sass p sub 2 p long sub 2 p
+   ret false
+ end
+ ret eq write 1 nl 0 1 1
+end
+
+fn main to int
+ identity_map
+ p = ulong 0
+ while lt p 1024 bound 1024
+   r = read 0 probe_one p sub 1024 p
+   if le r 0
+     ret 61
+   end
+   p = add p ulong r
+ end
+ if ne read 0 sass 0 1 0
+   ret 61
+ end
+ note Require IADD3 and IMAD probe identities before searching the IR vocabulary.
+ if or ne get probe_one 288 0x10 ne get probe_one 800 0x24
+   ret 62
+ end
+ a = solve 288
+ b = solve 800
+ if or eq a 255 or eq b 255 eq a b
+   ret 62
+ end
+ if not output_rule out_a a
+   ret 2
+ end
+ if not output_rule out_b b
+   ret 2
+ end
+ ret 0
+end

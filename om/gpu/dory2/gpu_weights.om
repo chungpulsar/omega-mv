@@ -1,0 +1,515 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure seeded OM-2 Dory 2.0 4B NVFP4 safetensors -> GB10 unified-memory slab loader.
+note Packs every matrix, scale, bias, norm, conv, A_log, and dt_bias on 256-byte boundaries
+note into 512 MiB NVRM cached slabs so LDG.E.64 and LDG.E.128 stay strictly aligned.
+
+const D2G_MAX_SEQ ulong 65536
+const D2G_SLAB_CAP ulong 536870912
+const D2G_MAX_SLABS ulong 8
+const D2G_MAT_CAP ulong 1024
+const D2G_MAT_STATE_PROJ ulong 0
+const D2G_MAT_LM_HEAD ulong 1
+const D2G_MAT_LAYER_BASE ulong 16
+
+const D2G_K_NONE uchar 0
+const D2G_K_NVFP4 uchar 1
+const D2G_K_MXFP8 uchar 2
+const D2G_K_BF16 uchar 3
+const D2G_K_F32 uchar 4
+
+const D2G_MID_DOWN ulong 0
+const D2G_MID_UP ulong 1
+const D2G_MID_MLP_UP ulong 2
+const D2G_MID_MLP_DN ulong 3
+const D2G_MID_AQ ulong 4
+const D2G_MID_AK ulong 5
+const D2G_MID_AV ulong 6
+const D2G_MID_AO ulong 7
+const D2G_MID_GZ ulong 8
+const D2G_MID_GV ulong 9
+const D2G_MID_GK ulong 10
+const D2G_MID_GQ ulong 11
+const D2G_MID_GB ulong 12
+const D2G_MID_GA ulong 13
+const D2G_MID_GOUT ulong 14
+
+global d2GWSlab long 8
+global d2GWSlabPos ulong 8
+global d2GWSlabCnt ulong 1
+global d2GTotalBytes ulong 1
+
+global d2GMatKind uchar 1024
+global d2GMatWVa ulong 1024
+global d2GMatSVa ulong 1024
+global d2GMatBVa ulong 1024
+global d2GMatWs2 f32 1024
+global d2GMatK uint 1024
+global d2GMatN uint 1024
+
+global d2GLNormVa ulong 52
+global d2GLGConvVa ulong 52
+global d2GLGAlogVa ulong 52
+global d2GLGDtVa ulong 52
+global d2GLGNormVa ulong 52
+
+global d2GMemBuf uchar 4096
+text d2GPathMeminfo "/proc/meminfo"
+text d2GTokMemAvail "MemAvailable:"
+text d2GTokMapped "Mapped:"
+
+fn d2GAlign256 x ulong to ulong
+ret and add x 255 0xffffffffffffff00
+end
+
+fn d2GReadMemNum p0 ulong n ulong to ulong
+p = p0
+while lt p n bound 4096
+c = get d2GMemBuf p
+if and ge c 48 le c 57
+break
+end
+p = add p 1
+end
+v = ulong 0
+while lt p n bound 4096
+c = get d2GMemBuf p
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+p = add p 1
+end
+ret v
+end
+
+fn d2GParseMemField tag view uchar * n ulong to ulong
+tlen = len tag
+if lt n tlen
+ret 0
+end
+lim = sub n tlen
+for i ulong lim bound 4096
+ok = true
+for j ulong tlen bound 32
+if ne get d2GMemBuf add i j get tag j
+ok = false
+break
+end
+end
+if ok
+ret d2GReadMemNum add i tlen n
+end
+end
+ret 0
+end
+
+fn d2GMemHeadroomOk minFreeKb ulong to bool
+fd = fopen d2GPathMeminfo 0 len d2GPathMeminfo 0 0
+if lt fd 0
+ret false
+end
+got = read int fd d2GMemBuf 0 4096
+rc = fclose int fd
+if le got 0
+ret false
+end
+n = ulong got
+avail = d2GParseMemField d2GTokMemAvail n
+mapped = d2GParseMemField d2GTokMapped n
+if le avail mapped
+ret false
+end
+ret ge sub avail mapped minFreeKb
+end
+
+fn d2GSlabReserve nb ulong dstOut edit ulong 2 to bool
+if or eq nb 0 gt nb D2G_SLAB_CAP
+ret false
+end
+need = d2GAlign256 nb
+cnt = get d2GWSlabCnt 0
+if gt cnt 0
+last = sub cnt 1
+pos = get d2GWSlabPos last
+if le add pos need D2G_SLAB_CAP
+put dstOut 0 last
+put dstOut 1 pos
+put d2GWSlabPos last add pos need
+put d2GTotalBytes 0 add get d2GTotalBytes 0 need
+ret true
+end
+end
+if ge cnt D2G_MAX_SLABS
+ret false
+end
+m = nvalloc D2G_SLAB_CAP true
+if le m 0
+ret false
+end
+put d2GWSlab cnt m
+put d2GWSlabPos cnt need
+put d2GWSlabCnt 0 add cnt 1
+put dstOut 0 cnt
+put dstOut 1 0
+put d2GTotalBytes 0 add get d2GTotalBytes 0 need
+ret true
+end
+
+fn d2GUploadRawIdx idx ulong to ulong
+nb = get d2StBytes idx
+if eq nb 0
+ret 0
+end
+res = new ulong 2 0
+if not d2GSlabReserve nb res
+ret 0
+end
+sIdx = get res 0
+off = get res 1
+m = get d2GWSlab sIdx
+fd = get d2StFd ulong get d2StShard idx
+srcBase = get d2StOff idx
+done = ulong 0
+while lt done nb bound 4096
+ch = sub nb done
+if gt ch D2_IO_CAP
+ch = D2_IO_CAP
+end
+if not d2PreadIo fd add srcBase done ch
+ret 0
+end
+wr = mapwrite m add off done d2IoBuf 0 ch
+if ne wr long ch
+ret 0
+end
+done = add done ch
+end
+ret add mapaddr m off
+end
+
+fn d2GUploadF32FromLinY n ulong to ulong
+nb = mul n 4
+if eq nb 0
+ret 0
+end
+res = new ulong 2 0
+if not d2GSlabReserve nb res
+ret 0
+end
+sIdx = get res 0
+off = get res 1
+m = get d2GWSlab sIdx
+done = ulong 0
+while lt done n bound 256
+ch = sub n done
+if gt ch 262144
+ch = ulong 262144
+end
+for i ulong ch bound 262144
+bits = bitcast uint get d2LinY add done i
+bp = mul i 4
+put d2IoBuf bp uchar and bits 255
+put d2IoBuf add bp 1 uchar and shr bits 8 255
+put d2IoBuf add bp 2 uchar and shr bits 16 255
+put d2IoBuf add bp 3 uchar and shr bits 24 255
+end
+cb = mul ch 4
+wr = mapwrite m add off mul done 4 d2IoBuf 0 cb
+if ne wr long cb
+ret 0
+end
+done = add done ch
+end
+ret add mapaddr m off
+end
+
+fn d2GUploadVecIdxF32 idx ulong expectedN ulong to ulong
+got = d2LoadVecIdxToLinY idx 65536
+if lt got 0
+ret 0
+end
+if and ne expectedN 0 ne ulong got expectedN
+ret 0
+end
+ret d2GUploadF32FromLinY ulong got
+end
+
+fn d2GPackAndWrite m long baseOff ulong ch ulong to bool
+cb = mul ch 4
+wr = mapwrite m baseOff d2IoBuf 0 cb
+ret eq wr long cb
+end
+
+fn d2GUploadLinYToHandle m long baseOff ulong n ulong to bool
+done = ulong 0
+while lt done n bound 256
+ch = sub n done
+if gt ch 262144
+ch = ulong 262144
+end
+for i ulong ch bound 262144
+bits = bitcast uint get d2LinY add done i
+bp = mul i 4
+put d2IoBuf bp uchar and bits 255
+put d2IoBuf add bp 1 uchar and shr bits 8 255
+put d2IoBuf add bp 2 uchar and shr bits 16 255
+put d2IoBuf add bp 3 uchar and shr bits 24 255
+end
+if not d2GPackAndWrite m add baseOff mul done 4 ch
+ret false
+end
+done = add done ch
+end
+ret true
+end
+
+fn d2GUploadF32ToHandle m long baseOff ulong src view f32 * n ulong to bool
+done = ulong 0
+while lt done n bound 256
+ch = sub n done
+if gt ch 262144
+ch = ulong 262144
+end
+for i ulong ch bound 262144
+bits = bitcast uint get src add done i
+bp = mul i 4
+put d2IoBuf bp uchar and bits 255
+put d2IoBuf add bp 1 uchar and shr bits 8 255
+put d2IoBuf add bp 2 uchar and shr bits 16 255
+put d2IoBuf add bp 3 uchar and shr bits 24 255
+end
+if not d2GPackAndWrite m add baseOff mul done 4 ch
+ret false
+end
+done = add done ch
+end
+ret true
+end
+
+fn d2GMatSetScale slot ulong dt uchar si ulong w2i long to bool
+if eq dt D2_DT_U8
+if lt w2i 0
+ret false
+end
+sVa = d2GUploadRawIdx si
+if eq sVa 0
+ret false
+end
+put d2GMatSVa slot sVa
+put d2GMatWs2 slot d2LoadScalarF32 ulong w2i
+put d2GMatKind slot D2G_K_NVFP4
+put d2GMatK slot mul get d2GMatK slot 2
+ret true
+end
+if eq dt D2_DT_F8_E4M3
+sVa = d2GUploadRawIdx si
+if eq sVa 0
+ret false
+end
+put d2GMatSVa slot sVa
+put d2GMatKind slot D2G_K_MXFP8
+ret true
+end
+if eq dt D2_DT_BF16
+put d2GMatKind slot D2G_K_BF16
+ret true
+end
+ret false
+end
+
+fn d2GUploadMatByIdx slot ulong wi ulong si ulong w2i long bi long to bool
+if ge slot D2G_MAT_CAP
+ret false
+end
+wVa = d2GUploadRawIdx wi
+if eq wVa 0
+ret false
+end
+put d2GMatWVa slot wVa
+put d2GMatSVa slot 0
+put d2GMatBVa slot 0
+put d2GMatWs2 slot 1.0f32
+put d2GMatK slot get d2StS1 wi
+put d2GMatN slot get d2StS0 wi
+if not d2GMatSetScale slot get d2StDtype wi si w2i
+ret false
+end
+if ge bi 0
+bVa = d2GUploadVecIdxF32 ulong bi ulong get d2GMatN slot
+if eq bVa 0
+ret false
+end
+put d2GMatBVa slot bVa
+end
+ret true
+end
+
+fn d2GLoadMatGlobal slot ulong pref view uchar * to bool
+wi = d2FindWithSuf pref d2SufWeight
+if lt wi 0
+ret false
+end
+dt = get d2StDtype ulong wi
+si = ulong 0
+w2i = long -1
+if or eq dt D2_DT_U8 eq dt D2_DT_F8_E4M3
+siRaw = d2FindWithSuf pref d2SufScale
+if lt siRaw 0
+ret false
+end
+si = ulong siRaw
+end
+if eq dt D2_DT_U8
+w2i = d2FindWithSuf pref d2SufScale2
+if lt w2i 0
+ret false
+end
+end
+bi = d2FindWithSuf pref d2SufBias
+ret d2GUploadMatByIdx slot ulong wi si w2i bi
+end
+
+fn d2GLoadMatLayer slot ulong li ulong mid view uchar * to bool
+wi = d2FindLayerSuf li mid d2SufWeight
+if lt wi 0
+ret false
+end
+dt = get d2StDtype ulong wi
+si = ulong 0
+w2i = long -1
+if or eq dt D2_DT_U8 eq dt D2_DT_F8_E4M3
+siRaw = d2FindLayerSuf li mid d2SufScale
+if lt siRaw 0
+ret false
+end
+si = ulong siRaw
+end
+if eq dt D2_DT_U8
+w2i = d2FindLayerSuf li mid d2SufScale2
+if lt w2i 0
+ret false
+end
+end
+bi = d2FindLayerSuf li mid d2SufBias
+ret d2GUploadMatByIdx slot ulong wi si w2i bi
+end
+
+fn d2GLoadVecLayerReq li ulong mid view uchar * expectedN ulong to ulong
+idx = d2FindLayerSuf li mid d2DtEmpty
+if lt idx 0
+ret 0
+end
+ret d2GUploadVecIdxF32 ulong idx expectedN
+end
+
+fn d2GSlotLayer li ulong mOff ulong to ulong
+ret add add D2G_MAT_LAYER_BASE mul li 16 mOff
+end
+
+fn d2GLoadOneLayer li ulong to bool
+nVa = d2GLoadVecLayerReq li d2MidNorm D2_HIDDEN
+if eq nVa 0
+ret false
+end
+put d2GLNormVa li nVa
+if ge li D2_N_IN
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_DOWN li d2MidDown
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_UP li d2MidUp
+ret false
+end
+end
+ltp = get d2LayerType li
+if eq ltp D2_TYPE_MLP
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_MLP_UP li d2MidMlpUp
+ret false
+end
+ret d2GLoadMatLayer d2GSlotLayer li D2G_MID_MLP_DN li d2MidMlpDn
+end
+if eq ltp D2_TYPE_ATTN
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_AQ li d2MidAQ
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_AK li d2MidAK
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_AV li d2MidAV
+ret false
+end
+ret d2GLoadMatLayer d2GSlotLayer li D2G_MID_AO li d2MidAO
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_GZ li d2MidGZ
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_GV li d2MidGV
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_GK li d2MidGK
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_GQ li d2MidGQ
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_GB li d2MidGB
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_GA li d2MidGA
+ret false
+end
+if not d2GLoadMatLayer d2GSlotLayer li D2G_MID_GOUT li d2MidGOut
+ret false
+end
+cVa = d2GLoadVecLayerReq li d2MidGConv mul D2_GDP_CONV_DIM 4
+if eq cVa 0
+ret false
+end
+aVa = d2GLoadVecLayerReq li d2MidGAlog D2_GDP_HV
+if eq aVa 0
+ret false
+end
+dVa = d2GLoadVecLayerReq li d2MidGDt D2_GDP_HV
+if eq dVa 0
+ret false
+end
+gnVa = d2GLoadVecLayerReq li d2MidGNorm D2_GDP_VDIM
+if eq gnVa 0
+ret false
+end
+put d2GLGConvVa li cVa
+put d2GLGAlogVa li aVa
+put d2GLGDtVa li dVa
+put d2GLGNormVa li gnVa
+ret true
+end
+
+fn d2GLoadAllWeights to bool
+put d2GWSlabCnt 0 0
+put d2GTotalBytes 0 0
+for s ulong D2G_MAX_SLABS
+put d2GWSlab s -1
+put d2GWSlabPos s 0
+end
+for i ulong D2G_MAT_CAP
+put d2GMatKind i D2G_K_NONE
+put d2GMatWVa i 0
+put d2GMatSVa i 0
+put d2GMatBVa i 0
+put d2GMatWs2 i 1.0f32
+put d2GMatK i 0
+put d2GMatN i 0
+end
+if not d2GLoadMatGlobal D2G_MAT_STATE_PROJ d2KeyStateProj
+ret false
+end
+if not d2GLoadMatGlobal D2G_MAT_LM_HEAD d2KeyLmHead
+ret false
+end
+for li ulong D2_LAYERS
+if not d2GLoadOneLayer li
+ret false
+end
+end
+ret true
+end

@@ -1,0 +1,39 @@
+note SPDX-License-Identifier: MIT
+note BlackwellIR operand layout from om/encoder/bw_enc_sm121.om.
+global ir ulong 8192
+global physmap ulong 288
+global sass uchar 16384
+global count_ir ulong 1
+const absent ulong 18446744073709551615
+
+fn identity_map to void
+ for j ulong 256
+   put physmap j j
+ end
+ for k ulong 32
+   put physmap add k 256 k
+ end
+end
+
+fn issue opcode ulong dst ulong lhs ulong rhs ulong acc ulong ur ulong immval ulong cw ulong to void
+ i = get count_ir 0
+ base = mul i 8
+ put ir base opcode
+ put ir add base 1 dst
+ put ir add base 2 lhs
+ put ir add base 3 rhs
+ put ir add base 4 acc
+ put ir add base 5 ur
+ put ir add base 6 or immval shl cw 32
+ put ir add base 7 shr cw 32
+ put count_ir 0 add i 1
+end
+
+fn encode_ir total ulong padding ulong to ulong
+ buf = new uchar 16384 0
+ nbytes = bw_enc_sm121 ir physmap total padding edit buf
+ for t ulong nbytes bound 16384
+   put sass t get buf t
+ end
+ ret nbytes
+end
