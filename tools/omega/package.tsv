@@ -3,8 +3,10 @@
 # compiles them with the pinned seed/out/omc into lib/CPU/PROGRAM. An x86_64 row starts with the
 # target directive; an aarch64 row uses the compiler's default target.
 # share<TAB>PATH: PATH is copied to share/PATH (the sources and tables `omega kernels` builds from).
-aarch64	omc	seed/omc/omc.om
-x86_64	omc	si/directives/target-x86linux.om seed/omc/omc.om
+# omc rows consume the verified unified release directly.
+aarch64	omc	seed/out/omc
+x86_64	omc	seed/out/omc-x86_64
+share	seed/ng/target/chips.tsv
 aarch64	omega	seed/build/common.om tools/omega/arch-aarch64.om tools/omega/driver.om tools/omega/kernels.om tools/omega/main.om
 x86_64	omega	si/directives/target-x86linux.om seed/build/common.om tools/omega/arch-x86_64.om tools/omega/driver.om tools/omega/kernels.om tools/omega/main.om
 aarch64	omega-console	src/visor/visor.om om/aarch64/aarch64_om2.om om/visor/verify_om2.om om/visor/validate_om2.om src/visor/visor_program.om src/language/omega_lex.om src/language/omega_parse.om src/language/omega_lower.om src/visor/visor_semantic.om src/visor/visor_machine.om src/visor/visor_realization.om src/visor/visor_verify.om src/visor/visor_evidence.om src/visor/visor_world.om src/visor/visor_effect_request.om src/visor/visor_parse_command.om src/visor/visor_console_hooks.om tools/omega_ops.om tools/omega_wire.om src/visor/visor_console.om tools/omega.om

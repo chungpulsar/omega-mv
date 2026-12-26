@@ -1,19 +1,64 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# The omega package: one command, the native build for the machine
+# Omega toolchain
 
-Status (2026-11-23): IMPLEMENTED. Every program in the package was built from seed and run by
-`sh tools/omega/gate.sh` on Linux AArch64 (Lima VM, Debian 13); the x86-64 programs ran under
-qemu-x86_64 (EMULATED); no run on a physical x86-64 machine is recorded yet. GPU kernels are built and
-checked on the host; no GPU ran them (device execution NOT_RUN).
+Choose the archive matching your host. Verify its SHA-256 against the independently
+obtained release list before extracting it into a new empty directory. From there
+on Linux, run the following commands.
 
-## Layout
+```sh
+sha256sum -c SHA256SUMS
+export PATH="$PWD/bin:$PATH"
+omega-toolchain run /path/to/hello.om
+omega-toolchain build /path/to/project --out "$PWD/app"
+```
+
+Keep the previous directory. Restore its bin directory first on PATH to roll back.
+The archive leaves the existing `omega` harness alone. `omc` reads stdin, `omgc`
+is its GPU alias and `omega-toolchain tile` supplies the bundled chip table.
+`ompkg build` and `omega-toolchain build` select the bundled compiler, host target
+and local runtime. Explicit target and dependency options follow these defaults.
+Linux includes the full command described below. The Apple Silicon preview has
+the compiler, project manager, modules and tile entry point. Native Mac execution
+is unverified and the Linux command driver is absent.
+
+## Use the runtime
+
+An ordinary standalone Linux program needs no package at execution time.
+For a reaction project, put this tab-separated manifest beside your main.om.
+Run these commands in the project with KIT pointing to the extracted directory.
+
+```sh
+v=$(awk '$1=="release_version"{print $2}' "$KIT/CURRENT.tsv")
+printf 'name\tconsumer\nversion\t%s\nprefix\trx_\ncaps\tstdio\nentry\tmain.om\ndeps\tshared@%s,reaction@%s\n' "$v" "$v" "$v" >omega.pkg
+"$KIT/bin/omega-toolchain" build . --out "$PWD/app"
+./app
+```
+
+Replace `reaction` with `graph` for the capability graph. List `shared` once,
+including when selecting both. These are program sources for local composition.
+They carry no registry verification or function ABI guarantee.
+
+## Build the archives
+
+On ARM64 Linux with the release files and local Omegese Git store available,
+run `make om-release-all` for the coordinators and tested toolchains, or
+`make test-toolchain` for only the latter. Set OMPKG_GIT to the Git directory
+containing the revision in tools/omega/ompkg.lock. The Linux checks require
+Bubblewrap and x86-64 binfmt support. Find the packages and SHA256SUMS.txt
+in build/toolchain. Modules use the same ordered source groups as the runtime
+tests in mk/tests-rt-2-om.mk. The build uses the release from si/release/CURRENT.tsv.
+
+## Developer layout for the Linux package builder
+
+In this intermediate directory the launcher is called `bin/omega`. For the
+host archive use `bin/omega-toolchain` in its place throughout the examples.
 
 ```
 bin/omega                      POSIX sh: reads `uname -m`, runs lib/<cpu>/omega
 lib/aarch64/  lib/x86_64/      one native build per CPU:
   omega                          the command (tools/omega/{driver,kernels,main}.om + seed/build/common.om)
-  omc                            the compiler (seed/omc/omc.om); lib/aarch64/omc is seed/out/omc byte for byte
+  omc                            the verified unified compiler for this CPU
   omega-console                  the Visor console (tools/omega.om and src/visor, src/language)
   kernel-check                   gpu/targets.om (code-object loader checks)
   spirv-emit spirv-val spirv-run spirv-conform   gpu/spirv/{emit,val,run,conform}.om
@@ -27,7 +72,7 @@ A Linux program file is either x86-64 or AArch64, so the only non-Omega file is 
 the directory. `OMEGA_CPU=x86_64` (or `aarch64`) forces a CPU, for example to run the x86-64 build through
 qemu-user binfmt on an AArch64 host.
 
-## Build
+## Build the intermediate directory
 
 ```sh
 sh seed/omega-from-seed.sh                       # seed0.hex -> ... -> seed/out/omc (fixpoint)
@@ -36,7 +81,7 @@ cat seed/build/common.om tools/omega/build.om | seed/out/omc > build/om-package 
 build/package/bin/omega hw
 ```
 
-`tools/omega/build.om` refuses to run unless `seed/out/omc` hashes to `seed/out/omc.sha256`. Each program
+`tools/omega/build.om` refuses to run unless `seed/out/omc` hashes to `seed/out/omc.sha256`. Each non-compiler program
 is the concatenation of the parts its `tools/omega/package.tsv` row names, compiled by that compiler; the
 composed source is kept under `src/` and every hash is in `MANIFEST.tsv`.
 

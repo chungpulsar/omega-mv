@@ -17,6 +17,7 @@ cat seed/build/common.om tools/omega/build.om | seed/out/omc > "$B/om-package" |
 chmod +x "$B/om-package"
 "$B/om-package" "$B/pkg" > "$B/build.log" 2>&1 || { tail -3 "$B/build.log"; bad "package build"; }
 cmp -s "$B/pkg/lib/aarch64/omc" seed/out/omc || bad "lib/aarch64/omc is not seed/out/omc"
+cmp -s "$B/pkg/lib/x86_64/omc" seed/out/omc-x86_64 || bad "wrong unified x86 compiler"
 say "PASS package: $(grep -c '^program' "$B/pkg/MANIFEST.tsv") programs, $(grep -c '^share' "$B/pkg/MANIFEST.tsv") shared files, compiler $(cut -c1-16 seed/out/omc.sha256)"
 P=$B/pkg/bin/omega
 printf 'text m "hi\\n"\nfn main to int\nr = write 1 m 0 len m\nret 3\nend\n' > "$B/hi.om"

@@ -4,7 +4,7 @@ note tools/omega/build.om: build the omega package (docs/OMEGA-PACKAGE.md) from 
 note Build: cat seed/build/common.om tools/omega/build.om | seed/out/omc > build/om-package
 note Usage: om-package [OUT]   (from the repository root; OUT defaults to build/package)
 note 1. seed/out/omc must hash to seed/out/omc.sha256 (born from seed0.hex by seed/omega-from-seed.sh).
-note 2. Every row of tools/omega/package.tsv: its parts are concatenated in order into OUT/src/CPU/PROGRAM.om
+note 2. Compiler rows copy the pinned unified release. Every other program row of tools/omega/package.tsv: its parts are concatenated in order into OUT/src/CPU/PROGRAM.om
 note    and compiled by seed/out/omc into OUT/lib/CPU/PROGRAM (mode 0755). The composed source is kept, so
 note    every program in the package names the exact bytes it was compiled from.
 note 3. bin/omega is copied to OUT/bin/omega.
@@ -14,6 +14,17 @@ note    `dispatcher SHA bin/omega` and `table SHA tools/omega/package.tsv`.
 note Exit: 0 PASS; 2 usage; 3 compiler pin mismatch; 4 a part or package.tsv unreadable; 5 a program refused
 note by omc (its stderr is shown); 74 an output not written.
 
+text pk_suffix "/omc"
+text pk_comp "omc"
+text pk_sum ".sha256"
+text pk_rel "release\t"
+text pk_name "name\t"
+text pk_ver "\nversion\t"
+text pk_pre "\nprefix\t"
+text pk_entry "_\ncaps\tpure\nentry\tsrc.om\n"
+text pk_file "/src.om"
+text pk_meta "/omega.pkg"
+text pk_mod "--module"
 text pk_use "usage: om-package [OUT]\n"
 text pk_def "build/package"
 text pk_omc "seed/out/omc"
@@ -47,6 +58,7 @@ global pk_out uchar 4096
 global pk_t uchar *
 global pk_man_b uchar *
 global pk_n ulong 8
+global pk_srcsha uchar 64
 note pk_n: 0 out len, 1 package.tsv len, 2 manifest len, 3 compiler path len, 4 seen om2 in row
 
 fn pk_pa_out to void
@@ -116,7 +128,6 @@ cb_err cb_nl
 ret code
 end
 
-global pk_srcsha uchar 64
 
 note cb_sha_rb_wb: the composed source's SHA-256 (cb_wb), kept for the program's manifest row
 fn cb_sha_rb_wb to void
@@ -244,19 +255,71 @@ ls = nx
 end
 end
 
+fn pk_release a ulong b ulong t1 ulong t2 ulong to int
+pk_dir_pa pk_lib a t1
+if not cb_mkdir_p_pa
+ret pk_fail_pa pk_m_write 74
+end
+cb_pa_tx pk_suffix
+cb_pb_from_pa
+pk_pa_t add t2 1 b
+if not cb_copy_pa_to_pb 493
+ret pk_fail_pa pk_m_write 74
+end
+cb_pa_pb
+if not cb_sha_file_pa
+ret pk_fail_pa pk_m_read 4
+end
+pk_pa_t add t2 1 b
+cb_pa_tx pk_sum
+if not cb_read_pa
+ret pk_fail_pa pk_m_read 4
+end
+if lt get cb_n 0 64
+ret 3
+end
+for h ulong 64
+if ne get cb_rb h get cb_shex h
+ret pk_fail_pa pk_m_read 3
+end
+end
+pk_man_tx pk_t_prog
+pk_man_t a t1
+pk_man_tx pk_tab
+pk_man_tx pk_comp
+pk_man_tx pk_tab
+pk_man_hex
+pk_man_tx pk_tab
+pk_man_tx pk_rel
+pk_man_t add t2 1 b
+pk_man_tx cb_nl
+ret 0
+end
+
+fn pk_before p ulong limit ulong sep uchar to bool
+if ge p limit
+ret false
+end
+ret ne get pk_t p sep
+end
+
 note pk_row: one package.tsv line [a, b): CPU, PROGRAM, PARTS
 fn pk_row a ulong b ulong to int
 t1 = a
-while and lt t1 b ne get pk_t t1 9 bound 4096
+while pk_before t1 b 9 bound 4096
 t1 = add t1 1
 end
 t2 = add t1 1
-while and lt t2 b ne get pk_t t2 9 bound 4096
+while pk_before t2 b 9 bound 4096
 t2 = add t2 1
 end
 if ge t2 b
 cb_err pk_use
 ret 4
+end
+pk_pa_t add t1 1 t2
+if cb_pa_eq pk_comp
+ret pk_release a b t1 t2
 end
 note compose the parts into cb_wb
 cb_wb_clr
@@ -264,7 +327,7 @@ put pk_n 4 0
 p = add t2 1
 while lt p b bound 4096
 q = p
-while and lt q b ne get pk_t q 32 bound 4096
+while pk_before q b 32 bound 4096
 q = add q 1
 end
 pk_pa_t p q
@@ -308,6 +371,10 @@ if ne r 0
 cb_pa_pb
 ret pk_fail_pa pk_m_omc 5
 end
+ret pk_record a b t1 t2
+end
+
+fn pk_record a ulong b ulong t1 ulong t2 ulong to int
 note manifest: program CPU PROGRAM SHA SOURCE_SHA
 pk_man_tx pk_t_prog
 pk_man_t a t1
@@ -326,7 +393,7 @@ note parts: part CPU PROGRAM PATH SHA
 p = add t2 1
 while lt p b bound 4096
 q = p
-while and lt q b ne get pk_t q 32 bound 4096
+while pk_before q b 32 bound 4096
 q = add q 1
 end
 pk_man_tx pk_t_part
@@ -351,8 +418,67 @@ cb_out cb_nl
 ret 0
 end
 
+fn pk_arg_text i ulong to void
+if not cb_pa_arg i
+exit 2
+end
+for j ulong get cb_n 3 bound 4096
+cb_wb_ch get cb_pa j
+end
+end
+
+note --module DIR NAME VERSION PART... emits a local program-mode dependency
+fn pk_module ac ulong to int
+if not cb_pa_arg 1
+ret 2
+end
+if not cb_pa_eq pk_mod
+ret 2
+end
+idx = ulong 5
+while lt idx ac bound 9223372036854775807
+if not cb_pa_arg idx
+ret 2
+end
+if not cb_read_pa
+ret pk_fail_pa pk_m_read 4
+end
+pk_append_rb
+idx = add idx 1
+end
+if not cb_pa_arg 2
+ret 2
+end
+if not cb_mkdir_p_pa
+ret pk_fail_pa pk_m_write 74
+end
+cb_pa_tx pk_file
+if not cb_write_wb_pa 420
+ret pk_fail_pa pk_m_write 74
+end
+cb_wb_clr
+cb_wb_tx pk_name
+pk_arg_text 3
+cb_wb_tx pk_ver
+pk_arg_text 4
+cb_wb_tx pk_pre
+pk_arg_text 3
+cb_wb_tx pk_entry
+if not cb_pa_arg 2
+ret 2
+end
+cb_pa_tx pk_meta
+if not cb_write_wb_pa 420
+ret pk_fail_pa pk_m_write 74
+end
+ret 0
+end
+
 fn main to int
 ac = ulong argcnt
+if gt ac 5
+ret pk_module ac
+end
 if gt ac 2
 cb_err pk_use
 ret 2
@@ -399,6 +525,10 @@ for i ulong get cb_n 3 bound 4096
 put cb_pc i get cb_pa i
 end
 put pk_n 3 get cb_n 3
+ret pk_rows
+end
+
+fn pk_rows to int
 note 2. package.tsv rows
 cb_pa_set pk_tsv
 if not cb_read_pa
@@ -416,10 +546,10 @@ put pk_n 1 tn
 a = ulong 0
 while lt a tn bound 9223372036854775807
 b = a
-while and lt b tn ne get pk_t b 10 bound 9223372036854775807
+while pk_before b tn 10 bound 9223372036854775807
 b = add b 1
 end
-if and gt b a ne get pk_t a 35
+if pk_before a b 35
 rc = int 0
 if pk_is_share a b
 rc = pk_share a b
