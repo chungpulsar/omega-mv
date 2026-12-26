@@ -121,6 +121,7 @@ refuse neg_fma_x86efi 9
 refuse neg_fma_ir 3
 run_ok convert_sat
 run_ok vreg
+run_ok call_bits
 run_ok vcmp
 run_ok bitcast_int
 refuse neg_intr_int 7

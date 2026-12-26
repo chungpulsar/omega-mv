@@ -1,0 +1,77 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The left value needs its integer bits after the right call.
+note Read the zero first so the nested call overwrites the old X slot.
+global words ulong 3
+
+fn echo64 x f64 to f64
+  if lt x 0.0f64
+    ret neg x
+  end
+  ret x
+end
+
+fn echo32 x f32 to f32
+  if lt x 0.0f32
+    ret neg x
+  end
+  ret x
+end
+
+fn from64 i ulong to f64
+  zero = get words add i 1
+  raw = get words i
+  ret echo64 bitcast f64 add raw zero
+end
+
+fn from32 i ulong to f32
+  zero = get words add i 1
+  raw = get words i
+  ret echo32 bitcast f32 uint add raw zero
+end
+
+fn test64 to int
+  for i ulong 2
+    x = add f64 i 1.25f64
+    put words i bitcast ulong x
+    if ne bitcast ulong x bitcast ulong from64 i
+      ret 41
+    end
+    if ne f64 x from64 i
+      ret 42
+    end
+    put words i 0
+    if eq bitcast ulong x bitcast ulong from64 i
+      ret 43
+    end
+  end
+  ret 0
+end
+
+fn test32 to int
+  for i ulong 2
+    x = add f32 i 1.25f32
+    put words i ulong bitcast uint x
+    if ne bitcast uint x bitcast uint from32 i
+      ret 44
+    end
+    if ne f32 x from32 i
+      ret 45
+    end
+    put words i 0
+    if eq bitcast uint x bitcast uint from32 i
+      ret 46
+    end
+  end
+  ret 0
+end
+
+fn main to int
+  a = test64
+  b = test32
+  if ne a 0
+    ret a
+  end
+  ret b
+end
