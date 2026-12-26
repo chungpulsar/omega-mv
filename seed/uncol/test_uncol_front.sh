@@ -117,8 +117,8 @@ pass "1c omega-inspector scan --strict CLEAN on uncol_front.om and uncol_cli_tes
 "$TMP/uncol_a64" --print-langs > "$TMP/langs_a64.tsv" || fail "1d --print-langs a64 failed"
 qemu-x86_64 "$TMP/uncol_x86" --print-langs > "$TMP/langs_x86.tsv" || fail "1d --print-langs x86 failed"
 cmp -s "$TMP/langs_a64.tsv" "$TMP/langs_x86.tsv" || fail "1d --print-langs a64 vs x86 mismatch"
-[ "$(wc -l < "$TMP/langs_a64.tsv")" -eq 9 ] || fail "1d --print-langs expected 9 lines (header + 8 langs)"
-pass "1d --print-langs 8 built-in languages verified bit-exact on a64linux and qemu-x86_64"
+[ "$(wc -l < "$TMP/langs_a64.tsv")" -eq 11 ] || fail "1d --print-langs expected 11 lines (header + 10 langs)"
+pass "1d --print-langs 10 built-in languages verified bit-exact on a64linux and qemu-x86_64"
 
 # Build @ng once for canonical OIR v9 + --mode oir --sem-id verification
 (printf 'om2\n'; awk '{print $2}' "$ROOT/seed/ng/ng.units" | xargs cat | sed '/^om2$/d') | "$OMC" > "$TMP/ng" 2>"$TMP/ng_build.err" \

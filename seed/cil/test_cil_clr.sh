@@ -9,6 +9,10 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 OMC="$ROOT/seed/out/omc"
+# Use the local soak compiler when available. A compiler path argument always wins.
+if [ -x "$ROOT/build/next-omc" ]; then
+  OMC="$ROOT/build/next-omc"
+fi
 WIRED=0
 MONO_BIN="${MONO_BIN:-}"
 
@@ -26,6 +30,7 @@ if [ ! -x "$OMC" ]; then
   exit 1
 fi
 
+echo "CIL_CLR_GATE compiler=$(sha256sum "$OMC")"
 if [ -z "$MONO_BIN" ] && command -v mono >/dev/null 2>&1; then
   MONO_BIN=$(command -v mono)
 fi
@@ -166,7 +171,7 @@ for prog in gcd mix; do
     fi
   done
 
-  # Optional F# / C# parity once merged by @fsharp-uncol
+  # F# / C# parity with the native Omega example
   for spec in "fsharp:fs" "csharp:cs"; do
     mode=$(echo "$spec" | cut -d: -f1)
     ext=$(echo "$spec" | cut -d: -f2)

@@ -32,6 +32,10 @@ text uc_t_m_zig "zig"
 text uc_t_m_js "js"
 text uc_t_m_cu "cuda"
 text uc_t_m_ln "lean"
+text uc_t_m_fs "fsharp"
+text uc_t_m_fs2 "fs"
+text uc_t_m_cs "csharp"
+text uc_t_m_cs2 "cs"
 text uc_t_m_cu2 "custom"
 
 text uc_t_e_arg "uncol_cli: invalid arguments\n"
@@ -77,6 +81,12 @@ fn uc_t_parse_mode u_al ulong to ulong
   end
   if uc_t_eq u_al uc_t_m_ln
     ret UF_LANG_LEAN
+  end
+  if or uc_t_eq u_al uc_t_m_fs uc_t_eq u_al uc_t_m_fs2
+    ret UF_LANG_FSHARP
+  end
+  if or uc_t_eq u_al uc_t_m_cs uc_t_eq u_al uc_t_m_cs2
+    ret UF_LANG_CSHARP
   end
   if uc_t_eq u_al uc_t_m_cu2
     ret UF_LANG_CUSTOM

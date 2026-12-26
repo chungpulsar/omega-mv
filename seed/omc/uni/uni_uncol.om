@@ -119,6 +119,10 @@ fn uu_set_target_name u_tgt ulong to void
     uu_copy_tgt_str uc_t_sm103
     ret
   end
+  if eq u_tgt UC_TGT_CIL
+    uu_copy_tgt_str uc_t_cil
+    ret
+  end
   uu_copy_tgt_str uc_t_a64linux
 end
 
@@ -146,6 +150,12 @@ fn uu_mode_to_lang u_m ulong to ulong
   end
   if eq u_m UC_MODE_LEAN
     ret UF_LANG_LEAN
+  end
+  if eq u_m UC_MODE_FSHARP
+    ret UF_LANG_FSHARP
+  end
+  if eq u_m UC_MODE_CSHARP
+    ret UF_LANG_CSHARP
   end
   ret UF_LANG_CUSTOM
 end
@@ -238,6 +248,19 @@ end
 fn uu_config_lower u_lang ulong u_tgt ulong to bool
   put uf_cfg 0 UF_CUDA_AUTO
   put uf_cfg 1 UF_LEAN_AUTO
+  put uf_di_mode 0 0
+  if ne get uc_st 20 0
+    put uf_di_mode 0 3
+  else
+    if and eq get uc_st 48 0 and eq get uc_st 19 0 eq get uc_st 49 0
+      if or eq u_tgt UC_TGT_NONE eq u_tgt UC_TGT_A64LINUX
+        put uf_di_mode 0 1
+      end
+      if eq u_tgt UC_TGT_X86LINUX
+        put uf_di_mode 0 2
+      end
+    end
+  end
   if ne get uc_st 49 0
     put uf_cfg 1 UF_LEAN_EVP
   end
@@ -600,6 +623,39 @@ fn uu_dispatch_cuda_desc u_tgt ulong to int
   ret uu_write_sm121_sass u_nb
 end
 
+fn uu_dispatch_dllimport u_tgt ulong to int
+  if ne get uc_st 49 0
+    u_w0 = write 2 uu_e_evp 0 len uu_e_evp
+    ret int UF_RC_REFUSE
+  end
+  if ne get uc_st 36 0
+    u_w1 = write 2 ud_e_cubin_tgt 0 len ud_e_cubin_tgt
+    ret 2
+  end
+  u_md = get uf_di_mode 0
+  if and ne u_md 1 ne u_md 2
+    u_w2 = write 2 uu_e_tgt 0 len uu_e_tgt
+    ret 2
+  end
+  u_n = get uf_olen 0
+  ud_ens_out add u_n 1
+  u_i = ulong 0
+  while lt u_i u_n bound 999999
+    put ud_out u_i get uf_out u_i
+    u_i = add u_i 1
+  end
+  put ud_st 1 u_n
+  put ud_st 2 0
+  put ud_st 3 1
+  put ut_st 1 1
+  if eq u_md 1
+    put ut_st 0 UC_CAP_DYNLINK_A64
+  else
+    put ut_st 0 UC_CAP_DYNLINK_X86
+  end
+  ret rz_omc_main
+end
+
 fn uu_dispatch_om2 u_tgt ulong to int
   if ne get uc_st 49 0
     u_w0 = write 2 uu_e_evp 0 len uu_e_evp
@@ -685,6 +741,9 @@ fn uu_run to int
   end
   if eq u_kind UF_OUT_CUDA_DESC
     ret uu_dispatch_cuda_desc u_tgt
+  end
+  if eq u_kind UF_OUT_DLLIMPORT
+    ret uu_dispatch_dllimport u_tgt
   end
   ret uu_dispatch_om2 u_tgt
 end

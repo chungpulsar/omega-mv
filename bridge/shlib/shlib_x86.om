@@ -1,0 +1,962 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note bridge/shlib/shlib_x86.om: Pure Seeded OM-2 x86-64 Linux ELF64 ET_DYN Shared Library Linker.
+note Extends bridge/shlib/ to x86-64 alongside AArch64 (referencing seed/stablehlo/pjrt_shlib_x86.om).
+note Builds standalone x86-64 .so shared libraries from a TSV export table and an omc x86linux
+note binary, with System V AMD64 export wrappers (i32/u32/i64/u64/f32/f64 + raw pointer/buffer),
+note 4 KiB page stack probing, callee-saved register preservation, and in-process trap recovery
+note (converting omc trap syscalls into clean TRAP return values to C/C++/Rust callers).
+note
+note Usage:
+note   shlib_x86 lib TABLE X86BIN OUT.so
+note
+note TABLE format (tab-separated, # comments and empty lines skipped):
+note   soname  NAME
+note   export  NAME  TRAP  RET  [ARG_TYPES...]
+note     where RET/ARG_TYPES are from: i32 u32 i64 u64 f32 f64 ptr void
+note     Each exported function in X86BIN starts with a sentinel check (fn index 0..31)
+note     or is matched in declaration order via sentinel constant 0x4f4d455850000000 + idx.
+
+const SX_MAX_IN ulong 4194304
+const SX_MAX_OUT ulong 4194304
+const SX_T_VOID ulong 0
+const SX_T_I32 ulong 1
+const SX_T_U32 ulong 2
+const SX_T_I64 ulong 3
+const SX_T_U64 ulong 4
+const SX_T_F32 ulong 5
+const SX_T_F64 ulong 6
+const SX_T_PTR ulong 7
+
+global sx_tab uchar 65536
+global sx_tab_len ulong 1
+global sx_bin uchar *
+global sx_bin_len ulong 1
+global sx_out uchar *
+global sx_out_len ulong 1
+global sx_ds uchar 16384
+global sx_ds_len ulong 1
+global sx_arg uchar 1024
+
+note State slots:
+note   0 = soname_off (in sx_tab), 1 = soname_len, 2 = soname_ds
+note   3 = n_exp
+note   4 = hash_off, 5 = dynsym_off, 6 = dynstr_off, 7 = text_off
+note   8 = code_off (in sx_out), 9 = code_sz, 10 = text_end
+note  11 = dof (RW file off), 12 = dva (RW VA), 13 = dyn_sz
+note  14 = shstr_off, 15 = shdr_off, 16 = tot_sz
+note  17 = trap_slot_va (RW qword storing active wrap frame pointer for trap recovery)
+global sx_st ulong 24
+
+global sx_ex_np ulong 32
+global sx_ex_nl ulong 32
+global sx_ex_ds ulong 32
+global sx_ex_trap ulong 32
+global sx_ex_ret ulong 32
+global sx_ex_argc ulong 32
+global sx_ex_ptys uchar 256
+global sx_ex_fn_off ulong 32
+global sx_ex_wr_off ulong 32
+global sx_ex_tr_off ulong 32
+
+text sx_k_lib "lib"
+text sx_k_soname "soname"
+text sx_k_export "export"
+text sx_t_void "void"
+text sx_t_i32 "i32"
+text sx_t_u32 "u32"
+text sx_t_i64 "i64"
+text sx_t_u64 "u64"
+text sx_t_f32 "f32"
+text sx_t_f64 "f64"
+text sx_t_ptr "ptr"
+text sx_shstr "|.hash|.dynsym|.dynstr|.text|.dynamic|.bss|.shstrtab|"
+text sx_e_arg "shlib_x86: usage: shlib_x86 lib TABLE X86BIN OUT.so\n"
+text sx_e_io "shlib_x86: file I/O error\n"
+text sx_e_tab "shlib_x86: invalid table or missing soname/export\n"
+text sx_e_elf "shlib_x86: invalid x86-64 omc binary or missing export sentinel\n"
+
+fn sx_die u_m view uchar * u_rc int to void
+  u_w = write 2 u_m 0 len u_m
+  exit u_rc
+end
+
+fn sx_al8 u_x ulong to ulong
+  ret and add u_x 7 sub ulong 0 8
+end
+
+fn sx_al16 u_x ulong to ulong
+  ret and add u_x 15 sub ulong 0 16
+end
+
+fn sx_al4k u_x ulong to ulong
+  ret and add u_x 4095 sub ulong 0 4096
+end
+
+fn sx_w8 u_o ulong u_v ulong to void
+  if lt u_o len sx_out
+    put sx_out u_o uchar and u_v 255
+  end
+end
+
+fn sx_w16 u_o ulong u_v ulong to void
+  sx_w8 u_o u_v
+  sx_w8 add u_o 1 shr u_v 8
+end
+
+fn sx_w32 u_o ulong u_v ulong to void
+  sx_w16 u_o u_v
+  sx_w16 add u_o 2 shr u_v 16
+end
+
+fn sx_w64 u_o ulong u_v ulong to void
+  sx_w32 u_o u_v
+  sx_w32 add u_o 4 shr u_v 32
+end
+
+fn sx_b u_p ulong u_v ulong to ulong
+  sx_w8 u_p u_v
+  ret add u_p 1
+end
+
+fn sx_arg_eq u_al ulong u_pat view uchar * to bool
+  if ne u_al len u_pat
+    ret false
+  end
+  u_i = ulong 0
+  while lt u_i u_al bound 1024
+    if ne get sx_arg u_i get u_pat u_i
+      ret false
+    end
+    u_i = add u_i 1
+  end
+  ret true
+end
+
+fn sx_tab_eq u_p ulong u_l ulong u_pat view uchar * to bool
+  if ne u_l len u_pat
+    ret false
+  end
+  u_i = ulong 0
+  while lt u_i u_l bound 256
+    if ne get sx_tab add u_p u_i get u_pat u_i
+      ret false
+    end
+    u_i = add u_i 1
+  end
+  ret true
+end
+
+fn sx_parse_u64 u_p ulong u_l ulong to ulong
+  if eq u_l 0
+    sx_die sx_e_tab 1
+  end
+  u_v = ulong 0
+  u_i = ulong 0
+  while lt u_i u_l bound 32
+    u_c = ulong get sx_tab add u_p u_i
+    if or lt u_c 48 gt u_c 57
+      sx_die sx_e_tab 1
+    end
+    u_v = add mul u_v 10 sub u_c 48
+    u_i = add u_i 1
+  end
+  ret u_v
+end
+
+fn sx_parse_ty u_p ulong u_l ulong to ulong
+  if sx_tab_eq u_p u_l sx_t_void
+    ret SX_T_VOID
+  end
+  if sx_tab_eq u_p u_l sx_t_i32
+    ret SX_T_I32
+  end
+  if sx_tab_eq u_p u_l sx_t_u32
+    ret SX_T_U32
+  end
+  if sx_tab_eq u_p u_l sx_t_i64
+    ret SX_T_I64
+  end
+  if sx_tab_eq u_p u_l sx_t_u64
+    ret SX_T_U64
+  end
+  if sx_tab_eq u_p u_l sx_t_f32
+    ret SX_T_F32
+  end
+  if sx_tab_eq u_p u_l sx_t_f64
+    ret SX_T_F64
+  end
+  if sx_tab_eq u_p u_l sx_t_ptr
+    ret SX_T_PTR
+  end
+  sx_die sx_e_tab 1
+  ret 0
+end
+
+fn sx_read_tab u_ai ulong to void
+  u_al = argread u_ai sx_arg 0 1024
+  if le u_al 0
+    sx_die sx_e_io 2
+  end
+  u_fd0 = fopen sx_arg 0 ulong u_al 0 0
+  if lt u_fd0 0
+    sx_die sx_e_io 2
+  end
+  u_fd = int u_fd0
+  u_tot = ulong 0
+  while lt u_tot 65536 bound 128
+    u_r = read u_fd sx_tab u_tot sub 65536 u_tot
+    if lt u_r 0
+      u_c = fclose u_fd
+      sx_die sx_e_io 2
+    end
+    if eq u_r 0
+      break
+    end
+    u_tot = add u_tot ulong u_r
+  end
+  u_c2 = fclose u_fd
+  put sx_tab_len 0 u_tot
+end
+
+fn sx_read_bin u_ai ulong to void
+  u_al = argread u_ai sx_arg 0 1024
+  if le u_al 0
+    sx_die sx_e_io 2
+  end
+  u_fd0 = fopen sx_arg 0 ulong u_al 0 0
+  if lt u_fd0 0
+    sx_die sx_e_io 2
+  end
+  u_fd = int u_fd0
+  u_e0 = enlarge sx_bin 65536
+  if lt u_e0 0
+    sx_die sx_e_io 2
+  end
+  u_tot = ulong 0
+  while lt u_tot SX_MAX_IN bound 4096
+    if gt add u_tot 65536 len sx_bin
+      u_nc = mul len sx_bin 2
+      if gt u_nc SX_MAX_IN
+        u_nc = SX_MAX_IN
+      end
+      u_er = enlarge sx_bin u_nc
+      if lt u_er 0
+        sx_die sx_e_io 2
+      end
+    end
+    u_r = read u_fd sx_bin u_tot 65536
+    if lt u_r 0
+      u_c = fclose u_fd
+      sx_die sx_e_io 2
+    end
+    if eq u_r 0
+      break
+    end
+    u_tot = add u_tot ulong u_r
+  end
+  u_c2 = fclose u_fd
+  put sx_bin_len 0 u_tot
+end
+
+fn sx_write_out u_ai ulong to void
+  u_al = argread u_ai sx_arg 0 1024
+  if le u_al 0
+    sx_die sx_e_io 2
+  end
+  u_fd0 = fopen sx_arg 0 ulong u_al 577 493
+  if lt u_fd0 0
+    sx_die sx_e_io 2
+  end
+  u_fd = int u_fd0
+  u_tot = get sx_out_len 0
+  u_p = ulong 0
+  while lt u_p u_tot bound 1024
+    u_c = sub u_tot u_p
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write u_fd sx_out u_p u_c
+    if le u_w 0
+      u_cl = fclose u_fd
+      sx_die sx_e_io 2
+    end
+    u_p = add u_p ulong u_w
+  end
+  u_cl2 = fclose u_fd
+end
+
+fn sx_parse_line u_s ulong u_e ulong to void
+  u_fp = new ulong 12 0
+  u_fl = new ulong 12 0
+  u_nf = ulong 0
+  u_p = u_s
+  while lt u_p u_e bound 1024
+    u_q = u_p
+    while lt u_q u_e bound 1024
+      if eq ulong get sx_tab u_q 9
+        break
+      end
+      u_q = add u_q 1
+    end
+    if lt u_nf 12
+      put u_fp u_nf u_p
+      put u_fl u_nf sub u_q u_p
+      u_nf = add u_nf 1
+    end
+    u_p = add u_q 1
+  end
+  if eq u_nf 0
+    ret
+  end
+  if sx_tab_eq get u_fp 0 get u_fl 0 sx_k_soname
+    if ne u_nf 2
+      sx_die sx_e_tab 1
+    end
+    put sx_st 0 get u_fp 1
+    put sx_st 1 get u_fl 1
+    ret
+  end
+  if sx_tab_eq get u_fp 0 get u_fl 0 sx_k_export
+    if lt u_nf 4
+      sx_die sx_e_tab 1
+    end
+    u_ix = get sx_st 3
+    if ge u_ix 32
+      sx_die sx_e_tab 1
+    end
+    put sx_ex_np u_ix get u_fp 1
+    put sx_ex_nl u_ix get u_fl 1
+    put sx_ex_trap u_ix sx_parse_u64 get u_fp 2 get u_fl 2
+    put sx_ex_ret u_ix sx_parse_ty get u_fp 3 get u_fl 3
+    u_ac = sub u_nf 4
+    if gt u_ac 6
+      sx_die sx_e_tab 1
+    end
+    put sx_ex_argc u_ix u_ac
+    u_k = ulong 0
+    while lt u_k u_ac bound 6
+      put sx_ex_ptys add mul u_ix 8 u_k uchar sx_parse_ty get u_fp add 4 u_k get u_fl add 4 u_k
+      u_k = add u_k 1
+    end
+    put sx_st 3 add u_ix 1
+    ret
+  end
+  sx_die sx_e_tab 1
+end
+
+fn sx_parse_tab to void
+  u_n = get sx_tab_len 0
+  u_p = ulong 0
+  while lt u_p u_n bound 4096
+    u_e = u_p
+    while lt u_e u_n bound 1024
+      if eq ulong get sx_tab u_e 10
+        break
+      end
+      u_e = add u_e 1
+    end
+    u_e2 = u_e
+    if and gt u_e2 u_p eq ulong get sx_tab sub u_e2 1 13
+      u_e2 = sub u_e2 1
+    end
+    if gt u_e2 u_p
+      if ne ulong get sx_tab u_p 35
+        sx_parse_line u_p u_e2
+      end
+    end
+    u_p = add u_e 1
+  end
+  if or eq get sx_st 1 0 eq get sx_st 3 0
+    sx_die sx_e_tab 1
+  end
+end
+
+fn sx_ds_add u_tp ulong u_tl ulong to ulong
+  u_off = get sx_ds_len 0
+  if gt add add u_off u_tl 1 16384
+    sx_die sx_e_tab 1
+  end
+  u_i = ulong 0
+  while lt u_i u_tl bound 256
+    put sx_ds add u_off u_i get sx_tab add u_tp u_i
+    u_i = add u_i 1
+  end
+  put sx_ds add u_off u_tl uchar 0
+  put sx_ds_len 0 add add u_off u_tl 1
+  ret u_off
+end
+
+fn sx_elf_hash u_off ulong to ulong
+  u_h = ulong 0
+  u_i = u_off
+  while lt u_i 16384 bound 256
+    u_c = ulong get sx_ds u_i
+    if eq u_c 0
+      break
+    end
+    u_h = add shl u_h 4 u_c
+    u_g = and u_h 4026531840
+    if ne u_g 0
+      u_h = xor u_h shr u_g 24
+    end
+    u_h = and u_h sub ulong 4294967295 u_g
+    u_i = add u_i 1
+  end
+  ret u_h
+end
+
+fn sx_build_ds to void
+  put sx_ds 0 uchar 0
+  put sx_ds_len 0 1
+  put sx_st 2 sx_ds_add get sx_st 0 get sx_st 1
+  u_n = get sx_st 3
+  u_i = ulong 0
+  while lt u_i u_n bound 32
+    put sx_ex_ds u_i sx_ds_add get sx_ex_np u_i get sx_ex_nl u_i
+    u_i = add u_i 1
+  end
+end
+
+fn sx_find_exp_sentinel u_idx ulong to ulong
+  u_len = get sx_bin_len 0
+  if lt u_len 136
+    ret 999999999
+  end
+  u_csz = sub u_len 120
+  note Sentinel constant 0x4f4d455850000000 + idx inside export wrapper entry
+  u_mag = add ulong 5714341371306311680 u_idx
+  u_i = ulong 0
+  u_lim = sub u_csz 10
+  while le u_i u_lim bound 999999
+    u_b0 = ulong get sx_bin add 120 u_i
+    u_b1 = ulong get sx_bin add 121 u_i
+    if and or eq u_b0 72 eq u_b0 73 and ge u_b1 184 le u_b1 191
+      u_ok = true
+      u_b = ulong 0
+      while lt u_b 8 bound 8
+        u_w = and shr u_mag mul u_b 8 255
+        if ne ulong get sx_bin add add 122 u_i u_b u_w
+          u_ok = false
+          break
+        end
+        u_b = add u_b 1
+      end
+      if u_ok
+        note Back up to push rbp; mov rbp, rsp only if no ret/syscall precedes sentinel
+        u_j = u_i
+        u_lo = ulong 0
+        if gt u_i 48
+          u_lo = sub u_i 48
+        end
+        while gt u_j u_lo bound 48
+          u_j = sub u_j 1
+          u_bt = ulong get sx_bin add 120 u_j
+          if eq u_bt 195
+            break
+          end
+          if and eq u_bt 15 eq ulong get sx_bin add 121 u_j 5
+            break
+          end
+          if and eq u_bt 85 and eq ulong get sx_bin add 121 u_j 72 eq ulong get sx_bin add 122 u_j 137
+            ret u_j
+          end
+        end
+        ret u_i
+      end
+    end
+    u_i = add u_i 1
+  end
+  ret 999999999
+end
+
+fn sx_s2u32 u_d long to ulong
+  if lt u_d 0
+    ret and ulong add u_d 4294967296 4294967295
+  end
+  ret and ulong u_d 4294967295
+end
+
+fn sx_patch_traps u_cdst ulong u_csz ulong u_trap_tramp ulong to void
+  note Rewrite omc x86linux trap exit sequences:
+  note   bf <101..114> 00 00 00   (mov edi, trap_exit)
+  note   b8 3c 00 00 00           (mov eax, 60 = SYS_exit)
+  note   0f 05                    (syscall)
+  note Replace with jmp rel32 to shared trap recovery trampoline!
+  if lt u_csz 12
+    ret
+  end
+  u_lim = sub u_csz 12
+  u_i = ulong 0
+  while le u_i u_lim bound 999999
+    u_p = add u_cdst u_i
+    if and eq ulong get sx_out u_p 191 and eq ulong get sx_out add u_p 5 184 and eq ulong get sx_out add u_p 6 60 and eq ulong get sx_out add u_p 10 15 eq ulong get sx_out add u_p 11 5
+      u_code = ulong get sx_out add u_p 1
+      if and ge u_code 101 le u_code 114
+        sx_w8 u_p 233
+        sx_w32 add u_p 1 sx_s2u32 sub long u_trap_tramp long add u_p 5
+        u_i = add u_i 12
+        continue
+      end
+    end
+    u_i = add u_i 1
+  end
+end
+
+fn sx_emit_arg_store u_p ulong u_gp ulong u_fp ulong u_ty ulong u_slot ulong to ulong
+  u_off = mul u_slot 8
+  if eq u_ty SX_T_F32
+    note movss [rsp+off], xmm<fp> (f3 0f 11 (0x44|fp<<3) 24 off)
+    u_p = sx_b u_p 243
+    u_p = sx_b u_p 15
+    u_p = sx_b u_p 17
+    u_p = sx_b u_p or 68 shl u_fp 3
+    u_p = sx_b u_p 36
+    ret sx_b u_p u_off
+  end
+  if eq u_ty SX_T_F64
+    note movsd [rsp+off], xmm<fp> (f2 0f 11 (0x44|fp<<3) 24 off)
+    u_p = sx_b u_p 242
+    u_p = sx_b u_p 15
+    u_p = sx_b u_p 17
+    u_p = sx_b u_p or 68 shl u_fp 3
+    u_p = sx_b u_p 36
+    ret sx_b u_p u_off
+  end
+  if eq u_gp 0
+    u_p = sx_b u_p 72
+    u_p = sx_b u_p 137
+    u_p = sx_b u_p 124
+    u_p = sx_b u_p 36
+    ret sx_b u_p u_off
+  end
+  if eq u_gp 1
+    u_p = sx_b u_p 72
+    u_p = sx_b u_p 137
+    u_p = sx_b u_p 116
+    u_p = sx_b u_p 36
+    ret sx_b u_p u_off
+  end
+  if eq u_gp 2
+    u_p = sx_b u_p 72
+    u_p = sx_b u_p 137
+    u_p = sx_b u_p 84
+    u_p = sx_b u_p 36
+    ret sx_b u_p u_off
+  end
+  if eq u_gp 3
+    u_p = sx_b u_p 72
+    u_p = sx_b u_p 137
+    u_p = sx_b u_p 76
+    u_p = sx_b u_p 36
+    ret sx_b u_p u_off
+  end
+  if eq u_gp 4
+    u_p = sx_b u_p 76
+    u_p = sx_b u_p 137
+    u_p = sx_b u_p 68
+    u_p = sx_b u_p 36
+    ret sx_b u_p u_off
+  end
+  u_p = sx_b u_p 76
+  u_p = sx_b u_p 137
+  u_p = sx_b u_p 76
+  u_p = sx_b u_p 36
+  ret sx_b u_p u_off
+end
+
+fn sx_emit_load_omc_regs u_p ulong to ulong
+  note Load omc param slots 0..5 from [rsp+0..40]: rbx, rsi, rdi, r8, r9, r10
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 28
+  u_p = sx_b u_p 36
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 116
+  u_p = sx_b u_p 36
+  u_p = sx_b u_p 8
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 124
+  u_p = sx_b u_p 36
+  u_p = sx_b u_p 16
+  u_p = sx_b u_p 76
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 68
+  u_p = sx_b u_p 36
+  u_p = sx_b u_p 24
+  u_p = sx_b u_p 76
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 76
+  u_p = sx_b u_p 36
+  u_p = sx_b u_p 32
+  u_p = sx_b u_p 76
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 84
+  u_p = sx_b u_p 36
+  ret sx_b u_p 40
+end
+
+fn sx_emit_wrap_epilogue u_p ulong u_rt ulong to ulong
+  if eq u_rt SX_T_F32
+    note movd xmm0, eax
+    u_p = sx_b u_p 102
+    u_p = sx_b u_p 15
+    u_p = sx_b u_p 110
+    u_p = sx_b u_p 192
+  else
+    if eq u_rt SX_T_F64
+      note movq xmm0, rax
+      u_p = sx_b u_p 102
+      u_p = sx_b u_p 72
+      u_p = sx_b u_p 15
+      u_p = sx_b u_p 110
+      u_p = sx_b u_p 192
+    end
+  end
+  note lea rsp, [rbp-40]; pop r15; pop r14; pop r13; pop r12; pop rbx; pop rbp; ret
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 141
+  u_p = sx_b u_p 101
+  u_p = sx_b u_p 216
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 95
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 94
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 93
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 92
+  u_p = sx_b u_p 91
+  u_p = sx_b u_p 93
+  ret sx_b u_p 195
+end
+
+fn sx_emit_wrapper u_i ulong u_p ulong to ulong
+  put sx_ex_wr_off u_i u_p
+  note Save System V callee-saved regs: push rbp; mov rbp, rsp; push rbx; push r12..r15
+  u_p = sx_b u_p 85
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 137
+  u_p = sx_b u_p 229
+  u_p = sx_b u_p 83
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 84
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 85
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 86
+  u_p = sx_b u_p 65
+  u_p = sx_b u_p 87
+  note sub rsp, 64 (for 6 arg slots + alignment)
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 131
+  u_p = sx_b u_p 236
+  u_p = sx_b u_p 64
+  note Save rbp into [rip + trap_slot_va] and trap value into [rip + trap_slot_va + 8]
+  u_tsva = get sx_st 17
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 137
+  u_p = sx_b u_p 45
+  sx_w32 u_p sx_s2u32 sub long u_tsva long add u_p 4
+  u_p = add u_p 4
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 184
+  sx_w64 u_p get sx_ex_trap u_i
+  u_p = add u_p 8
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 137
+  u_p = sx_b u_p 5
+  sx_w32 u_p sx_s2u32 sub long add u_tsva 8 long add u_p 4
+  u_p = add u_p 4
+  note Spill System V args to [rsp+0..40]
+  u_gp = ulong 0
+  u_fp = ulong 0
+  u_k = ulong 0
+  while lt u_k get sx_ex_argc u_i bound 6
+    u_ty = ulong get sx_ex_ptys add mul u_i 8 u_k
+    u_p = sx_emit_arg_store u_p u_gp u_fp u_ty u_k
+    if or eq u_ty SX_T_F32 eq u_ty SX_T_F64
+      u_fp = add u_fp 1
+    else
+      u_gp = add u_gp 1
+    end
+    u_k = add u_k 1
+  end
+  note 4 KiB stack probe (4 pages) and set r15 = rsp - 65536
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 137
+  u_p = sx_b u_p 224
+  u_pi = ulong 0
+  while lt u_pi 4 bound 4
+    u_p = sx_b u_p 72
+    u_p = sx_b u_p 45
+    sx_w32 u_p 4096
+    u_p = add u_p 4
+    u_p = sx_b u_p 72
+    u_p = sx_b u_p 139
+    u_p = sx_b u_p 8
+    u_pi = add u_pi 1
+  end
+  note lea r15, [rsp - 65536]
+  u_p = sx_b u_p 76
+  u_p = sx_b u_p 141
+  u_p = sx_b u_p 188
+  u_p = sx_b u_p 36
+  sx_w32 u_p sx_s2u32 sub long 0 long 65536
+  u_p = add u_p 4
+  note Load omc param slots & call target function
+  u_p = sx_emit_load_omc_regs u_p
+  u_p = sx_b u_p 232
+  u_tgt = add get sx_st 8 get sx_ex_fn_off u_i
+  sx_w32 u_p sx_s2u32 sub long u_tgt long add u_p 4
+  u_p = add u_p 4
+  ret sx_emit_wrap_epilogue u_p get sx_ex_ret u_i
+end
+
+fn sx_emit_trap_tramp u_p ulong to ulong
+  note Shared trap recovery: reload rbp from [rip + trap_slot_va], rax from [rip + trap_slot_va + 8], restore callee-saved & ret
+  u_tsva = get sx_st 17
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 45
+  sx_w32 u_p sx_s2u32 sub long u_tsva long add u_p 4
+  u_p = add u_p 4
+  u_p = sx_b u_p 72
+  u_p = sx_b u_p 139
+  u_p = sx_b u_p 5
+  sx_w32 u_p sx_s2u32 sub long add u_tsva 8 long add u_p 4
+  u_p = add u_p 4
+  ret sx_emit_wrap_epilogue u_p SX_T_U64
+end
+
+fn sx_write_shdr u_o ulong u_nm ulong u_ty ulong u_fg ulong u_va ulong u_sz ulong to void
+  sx_w32 u_o u_nm
+  sx_w32 add u_o 4 u_ty
+  sx_w64 add u_o 8 u_fg
+  sx_w64 add u_o 16 u_va
+  sx_w64 add u_o 24 u_va
+  sx_w64 add u_o 32 u_sz
+end
+
+fn sx_write_shdr_tail u_o ulong u_lk ulong u_inf ulong u_al ulong u_es ulong to void
+  sx_w32 add u_o 40 u_lk
+  sx_w32 add u_o 44 u_inf
+  sx_w64 add u_o 48 u_al
+  sx_w64 add u_o 56 u_es
+end
+
+fn sx_write_headers to void
+  u_n = get sx_st 3
+  u_dof = get sx_st 11
+  u_dva = get sx_st 12
+  note ELF64 ET_DYN EM_X86_64 header
+  sx_w8 0 127
+  sx_w8 1 69
+  sx_w8 2 76
+  sx_w8 3 70
+  sx_w8 4 2
+  sx_w8 5 1
+  sx_w8 6 1
+  sx_w16 16 3
+  sx_w16 18 62
+  sx_w32 20 1
+  sx_w64 32 64
+  sx_w64 40 get sx_st 15
+  sx_w16 52 64
+  sx_w16 54 56
+  sx_w16 56 4
+  sx_w16 58 64
+  sx_w16 60 8
+  sx_w16 62 7
+  note PHDR 0: PT_LOAD RX
+  sx_w32 64 1
+  sx_w32 68 5
+  sx_w64 72 0
+  sx_w64 80 0
+  sx_w64 88 0
+  sx_w64 96 get sx_st 10
+  sx_w64 104 get sx_st 10
+  sx_w64 112 4096
+  note PHDR 1: PT_LOAD RW (.dynamic + trap_slot)
+  sx_w32 120 1
+  sx_w32 124 6
+  sx_w64 128 u_dof
+  sx_w64 136 u_dva
+  sx_w64 144 u_dva
+  sx_w64 152 add get sx_st 13 32
+  sx_w64 160 add get sx_st 13 32
+  sx_w64 168 4096
+  note PHDR 2: PT_DYNAMIC
+  sx_w32 176 2
+  sx_w32 180 6
+  sx_w64 184 u_dof
+  sx_w64 192 u_dva
+  sx_w64 200 u_dva
+  sx_w64 208 get sx_st 13
+  sx_w64 216 get sx_st 13
+  sx_w64 224 8
+  note PHDR 3: PT_GNU_STACK RW
+  sx_w32 232 1685382481
+  sx_w32 236 6
+  sx_w64 280 16
+  note .hash (nbucket=1, nchain=n+1, linear chain 1->2->...->n->0)
+  u_ho = get sx_st 4
+  sx_w32 u_ho 1
+  sx_w32 add u_ho 4 add u_n 1
+  sx_w32 add u_ho 8 1
+  u_i = ulong 1
+  while lt u_i u_n bound 32
+    sx_w32 add u_ho mul add 3 u_i 4 add u_i 1
+    u_i = add u_i 1
+  end
+  note .dynsym
+  u_so = get sx_st 5
+  u_i = ulong 0
+  while lt u_i u_n bound 32
+    u_eo = add u_so mul add u_i 1 24
+    sx_w32 u_eo get sx_ex_ds u_i
+    sx_w8 add u_eo 4 18
+    sx_w16 add u_eo 6 4
+    sx_w64 add u_eo 8 get sx_ex_wr_off u_i
+    sx_w64 add u_eo 16 192
+    u_i = add u_i 1
+  end
+  note .dynstr
+  u_do = get sx_st 6
+  u_i = ulong 0
+  while lt u_i get sx_ds_len 0 bound 16384
+    sx_w8 add u_do u_i ulong get sx_ds u_i
+    u_i = add u_i 1
+  end
+  note .dynamic
+  sx_w64 u_dof 14
+  sx_w64 add u_dof 8 get sx_st 2
+  sx_w64 add u_dof 16 4
+  sx_w64 add u_dof 24 u_ho
+  sx_w64 add u_dof 32 5
+  sx_w64 add u_dof 40 u_do
+  sx_w64 add u_dof 48 6
+  sx_w64 add u_dof 56 u_so
+  sx_w64 add u_dof 64 10
+  sx_w64 add u_dof 72 get sx_ds_len 0
+  sx_w64 add u_dof 80 11
+  sx_w64 add u_dof 88 24
+  sx_w64 add u_dof 96 0
+  sx_w64 add u_dof 104 0
+end
+
+fn sx_write_sections to void
+  u_sh = get sx_st 14
+  u_i = ulong 0
+  while lt u_i len sx_shstr bound 128
+    u_ch = ulong get sx_shstr u_i
+    if eq u_ch 124
+      u_ch = ulong 0
+    end
+    sx_w8 add u_sh u_i u_ch
+    u_i = add u_i 1
+  end
+  u_b = get sx_st 15
+  u_n = get sx_st 3
+  sx_write_shdr add u_b 64 1 5 2 get sx_st 4 mul add 3 u_n 4
+  sx_write_shdr_tail add u_b 64 2 0 4 4
+  sx_write_shdr add u_b 128 7 11 2 get sx_st 5 mul add u_n 1 24
+  sx_write_shdr_tail add u_b 128 3 1 8 24
+  sx_write_shdr add u_b 192 15 3 2 get sx_st 6 get sx_ds_len 0
+  sx_write_shdr_tail add u_b 192 0 0 1 0
+  sx_write_shdr add u_b 256 23 1 6 get sx_st 7 sub get sx_st 10 get sx_st 7
+  sx_write_shdr_tail add u_b 256 0 0 16 0
+  sx_write_shdr add u_b 320 29 6 3 get sx_st 12 get sx_st 13
+  sx_w64 add u_b 344 get sx_st 11
+  sx_write_shdr_tail add u_b 320 3 0 8 16
+  sx_write_shdr add u_b 384 38 8 3 add get sx_st 12 get sx_st 13 32
+  sx_w64 add u_b 408 add get sx_st 11 get sx_st 13
+  sx_write_shdr_tail add u_b 384 0 0 8 0
+  sx_write_shdr add u_b 448 43 3 0 0 len sx_shstr
+  sx_w64 add u_b 472 u_sh
+  sx_write_shdr_tail add u_b 448 0 0 1 0
+end
+
+fn sx_layout u_n ulong u_csz ulong to ulong
+  put sx_st 4 288
+  put sx_st 5 sx_al8 add 288 mul add 3 u_n 4
+  put sx_st 6 add get sx_st 5 mul add u_n 1 24
+  put sx_st 7 sx_al16 add get sx_st 6 get sx_ds_len 0
+  put sx_st 8 get sx_st 7
+  put sx_st 9 u_csz
+  u_wb = sx_al16 add get sx_st 7 u_csz
+  u_txe = add add u_wb mul u_n 256 128
+  put sx_st 10 u_txe
+  u_dof = sx_al4k u_txe
+  put sx_st 11 u_dof
+  put sx_st 12 u_dof
+  put sx_st 13 112
+  put sx_st 17 add u_dof 112
+  u_sh = sx_al8 add u_dof 144
+  put sx_st 14 u_sh
+  u_shd = sx_al8 add u_sh len sx_shstr
+  put sx_st 15 u_shd
+  put sx_st 16 add u_shd 512
+  ret u_wb
+end
+
+fn main to int
+  if ne argcnt 5
+    sx_die sx_e_arg 2
+  end
+  u_al = argread 1 sx_arg 0 1024
+  if or le u_al 0 not sx_arg_eq ulong u_al sx_k_lib
+    sx_die sx_e_arg 2
+  end
+  sx_read_tab 2
+  sx_read_bin 3
+  sx_parse_tab
+  u_blen = get sx_bin_len 0
+  if or lt u_blen 128 or ne ulong get sx_bin 0 127 ne ulong get sx_bin 1 69
+    sx_die sx_e_elf 1
+  end
+  u_n = get sx_st 3
+  u_i = ulong 0
+  while lt u_i u_n bound 32
+    u_fo = sx_find_exp_sentinel u_i
+    if eq u_fo 999999999
+      sx_die sx_e_elf 1
+    end
+    put sx_ex_fn_off u_i u_fo
+    u_i = add u_i 1
+  end
+  sx_build_ds
+  u_csz = sub u_blen 120
+  u_wp = sx_layout u_n u_csz
+  u_tot = get sx_st 16
+  u_er = enlarge sx_out u_tot
+  if lt u_er 0
+    sx_die sx_e_io 2
+  end
+  u_i = ulong 0
+  while lt u_i u_tot bound 999999
+    put sx_out u_i uchar 0
+    u_i = add u_i 1
+  end
+  put sx_out_len 0 u_tot
+  u_i = ulong 0
+  while lt u_i u_csz bound 999999
+    put sx_out add get sx_st 8 u_i get sx_bin add 120 u_i
+    u_i = add u_i 1
+  end
+  u_i = ulong 0
+  while lt u_i u_n bound 32
+    u_wp = sx_emit_wrapper u_i u_wp
+    u_i = add u_i 1
+  end
+  u_tramp = sx_al16 u_wp
+  u_wp = sx_emit_trap_tramp u_tramp
+  sx_patch_traps get sx_st 8 u_csz u_tramp
+  sx_write_headers
+  sx_write_sections
+  sx_write_out 4
+  ret 0
+end

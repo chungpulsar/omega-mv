@@ -52,6 +52,10 @@ fn ut_write_tgt_name u_fd int u_tgt ulong to void
     ctWriteAll u_fd uc_t_spirv
     ret
   end
+  if eq u_tgt UC_TGT_CIL
+    ctWriteAll u_fd uc_t_cil
+    ret
+  end
   ctWriteAll u_fd uc_t_wasm
 end
 
@@ -190,6 +194,42 @@ fn ut_write_sv_out to ulong
   ret 0
 end
 
+fn ut_write_cl_out to ulong
+  u_n = get cl_out_len 0
+  u_pos = ulong 0
+  while lt u_pos u_n bound 999999
+    u_c = sub u_n u_pos
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write 1 cl_out u_pos u_c
+    if le u_w 0
+      u_e = write 2 ut_e_io 0 len ut_e_io
+      ret UT_ERR_IO
+    end
+    u_pos = add u_pos ulong u_w
+  end
+  ret 0
+end
+
+fn ut_write_udl_out to ulong
+  u_n = get udl_out_len 0
+  u_pos = ulong 0
+  while lt u_pos u_n bound 999999
+    u_c = sub u_n u_pos
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write 1 udl_out u_pos u_c
+    if le u_w 0
+      u_e = write 2 ut_e_io 0 len ut_e_io
+      ret UT_ERR_IO
+    end
+    u_pos = add u_pos ulong u_w
+  end
+  ret 0
+end
+
 fn ut_exec_wasm to ulong
   u_rc = wm_run_in
   if ne u_rc 0
@@ -262,6 +302,17 @@ fn ut_exec_spirv to ulong
   ret ut_write_sv_out
 end
 
+fn ut_exec_cil to ulong
+  u_rc = cl_run_in
+  if ne u_rc 0
+    ret u_rc
+  end
+  if ne ud_redir_out 0
+    ret 2
+  end
+  ret ut_write_cl_out
+end
+
 fn ut_exec_target u_tgt ulong to ulong
   if eq u_tgt UC_TGT_WASM
     ret ut_exec_wasm
@@ -277,6 +328,9 @@ fn ut_exec_target u_tgt ulong to ulong
   end
   if eq u_tgt UC_TGT_SPIRV
     ret ut_exec_spirv
+  end
+  if eq u_tgt UC_TGT_CIL
+    ret ut_exec_cil
   end
   ret 2
 end
@@ -333,6 +387,16 @@ fn ut_load_from_stdin u_tgt ulong to void
     put sv_in_len 0 u_n
     ret
   end
+  if eq u_tgt UC_TGT_CIL
+    cl_ens_in add u_n 1
+    u_cl = ulong 0
+    while lt u_cl u_n bound 999999
+      put cl_in u_cl get ud_in u_cl
+      u_cl = add u_cl 1
+    end
+    put cl_in_len 0 u_n
+    ret
+  end
 end
 
 fn ut_run_oir_target u_tgt ulong to int
@@ -343,6 +407,7 @@ fn ut_run_oir_target u_tgt ulong to int
   put wm_allow_rec 0 0
   put rv_allow_rec 0 0
   put rv_allow_math 0 0
+  put cl_allow_rec 0 0
   ut_load_from_stdin u_tgt
   ret int ut_exec_target u_tgt
 end
@@ -372,6 +437,10 @@ fn ut_load_from_region u_tgt ulong u_r ulong u_p ulong u_e ulong to void
   if eq u_tgt UC_TGT_SPIRV
     sv_ens_in add u_len 1
     put sv_in_len 0 u_len
+  end
+  if eq u_tgt UC_TGT_CIL
+    cl_ens_in add u_len 1
+    put cl_in_len 0 u_len
   end
   u_off = ulong 0
   while lt u_off u_len bound 1000000
@@ -403,6 +472,11 @@ fn ut_load_from_region u_tgt ulong u_r ulong u_p ulong u_e ulong to void
     if eq u_tgt UC_TGT_SPIRV
       for u_s ulong u_c bound 65536
         put sv_in add u_off u_s get a_wb u_s
+      end
+    end
+    if eq u_tgt UC_TGT_CIL
+      for u_cl ulong u_c bound 65536
+        put cl_in add u_off u_cl get a_wb u_cl
       end
     end
     u_off = add u_off u_c
@@ -525,6 +599,46 @@ fn ut_emit_ogv_rv64 u_r ulong u_p ulong u_e ulong to ulong
   ret ut_write_rv_out
 end
 
+fn ut_emit_dynlink u_tgt ulong u_r ulong u_p ulong u_e ulong to ulong
+  u_len = ulong 0
+  if gt u_e u_p
+    u_len = sub u_e u_p
+  end
+  if eq u_len 0
+    ret UT_ERR_IO
+  end
+  if not udl_ens_in add u_len 1
+    ret UT_ERR_IO
+  end
+  put udl_in_len 0 u_len
+  u_b = get a_rb u_r
+  u_off = ulong 0
+  while lt u_off u_len bound 999999
+    u_c = sub u_len u_off
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    a_stage u_b add u_p u_off u_c
+    for u_i ulong u_c bound 65536
+      put udl_in add u_off u_i get a_wb u_i
+    end
+    u_off = add u_off u_c
+  end
+  u_rc = UDL_ERR
+  if eq u_tgt UC_CAP_DYNLINK_A64
+    u_rc = udl_link_a64
+  else
+    u_rc = udl_link_x86
+  end
+  if ne u_rc UDL_OK
+    ret u_rc
+  end
+  if ne ud_redir_out 0
+    ret 2
+  end
+  ret ut_write_udl_out
+end
+
 fn ut_capture_and_emit u_r ulong u_p ulong u_e ulong to ulong
   u_tgt = get ut_st 0
   u_from_src = get ut_st 1
@@ -537,10 +651,18 @@ fn ut_capture_and_emit u_r ulong u_p ulong u_e ulong to ulong
   if eq u_tgt UC_CAP_SEM_ID
     ret ut_emit_sem_id u_r u_p u_e
   end
+  if or eq u_tgt UC_CAP_DYNLINK_A64 eq u_tgt UC_CAP_DYNLINK_X86
+    ret ut_emit_dynlink u_tgt u_r u_p u_e
+  end
   if eq u_tgt UC_TGT_WASM
     put wm_allow_rec 0 u_from_src
     ut_load_from_region u_tgt u_r u_p u_e
     ret ut_exec_wasm
+  end
+  if eq u_tgt UC_TGT_CIL
+    put cl_allow_rec 0 u_from_src
+    ut_load_from_region u_tgt u_r u_p u_e
+    ret ut_exec_cil
   end
   if and ne get ir_srec 0 0 ne u_tgt UC_TGT_RV64
     ret ut_fail_target_feat get ir_rln 0 ut_e_rec_mid u_tgt 3

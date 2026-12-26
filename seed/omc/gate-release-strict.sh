@@ -16,7 +16,7 @@
 #   Gate 1C: Empty-dir Multi-Vendor GPU targets, developer CLI & driver directives (sm90, sm103,
 #            sm121, gfx942, gfx1201, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
 #            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe)
-#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 72-app roster, incl. ommp-morph selftest
+#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 73-app roster, incl. ommp-morph selftest
 #            & live bridge-shlib/bridge-native/bridge-toc), host self-tests & CUDA ET_DYN emitters
 #   Gate 2 : Cross-host standalone binaries (omc-x86_64 via qemu-x86_64 in empty dir + omc-macos + sha256)
 #   Gate 3 : Negative controls & hostile-input refusal suite (>= 12 exact-rc refusals + copy scan)
@@ -60,7 +60,7 @@
 #   --mit-dir <path>             Optional MIT standalone sync directory to audit in Gate 4
 #   --repo-root <path>           Override repository root for Gate 4/5/6 audits
 #   --base-omc <path>            Baseline omc binary for Gate 5 Crucible <= 5% regression check
-#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 72)
+#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 73)
 #   --full-seed                  Run isolated 408-byte cold-seed bootstrap fixpoint in Gate 5
 #   --gb10                       Enable Gate 6 live 48-SM Blackwell GB10 hardware verification
 #   --check-xid-logs A B         Offline fail-closed Gate 6B/6E monotonic XID check on dmesg files A B
@@ -88,7 +88,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=72
+MIN_APPS=73
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -606,6 +606,7 @@ EXPECTED_STRICT_APPS=(
   droid-compiler-fresh droid-harness-fresh droid-mcp-fresh
   droid-aegis-mirrors droid-services-sites droid-workspace-fresh
   omega-stack-init
+  clr-vm
 )
 
 verify_app_catalog_file() {
@@ -1549,11 +1550,11 @@ if [ "$HAS_UNCOL" -eq 1 ]; then
       seen[$1] = 1; rows++
     }
     END {
-      split("c python rust go zig js cuda lean", req, " ")
+      split("c python rust go zig js cuda lean fsharp csharp", req, " ")
       for (i in req) {
         if (!(req[i] in seen)) { print "MISSING_" req[i]; exit 1 }
       }
-      if (rows != 8) { print "BAD_COUNT_" rows; exit 1 }
+      if (rows != 10) { print "BAD_COUNT_" rows; exit 1 }
       print "OK_LANGS_" rows
     }
   ' "$WORK/uncol/printed_langs.tsv")" || fail "1B --print-langs schema check failed: $LANGS_CHK"

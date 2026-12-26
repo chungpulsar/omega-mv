@@ -64,6 +64,7 @@ source:rd_fp8_table gpu/amd/gfx1201/wmma_fp8.isa
 source:rd_i4_table gpu/amd/gfx1201/gemv_i4.isa
 raw gpu/amd/gfx1201/kernels.om
 raw seed/spirv/irspirv_lib.om
+raw seed/cil/ircil_lib.om
 raw seed/omc/uni/uni_cli.om
 chip-sm121 seed/ng/target/chips.tsv
 raw gpu/tile/omgs_recipe.om
@@ -115,6 +116,7 @@ source:umx_src_amd_kfd gpu/spark/vendors/amd/amd_kfd_rt.om
 source:umx_src_intel_xe gpu/spark/vendors/intel/intel_xe_rt.om
 source:u_chips_tsv seed/ng/target/chips.tsv
 raw seed/uncol/uncol_front.om
+raw seed/uncol/uncol_dynlink.om
 raw seed/omc/uni/uni_dispatch.om
 raw seed/omc/uni/uni_ir.om
 raw seed/omc/uni/uni_dialects.om
@@ -378,6 +380,7 @@ source:uapp_u_fr_aegis core/droids/freshness/aegis_mirrors.om
 source:uapp_u_fr_sites core/droids/freshness/services_sites.om
 source:uapp_u_fr_ws core/droids/freshness/workspace_fresh.om
 source:uapp_u_si_init si/release/omega_stack_init.om
+source:uapp_u_clr_vm seed/cil/clr_vm.om
 raw seed/omc/uni/uni_apps.om
 source:osf_lib seed/omc/uni/soft_fma.om
 raw seed/omc/uni/soft_route.om

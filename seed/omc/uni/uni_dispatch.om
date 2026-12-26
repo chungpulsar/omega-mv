@@ -652,6 +652,10 @@ fn ud_scan_target_hdr to void
     put ud_st 6 UC_TGT_SM103
     ret
   end
+  if ud_hdr_eq 7 u_p uc_t_cil
+    put ud_st 6 UC_TGT_CIL
+    ret
+  end
 end
 
 fn ud_skip_to_eol u_p ulong u_n ulong to ulong

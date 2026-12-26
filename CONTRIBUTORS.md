@@ -5,6 +5,7 @@ Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AI
 
 | Model | What it did |
 |---|---|
+| Codex (under Drake Stapleton’s direction) | Isolated and integrated the C# and F# UNCOL front ends, CIL target, dynamic linking and shared-library tests for the Bazinga soak. |
 | Codex (under Drake Stapleton’s direction) | Added the worktree-local Bazinga merge driver, soak firewall and isolated mutation tests for next. |
 | Codex with Gemini Neon and Helium review (under Drake Stapleton’s direction) | Integrated the 2.0.4 compiler, restored diagnostic registration, added Darwin pool support and checked the Mac inspector size limits. |
 | Codex (under Drake Stapleton’s direction) | Restored the pinned ΩIR tool builds and first invalid global check. Added exact optimizer results, regression controls and concurrent checks of long benchmarks. Reduced reference interpreter overhead. |

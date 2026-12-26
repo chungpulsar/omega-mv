@@ -27,8 +27,11 @@ const UC_TGT_GFX942 ulong 15
 const UC_TGT_TILE_A64 ulong 16
 const UC_TGT_SM103 ulong 17
 const UC_TGT_GFX1201 ulong 18
+const UC_TGT_CIL ulong 19
 const UC_CAP_RAW_IR ulong 100
 const UC_CAP_SEM_ID ulong 101
+const UC_CAP_DYNLINK_A64 ulong 102
+const UC_CAP_DYNLINK_X86 ulong 103
 
 const UC_MODE_AUTO ulong 0
 const UC_MODE_OM1 ulong 1
@@ -51,6 +54,8 @@ const UC_MODE_JS ulong 17
 const UC_MODE_CUDA ulong 18
 const UC_MODE_LEAN ulong 19
 const UC_MODE_CUSTOM ulong 20
+const UC_MODE_FSHARP ulong 21
+const UC_MODE_CSHARP ulong 22
 
 const UC_MOD_NONE ulong 0
 const UC_MOD_BUNDLE ulong 1
@@ -182,6 +187,7 @@ text uc_t_gfx1201 "gfx1201"
 text uc_t_amd_gfx1201 "amd-gfx1201"
 text uc_t_tile_a64 "tile-a64"
 text uc_t_sm103 "sm103"
+text uc_t_cil "cil"
 
 text uc_m_auto "auto"
 text uc_m_om1 "om1"
@@ -204,6 +210,10 @@ text uc_m_js "js"
 text uc_m_cuda "cuda"
 text uc_m_lean "lean"
 text uc_m_custom "custom"
+text uc_m_fsharp "fsharp"
+text uc_m_fs "fs"
+text uc_m_csharp "csharp"
+text uc_m_cs "cs"
 
 text uc_c_bundle "bundle"
 text uc_c_key "key"
@@ -211,12 +221,12 @@ text uc_c_seal "seal"
 text uc_c_verify "verify"
 
 text uc_e_arg "omc: unknown flag or argument\n"
-text uc_e_tgt "omc: invalid or missing --target value (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
+text uc_e_tgt "omc: invalid or missing --target value (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
 text uc_e_tgt_pfx "omc: unsupported --target '"
-text uc_e_tgt_sfx "' (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
-text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|custom)\n"
+text uc_e_tgt_sfx "' (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
+text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|custom)\n"
 text uc_e_mode_pfx "omc: unsupported --mode '"
-text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|custom)\n"
+text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|custom)\n"
 text uc_e_out "omc: missing or invalid --out path\n"
 text uc_e_cache "omc: missing or invalid --cache path\n"
 text uc_e_chip "omc: missing or invalid --chip value\n"
@@ -335,11 +345,17 @@ fn uc_parse_target u_l ulong to ulong
   if uc_eq u_l uc_t_sm103
     ret UC_TGT_SM103
   end
+  if uc_eq u_l uc_t_cil
+    ret UC_TGT_CIL
+  end
   ret UC_TGT_NONE
 end
 
 fn uc_is_m4_target u_tid ulong to bool
   if and ge u_tid UC_TGT_WASM le u_tid UC_TGT_RV64
+    ret true
+  end
+  if eq u_tid UC_TGT_CIL
     ret true
   end
   ret false
@@ -367,7 +383,7 @@ fn uc_is_oir_target u_tid ulong to bool
 end
 
 fn uc_is_uncol_mode u_m ulong to bool
-  if and ge u_m UC_MODE_C le u_m UC_MODE_CUSTOM
+  if and ge u_m UC_MODE_C le u_m UC_MODE_CSHARP
     ret true
   end
   ret false
@@ -436,6 +452,12 @@ fn uc_parse_mode u_l ulong to ulong
   end
   if uc_eq u_l uc_m_custom
     ret UC_MODE_CUSTOM
+  end
+  if or uc_eq u_l uc_m_fsharp uc_eq u_l uc_m_fs
+    ret UC_MODE_FSHARP
+  end
+  if or uc_eq u_l uc_m_csharp uc_eq u_l uc_m_cs
+    ret UC_MODE_CSHARP
   end
   ret 99
 end

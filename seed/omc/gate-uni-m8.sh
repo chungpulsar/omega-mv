@@ -230,6 +230,7 @@ multi-vendor-qual     0  0
 bridge-shlib          0  0
 bridge-native         0  0
 bridge-toc            0  0
+clr-vm                0  0
 omega-mcp 0 25
 agent-maintenance-mcp 0 25
 agent-qa-mcp 0 25

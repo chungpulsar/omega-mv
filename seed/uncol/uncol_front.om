@@ -20,7 +20,9 @@ const UF_LANG_ZIG ulong 5
 const UF_LANG_JS ulong 6
 const UF_LANG_CUDA ulong 7
 const UF_LANG_LEAN ulong 8
-const UF_LANG_COUNT ulong 8
+const UF_LANG_FSHARP ulong 9
+const UF_LANG_CSHARP ulong 10
+const UF_LANG_COUNT ulong 10
 
 note Block styles
 const UF_BS_BRACES ulong 1
@@ -45,6 +47,7 @@ const UF_OUT_OM2 ulong 1
 const UF_OUT_EVP ulong 3
 const UF_OUT_RAW ulong 5
 const UF_OUT_CUDA_DESC ulong 6
+const UF_OUT_DLLIMPORT ulong 7
 
 note CUDA emit modes in uf_cfg[0]
 const UF_CUDA_AUTO ulong 0
@@ -114,6 +117,7 @@ const UF_T_SHORT ulong 14
 note Internal expression tag only. A checked Nat uses ulong storage and
 note remains distinguishable from modular UInt64 until code generation.
 const UF_NTY_NAT ulong 15
+const UF_T_PTR ulong 16
 
 note Token kinds
 const UF_TK_EOF ulong 0
@@ -185,6 +189,7 @@ const UF_TK_SNE ulong 71
 const UF_TK_USHR ulong 72
 const UF_TK_USHREQ ulong 73
 const UF_TK_CARET3 ulong 74
+const UF_TK_PIPEGT ulong 75
 
 note AST node kinds
 const UF_N_IDENT ulong 1
@@ -263,6 +268,7 @@ const UF_OP_CALL ulong 101
 const UF_OP_CAST ulong 102
 const UF_OP_INDEX ulong 103
 const UF_OP_LEANCALL ulong 104
+const UF_OP_PIPECALL ulong 105
 note Keep 45 through 48 available for the Go shift operators.
 const UF_OP_PY_ROUNDTRIP ulong 49
 const UF_OP_GSHL8 ulong 50
@@ -540,9 +546,44 @@ global uf_go_wrap ulong 1
 global uf_go_main_ty ulong 1
 global uf_thm_tok uint 256
 global uf_thm_cnt ulong 1
+global uf_cs_wrap_dep ulong 1
+global uf_di_mode ulong 1
+global uf_di_cnt ulong 1
+global uf_di_lib_p ulong 64
+global uf_di_lib_l ulong 64
+global uf_di_sym_p ulong 64
+global uf_di_sym_l ulong 64
+global uf_di_fn_tok ulong 64
+global uf_di_ret uchar 64
+global uf_di_argc uchar 64
+global uf_di_ptys uchar 512
+global uf_di_elem uchar 512
+global uf_di_has_len uchar 512
+global uf_var_bety uchar 256
+global uf_var_blen ulong 256
+global uf_di_tmp ulong 8
+global uf_pipe_lhs ulong 16
+global uf_pipe_sp ulong 1
+global uf_fb_sp ulong 1
+global uf_fb_k uchar 64
+global uf_fb_ind uchar 64
+global uf_fb_tm uchar 64
+global uf_fb_tsl uchar 64
+global uf_fb_tty uchar 64
+global uf_fb_a ulong 64
+global uf_fb_b ulong 64
+const UF_BLK_SWITCH ulong 8
+const UF_FB_FN ulong 1
+const UF_FB_IF ulong 2
+const UF_FB_ELSE ulong 3
+const UF_FB_WHILE ulong 4
+const UF_FB_FOR ulong 5
+const UF_FB_MATCH ulong 6
+const UF_FB_MARM ulong 7
+const UF_FB_MWG ulong 8
 
 note ---- Built-in 8-Language Declarative TSV Table (--print-langs) -----------------------------
-text uf_builtin_langs "name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode\nc\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t0\t0\npython\tindent\t#\tdef\treturn\t-\tif\telif\telse\twhile\tfor\t-\t-\t-\tand\tor\tnot\tTrue\tFalse\tcolon\t0\t0\nrust\tbraces\t//\tfn\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t0\ngo\tbraces\t//\tfunc\treturn\tvar\tif\t-\telse\tfor\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tgo\t0\t0\nzig\tbraces\t//\tfn\treturn\tvar\tif\t-\telse\twhile\tfor\t-\t-\t-\tand\tor\t!\ttrue\tfalse\tcolon\t0\t0\njs\tbraces\t//\tfunction\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tdyn\t0\t0\ncuda\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t1\t0\nlean\tlean_eq\t--\tdef\t-\tlet\tif\t-\telse\t-\t-\t-\tthen\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t1\n"
+text uf_builtin_langs "name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode\nc\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t0\t0\npython\tindent\t#\tdef\treturn\t-\tif\telif\telse\twhile\tfor\t-\t-\t-\tand\tor\tnot\tTrue\tFalse\tcolon\t0\t0\nrust\tbraces\t//\tfn\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t0\ngo\tbraces\t//\tfunc\treturn\tvar\tif\t-\telse\tfor\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tgo\t0\t0\nzig\tbraces\t//\tfn\treturn\tvar\tif\t-\telse\twhile\tfor\t-\t-\t-\tand\tor\t!\ttrue\tfalse\tcolon\t0\t0\njs\tbraces\t//\tfunction\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tdyn\t0\t0\ncuda\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t1\t0\nlean\tlean_eq\t--\tdef\t-\tlet\tif\t-\telse\t-\t-\t-\tthen\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t1\nfsharp\tindent\t//\tlet\t-\tlet\tif\telif\telse\twhile\tfor\t-\tthen\tdo\t&&\t||\tnot\ttrue\tfalse\tcolon\t0\t0\ncsharp\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t0\t0\n"
 
 text uf_hdr_expect "name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode"
 
@@ -693,6 +734,101 @@ note Allowlisted C/CUDA standard scalar headers
 text uf_inc_allow "|stdint.h|stdbool.h|stddef.h|cuda_runtime.h|math.h|"
 text uf_c_int_sfxs "|u|U|l|L|ll|LL|ul|uL|Ul|UL|lu|lU|Lu|LU|ull|uLL|Ull|ULL|llu|llU|LLu|LLU|"
 text uf_int_sfxs "|u|U|l|L|ul|UL|uL|Ul|ll|LL|ull|ULL|uLL|Ull|lu|LU|llu|LLU|u32|u64|i32|i64|usize|isize|"
+text uf_fs_int_sfxs "|y|Y|uy|UY|s|S|us|US|"
+text uf_kw_rec "rec"
+text uf_kw_mutable "mutable"
+text uf_kw_match "match"
+text uf_kw_with "with"
+text uf_kw_when "when"
+text uf_kw_to "to"
+text uf_kw_downto "downto"
+text uf_kw_module "module"
+text uf_kw_open "open"
+text uf_kw_extern "extern"
+text uf_kw_ignore "ignore"
+text uf_kw_using "using"
+text uf_kw_namespace "namespace"
+text uf_kw_class "class"
+text uf_kw_struct "struct"
+text uf_kw_public "public"
+text uf_kw_private "private"
+text uf_kw_internal "internal"
+text uf_kw_protected "protected"
+text uf_kw_sealed "sealed"
+text uf_kw_partial "partial"
+text uf_kw_readonly "readonly"
+text uf_kw_switch "switch"
+text uf_kw_case "case"
+text uf_kw_default "default"
+text uf_kw_Main "Main"
+text uf_kw_DllImport "DllImport"
+text uf_kw_EntryPoint "EntryPoint"
+text uf_kw_Array "Array"
+text uf_kw_zeroCreate "zeroCreate"
+text uf_kw_new "new"
+text uf_kw_stackalloc "stackalloc"
+text uf_kw_under "_"
+text uf_kw_string "string"
+text uf_ty_fs_u64 "|uint64|ulong|UInt64|unativeint|UIntPtr|"
+text uf_ty_fs_i64 "|int64|long|Int64|nativeint|IntPtr|"
+text uf_ty_fs_u32 "|uint32|uint|UInt32|"
+text uf_ty_fs_i32 "|int32|int|Int32|"
+text uf_ty_fs_u16 "|uint16|ushort|UInt16|"
+text uf_ty_fs_i16 "|int16|short|Int16|"
+text uf_ty_fs_u8 "|byte|uint8|Byte|"
+text uf_ty_fs_i8 "|sbyte|int8|SByte|"
+text uf_ty_fs_f32 "|float32|single|Single|"
+text uf_ty_fs_f64 "|float|double|float64|Double|"
+text uf_ty_fs_bool "|bool|Boolean|"
+text uf_ty_fs_void "|unit|void|"
+text uf_ty_fs_ptr "|nativeint|unativeint|IntPtr|UIntPtr|"
+text uf_ty_cs_u64 "|ulong|UInt64|nuint|UIntPtr|"
+text uf_ty_cs_i64 "|long|Int64|nint|"
+text uf_ty_cs_u32 "|uint|UInt32|"
+text uf_ty_cs_i32 "|int|Int32|"
+text uf_ty_cs_u16 "|ushort|UInt16|"
+text uf_ty_cs_i16 "|short|Int16|"
+text uf_ty_cs_u8 "|byte|Byte|"
+text uf_ty_cs_i8 "|sbyte|SByte|"
+text uf_ty_cs_f32 "|float|Single|"
+text uf_ty_cs_f64 "|double|Double|"
+text uf_ty_cs_bool "|bool|Boolean|"
+text uf_fs_allow_ban "|open|with|extern|"
+text uf_cs_allow_ban "|class|namespace|switch|extern|struct|"
+text uf_s_obj_hdr "object\nom2\n"
+text uf_s_x86_hdr "target x86linux\nom2\n"
+text uf_s_extern_fn "extern fn "
+text uf_s_export_fn "export fn "
+text uf_s_edit " edit "
+text uf_s_star_sp " *"
+text uf_s_part "part "
+text uf_s_get "get "
+text uf_s_put "put "
+text uf_s_new_sp " = new "
+text uf_s_note_di "note dllimport "
+text uf_s_stub_ret_u "ret ulong "
+text uf_s_stub_ret_i "ret long "
+text uf_s_stub_ret_i32 "ret int and ulong "
+text uf_s_stub_ret_u32 "ret uint and ulong "
+text uf_s_stub_ret_f64 "ret bitcast f64 ulong "
+text uf_s_stub_ret_f32 "ret bitcast f32 uint and ulong "
+text uf_s_stub_ret_b "ret ne ulong "
+text uf_s_stub_ret_v "u_dl_k = ulong "
+text uf_s_stub_end_v "\nif eq u_dl_k 0\nret\nend\nret\n"
+text uf_s_stub_end_32 " 4294967295\n"
+text uf_s_stub_end_b " 0\n"
+text uf_s_zero_sp " 0 "
+text uf_s_z_nl " 0\n"
+text uf_s_fz32_nl " 0.0f32\n"
+text uf_s_fz64_nl " 0.0f64\n"
+text uf_s_or_sp "or "
+text uf_s_eq_sp "eq "
+text uf_s_ge_sp "ge "
+text uf_s_le_sp "le "
+text uf_s_eq_sp2 " = "
+text uf_s_add_sp "add "
+text uf_s_sub_sp "sub "
+text uf_s_one_nl " 1\n"
 
 note Scalar type tables (delimited by |)
 text uf_ty_u64 "|uint64_t|ulong|u64|uint64|UInt64|usize|size_t|Nat|"
@@ -2104,7 +2240,9 @@ fn uf_lex_int_sfx u_q ulong u_ln ulong to ulong
       end
     else
       if not uf_in_tbl uf_int_sfxs u_s u_sl
-        uf_fail UF_ERR_NUM u_ln
+        if not and eq get uf_st 3 UF_LANG_FSHARP uf_in_tbl uf_fs_int_sfxs u_s u_sl
+          uf_fail UF_ERR_NUM u_ln
+        end
       end
     end
   end
@@ -2585,8 +2723,9 @@ fn uf_lex_op3 u_p ulong u_ln ulong to ulong
   u_c = uf_byte u_p
   u_c2 = uf_byte add u_p 1
   u_c3 = uf_byte add u_p 2
+  u_is_fl = or eq get uf_ls_flags 4 1 eq get uf_st 3 UF_LANG_FSHARP
   if eq u_c 38
-    if and eq get uf_ls_flags 4 1 and eq u_c2 38 eq u_c3 38
+    if and u_is_fl and eq u_c2 38 eq u_c3 38
       uf_push_tok UF_TK_AMP u_p 3 u_ln
       ret add u_p 3
     end
@@ -2602,9 +2741,13 @@ fn uf_lex_op3 u_p ulong u_ln ulong to ulong
     ret add u_p 1
   end
   if eq u_c 124
-    if and eq get uf_ls_flags 4 1 and eq u_c2 124 eq u_c3 124
+    if and u_is_fl and eq u_c2 124 eq u_c3 124
       uf_push_tok UF_TK_PIPE u_p 3 u_ln
       ret add u_p 3
+    end
+    if eq u_c2 62
+      uf_push_tok UF_TK_PIPEGT u_p 2 u_ln
+      ret add u_p 2
     end
     if eq u_c2 124
       uf_push_tok UF_TK_OROR u_p 2 u_ln
@@ -2630,6 +2773,10 @@ fn uf_lex_op3 u_p ulong u_ln ulong to ulong
     ret add u_p 1
   end
   if eq u_c 126
+    if and eq get uf_st 3 UF_LANG_FSHARP and eq u_c2 126 eq u_c3 126
+      uf_push_tok UF_TK_TILDE u_p 3 u_ln
+      ret add u_p 3
+    end
     if eq u_c2 61
       uf_push_tok UF_TK_NE u_p 2 u_ln
       ret add u_p 2
@@ -2666,6 +2813,10 @@ fn uf_lex_op3 u_p ulong u_ln ulong to ulong
     ret add u_p 1
   end
   if eq u_c 60
+    if and eq get uf_st 3 UF_LANG_FSHARP eq u_c2 62
+      uf_push_tok UF_TK_NE u_p 2 u_ln
+      ret add u_p 2
+    end
     if eq u_c2 45
       uf_push_tok UF_TK_LARROW u_p 2 u_ln
       ret add u_p 2
@@ -2838,6 +2989,11 @@ fn uf_lex_indent u_p ulong u_ln ulong to ulong
       ret uf_skip_line_cmt u_q
     end
   end
+  if eq get uf_ls_flags 1 UF_CMT_SLASH
+    if and eq u_c 47 eq uf_byte add u_q 1 47
+      ret uf_skip_line_cmt u_q
+    end
+  end
   if and u_saw_sp u_saw_tb
     uf_fail UF_ERR_INDENT u_ln
     ret u_q
@@ -2916,6 +3072,14 @@ fn uf_lex to void
         end
         if eq u_q 42
           u_q = uf_skip_blk_cmt u_p u_ln 42 47
+          u_ln = add u_ln uf_count_blk_nl u_p u_q
+          u_p = u_q
+          continue
+        end
+      end
+      if eq get uf_st 3 UF_LANG_FSHARP
+        if and eq u_c 40 eq uf_byte add u_p 1 42
+          u_q = uf_skip_blk_cmt u_p u_ln 42 41
           u_ln = add u_ln uf_count_blk_nl u_p u_q
           u_p = u_q
           continue
@@ -3048,6 +3212,16 @@ fn uf_is_banned_tok u_idx ulong to bool
   u_p = uf_tp u_idx
   u_n = uf_tl u_idx
   if uf_in_tbl uf_ban_all u_p u_n
+    if eq get uf_st 3 UF_LANG_FSHARP
+      if uf_in_tbl uf_fs_allow_ban u_p u_n
+        ret false
+      end
+    end
+    if eq get uf_st 3 UF_LANG_CSHARP
+      if uf_in_tbl uf_cs_allow_ban u_p u_n
+        ret false
+      end
+    end
     ret true
   end
   if eq get uf_ls_flags 2 UF_TY_GO
@@ -3180,7 +3354,16 @@ fn uf_type_of_tok u_idx ulong to ulong
   end
   u_p = uf_tp u_idx
   u_n = uf_tl u_idx
+  if eq get uf_st 3 UF_LANG_FSHARP
+    ret uf_fs_type_of_tok u_p u_n
+  end
   if eq get uf_ls_flags 2 UF_TY_C
+    if eq get uf_st 3 UF_LANG_CSHARP
+      u_cst = uf_cs_type_of_tok u_p u_n
+      if ne u_cst UF_T_UNKNOWN
+        ret u_cst
+      end
+    end
     u_td = uf_td_find u_idx
     if ne u_td UF_T_UNKNOWN
       ret u_td
@@ -3538,12 +3721,14 @@ fn uf_var_reset to void
     put uf_var_lmut u_zi uchar 0
     put uf_var_bi u_zi uint 0
     put uf_fnt_use u_zi uint 0
+    put uf_var_bety u_zi uchar 0
+    put uf_var_blen u_zi 0
     u_zi = add u_zi 1
   end
 end
 
 fn uf_scope_enter to void
-  if eq get uf_ls_flags 0 UF_BS_INDENT
+  if and eq get uf_ls_flags 0 UF_BS_INDENT ne get uf_st 3 UF_LANG_FSHARP
     ret
   end
   put uf_cur_scope 0 add get uf_cur_scope 0 1
@@ -3557,7 +3742,7 @@ fn uf_scope_enter to void
 end
 
 fn uf_scope_leave to void
-  if eq get uf_ls_flags 0 UF_BS_INDENT
+  if and eq get uf_ls_flags 0 UF_BS_INDENT ne get uf_st 3 UF_LANG_FSHARP
     ret
   end
   u_sc = get uf_cur_scope 0
@@ -4041,10 +4226,13 @@ fn uf_tok_binop u_idx ulong to ulong
     ret UF_OP_OR
   end
   if eq u_k UF_TK_CARET3
-    if eq get uf_ls_flags 4 1
+    if or eq get uf_ls_flags 4 1 eq u_lg UF_LANG_FSHARP
       ret UF_OP_XOR
     end
     ret 0
+  end
+  if and eq u_k UF_TK_ASSIGN eq u_lg UF_LANG_FSHARP
+    ret UF_OP_EQ
   end
   if eq u_k UF_TK_CARET
     if eq get uf_ls_flags 4 1
@@ -7759,6 +7947,18 @@ fn uf_value_needs_cast u_to ulong u_from ulong to bool
   ret true
 end
 
+fn uf_di_find_fn u_ftok ulong to ulong
+  u_n = get uf_di_cnt 0
+  u_i = ulong 0
+  while lt u_i u_n bound 64
+    if uf_tok_same ulong get uf_di_fn_tok u_i u_ftok
+      ret add u_i 1
+    end
+    u_i = add u_i 1
+  end
+  ret 0
+end
+
 fn uf_cast_call_args u_fidx ulong u_astart ulong u_cnt ulong to void
   u_ai = ulong 0
   while lt u_ai u_cnt bound 8
@@ -7802,6 +8002,10 @@ fn uf_cast_call_args u_fidx ulong u_astart ulong u_cnt ulong to void
         end
         put uf_args u_pos uint u_an
         u_at = uf_node_ty u_an
+      end
+      if eq u_pty UF_T_PTR
+        u_ai = add u_ai 1
+        continue
       end
       if uf_value_needs_cast u_pty u_at
         if eq get uf_ls_flags 4 1
@@ -7921,8 +8125,20 @@ fn uf_e_finish_call u_ftok ulong u_saved ulong to void
   uf_e_push_val u_cn
 end
 
+fn uf_fs_pipe_append to bool
+  u_psp = get uf_pipe_sp 0
+  if or eq u_psp 0 ge get uf_carg_sp 0 UF_MAX_ESTK
+    uf_fail_cur UF_ERR_DEPTH
+    ret false
+  end
+  put uf_pipe_sp 0 sub u_psp 1
+  put uf_carg_buf get uf_carg_sp 0 uint get uf_pipe_lhs sub u_psp 1
+  put uf_carg_sp 0 add get uf_carg_sp 0 1
+  ret true
+end
+
 fn uf_e_check_leancall to bool
-  if ne get uf_ls_flags 4 1
+  if and ne get uf_ls_flags 4 1 ne get uf_st 3 UF_LANG_FSHARP
     ret false
   end
   u_res = false
@@ -7932,7 +8148,8 @@ fn uf_e_check_leancall to bool
       ret u_res
     end
     u_oi = sub u_os 1
-    if ne ulong get uf_eop_k u_oi UF_OP_LEANCALL
+    u_ok0 = ulong get uf_eop_k u_oi
+    if and ne u_ok0 UF_OP_LEANCALL ne u_ok0 UF_OP_PIPECALL
       ret u_res
     end
     u_vsp = get uf_esp 0
@@ -7953,6 +8170,11 @@ fn uf_e_check_leancall to bool
     if gt u_rem 0
       put uf_eop_b u_oi uint u_rem
       ret true
+    end
+    if eq u_ok0 UF_OP_PIPECALL
+      if not uf_fs_pipe_append
+        ret false
+      end
     end
     u_ftok = ulong get uf_eop_a u_oi
     u_sav = ulong get uf_eop_c u_oi
@@ -8047,16 +8269,10 @@ fn uf_e_handle_ident to ulong
       ret 2
     end
   end
-  if and eq get uf_ls_flags 4 1 eq uf_var_find u_id 0
-    u_fi = uf_fn_find u_id
-    if ne u_fi 0
-      u_ar = ulong get uf_fnt_ar sub u_fi 1
-      if gt u_ar 0
-        uf_e_push_op UF_OP_LEANCALL u_id u_ar get uf_carg_sp 0
-        ret 2
-      end
-      uf_e_finish_call u_id get uf_carg_sp 0
-      ret 1
+  if and or eq get uf_ls_flags 4 1 eq get uf_st 3 UF_LANG_FSHARP eq uf_var_find u_id 0
+    u_fi = uf_fs_try_ident_call u_id
+    if ne u_fi 99
+      ret u_fi
     end
   end
   u_nx = uf_peek
@@ -8105,6 +8321,9 @@ fn uf_e_handle_ident to ulong
       ret 1
     end
     uf_e_push_op UF_OP_CALL u_id u_sv 0
+    ret 2
+  end
+  if uf_try_buf_idx u_id u_nx
     ret 2
   end
   if eq u_nx UF_TK_LBRACK
@@ -8178,6 +8397,9 @@ fn uf_e_handle_ident to ulong
 end
 
 fn uf_c_num_ty u_tok ulong to ulong
+  if eq get uf_st 3 UF_LANG_FSHARP
+    ret uf_fs_num_ty u_tok
+  end
   if ne get uf_ls_flags 2 UF_TY_C
     ret UF_T_UNKNOWN
   end
@@ -8602,7 +8824,7 @@ fn uf_e_op_step to ulong
     uf_fail_cur UF_ERR_UNSUP
     ret 0
   end
-  if ne get uf_ls_flags 4 1
+  if and ne get uf_ls_flags 4 1 ne get uf_st 3 UF_LANG_FSHARP
     if or eq u_k UF_TK_ASSIGN or ne uf_comp_op u_k 0 or eq u_k UF_TK_PLUSPLUS eq u_k UF_TK_MINUSMINUS
       uf_fail_cur_d UF_ERR_UNSUP uf_ed_assign_expr
       ret 0
@@ -8647,6 +8869,7 @@ fn uf_e_op_step to ulong
       ret 3
     end
     u_a = ulong get uf_eop_a u_oi
+    u_ob = ulong get uf_eop_b u_oi
     put uf_eosp 0 u_oi
     uf_drop
     u_vsp = get uf_esp 0
@@ -8656,10 +8879,17 @@ fn uf_e_op_step to ulong
     end
     u_ch = ulong get uf_eval_n sub u_vsp 1
     put uf_esp 0 sub u_vsp 1
-    u_cn = uf_mk_node UF_N_INDEX u_a u_ch 0
-    uf_set_nty u_cn UF_T_F32
+    u_cn = uf_mk_node UF_N_INDEX u_a u_ch u_ob
+    if ne u_ob 0
+      uf_set_nty u_cn ulong get uf_var_bety sub u_ob 1
+    else
+      uf_set_nty u_cn UF_T_F32
+    end
     uf_e_push_val u_cn
     ret 1
+  end
+  if and eq get uf_st 3 UF_LANG_FSHARP eq u_k UF_TK_PIPEGT
+    ret uf_fs_handle_pipe
   end
   if uf_tok_eq get uf_st 11 uf_kw_as
     uf_drop
@@ -8959,6 +9189,12 @@ end
 
 note Use the same collision-free name for the function and its forward calls.
 fn uf_emit_fn_ident u_tok ulong to void
+  if eq get uf_st 3 UF_LANG_CSHARP
+    if uf_tok_eq u_tok uf_kw_Main
+      uf_os uf_s_main
+      ret
+    end
+  end
   if uf_alias_ident u_tok
     u_fi = uf_fn_find u_tok
     if ne u_fi 0
@@ -9789,6 +10025,19 @@ fn uf_emit_expr u_root ulong to void
       continue
     end
     if eq u_k UF_N_INDEX
+      if ne u_c 0
+        if eq u_st 0
+          uf_os uf_s_get
+          uf_var_emit_slot sub u_c 1
+          uf_osp
+          if ne uf_node_ty u_b UF_T_ULONG
+            uf_os uf_s_ulong
+            uf_osp
+          end
+          uf_em_push u_b 0
+        end
+        continue
+      end
       uf_otok u_a
       continue
     end
@@ -9962,12 +10211,14 @@ fn uf_emit_expr u_root ulong to void
       else
         u_ai = sub u_st 1
         if lt u_ai u_c
-          uf_osp
-          if lt add u_ai 1 u_c
-            uf_em_push u_id add u_st 1
-          end
-          if lt add u_b u_ai len uf_args
-            uf_em_push ulong get uf_args add u_b u_ai 0
+          if not uf_emit_di_call_arg u_id u_st u_a u_b u_c
+            uf_osp
+            if lt add u_ai 1 u_c
+              uf_em_push u_id add u_st 1
+            end
+            if lt add u_b u_ai len uf_args
+              uf_em_push ulong get uf_args add u_b u_ai 0
+            end
           end
         end
       end
@@ -15316,6 +15567,11 @@ fn uf_parse_ident_stmt to void
     ret
   end
   if eq u_k UF_TK_LBRACK
+    u_bvf3 = uf_var_find u_v
+    if and ne u_bvf3 0 ne ulong get uf_var_bety sub u_bvf3 1 0
+      uf_parse_buf_put sub u_bvf3 1
+      ret
+    end
     uf_fail_cur_d UF_ERR_UNSUP uf_ed_ptr
     ret
   end
@@ -15578,6 +15834,10 @@ fn uf_close_block to bool
         end
       end
     end
+    ret true
+  end
+  if eq u_bk UF_BLK_SWITCH
+    uf_cs_close_switch u_top
     ret true
   end
   if eq u_bk UF_BLK_IF
@@ -15844,12 +16104,28 @@ fn uf_parse_fn_stmt u_bs ulong to void
     end
     ret
   end
+  if eq get uf_st 3 UF_LANG_CSHARP
+    if uf_tok_eq u_cur uf_kw_switch
+      uf_drop
+      uf_cs_open_switch
+      ret
+    end
+    if uf_tok_eq u_cur uf_kw_var
+      uf_drop
+      uf_parse_var_decl UF_T_UNKNOWN 1
+      ret
+    end
+  end
   if eq get uf_ls_flags 2 UF_TY_C
     u_ct = uf_parse_type_span
     if not uf_ok
       ret
     end
     if ne u_ct UF_T_UNKNOWN
+      if and eq get uf_st 3 UF_LANG_CSHARP and eq uf_peek UF_TK_LBRACK eq uf_peek_at 1 UF_TK_RBRACK
+        uf_parse_cs_arr_decl u_ct
+        ret
+      end
       if eq uf_peek UF_TK_STAR
         uf_fail_cur_d UF_ERR_UNSUP uf_ed_ptr
         ret
@@ -15903,6 +16179,11 @@ fn uf_parse_fn_body to void
     u_tm = ulong get uf_blk_term u_top
     u_muted = or ne u_cd 0 ne u_tm 0
     u_sav = get uf_olen 0
+    if and eq u_bs UF_BS_BRACES eq ulong get uf_blk_k u_top UF_BLK_SWITCH
+      if uf_cs_step_switch u_top
+        continue
+      end
+    end
     if and eq u_bs UF_BS_BRACES eq u_k UF_TK_RBRACE
       uf_drop
       uf_close_guard_conts
@@ -16216,6 +16497,16 @@ fn uf_parse_fn_params u_allow_anon bool to ulong
   if eq u_ts UF_TY_C
     if uf_tok_eq get uf_st 11 uf_kw_void
       if eq uf_peek_at 1 UF_TK_RPAREN
+        uf_drop
+        uf_drop
+        ret 0
+      end
+    end
+    if and eq u_lg UF_LANG_CSHARP uf_tok_eq get uf_st 11 uf_kw_string
+      if and eq uf_peek_at 1 UF_TK_LBRACK and eq uf_peek_at 2 UF_TK_RBRACK and eq uf_peek_at 3 UF_TK_IDENT eq uf_peek_at 4 UF_TK_RPAREN
+        uf_drop
+        uf_drop
+        uf_drop
         uf_drop
         uf_drop
         ret 0
@@ -16882,6 +17173,14 @@ fn uf_prescan_fns to void
   u_is_lean = eq get uf_ls_flags 4 1
   u_has_fkw = gt get uf_ls_len UF_LS_FN_KW 0
   u_lg = get uf_st 3
+  if eq u_lg UF_LANG_FSHARP
+    uf_prescan_fs_fns
+    ret
+  end
+  if eq u_lg UF_LANG_CSHARP
+    uf_prescan_cs_fns
+    ret
+  end
   while lt u_i u_n bound 1048577
     if eq uf_tk u_i UF_TK_IDENT
       if u_is_lean
@@ -19858,6 +20157,2194 @@ fn uf_emit_helpers to void
   end
 end
 
+note ---- Section 10: F# and C# Front-End Extensions (UNCOL + C-ABI Subset) ------------------
+
+fn uf_fs_type_of_tok u_p ulong u_n ulong to ulong
+  if uf_in_tbl uf_ty_fs_u64 u_p u_n
+    ret UF_T_ULONG
+  end
+  if uf_in_tbl uf_ty_fs_i64 u_p u_n
+    ret UF_T_LONG
+  end
+  if uf_in_tbl uf_ty_fs_u32 u_p u_n
+    ret UF_T_UINT
+  end
+  if uf_in_tbl uf_ty_fs_i32 u_p u_n
+    ret UF_T_INT
+  end
+  if uf_in_tbl uf_ty_fs_u8 u_p u_n
+    ret UF_T_UCHAR
+  end
+  if uf_in_tbl uf_ty_fs_i8 u_p u_n
+    ret UF_T_BYTE
+  end
+  if uf_in_tbl uf_ty_fs_u16 u_p u_n
+    ret UF_T_USHORT
+  end
+  if uf_in_tbl uf_ty_fs_i16 u_p u_n
+    ret UF_T_SHORT
+  end
+  if uf_in_tbl uf_ty_fs_f64 u_p u_n
+    ret UF_T_F64
+  end
+  if uf_in_tbl uf_ty_fs_f32 u_p u_n
+    ret UF_T_F32
+  end
+  if uf_in_tbl uf_ty_fs_bool u_p u_n
+    ret UF_T_BOOL
+  end
+  if uf_in_tbl uf_ty_fs_void u_p u_n
+    ret UF_T_VOID
+  end
+  ret UF_T_UNKNOWN
+end
+
+fn uf_cs_type_of_tok u_p ulong u_n ulong to ulong
+  if uf_in_tbl uf_ty_cs_u64 u_p u_n
+    ret UF_T_ULONG
+  end
+  if uf_in_tbl uf_ty_cs_i64 u_p u_n
+    ret UF_T_LONG
+  end
+  if uf_in_tbl uf_ty_cs_u32 u_p u_n
+    ret UF_T_UINT
+  end
+  if uf_in_tbl uf_ty_cs_i32 u_p u_n
+    ret UF_T_INT
+  end
+  if uf_in_tbl uf_ty_cs_u8 u_p u_n
+    ret UF_T_UCHAR
+  end
+  if uf_in_tbl uf_ty_cs_i8 u_p u_n
+    ret UF_T_BYTE
+  end
+  if uf_in_tbl uf_ty_cs_u16 u_p u_n
+    ret UF_T_USHORT
+  end
+  if uf_in_tbl uf_ty_cs_i16 u_p u_n
+    ret UF_T_SHORT
+  end
+  if uf_in_tbl uf_ty_cs_f32 u_p u_n
+    ret UF_T_F32
+  end
+  if uf_in_tbl uf_ty_cs_f64 u_p u_n
+    ret UF_T_F64
+  end
+  if uf_in_tbl uf_ty_cs_bool u_p u_n
+    ret UF_T_BOOL
+  end
+  ret UF_T_UNKNOWN
+end
+
+fn uf_fs_num_ty u_tok ulong to ulong
+  u_p = uf_tp u_tok
+  u_n = uf_tl u_tok
+  if eq u_n 0
+    ret UF_T_UNKNOWN
+  end
+  u_c1 = uf_byte add u_p sub u_n 1
+  u_c2 = ulong 0
+  if ge u_n 2
+    u_c2 = uf_byte add u_p sub u_n 2
+  end
+  if or eq u_c1 108 eq u_c1 76
+    if or eq u_c2 117 eq u_c2 85
+      ret UF_T_ULONG
+    end
+    ret UF_T_LONG
+  end
+  if or eq u_c1 121 eq u_c1 89
+    if or eq u_c2 117 eq u_c2 85
+      ret UF_T_UCHAR
+    end
+    ret UF_T_BYTE
+  end
+  if or eq u_c1 115 eq u_c1 83
+    if or eq u_c2 117 eq u_c2 85
+      ret UF_T_USHORT
+    end
+    ret UF_T_SHORT
+  end
+  if or eq u_c1 117 eq u_c1 85
+    ret UF_T_UINT
+  end
+  ret UF_T_UNKNOWN
+end
+
+fn uf_fs_is_tupled_call to bool
+  u_i = add get uf_st 11 1
+  u_n = get uf_st 10
+  u_dep = ulong 0
+  while lt u_i u_n bound 4096
+    u_k = uf_tk u_i
+    if or eq u_k UF_TK_EOF eq u_k UF_TK_NL
+      ret false
+    end
+    if eq u_k UF_TK_LPAREN
+      u_dep = add u_dep 1
+    else
+      if eq u_k UF_TK_RPAREN
+        if eq u_dep 0
+          ret false
+        end
+        u_dep = sub u_dep 1
+      else
+        if and eq u_dep 0 eq u_k UF_TK_COMMA
+          ret true
+        end
+      end
+    end
+    u_i = add u_i 1
+  end
+  ret false
+end
+
+fn uf_fs_try_ident_call u_id ulong to ulong
+  if eq get uf_st 3 UF_LANG_FSHARP
+    if eq uf_var_find u_id 0
+      u_fty = uf_type_of_tok u_id
+      if and ne u_fty UF_T_UNKNOWN ne u_fty UF_T_VOID
+        if ne uf_peek UF_TK_LPAREN
+          uf_e_push_op UF_OP_UNCAST u_fty 11 0
+          ret 2
+        end
+      end
+    end
+  end
+  u_fi = uf_fn_find u_id
+  if eq u_fi 0
+    ret 99
+  end
+  u_ar = ulong get uf_fnt_ar sub u_fi 1
+  if eq get uf_st 3 UF_LANG_FSHARP
+    if eq uf_peek UF_TK_LPAREN
+      if eq u_ar 0
+        if eq uf_peek_at 1 UF_TK_RPAREN
+          uf_drop
+          uf_drop
+          uf_e_finish_call u_id get uf_carg_sp 0
+          ret 1
+        end
+      end
+      if or eq u_ar 1 uf_fs_is_tupled_call
+        ret 99
+      end
+    end
+  end
+  if gt u_ar 0
+    uf_e_push_op UF_OP_LEANCALL u_id u_ar get uf_carg_sp 0
+    ret 2
+  end
+  uf_e_finish_call u_id get uf_carg_sp 0
+  ret 1
+end
+
+fn uf_try_buf_idx u_id ulong u_nx ulong to bool
+  if and eq get uf_st 3 UF_LANG_FSHARP and eq u_nx UF_TK_DOT eq uf_peek_at 1 UF_TK_LBRACK
+    u_vf = uf_var_find u_id
+    if and ne u_vf 0 ne ulong get uf_var_bety sub u_vf 1 0
+      uf_drop
+      uf_drop
+      uf_e_push_op UF_OP_INDEX u_id u_vf 1
+      ret true
+    end
+  end
+  if eq u_nx UF_TK_LBRACK
+    u_vf2 = uf_var_find u_id
+    if and ne u_vf2 0 ne ulong get uf_var_bety sub u_vf2 1 0
+      uf_drop
+      uf_e_push_op UF_OP_INDEX u_id u_vf2 1
+      ret true
+    end
+  end
+  ret false
+end
+
+fn uf_emit_di_call_arg u_id ulong u_st ulong u_a ulong u_b ulong u_c ulong to bool
+  u_df = uf_di_find_fn u_a
+  if eq u_df 0
+    ret false
+  end
+  u_ai = sub u_st 1
+  u_dslot = add mul sub u_df 1 8 u_ai
+  if ne ulong get uf_di_ptys u_dslot UF_T_PTR
+    ret false
+  end
+  u_bnid = ulong get uf_args add u_b u_ai
+  u_bsl = sub ulong get uf_nb u_bnid 1
+  uf_osp
+  uf_os uf_s_part
+  uf_var_emit_slot u_bsl
+  uf_os uf_s_zero_sp
+  if eq ulong get uf_di_has_len u_dslot 1
+    if lt add u_ai 2 u_c
+      uf_em_push u_id add u_st 2
+    end
+    if lt add add u_b u_ai 1 len uf_args
+      uf_em_push ulong get uf_args add add u_b u_ai 1 0
+    end
+  else
+    uf_ou64 get uf_var_blen u_bsl
+    if lt add u_ai 1 u_c
+      uf_em_push u_id add u_st 1
+    end
+  end
+  ret true
+end
+
+fn uf_fs_handle_pipe to ulong
+  uf_e_reduce_prec 1
+  if not uf_ok
+    ret 0
+  end
+  uf_drop
+  u_vsp = get uf_esp 0
+  if eq u_vsp 0
+    uf_fail_cur UF_ERR_SYNTAX
+    ret 0
+  end
+  u_lhs = ulong get uf_eval_n sub u_vsp 1
+  put uf_esp 0 sub u_vsp 1
+  if ne uf_peek UF_TK_IDENT
+    uf_fail_cur UF_ERR_SYNTAX
+    ret 0
+  end
+  u_fid = uf_take
+  u_fty = uf_type_of_tok u_fid
+  if and ne u_fty UF_T_UNKNOWN ne u_fty UF_T_VOID
+    if eq uf_var_find u_fid 0
+      uf_e_push_val uf_mk_cast u_fty u_lhs
+      ret 1
+    end
+  end
+  u_fi = uf_fn_find u_fid
+  if eq u_fi 0
+    uf_fail UF_ERR_SYNTAX ulong get uf_tline u_fid
+    ret 0
+  end
+  u_ar = ulong get uf_fnt_ar sub u_fi 1
+  if eq u_ar 0
+    uf_fail UF_ERR_SYNTAX ulong get uf_tline u_fid
+    ret 0
+  end
+  u_sv = get uf_carg_sp 0
+  if eq u_ar 1
+    if ge u_sv UF_MAX_ESTK
+      uf_fail_cur UF_ERR_DEPTH
+      ret 0
+    end
+    put uf_carg_buf u_sv uint u_lhs
+    put uf_carg_sp 0 add u_sv 1
+    uf_e_finish_call u_fid u_sv
+    if not uf_ok
+      ret 0
+    end
+    ret 1
+  end
+  u_psp = get uf_pipe_sp 0
+  if ge u_psp 16
+    uf_fail_cur UF_ERR_DEPTH
+    ret 0
+  end
+  put uf_pipe_lhs u_psp u_lhs
+  put uf_pipe_sp 0 add u_psp 1
+  uf_e_push_op UF_OP_PIPECALL u_fid sub u_ar 1 u_sv
+  ret 2
+end
+
+fn uf_di_type_str u_ty ulong to void
+  if eq u_ty UF_T_PTR
+    uf_os uf_s_ulong
+    ret
+  end
+  uf_emit_type u_ty
+end
+
+fn uf_emit_di_meta u_idx ulong to void
+  uf_os uf_s_note_di
+  uf_osrc get uf_di_lib_p u_idx get uf_di_lib_l u_idx
+  uf_osp
+  uf_osrc get uf_di_sym_p u_idx get uf_di_sym_l u_idx
+  uf_osp
+  uf_otok get uf_di_fn_tok u_idx
+  uf_osp
+  uf_di_type_str ulong get uf_di_ret u_idx
+  u_ac = ulong get uf_di_argc u_idx
+  u_p = ulong 0
+  while lt u_p u_ac bound 8
+    uf_osp
+    u_pt = ulong get uf_di_ptys add mul u_idx 8 u_p
+    if eq u_pt UF_T_PTR
+      uf_os uf_s_part
+      uf_emit_type ulong get uf_di_elem add mul u_idx 8 u_p
+    else
+      uf_emit_type u_pt
+    end
+    u_p = add u_p 1
+  end
+  uf_onl
+end
+
+fn uf_emit_di_params u_idx ulong to void
+  u_ac = ulong get uf_di_argc u_idx
+  u_p = ulong 0
+  while lt u_p u_ac bound 8
+    u_slot = add mul u_idx 8 u_p
+    u_pt = ulong get uf_di_ptys u_slot
+    uf_osp
+    uf_os uf_s_uv
+    uf_ou64 u_p
+    if eq u_pt UF_T_PTR
+      uf_os uf_s_edit
+      uf_emit_type ulong get uf_di_elem u_slot
+      uf_os uf_s_star_sp
+      if eq ulong get uf_di_has_len u_slot 1
+        u_p = add u_p 2
+        continue
+      end
+    else
+      uf_osp
+      uf_emit_type u_pt
+    end
+    u_p = add u_p 1
+  end
+end
+
+fn uf_emit_di_x86_stub u_idx ulong to void
+  uf_os uf_s_fn
+  uf_otok get uf_di_fn_tok u_idx
+  uf_emit_di_params u_idx
+  uf_os uf_s_to
+  u_rt = ulong get uf_di_ret u_idx
+  uf_emit_type u_rt
+  uf_onl
+  u_mag = add ulong 5714340254614835200 u_idx
+  uf_os uf_s_stub_ret_v
+  uf_ou64 u_mag
+  uf_onl
+  if eq u_rt UF_T_VOID
+    uf_os uf_s_stub_end_v
+  else
+    if eq u_rt UF_T_ULONG
+      uf_os uf_s_stub_ret_u
+      uf_ou64 0
+      uf_onl
+    else
+      if eq u_rt UF_T_LONG
+        uf_os uf_s_stub_ret_i
+        uf_ou64 0
+        uf_onl
+      else
+        if eq u_rt UF_T_INT
+          uf_os uf_s_stub_ret_i32
+          uf_ou64 0
+          uf_os uf_s_stub_end_32
+        else
+          if eq u_rt UF_T_UINT
+            uf_os uf_s_stub_ret_u32
+            uf_ou64 0
+            uf_os uf_s_stub_end_32
+          else
+            if eq u_rt UF_T_F64
+              uf_os uf_s_stub_ret_f64
+              uf_ou64 0
+              uf_onl
+            else
+              if eq u_rt UF_T_F32
+                uf_os uf_s_stub_ret_f32
+                uf_ou64 0
+                uf_os uf_s_stub_end_32
+              else
+                uf_os uf_s_stub_ret_b
+                uf_ou64 0
+                uf_os uf_s_stub_end_b
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  uf_os uf_s_end
+end
+
+fn uf_emit_di_decls to void
+  u_n = get uf_di_cnt 0
+  u_md = get uf_di_mode 0
+  u_i = ulong 0
+  while lt u_i u_n bound 64
+    if eq u_md 3
+      uf_emit_di_meta u_i
+    end
+    if eq u_md 2
+      uf_emit_di_x86_stub u_i
+    else
+      uf_os uf_s_extern_fn
+      uf_otok get uf_di_fn_tok u_i
+      uf_emit_di_params u_i
+      uf_os uf_s_to
+      uf_emit_type ulong get uf_di_ret u_i
+      uf_onl
+    end
+    u_i = add u_i 1
+  end
+end
+
+fn uf_emit_top_hdr to void
+  if gt get uf_di_cnt 0 0
+    u_md = get uf_di_mode 0
+    if eq u_md 1
+      uf_os uf_s_obj_hdr
+      put uf_st 2 UF_OUT_DLLIMPORT
+    else
+      if eq u_md 2
+        uf_os uf_s_x86_hdr
+        put uf_st 2 UF_OUT_DLLIMPORT
+      else
+        uf_os uf_s_om2
+        put uf_st 2 UF_OUT_OM2
+      end
+    end
+    uf_emit_di_decls
+    ret
+  end
+  uf_os uf_s_om2
+  put uf_st 2 UF_OUT_OM2
+end
+
+fn uf_di_parse_param_ty u_is_fs bool to ulong
+  u_tok = get uf_st 11
+  if eq uf_peek UF_TK_IDENT
+    if uf_in_tbl uf_ty_fs_ptr uf_tp u_tok uf_tl u_tok
+      uf_drop
+      ret UF_T_PTR
+    end
+  end
+  u_ty = uf_parse_type_span
+  if not uf_ok
+    ret UF_T_UNKNOWN
+  end
+  if eq u_ty UF_T_UNKNOWN
+    ret UF_T_UNKNOWN
+  end
+  if eq uf_peek UF_TK_STAR
+    uf_drop
+    ret add UF_T_PTR mul u_ty 32
+  end
+  if and eq uf_peek UF_TK_LBRACK eq uf_peek_at 1 UF_TK_RBRACK
+    uf_drop
+    uf_drop
+    ret add UF_T_PTR mul u_ty 32
+  end
+  ret u_ty
+end
+
+fn uf_di_parse_params u_is_fs bool u_record bool u_di ulong to ulong
+  u_pc = ulong 0
+  while and uf_ok ne uf_peek UF_TK_RPAREN bound 16
+    if ge u_pc 6
+      uf_fail_cur UF_ERR_UNSUP
+      ret 255
+    end
+    u_pty = uf_di_parse_param_ty u_is_fs
+    u_pety = UF_T_UCHAR
+    if gt u_pty UF_T_PTR
+      u_pety = shr u_pty 5
+      u_pty = UF_T_PTR
+    end
+    if or not uf_ok eq u_pty UF_T_UNKNOWN
+      uf_fail_cur UF_ERR_SYNTAX
+      ret 255
+    end
+    if eq uf_peek UF_TK_IDENT
+      uf_drop
+    end
+    if u_record
+      u_sl = add mul u_di 8 u_pc
+      put uf_di_ptys u_sl uchar u_pty
+      put uf_di_elem u_sl uchar u_pety
+      put uf_di_has_len u_sl uchar 0
+    end
+    u_pc = add u_pc 1
+    if eq uf_peek UF_TK_COMMA
+      uf_drop
+      continue
+    end
+    break
+  end
+  if ne uf_peek UF_TK_RPAREN
+    uf_fail_cur UF_ERR_UNCLOSED
+    ret 255
+  end
+  uf_drop
+  ret u_pc
+end
+
+fn uf_di_commit u_di ulong u_fnt ulong u_rty ulong u_pc ulong to void
+  u_k = ulong 0
+  while lt u_k u_pc bound 8
+    u_sl0 = add mul u_di 8 u_k
+    if eq ulong get uf_di_ptys u_sl0 UF_T_PTR
+      if lt add u_k 1 u_pc
+        u_nt2 = ulong get uf_di_ptys add u_sl0 1
+        if or eq u_nt2 UF_T_ULONG or eq u_nt2 UF_T_LONG or eq u_nt2 UF_T_UINT eq u_nt2 UF_T_INT
+          put uf_di_has_len u_sl0 uchar 1
+        end
+      end
+    end
+    u_k = add u_k 1
+  end
+  put uf_di_lib_p u_di get uf_di_tmp 0
+  put uf_di_lib_l u_di get uf_di_tmp 1
+  if gt get uf_di_tmp 3 0
+    put uf_di_sym_p u_di get uf_di_tmp 2
+    put uf_di_sym_l u_di get uf_di_tmp 3
+  else
+    put uf_di_sym_p u_di uf_tp u_fnt
+    put uf_di_sym_l u_di uf_tl u_fnt
+  end
+  put uf_di_fn_tok u_di u_fnt
+  put uf_di_ret u_di uchar u_rty
+  put uf_di_argc u_di uchar u_pc
+  put uf_di_cnt 0 add u_di 1
+  u_fi = uf_fn_add u_fnt u_rty u_pc
+  if ne u_fi 255
+    u_m = ulong 0
+    while lt u_m u_pc bound 6
+      put uf_fnt_pty add mul u_fi 6 u_m uchar get uf_di_ptys add mul u_di 8 u_m
+      u_m = add u_m 1
+    end
+  end
+end
+
+fn uf_di_parse_attr u_is_fs bool to bool
+  if ne uf_peek UF_TK_LBRACK
+    ret false
+  end
+  u_sav = get uf_st 11
+  uf_drop
+  if u_is_fs
+    if ne uf_peek UF_TK_LT
+      put uf_st 11 u_sav
+      ret false
+    end
+    uf_drop
+  end
+  if not uf_tok_eq get uf_st 11 uf_kw_DllImport
+    put uf_st 11 u_sav
+    ret false
+  end
+  uf_drop
+  if ne uf_peek UF_TK_LPAREN
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  if ne uf_peek UF_TK_STR
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  u_libt = uf_take
+  u_ll = ulong 0
+  if ge uf_tl u_libt 2
+    u_ll = sub uf_tl u_libt 2
+  end
+  if eq u_ll 0
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  put uf_di_tmp 0 add uf_tp u_libt 1
+  put uf_di_tmp 1 u_ll
+  put uf_di_tmp 2 0
+  put uf_di_tmp 3 0
+  while and uf_ok eq uf_peek UF_TK_COMMA bound 8
+    uf_drop
+    if uf_tok_eq get uf_st 11 uf_kw_EntryPoint
+      uf_drop
+      if ne uf_peek UF_TK_ASSIGN
+        uf_fail_cur UF_ERR_SYNTAX
+        ret false
+      end
+      uf_drop
+      if ne uf_peek UF_TK_STR
+        uf_fail_cur UF_ERR_SYNTAX
+        ret false
+      end
+      u_ept = uf_take
+      if ge uf_tl u_ept 2
+        put uf_di_tmp 2 add uf_tp u_ept 1
+        put uf_di_tmp 3 sub uf_tl u_ept 2
+      end
+    else
+      while and uf_ok and ne uf_peek UF_TK_COMMA ne uf_peek UF_TK_RPAREN bound 32
+        uf_drop
+      end
+    end
+  end
+  if ne uf_peek UF_TK_RPAREN
+    uf_fail_cur UF_ERR_UNCLOSED
+    ret false
+  end
+  uf_drop
+  if u_is_fs
+    if ne uf_peek UF_TK_GT
+      uf_fail_cur UF_ERR_UNCLOSED
+      ret false
+    end
+    uf_drop
+  end
+  if ne uf_peek UF_TK_RBRACK
+    uf_fail_cur UF_ERR_UNCLOSED
+    ret false
+  end
+  uf_drop
+  ret true
+end
+
+fn uf_di_parse_attr_and_extern u_is_fs bool u_record bool to bool
+  if not uf_di_parse_attr u_is_fs
+    ret false
+  end
+  uf_skip_nl
+  while and uf_ok eq uf_peek UF_TK_IDENT bound 8
+    u_qt = get uf_st 11
+    u_isq = or uf_tok_eq u_qt uf_kw_public or uf_tok_eq u_qt uf_kw_private or uf_tok_eq u_qt uf_kw_internal or uf_tok_eq u_qt uf_kw_protected uf_tok_eq u_qt uf_kw_static
+    if u_isq
+      uf_drop
+    else
+      break
+    end
+  end
+  if not uf_tok_eq get uf_st 11 uf_kw_extern
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  u_rty = uf_parse_type_span
+  if or not uf_ok eq u_rty UF_T_UNKNOWN
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  if ne uf_peek UF_TK_IDENT
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  u_fnt = uf_take
+  if ne uf_peek UF_TK_LPAREN
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  u_di = get uf_di_cnt 0
+  if and u_record ge u_di 64
+    uf_fail_cur UF_ERR_CAP
+    ret false
+  end
+  u_pc = uf_di_parse_params u_is_fs u_record u_di
+  if eq u_pc 255
+    ret false
+  end
+  if eq uf_peek UF_TK_SEMI
+    uf_drop
+  end
+  if u_record
+    uf_di_commit u_di u_fnt u_rty u_pc
+  end
+  ret true
+end
+
+fn uf_parse_buf_put u_sl ulong to void
+  uf_drop
+  u_idx = uf_parse_expr
+  if not uf_ok
+    ret
+  end
+  if ne uf_peek UF_TK_RBRACK
+    uf_fail_cur UF_ERR_UNCLOSED
+    ret
+  end
+  uf_drop
+  u_ak = uf_peek
+  if and ne u_ak UF_TK_ASSIGN ne u_ak UF_TK_LARROW
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  u_val = uf_parse_expr
+  if not uf_ok
+    ret
+  end
+  u_ety = ulong get uf_var_bety u_sl
+  if uf_value_needs_cast u_ety uf_node_ty u_val
+    u_val = uf_mk_cast u_ety u_val
+  end
+  uf_hoist_casts u_idx
+  if not uf_ok
+    ret
+  end
+  uf_hoist_casts u_val
+  if not uf_ok
+    ret
+  end
+  uf_os uf_s_put
+  uf_var_emit_slot u_sl
+  uf_osp
+  if ne uf_node_ty u_idx UF_T_ULONG
+    uf_os uf_s_ulong
+    uf_osp
+  end
+  uf_emit_expr u_idx
+  uf_osp
+  uf_emit_expr u_val
+  uf_onl
+  uf_end_simple_stmt
+end
+
+fn uf_emit_arr_new u_sl ulong u_ety ulong u_cnt ulong to void
+  put uf_var_bety u_sl uchar u_ety
+  put uf_var_blen u_sl u_cnt
+  uf_var_emit_slot u_sl
+  uf_os uf_s_new_sp
+  uf_emit_type u_ety
+  uf_osp
+  uf_ou64 u_cnt
+  if eq u_ety UF_T_F32
+    uf_os uf_s_fz32_nl
+  else
+    if eq u_ety UF_T_F64
+      uf_os uf_s_fz64_nl
+    else
+      uf_os uf_s_z_nl
+    end
+  end
+end
+
+fn uf_parse_cs_arr_decl u_ety ulong to void
+  uf_drop
+  uf_drop
+  if ne uf_peek UF_TK_IDENT
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  u_v = uf_take
+  if or uf_is_banned_tok u_v uf_is_om_reserved u_v
+    uf_fail UF_ERR_UNSUP ulong get uf_tline u_v
+    ret
+  end
+  if ne uf_peek UF_TK_ASSIGN
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  if not or uf_tok_eq get uf_st 11 uf_kw_new uf_tok_eq get uf_st 11 uf_kw_stackalloc
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  u_ety2 = uf_parse_type_span
+  if or not uf_ok ne u_ety2 u_ety
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  if ne uf_peek UF_TK_LBRACK
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  if ne uf_peek UF_TK_NUM
+    uf_fail_cur UF_ERR_UNSUP
+    ret
+  end
+  u_nt = uf_take
+  u_cnt = uf_num_tok_val u_nt
+  if or eq u_cnt 0 gt u_cnt 65536
+    uf_fail_cur UF_ERR_UNSUP
+    ret
+  end
+  if ne uf_peek UF_TK_RBRACK
+    uf_fail_cur UF_ERR_UNCLOSED
+    ret
+  end
+  uf_drop
+  u_sl = uf_var_decl u_v UF_T_PTR 1 true
+  if eq u_sl 255
+    ret
+  end
+  uf_emit_arr_new u_sl u_ety u_cnt
+  uf_end_simple_stmt
+end
+
+fn uf_parse_cs_attr_extern to void
+  if uf_di_parse_attr_and_extern false false
+    ret
+  end
+  if uf_ok
+    uf_fail_cur UF_ERR_UNSUP
+  end
+end
+
+fn uf_cs_try_top_decl to bool
+  u_t = get uf_st 11
+  if uf_tok_eq u_t uf_kw_using
+    uf_drop
+    while and uf_ok ne uf_peek UF_TK_SEMI bound 64
+      if eq uf_peek UF_TK_EOF
+        uf_fail_cur UF_ERR_SYNTAX
+        ret false
+      end
+      uf_drop
+    end
+    if eq uf_peek UF_TK_SEMI
+      uf_drop
+    end
+    ret true
+  end
+  if uf_tok_eq u_t uf_kw_namespace
+    uf_drop
+    while and uf_ok and ne uf_peek UF_TK_LBRACE ne uf_peek UF_TK_SEMI bound 64
+      if eq uf_peek UF_TK_EOF
+        uf_fail_cur UF_ERR_SYNTAX
+        ret false
+      end
+      uf_drop
+    end
+    if eq uf_peek UF_TK_SEMI
+      uf_drop
+      ret true
+    end
+    if eq uf_peek UF_TK_LBRACE
+      uf_drop
+      put uf_cs_wrap_dep 0 add get uf_cs_wrap_dep 0 1
+      ret true
+    end
+    ret false
+  end
+  u_sav = get uf_st 11
+  while and uf_ok eq uf_peek UF_TK_IDENT bound 8
+    u_q = get uf_st 11
+    if or uf_tok_eq u_q uf_kw_public or uf_tok_eq u_q uf_kw_private or uf_tok_eq u_q uf_kw_internal or uf_tok_eq u_q uf_kw_static or uf_tok_eq u_q uf_kw_sealed uf_tok_eq u_q uf_kw_partial
+      uf_drop
+    else
+      break
+    end
+  end
+  if or uf_tok_eq get uf_st 11 uf_kw_class uf_tok_eq get uf_st 11 uf_kw_struct
+    uf_drop
+    if ne uf_peek UF_TK_IDENT
+      uf_fail_cur UF_ERR_SYNTAX
+      ret false
+    end
+    uf_drop
+    uf_skip_nl
+    if ne uf_peek UF_TK_LBRACE
+      uf_fail_cur UF_ERR_SYNTAX
+      ret false
+    end
+    uf_drop
+    put uf_cs_wrap_dep 0 add get uf_cs_wrap_dep 0 1
+    ret true
+  end
+  put uf_st 11 u_sav
+  ret false
+end
+
+fn uf_prescan_cs_fns to void
+  u_sav = get uf_st 11
+  u_n = get uf_st 10
+  u_dep = ulong 0
+  u_i = ulong 0
+  while and lt u_i u_n uf_ok bound 999999
+    u_k = uf_tk u_i
+    if eq u_k UF_TK_LBRACK
+      put uf_st 11 u_i
+      if uf_di_parse_attr_and_extern false true
+        u_i = get uf_st 11
+        continue
+      end
+      put uf_st 0 0
+      put uf_err_dlen 0 0
+      put uf_st 11 u_sav
+    end
+    if eq u_k UF_TK_LBRACE
+      u_dep = add u_dep 1
+      u_i = add u_i 1
+      continue
+    end
+    if eq u_k UF_TK_RBRACE
+      if gt u_dep 0
+        u_dep = sub u_dep 1
+      end
+      u_i = add u_i 1
+      continue
+    end
+    if and eq u_k UF_TK_IDENT le u_dep 2
+      if or uf_tok_eq u_i uf_kw_using or uf_tok_eq u_i uf_kw_namespace or uf_tok_eq u_i uf_kw_class uf_tok_eq u_i uf_kw_struct
+        u_i = add u_i 1
+        continue
+      end
+      if or uf_tok_eq u_i uf_kw_public or uf_tok_eq u_i uf_kw_private or uf_tok_eq u_i uf_kw_internal or uf_tok_eq u_i uf_kw_static uf_tok_eq u_i uf_kw_protected
+        u_i = add u_i 1
+        continue
+      end
+      u_i = uf_prescan_c_at u_i u_n
+    end
+    u_i = add u_i 1
+  end
+  put uf_st 11 u_sav
+end
+
+fn uf_cs_parse_case_lit u_ty ulong to ulong
+  u_neg = false
+  if eq uf_peek UF_TK_MINUS
+    u_neg = true
+    uf_drop
+  end
+  if eq uf_peek UF_TK_NUM
+    u_t = uf_take
+    u_nn = uf_mk_node UF_N_NUM u_t 0 0
+    if u_neg
+      u_un = uf_mk_node UF_N_UNOP UF_OP_NEG u_nn 0
+      uf_set_nty u_un u_ty
+      ret u_un
+    end
+    ret u_nn
+  end
+  if eq uf_peek UF_TK_IDENT
+    if uf_tok_ls_eq get uf_st 11 UF_LS_TRUE_KW
+      uf_drop
+      u_b1 = uf_mk_node UF_N_BOOL 1 0 0
+      uf_set_nty u_b1 UF_T_BOOL
+      ret u_b1
+    end
+    if uf_tok_ls_eq get uf_st 11 UF_LS_FALSE_KW
+      uf_drop
+      u_b0 = uf_mk_node UF_N_BOOL 0 0 0
+      uf_set_nty u_b0 UF_T_BOOL
+      ret u_b0
+    end
+  end
+  uf_fail_cur UF_ERR_SYNTAX
+  ret 0
+end
+
+fn uf_cs_emit_switch_cond u_tid ulong u_cnt ulong u_cs view ulong 4 to void
+  if gt u_cnt 1
+    u_j = ulong 1
+    while lt u_j u_cnt bound 4
+      uf_os uf_s_or_sp
+      u_j = add u_j 1
+    end
+  end
+  u_i = ulong 0
+  while lt u_i u_cnt bound 4
+    if gt u_i 0
+      uf_osp
+    end
+    uf_os uf_s_eq_sp
+    uf_os uf_s_ur
+    uf_ou64 u_tid
+    uf_osp
+    uf_emit_expr get u_cs u_i
+    u_i = add u_i 1
+  end
+end
+
+fn uf_cs_open_switch to void
+  if ne uf_peek UF_TK_LPAREN
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  u_scr = uf_parse_expr
+  if not uf_ok
+    ret
+  end
+  if ne uf_peek UF_TK_RPAREN
+    uf_fail_cur UF_ERR_UNCLOSED
+    ret
+  end
+  uf_drop
+  uf_skip_nl
+  if ne uf_peek UF_TK_LBRACE
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  u_sty = uf_node_ty u_scr
+  if eq u_sty UF_T_UNKNOWN
+    u_sty = UF_T_INT
+  end
+  u_tid = uf_alloc_tmp uf_s_ur
+  uf_emit_tmp_assign false u_tid u_sty u_scr
+  uf_scope_enter
+  u_ns = get uf_blk_sp 0
+  if not uf_blk_push UF_BLK_SWITCH u_tid 0 u_sty
+    ret
+  end
+  put uf_blk_elif u_ns uchar 0
+  put uf_blk_allterm u_ns uchar 2
+  put uf_blk_nonempty u_ns uchar 0
+end
+
+fn uf_cs_step_switch u_top ulong to bool
+  u_cs = new ulong 4 0
+  if ne uf_peek UF_TK_IDENT
+    ret false
+  end
+  u_cur = get uf_st 11
+  if uf_tok_eq u_cur uf_kw_break
+    uf_drop
+    if eq uf_peek UF_TK_SEMI
+      uf_drop
+    end
+    ret true
+  end
+  if and not uf_tok_eq u_cur uf_kw_case not uf_tok_eq u_cur uf_kw_default
+    ret false
+  end
+  u_arms = ulong get uf_blk_elif u_top
+  u_sty = ulong get uf_blk_snode u_top
+  u_tid = ulong get uf_blk_var u_top
+  if or gt u_arms 0 ne ulong get uf_blk_nonempty u_top 0
+    u_tm = ulong get uf_blk_term u_top
+    if lt u_tm ulong get uf_blk_allterm u_top
+      put uf_blk_allterm u_top uchar u_tm
+    end
+    put uf_blk_term u_top uchar 0
+    uf_scope_leave
+  end
+  u_is_def = false
+  u_cc = ulong 0
+  while uf_ok bound 8
+    uf_skip_nl
+    if uf_tok_eq get uf_st 11 uf_kw_case
+      uf_drop
+      u_lit = uf_cs_parse_case_lit u_sty
+      if not uf_ok
+        ret true
+      end
+      if ne uf_peek UF_TK_COLON
+        uf_fail_cur UF_ERR_SYNTAX
+        ret true
+      end
+      uf_drop
+      if ge u_cc 4
+        uf_fail_cur UF_ERR_UNSUP
+        ret true
+      end
+      put u_cs u_cc u_lit
+      u_cc = add u_cc 1
+      continue
+    end
+    if uf_tok_eq get uf_st 11 uf_kw_default
+      uf_drop
+      if ne uf_peek UF_TK_COLON
+        uf_fail_cur UF_ERR_SYNTAX
+        ret true
+      end
+      uf_drop
+      u_is_def = true
+      put uf_blk_nonempty u_top uchar 2
+      break
+    end
+    break
+  end
+  if gt u_arms 0
+    uf_os uf_s_else
+  end
+  if not u_is_def
+    uf_os uf_s_if
+    uf_cs_emit_switch_cond u_tid u_cc view u_cs
+    uf_onl
+    put uf_blk_elif u_top uchar add u_arms 1
+    if eq ulong get uf_blk_nonempty u_top 0
+      put uf_blk_nonempty u_top uchar 1
+    end
+  end
+  uf_scope_enter
+  ret true
+end
+
+fn uf_cs_close_switch u_top ulong to void
+  u_arms = ulong get uf_blk_elif u_top
+  u_ne = ulong get uf_blk_nonempty u_top
+  u_tm = ulong get uf_blk_term u_top
+  u_at = ulong get uf_blk_allterm u_top
+  if ne u_ne 0
+    if lt u_tm u_at
+      u_at = u_tm
+    end
+    uf_scope_leave
+  end
+  uf_scope_leave
+  u_e = ulong 0
+  while lt u_e u_arms bound 128
+    uf_os uf_s_end
+    u_e = add u_e 1
+  end
+  if and eq u_ne 2 eq u_at 2
+    if gt u_top 0
+      u_pr = sub u_top 1
+      if eq ulong get uf_blk_term u_pr 0
+        put uf_blk_term u_pr uchar 2
+      end
+    end
+  end
+end
+
+note ---- F# Prescanner & Iterative Body Parser (Zero Call Cycles) ---------------------------
+
+fn uf_fs_prescan_paren u_j ulong u_n ulong u_ptys edit ulong 6 to ulong
+  u_j = add u_j 1
+  if and lt u_j u_n eq uf_tk u_j UF_TK_RPAREN
+    ret add u_j 1
+  end
+  u_g0 = get uf_di_tmp 0
+  u_gc = ulong 0
+  while and lt u_j u_n ne uf_tk u_j UF_TK_RPAREN bound 32
+    if eq uf_tk u_j UF_TK_IDENT
+      if and lt add u_j 2 u_n and eq uf_tk add u_j 1 UF_TK_COLON uf_tok_eq add u_j 2 uf_kw_string
+        while and lt u_j u_n ne uf_tk u_j UF_TK_RPAREN bound 16
+          u_j = add u_j 1
+        end
+        u_gc = ulong 0
+        break
+      end
+      u_gc = add u_gc 1
+      u_j = add u_j 1
+      if and lt u_j u_n eq uf_tk u_j UF_TK_COLON
+        u_j = add u_j 1
+        u_pt = UF_T_ULONG
+        if lt u_j u_n
+          u_pt = uf_fs_type_of_tok uf_tp u_j uf_tl u_j
+          if eq u_pt UF_T_UNKNOWN
+            u_pt = UF_T_ULONG
+          end
+          u_j = add u_j 1
+        end
+        u_m = ulong 0
+        while lt u_m u_gc bound 6
+          if lt add u_g0 u_m 6
+            put u_ptys add u_g0 u_m u_pt
+          end
+          u_m = add u_m 1
+        end
+        u_g0 = add u_g0 u_gc
+        put uf_di_tmp 0 u_g0
+        u_gc = ulong 0
+      end
+      if and lt u_j u_n eq uf_tk u_j UF_TK_COMMA
+        u_j = add u_j 1
+      end
+    else
+      u_j = add u_j 1
+    end
+  end
+  put uf_di_tmp 0 add get uf_di_tmp 0 u_gc
+  if and lt u_j u_n eq uf_tk u_j UF_TK_RPAREN
+    u_j = add u_j 1
+  end
+  ret u_j
+end
+
+fn uf_fs_prescan_let u_i ulong u_n ulong to ulong
+  u_ptys = new ulong 6 1
+  u_j = add u_i 1
+  if and lt u_j u_n uf_tok_eq u_j uf_kw_rec
+    u_j = add u_j 1
+  end
+  if or ge u_j u_n ne uf_tk u_j UF_TK_IDENT
+    ret u_i
+  end
+  u_fnt = u_j
+  u_j = add u_j 1
+  put uf_di_tmp 0 0
+  while and lt u_j u_n and ne uf_tk u_j UF_TK_ASSIGN and ne uf_tk u_j UF_TK_COLON and ne uf_tk u_j UF_TK_NL ne uf_tk u_j UF_TK_EOF bound 64
+    if eq uf_tk u_j UF_TK_LPAREN
+      u_j = uf_fs_prescan_paren u_j u_n edit u_ptys
+      continue
+    end
+    if eq uf_tk u_j UF_TK_IDENT
+      put uf_di_tmp 0 add get uf_di_tmp 0 1
+      u_j = add u_j 1
+      continue
+    end
+    break
+  end
+  u_ar = get uf_di_tmp 0
+  u_rty = UF_T_ULONG
+  if uf_tok_eq u_fnt uf_s_main
+    u_rty = UF_T_INT
+  end
+  if and lt u_j u_n eq uf_tk u_j UF_TK_COLON
+    u_j = add u_j 1
+    if lt u_j u_n
+      u_rt2 = uf_fs_type_of_tok uf_tp u_j uf_tl u_j
+      if ne u_rt2 UF_T_UNKNOWN
+        u_rty = u_rt2
+      end
+      u_j = add u_j 1
+    end
+  end
+  u_fi = uf_fn_add u_fnt u_rty u_ar
+  if ne u_fi 255
+    u_k = ulong 0
+    while and lt u_k u_ar lt u_k 6 bound 6
+      put uf_fnt_pty add mul u_fi 6 u_k uchar get u_ptys u_k
+      u_k = add u_k 1
+    end
+  end
+  ret u_j
+end
+
+fn uf_prescan_fs_fns to void
+  u_sav = get uf_st 11
+  u_n = get uf_st 10
+  u_dep = ulong 0
+  u_i = ulong 0
+  while and lt u_i u_n uf_ok bound 999999
+    u_k = uf_tk u_i
+    if eq u_k UF_TK_INDENT
+      u_dep = add u_dep 1
+      u_i = add u_i 1
+      continue
+    end
+    if eq u_k UF_TK_DEDENT
+      if gt u_dep 0
+        u_dep = sub u_dep 1
+      end
+      u_i = add u_i 1
+      continue
+    end
+    if eq u_dep 0
+      if eq u_k UF_TK_LBRACK
+        put uf_st 11 u_i
+        if uf_di_parse_attr_and_extern true true
+          u_i = get uf_st 11
+          continue
+        end
+        put uf_st 0 0
+        put uf_err_dlen 0 0
+        put uf_st 11 u_sav
+      end
+      if and eq u_k UF_TK_IDENT uf_tok_eq u_i uf_kw_let
+        u_i = uf_fs_prescan_let u_i u_n
+        continue
+      end
+    end
+    u_i = add u_i 1
+  end
+  put uf_st 11 u_sav
+end
+
+fn uf_fs_parse_paren_params u_is_main bool to ulong
+  uf_drop
+  if eq uf_peek UF_TK_RPAREN
+    uf_drop
+    ret 0
+  end
+  if and u_is_main and eq uf_peek UF_TK_IDENT and eq uf_peek_at 1 UF_TK_COLON uf_tok_eq add get uf_st 11 2 uf_kw_string
+    while and uf_ok and ne uf_peek UF_TK_RPAREN ne uf_peek UF_TK_EOF bound 16
+      uf_drop
+    end
+    if eq uf_peek UF_TK_RPAREN
+      uf_drop
+    end
+    ret 0
+  end
+  u_cnt = ulong 0
+  u_g0 = get uf_st 14
+  u_gc = ulong 0
+  while and uf_ok ne uf_peek UF_TK_RPAREN bound 16
+    if ne uf_peek UF_TK_IDENT
+      uf_fail_cur UF_ERR_SYNTAX
+      ret 0
+    end
+    u_pt = uf_take
+    if or uf_is_banned_tok u_pt uf_is_om_reserved u_pt
+      uf_fail UF_ERR_UNSUP ulong get uf_tline u_pt
+      ret 0
+    end
+    if eq uf_var_decl u_pt UF_T_ULONG 0 true 255
+      ret 0
+    end
+    u_gc = add u_gc 1
+    if eq uf_peek UF_TK_COLON
+      uf_drop
+      u_ty = uf_parse_type_span
+      if or not uf_ok eq u_ty UF_T_UNKNOWN
+        uf_fail_cur UF_ERR_SYNTAX
+        ret 0
+      end
+      u_m = ulong 0
+      while lt u_m u_gc bound 8
+        put uf_var_ty add u_g0 u_m uchar u_ty
+        uf_osp
+        uf_var_emit_slot add u_g0 u_m
+        uf_osp
+        uf_emit_type u_ty
+        u_m = add u_m 1
+      end
+      u_cnt = add u_cnt u_gc
+      u_g0 = get uf_st 14
+      u_gc = ulong 0
+    end
+    if eq uf_peek UF_TK_COMMA
+      uf_drop
+    end
+  end
+  u_m2 = ulong 0
+  while lt u_m2 u_gc bound 8
+    uf_osp
+    uf_var_emit_slot add u_g0 u_m2
+    uf_osp
+    uf_emit_type UF_T_ULONG
+    u_m2 = add u_m2 1
+  end
+  u_cnt = add u_cnt u_gc
+  if ne uf_peek UF_TK_RPAREN
+    uf_fail_cur UF_ERR_UNCLOSED
+    ret 0
+  end
+  uf_drop
+  ret u_cnt
+end
+
+fn uf_fs_parse_params u_is_main bool to ulong
+  u_pc = ulong 0
+  while and uf_ok and ne uf_peek UF_TK_ASSIGN and ne uf_peek UF_TK_COLON ne uf_peek UF_TK_NL bound 16
+    if eq uf_peek UF_TK_LPAREN
+      u_pc = add u_pc uf_fs_parse_paren_params u_is_main
+      continue
+    end
+    if eq uf_peek UF_TK_IDENT
+      u_pt2 = uf_take
+      if or uf_is_banned_tok u_pt2 uf_is_om_reserved u_pt2
+        uf_fail UF_ERR_UNSUP ulong get uf_tline u_pt2
+        ret 0
+      end
+      u_psl2 = uf_var_decl u_pt2 UF_T_ULONG 0 true
+      if eq u_psl2 255
+        ret 0
+      end
+      uf_osp
+      uf_var_emit_slot u_psl2
+      uf_osp
+      uf_emit_type UF_T_ULONG
+      u_pc = add u_pc 1
+      continue
+    end
+    break
+  end
+  if gt u_pc 6
+    uf_fail_cur UF_ERR_UNSUP
+    ret 0
+  end
+  ret u_pc
+end
+
+fn uf_fs_try_arr_create u_v ulong u_ismut ulong to bool
+  if not uf_tok_eq get uf_st 11 uf_kw_Array
+    ret false
+  end
+  if ne uf_peek_at 1 UF_TK_DOT
+    ret false
+  end
+  if not uf_tok_eq add get uf_st 11 2 uf_kw_zeroCreate
+    ret false
+  end
+  uf_drop
+  uf_drop
+  uf_drop
+  u_ety = UF_T_UCHAR
+  if eq uf_peek UF_TK_LT
+    uf_drop
+    u_ety = uf_parse_type_span
+    if or not uf_ok eq u_ety UF_T_UNKNOWN
+      uf_fail_cur UF_ERR_SYNTAX
+      ret false
+    end
+    if ne uf_peek UF_TK_GT
+      uf_fail_cur UF_ERR_UNCLOSED
+      ret false
+    end
+    uf_drop
+  end
+  u_cnt = ulong 0
+  if eq uf_peek UF_TK_LPAREN
+    uf_drop
+    if ne uf_peek UF_TK_NUM
+      uf_fail_cur UF_ERR_UNSUP
+      ret false
+    end
+    u_cnt = uf_num_tok_val uf_take
+    if ne uf_peek UF_TK_RPAREN
+      uf_fail_cur UF_ERR_UNCLOSED
+      ret false
+    end
+    uf_drop
+  else
+    if ne uf_peek UF_TK_NUM
+      uf_fail_cur UF_ERR_UNSUP
+      ret false
+    end
+    u_cnt = uf_num_tok_val uf_take
+  end
+  if or eq u_cnt 0 gt u_cnt 65536
+    uf_fail_cur UF_ERR_UNSUP
+    ret false
+  end
+  u_sl = uf_var_decl u_v UF_T_PTR 1 true
+  if eq u_sl 255
+    ret false
+  end
+  uf_emit_arr_new u_sl u_ety u_cnt
+  ret true
+end
+
+fn uf_fs_emit_target u_top ulong u_e ulong to void
+  u_tm = ulong get uf_fb_tm u_top
+  if eq u_tm 1
+    uf_emit_ret u_e
+    ret
+  end
+  if eq u_tm 2
+    uf_emit_assign_slot ulong get uf_fb_tsl u_top ulong get uf_fb_tty u_top u_e
+    ret
+  end
+  if eq ulong get uf_nkind u_e UF_N_CALL
+    if eq uf_node_ty u_e UF_T_VOID
+      uf_hoist_casts u_e
+      if not uf_ok
+        ret
+      end
+      uf_emit_expr u_e
+      uf_onl
+      ret
+    end
+  end
+  uf_fail_cur UF_ERR_SYNTAX
+end
+
+fn uf_fb_push u_k ulong u_tm ulong u_tsl ulong u_tty ulong u_a ulong u_b ulong to bool
+  u_sp = get uf_fb_sp 0
+  if ge u_sp 64
+    uf_fail_cur UF_ERR_DEPTH
+    ret false
+  end
+  uf_skip_nl
+  u_ind = ulong 0
+  if eq uf_peek UF_TK_INDENT
+    u_ind = ulong 1
+    uf_drop
+  end
+  put uf_fb_k u_sp uchar u_k
+  put uf_fb_ind u_sp uchar u_ind
+  put uf_fb_tm u_sp uchar u_tm
+  put uf_fb_tsl u_sp uchar u_tsl
+  put uf_fb_tty u_sp uchar u_tty
+  put uf_fb_a u_sp u_a
+  put uf_fb_b u_sp u_b
+  put uf_fb_sp 0 add u_sp 1
+  if ne u_k UF_FB_MATCH
+    uf_scope_enter
+  end
+  ret true
+end
+
+fn uf_fs_open_if u_tm ulong u_tsl ulong u_tty ulong u_el ulong to bool
+  u_c = uf_parse_expr
+  if not uf_ok
+    ret false
+  end
+  uf_skip_nl
+  if not uf_tok_eq get uf_st 11 uf_kw_then
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  uf_hoist_casts u_c
+  if not uf_ok
+    ret false
+  end
+  uf_os uf_s_if
+  uf_emit_bool_expr u_c
+  uf_onl
+  ret uf_fb_push UF_FB_IF u_tm u_tsl u_tty u_el 0
+end
+
+fn uf_fs_open_match u_tm ulong u_tsl ulong u_tty ulong to bool
+  u_scr = uf_parse_expr
+  if not uf_ok
+    ret false
+  end
+  uf_skip_nl
+  if not uf_tok_eq get uf_st 11 uf_kw_with
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  u_sty = uf_node_ty u_scr
+  if eq u_sty UF_T_UNKNOWN
+    u_sty = UF_T_INT
+  end
+  u_tid = uf_alloc_tmp uf_s_ur
+  uf_emit_tmp_assign false u_tid u_sty u_scr
+  ret uf_fb_push UF_FB_MATCH u_tm u_tsl u_tty u_tid u_sty
+end
+
+fn uf_fs_open_while to bool
+  u_c = uf_parse_expr
+  if not uf_ok
+    ret false
+  end
+  uf_skip_nl
+  if not uf_tok_eq get uf_st 11 uf_kw_do
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  uf_hoist_casts u_c
+  if not uf_ok
+    ret false
+  end
+  uf_os uf_s_while
+  uf_emit_bool_expr u_c
+  uf_os uf_s_bound
+  ret uf_fb_push UF_FB_WHILE 0 0 0 0 0
+end
+
+fn uf_fs_open_for to bool
+  if ne uf_peek UF_TK_IDENT
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  u_v = uf_take
+  if or uf_is_banned_tok u_v uf_is_om_reserved u_v
+    uf_fail UF_ERR_UNSUP ulong get uf_tline u_v
+    ret false
+  end
+  u_is_in = false
+  if uf_tok_eq get uf_st 11 uf_kw_in
+    u_is_in = true
+    uf_drop
+  else
+    if ne uf_peek UF_TK_ASSIGN
+      uf_fail_cur UF_ERR_SYNTAX
+      ret false
+    end
+    uf_drop
+  end
+  u_st = uf_parse_expr
+  if not uf_ok
+    ret false
+  end
+  u_down = ulong 0
+  if u_is_in
+    if ne uf_peek UF_TK_DOTDOT
+      uf_fail_cur UF_ERR_SYNTAX
+      ret false
+    end
+    uf_drop
+  else
+    if uf_tok_eq get uf_st 11 uf_kw_to
+      uf_drop
+    else
+      if uf_tok_eq get uf_st 11 uf_kw_downto
+        u_down = ulong 1
+        uf_drop
+      else
+        uf_fail_cur UF_ERR_SYNTAX
+        ret false
+      end
+    end
+  end
+  u_en = uf_parse_expr
+  if not uf_ok
+    ret false
+  end
+  uf_skip_nl
+  if not uf_tok_eq get uf_st 11 uf_kw_do
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  u_lty = uf_node_ty u_st
+  if eq u_lty UF_T_UNKNOWN
+    u_lty = uf_node_ty u_en
+  end
+  if eq u_lty UF_T_UNKNOWN
+    u_lty = UF_T_INT
+  end
+  u_sl = uf_var_decl u_v u_lty 1 true
+  if eq u_sl 255
+    ret false
+  end
+  uf_emit_assign_slot u_sl u_lty u_st
+  u_eid = uf_alloc_tmp uf_s_ur
+  uf_emit_tmp_assign false u_eid u_lty u_en
+  uf_os uf_s_while
+  if ne u_down 0
+    uf_os uf_s_ge_sp
+  else
+    uf_os uf_s_le_sp
+  end
+  uf_var_emit_slot u_sl
+  uf_osp
+  uf_os uf_s_ur
+  uf_ou64 u_eid
+  uf_os uf_s_bound
+  ret uf_fb_push UF_FB_FOR 0 0 0 u_sl u_down
+end
+
+fn uf_fs_open_match_arm u_mtop ulong to void
+  u_cs = new ulong 4 0
+  u_sty = and get uf_fb_b u_mtop 255
+  u_opens = shr get uf_fb_b u_mtop 8
+  u_kind = ulong 0
+  u_btok = ulong 0
+  u_cc = ulong 0
+  if and eq uf_peek UF_TK_IDENT uf_tok_eq get uf_st 11 uf_kw_under
+    uf_drop
+    u_kind = ulong 1
+  else
+    if and eq uf_peek UF_TK_IDENT and not uf_tok_ls_eq get uf_st 11 UF_LS_TRUE_KW not uf_tok_ls_eq get uf_st 11 UF_LS_FALSE_KW
+      u_btok = uf_take
+      u_kind = ulong 2
+    else
+      while uf_ok bound 4
+        u_lit = uf_cs_parse_case_lit u_sty
+        if not uf_ok
+          ret
+        end
+        put u_cs u_cc u_lit
+        u_cc = add u_cc 1
+        if eq uf_peek UF_TK_PIPE
+          uf_drop
+          continue
+        end
+        break
+      end
+    end
+  end
+  uf_scope_enter
+  u_bsl = ulong 255
+  if eq u_kind 2
+    u_bsl = uf_var_decl u_btok u_sty 0 true
+    if eq u_bsl 255
+      uf_scope_leave
+      ret
+    end
+  end
+  u_grd = ulong 0
+  if uf_tok_eq get uf_st 11 uf_kw_when
+    uf_drop
+    u_grd = add uf_parse_expr 1
+    if not uf_ok
+      uf_scope_leave
+      ret
+    end
+  end
+  if ne uf_peek UF_TK_ARROW
+    uf_fail_cur UF_ERR_SYNTAX
+    uf_scope_leave
+    ret
+  end
+  uf_drop
+  if gt u_opens 0
+    uf_os uf_s_else
+  end
+  u_fk = UF_FB_MARM
+  if eq u_kind 1
+    if ne u_grd 0
+      uf_hoist_casts sub u_grd 1
+      uf_os uf_s_if
+      uf_emit_bool_expr sub u_grd 1
+      uf_onl
+      u_opens = add u_opens 1
+    end
+  else
+    if eq u_kind 2
+      uf_var_emit_slot u_bsl
+      uf_os uf_s_eq_sp2
+      uf_os uf_s_ur
+      uf_ou64 get uf_fb_a u_mtop
+      uf_onl
+      if ne u_grd 0
+        uf_hoist_casts sub u_grd 1
+        uf_os uf_s_if
+        uf_emit_bool_expr sub u_grd 1
+        uf_onl
+        u_opens = add u_opens 1
+      end
+    else
+      uf_os uf_s_if
+      uf_cs_emit_switch_cond get uf_fb_a u_mtop u_cc view u_cs
+      uf_onl
+      u_opens = add u_opens 1
+      if ne u_grd 0
+        uf_hoist_casts sub u_grd 1
+        uf_os uf_s_if
+        uf_emit_bool_expr sub u_grd 1
+        uf_onl
+        u_fk = UF_FB_MWG
+      end
+    end
+  end
+  put uf_fb_b u_mtop or u_sty shl u_opens 8
+  u_okp = uf_fb_push u_fk ulong get uf_fb_tm u_mtop ulong get uf_fb_tsl u_mtop ulong get uf_fb_tty u_mtop 0 0
+end
+
+fn uf_fs_parse_let_stmt to bool
+  u_ismut = ulong 0
+  if uf_tok_eq get uf_st 11 uf_kw_mutable
+    u_ismut = ulong 1
+    uf_drop
+  end
+  if ne uf_peek UF_TK_IDENT
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  u_v = uf_take
+  if or uf_is_banned_tok u_v uf_is_om_reserved u_v
+    uf_fail UF_ERR_UNSUP ulong get uf_tline u_v
+    ret false
+  end
+  u_ety = UF_T_UNKNOWN
+  if eq uf_peek UF_TK_COLON
+    uf_drop
+    u_ety = uf_parse_type_span
+    if or not uf_ok eq u_ety UF_T_UNKNOWN
+      uf_fail_cur UF_ERR_SYNTAX
+      ret false
+    end
+  end
+  if ne uf_peek UF_TK_ASSIGN
+    uf_fail_cur UF_ERR_SYNTAX
+    ret false
+  end
+  uf_drop
+  if and eq u_ismut 1 and eq uf_peek UF_TK_IDENT uf_tok_same get uf_st 11 u_v
+    u_nxk = uf_peek_at 1
+    if or eq u_nxk UF_TK_NL or eq u_nxk UF_TK_SEMI or eq u_nxk UF_TK_DEDENT eq u_nxk UF_TK_EOF
+      u_exf = uf_var_find u_v
+      if ne u_exf 0
+        uf_drop
+        put uf_var_mut sub u_exf 1 uchar 1
+        ret false
+      end
+    end
+  end
+  if uf_fs_try_arr_create u_v u_ismut
+    ret false
+  end
+  uf_skip_nl
+  if and eq uf_peek UF_TK_IDENT or uf_tok_eq get uf_st 11 uf_kw_if uf_tok_eq get uf_st 11 uf_kw_match
+    u_vty0 = u_ety
+    if eq u_vty0 UF_T_UNKNOWN
+      u_vty0 = UF_T_ULONG
+    end
+    u_lsl = uf_var_decl u_v u_vty0 u_ismut true
+    if eq u_lsl 255
+      ret false
+    end
+    uf_emit_assign_slot u_lsl u_vty0 uf_mk_iconst 0 u_vty0
+    if uf_tok_eq get uf_st 11 uf_kw_if
+      uf_drop
+      ret uf_fs_open_if 2 u_lsl u_vty0 0
+    end
+    uf_drop
+    ret uf_fs_open_match 2 u_lsl u_vty0
+  end
+  u_rhs = uf_parse_expr
+  if not uf_ok
+    ret false
+  end
+  if eq u_ety UF_T_UNKNOWN
+    u_ety = uf_node_ty u_rhs
+    if eq u_ety UF_T_UNKNOWN
+      u_ety = UF_T_INT
+    end
+  end
+  u_sl = uf_var_decl u_v u_ety u_ismut true
+  if eq u_sl 255
+    ret false
+  end
+  uf_emit_assign_slot u_sl u_ety u_rhs
+  ret false
+end
+
+fn uf_fs_try_mut_stmt u_cur ulong to bool
+  u_vf = uf_var_find u_cur
+  if eq u_vf 0
+    ret false
+  end
+  if eq uf_peek_at 1 UF_TK_LARROW
+    uf_drop
+    uf_drop
+    u_sl2 = sub u_vf 1
+    if not uf_var_check_mut u_sl2 u_cur
+      ret true
+    end
+    u_re = uf_parse_expr
+    if not uf_ok
+      ret true
+    end
+    uf_emit_assign_slot u_sl2 ulong get uf_var_ty u_sl2 u_re
+    ret true
+  end
+  if ne ulong get uf_var_bety sub u_vf 1 0
+    if and eq uf_peek_at 1 UF_TK_DOT eq uf_peek_at 2 UF_TK_LBRACK
+      uf_drop
+      uf_drop
+      uf_parse_buf_put sub u_vf 1
+      ret true
+    end
+    if eq uf_peek_at 1 UF_TK_LBRACK
+      uf_drop
+      uf_parse_buf_put sub u_vf 1
+      ret true
+    end
+  end
+  ret false
+end
+
+fn uf_fs_emit_ends u_cnt ulong to void
+  u_j = ulong 0
+  while lt u_j u_cnt bound 128
+    uf_os uf_s_end
+    u_j = add u_j 1
+  end
+end
+
+fn uf_fs_close_one to bool
+  if eq get uf_fb_sp 0 0
+    ret false
+  end
+  u_top = sub get uf_fb_sp 0 1
+  u_fk = ulong get uf_fb_k u_top
+  u_a = get uf_fb_a u_top
+  u_b = get uf_fb_b u_top
+  put uf_fb_sp 0 u_top
+  if ne u_fk UF_FB_MATCH
+    uf_scope_leave
+  end
+  if eq u_fk UF_FB_FN
+    ret false
+  end
+  if eq u_fk UF_FB_WHILE
+    uf_os uf_s_end
+    ret true
+  end
+  if eq u_fk UF_FB_FOR
+    uf_var_emit_slot u_a
+    uf_os uf_s_eq_sp2
+    if ne u_b 0
+      uf_os uf_s_sub_sp
+    else
+      uf_os uf_s_add_sp
+    end
+    uf_var_emit_slot u_a
+    uf_os uf_s_one_nl
+    uf_os uf_s_end
+    ret true
+  end
+  if eq u_fk UF_FB_MWG
+    uf_os uf_s_end
+    uf_scope_leave
+    ret true
+  end
+  if eq u_fk UF_FB_MARM
+    uf_scope_leave
+    ret true
+  end
+  if eq u_fk UF_FB_MATCH
+    uf_fs_emit_ends shr u_b 8
+    ret true
+  end
+  if eq u_fk UF_FB_ELSE
+    uf_fs_emit_ends add u_a 1
+    ret true
+  end
+  if eq u_fk UF_FB_IF
+    uf_skip_nl
+    if uf_tok_eq get uf_st 11 uf_kw_elif
+      uf_drop
+      uf_os uf_s_else
+      u_ig = uf_fs_open_if ulong get uf_fb_tm u_top ulong get uf_fb_tsl u_top ulong get uf_fb_tty u_top add u_a 1
+      ret false
+    end
+    if uf_tok_eq get uf_st 11 uf_kw_else
+      uf_drop
+      uf_os uf_s_else
+      u_ig = uf_fb_push UF_FB_ELSE ulong get uf_fb_tm u_top ulong get uf_fb_tsl u_top ulong get uf_fb_tty u_top u_a 0
+      ret false
+    end
+    uf_fs_emit_ends add u_a 1
+    ret true
+  end
+  ret true
+end
+
+fn uf_fs_close_chain to void
+  while and uf_ok gt get uf_fb_sp 0 0 bound 64
+    if not uf_fs_close_one
+      ret
+    end
+    if eq get uf_fb_sp 0 0
+      ret
+    end
+    u_nt = sub get uf_fb_sp 0 1
+    if or ne ulong get uf_fb_ind u_nt 0 eq ulong get uf_fb_k u_nt UF_FB_MATCH
+      ret
+    end
+  end
+end
+
+fn uf_fs_step_stmt u_top ulong to bool
+  u_cur = get uf_st 11
+  if eq uf_peek UF_TK_IDENT
+    if uf_tok_eq u_cur uf_kw_let
+      uf_drop
+      ret uf_fs_parse_let_stmt
+    end
+    if uf_tok_eq u_cur uf_kw_while
+      uf_drop
+      ret uf_fs_open_while
+    end
+    if uf_tok_eq u_cur uf_kw_for
+      uf_drop
+      ret uf_fs_open_for
+    end
+    if uf_tok_eq u_cur uf_kw_if
+      uf_drop
+      ret uf_fs_open_if ulong get uf_fb_tm u_top ulong get uf_fb_tsl u_top ulong get uf_fb_tty u_top 0
+    end
+    if uf_tok_eq u_cur uf_kw_match
+      uf_drop
+      ret uf_fs_open_match ulong get uf_fb_tm u_top ulong get uf_fb_tsl u_top ulong get uf_fb_tty u_top
+    end
+    if uf_tok_eq u_cur uf_kw_ignore
+      uf_drop
+      u_ig = uf_parse_expr
+      ret false
+    end
+    if uf_fs_try_mut_stmt u_cur
+      ret false
+    end
+  end
+  u_ex = uf_parse_expr
+  if not uf_ok
+    ret false
+  end
+  uf_fs_emit_target u_top u_ex
+  ret false
+end
+
+fn uf_parse_fs_body u_tmode ulong to void
+  put uf_fb_sp 0 0
+  if not uf_fb_push UF_FB_FN u_tmode 0 0 0 0
+    ret
+  end
+  while and uf_ok gt get uf_fb_sp 0 0 bound 999999
+    u_top = sub get uf_fb_sp 0 1
+    u_fk = ulong get uf_fb_k u_top
+    u_ind = ulong get uf_fb_ind u_top
+    uf_skip_nl
+    if eq u_fk UF_FB_MATCH
+      if and ne u_ind 0 eq uf_peek UF_TK_DEDENT
+        uf_drop
+        uf_fs_close_chain
+        continue
+      end
+      if eq uf_peek UF_TK_PIPE
+        uf_drop
+        uf_fs_open_match_arm u_top
+        continue
+      end
+      uf_fs_close_chain
+      continue
+    end
+    if and ne u_ind 0 eq uf_peek UF_TK_DEDENT
+      uf_drop
+      uf_fs_close_chain
+      continue
+    end
+    if eq uf_peek UF_TK_EOF
+      if ne u_ind 0
+        uf_fail_cur UF_ERR_UNCLOSED
+        ret
+      end
+      uf_fs_close_chain
+      continue
+    end
+    u_pushed = uf_fs_step_stmt u_top
+    if not uf_ok
+      ret
+    end
+    if and not u_pushed eq u_ind 0
+      uf_fs_close_chain
+    end
+  end
+end
+
+fn uf_parse_fs_fn to void
+  uf_drop
+  if uf_tok_eq get uf_st 11 uf_kw_rec
+    uf_drop
+  end
+  if ne uf_peek UF_TK_IDENT
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  u_fname = uf_take
+  if or uf_is_banned_tok u_fname uf_is_om_reserved u_fname
+    uf_fail UF_ERR_UNSUP ulong get uf_tline u_fname
+    ret
+  end
+  u_is_main = uf_tok_eq u_fname uf_s_main
+  uf_var_reset
+  if and u_is_main and gt get uf_di_cnt 0 0 eq get uf_di_mode 0 1
+    uf_os uf_s_export_fn
+  else
+    uf_os uf_s_fn
+  end
+  uf_emit_fn_ident u_fname
+  u_pc = uf_fs_parse_params u_is_main
+  if not uf_ok
+    ret
+  end
+  u_rty = UF_T_ULONG
+  if u_is_main
+    u_rty = UF_T_INT
+  end
+  if eq uf_peek UF_TK_COLON
+    uf_drop
+    u_rty = uf_parse_type_span
+    if or not uf_ok eq u_rty UF_T_UNKNOWN
+      uf_fail_cur UF_ERR_SYNTAX
+      ret
+    end
+  end
+  if ne uf_peek UF_TK_ASSIGN
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  if u_is_main
+    if not uf_is_int_ty u_rty
+      u_rty = UF_T_INT
+    end
+    put uf_st 7 1
+  else
+    put uf_st 7 0
+  end
+  put uf_st 6 u_rty
+  uf_os uf_s_to
+  uf_emit_type u_rty
+  uf_onl
+  u_tmode = ulong 1
+  if eq u_rty UF_T_VOID
+    u_tmode = ulong 0
+  end
+  uf_parse_fs_body u_tmode
+  if not uf_ok
+    ret
+  end
+  if eq u_rty UF_T_VOID
+    uf_os uf_s_ret0
+  end
+  uf_os uf_s_end
+  put uf_st 4 add get uf_st 4 1
+end
+
+fn uf_parse_fs_top to void
+  uf_prescan_fs_fns
+  if not uf_ok
+    ret
+  end
+  uf_emit_top_hdr
+  while uf_ok bound 999999
+    uf_skip_nl
+    u_k = uf_peek
+    if eq u_k UF_TK_EOF
+      break
+    end
+    if eq u_k UF_TK_LBRACK
+      if uf_di_parse_attr_and_extern true false
+        continue
+      end
+      if not uf_ok
+        ret
+      end
+      if eq uf_peek_at 1 UF_TK_LT
+        uf_drop
+        uf_drop
+        while and uf_ok and ne uf_peek UF_TK_GT ne uf_peek UF_TK_EOF bound 32
+          uf_drop
+        end
+        if eq uf_peek UF_TK_GT
+          uf_drop
+        end
+        if ne uf_peek UF_TK_RBRACK
+          uf_fail_cur UF_ERR_UNCLOSED
+          ret
+        end
+        uf_drop
+        continue
+      end
+      uf_fail_cur UF_ERR_UNSUP
+      ret
+    end
+    if ne u_k UF_TK_IDENT
+      uf_fail_cur UF_ERR_SYNTAX
+      ret
+    end
+    if uf_tok_eq get uf_st 11 uf_kw_module
+      uf_drop
+      if ne uf_peek UF_TK_IDENT
+        uf_fail_cur UF_ERR_SYNTAX
+        ret
+      end
+      uf_drop
+      continue
+    end
+    if uf_tok_eq get uf_st 11 uf_kw_open
+      uf_drop
+      if ne uf_peek UF_TK_IDENT
+        uf_fail_cur UF_ERR_SYNTAX
+        ret
+      end
+      uf_drop
+      while and uf_ok eq uf_peek UF_TK_DOT bound 16
+        uf_drop
+        if ne uf_peek UF_TK_IDENT
+          uf_fail_cur UF_ERR_SYNTAX
+          ret
+        end
+        uf_drop
+      end
+      continue
+    end
+    if uf_tok_eq get uf_st 11 uf_kw_let
+      uf_parse_fs_fn
+      continue
+    end
+    if uf_is_banned_tok get uf_st 11
+      uf_fail_cur UF_ERR_UNSUP
+      ret
+    end
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  if not uf_ok
+    ret
+  end
+  if eq get uf_st 4 0
+    uf_fail UF_ERR_EMPTY 1
+  end
+end
+
 fn uf_parse_one_fn to void
   u_is_lean = eq get uf_ls_flags 4 1
   u_has_fkw = gt get uf_ls_len UF_LS_FN_KW 0
@@ -19901,12 +22388,19 @@ fn uf_parse_one_fn to void
     ret
   end
   u_is_main = uf_tok_eq u_fname uf_s_main
+  if and eq u_lg UF_LANG_CSHARP uf_tok_eq u_fname uf_kw_Main
+    u_is_main = true
+  end
   u_out_sav = get uf_olen 0
   uf_var_reset
   if eq u_lg UF_LANG_JS
     put uf_py_fn_st 0 0
   end
-  uf_os uf_s_fn
+  if and u_is_main and gt get uf_di_cnt 0 0 eq get uf_di_mode 0 1
+    uf_os uf_s_export_fn
+  else
+    uf_os uf_s_fn
+  end
   uf_emit_fn_ident u_fname
   u_has_ann = false
   if u_is_lean
@@ -20017,15 +22511,18 @@ fn uf_parse_top to void
       ret
     end
   end
+  if eq get uf_st 3 UF_LANG_FSHARP
+    uf_parse_fs_top
+    ret
+  end
   uf_py_scan_mod
   uf_prescan_c_typedefs
   if not uf_ok
     ret
   end
   uf_prescan_fns
-  uf_os uf_s_om2
+  uf_emit_top_hdr
   uf_emit_helpers
-  put uf_st 2 UF_OUT_OM2
   while uf_ok bound 1048577
     uf_skip_nl
     u_k = uf_peek
@@ -20034,7 +22531,29 @@ fn uf_parse_top to void
       continue
     end
     if eq u_k UF_TK_EOF
+      if and eq get uf_st 3 UF_LANG_CSHARP gt get uf_cs_wrap_dep 0 0
+        uf_fail_cur UF_ERR_UNCLOSED
+        ret
+      end
       break
+    end
+    if eq get uf_st 3 UF_LANG_CSHARP
+      if eq u_k UF_TK_RBRACE
+        if gt get uf_cs_wrap_dep 0 0
+          put uf_cs_wrap_dep 0 sub get uf_cs_wrap_dep 0 1
+          uf_drop
+          continue
+        end
+        uf_fail_cur UF_ERR_SYNTAX
+        ret
+      end
+      if eq u_k UF_TK_LBRACK
+        uf_parse_cs_attr_extern
+        continue
+      end
+      if uf_cs_try_top_decl
+        continue
+      end
     end
     if eq u_k UF_TK_HASH
       if eq get uf_ls_flags 2 UF_TY_C
@@ -20098,6 +22617,9 @@ fn uf_parse_top to void
     while and uf_ok eq uf_peek UF_TK_IDENT bound 16
       u_q = get uf_st 11
       u_is_qual = or uf_tok_eq u_q uf_kw_static or uf_tok_eq u_q uf_kw_inline or uf_tok_eq u_q uf_kw_pub uf_tok_eq u_q uf_kw_export
+      if and not u_is_qual eq get uf_st 3 UF_LANG_CSHARP
+        u_is_qual = or uf_tok_eq u_q uf_kw_public or uf_tok_eq u_q uf_kw_private or uf_tok_eq u_q uf_kw_internal or uf_tok_eq u_q uf_kw_protected uf_tok_eq u_q uf_kw_readonly
+      end
       if not u_is_qual
         if eq get uf_ls_flags 3 1
           u_is_qual = or uf_tok_eq u_q uf_kw_device or uf_tok_eq u_q uf_kw_host uf_tok_eq u_q uf_kw_finline
@@ -20207,6 +22729,10 @@ fn uf_reset_run to void
   put uf_go_main_ty 0 UF_T_UNKNOWN
   put uf_go_wrap 0 0
   put uf_thm_cnt 0 0
+  put uf_cs_wrap_dep 0 0
+  put uf_di_cnt 0 0
+  put uf_fb_sp 0 0
+  put uf_pipe_sp 0 0
 end
 
 fn uf_lower u_lang ulong to ulong
