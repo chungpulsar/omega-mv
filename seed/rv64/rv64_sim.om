@@ -1,8 +1,9 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/rv64/rv64_sim.om: Standalone Pure Seeded OM-2 RV64 ELF64 validator and interpreter.
-note Usage: rv64_sim <elf_path> [--replay]
+note Usage: rv64_sim <elf_path> [--replay] [--positioned] [-- <guest arguments>...]
 note --replay permits up to 1 MiB on stdin, stack destinations only, 100M steps.
+note --positioned permits pread on stdin and pwrite on stdout within 1 MiB.
 note Validates static Linux ELF64 EM_RISCV=243 (0x00f3) with strict W^X (p_flags=5, no PF_W|PF_X)
 note Executes RV64IM, scalar OP-FP and RNE FMADD.S/D from rv64_lib.om.
 note Static rounding only. No floating-point CSR access or accrued flags.
@@ -25,13 +26,23 @@ global sim_x ulong 32
 global sim_f ulong 32
 global sim_arg uchar 4096
 text sim_replay_flag "--replay"
-global sim_remaining ulong 1
+text sim_pos_flag "--positioned"
+text sim_arg_separator "--"
+note The guest sees the ELF path and only the arguments after the separator.
+note [0] enables stdin replay, [1] is the first extra host argument index,
+note [2] enables positioned operations on explicitly redirected streams.
+global sim_launch ulong 3
+const SIM_ARG_BYTES ulong 65536
+const SIM_ARG_COUNT ulong 128
+note Reads share one budget. Positioned output has a separate budget.
+global sim_remaining ulong 2
 global sim_rbuf uchar 65536
 
 note [0]=entry [1]=code_vaddr [2]=code_off [3]=code_filesz [4]=pc [5]=next_pc [6]=fault [7]=halted [8]=exit_code
 global sim_st ulong 16
 
-text sim_e_use "rv64_sim: usage: rv64_sim <elf_path> [--replay]\n"
+text sim_e_use "rv64_sim: usage: rv64_sim <elf_path> [--replay] [--positioned] [-- <guest arguments>...]\n"
+text sim_e_args "rv64_sim: guest argument limit exceeded\n"
 text sim_e_io "rv64_sim: cannot read ELF file\n"
 text sim_e_elf "rv64_sim: invalid ELF64 EM_RISCV or W^X header\n"
 text sim_e_fault "rv64_sim: execution fault or unsupported RV64 instruction\n"
@@ -84,23 +95,45 @@ fn sim_sext u_v ulong u_bits ulong to ulong
   ret bitcast ulong shr bitcast long u_s u_sh
 end
 
-fn sim_load_file to void
-  if eq argcnt 3
-    u_len = argread 2 sim_arg 0 4095
-    if ne u_len long len sim_replay_flag
-      sim_fail SIM_ERR_IO sim_e_use
-    end
-    for u_k ulong len sim_replay_flag
-      if ne get sim_arg u_k get sim_replay_flag u_k
-        sim_fail SIM_ERR_IO sim_e_use
-      end
-    end
-    put sim_remaining 0 1048576
-  else
-    if ne argcnt 2
-      sim_fail SIM_ERR_IO sim_e_use
+fn sim_option u_i ulong u_flag view uchar * to bool
+  if ge u_i ulong argcnt
+    ret false
+  end
+  u_len = argread u_i sim_arg 0 4095
+  if ne u_len long len u_flag
+    ret false
+  end
+  for u_k ulong len u_flag bound 4095
+    if ne get sim_arg u_k get u_flag u_k
+      ret false
     end
   end
+  ret true
+end
+
+fn sim_load_file to void
+  if lt argcnt 2
+    sim_fail SIM_ERR_IO sim_e_use
+  end
+  u_opt = ulong 2
+  if sim_option u_opt sim_replay_flag
+    put sim_launch 0 1
+    put sim_remaining 0 1048576
+    u_opt = add u_opt 1
+  end
+  if sim_option u_opt sim_pos_flag
+    put sim_launch 2 1
+    put sim_remaining 0 1048576
+    put sim_remaining 1 1048576
+    u_opt = add u_opt 1
+  end
+  if lt u_opt ulong argcnt
+    if not sim_option u_opt sim_arg_separator
+      sim_fail SIM_ERR_IO sim_e_use
+    end
+    u_opt = add u_opt 1
+  end
+  put sim_launch 1 u_opt
   u_al = argread 1 sim_arg 0 4095
   if le u_al 0
     sim_fail SIM_ERR_IO sim_e_use
@@ -254,6 +287,50 @@ fn sim_mem_st u_addr ulong u_sz ulong u_v ulong to void
       ret
     end
   end
+end
+
+note Linux starts at a 16-byte aligned sp, followed by argc, argv, an empty
+note environment and AT_NULL. No pointer into the host escapes to the guest.
+fn sim_initial_stack to void
+  u_first = get sim_launch 1
+  u_ac = add 1 sub ulong argcnt u_first
+  if gt u_ac SIM_ARG_COUNT
+    sim_fail SIM_ERR_IO sim_e_args
+  end
+  u_ptr = new ulong 128 0
+  u_top = SIM_STACK_SIZE
+  u_floor = sub SIM_STACK_SIZE SIM_ARG_BYTES
+  for u_i ulong u_ac bound 128
+    u_idx = ulong 1
+    if ne u_i 0
+      u_idx = add u_first sub u_i 1
+    end
+    u_n = argread u_idx sim_arg 0 4095
+    if lt u_n 0
+      sim_fail SIM_ERR_IO sim_e_args
+    end
+    u_top = sub u_top add 1 ulong u_n
+    if lt u_top u_floor
+      sim_fail SIM_ERR_IO sim_e_args
+    end
+    for u_j ulong ulong u_n bound 4095
+      put sim_stack add u_top u_j get sim_arg u_j
+    end
+    put sim_stack add u_top ulong u_n 0
+    put u_ptr u_i add SIM_STACK_BASE u_top
+  end
+  u_pos = sub u_top mul 8 add u_ac 5
+  u_pos = sub u_pos rem u_pos 16
+  if lt u_pos u_floor
+    sim_fail SIM_ERR_IO sim_e_args
+  end
+  u_sp = add SIM_STACK_BASE u_pos
+  sim_mem_st u_sp 8 u_ac
+  for u_p ulong u_ac bound 128
+    sim_mem_st add u_sp mul 8 add u_p 1 8 get u_ptr u_p
+  end
+  note argv[argc], envp[0] and the two AT_NULL words remain zero.
+  put sim_x 2 u_sp
 end
 
 note ---- Exact 64x64->128 multiply & RISC-V non-trapping div/rem ----
@@ -648,6 +725,46 @@ fn sim_read_stdin to void
   put sim_x 10 bitcast ulong u_read
 end
 
+note Only the guest stack may supply or receive these bytes. Check each
+note extent before subtracting. Never open a file for a guest syscall.
+fn sim_positioned u_sys ulong to void
+  u_fd = get sim_x 10
+  u_buf = get sim_x 11
+  u_n = get sim_x 12
+  u_pos = get sim_x 13
+  u_end = add SIM_STACK_BASE SIM_STACK_SIZE
+  if or eq get sim_launch 2 0 ne u_fd sub u_sys 67
+    put sim_st 6 1
+    ret
+  end
+  if or lt u_buf SIM_STACK_BASE gt u_buf u_end
+    put sim_st 6 1
+    ret
+  end
+  if or gt u_n sub u_end u_buf gt u_pos 1048576
+    put sim_st 6 1
+    ret
+  end
+  u_left = get sim_remaining u_fd
+  if or gt u_n sub ulong 1048576 u_pos gt u_n u_left
+    put sim_st 6 1
+    ret
+  end
+  u_off = sub u_buf SIM_STACK_BASE
+  note Even a zero-length positioned call can report a descriptor
+  note error. Preserve the signed result, including a host error.
+  u_done = long 0
+  if eq u_fd 0
+    u_done = pread 0 sim_stack u_off u_n long u_pos
+  else
+    u_done = pwrite 1 sim_stack u_off u_n long u_pos
+  end
+  if gt u_done 0
+    put sim_remaining u_fd sub u_left ulong u_done
+  end
+  put sim_x 10 bitcast ulong u_done
+end
+
 fn sim_exec_ecall to void
   u_sys = get sim_x 17
   if or eq u_sys 93 eq u_sys 94
@@ -655,8 +772,12 @@ fn sim_exec_ecall to void
     put sim_st 8 and get sim_x 10 255
     ret
   end
-  if and eq u_sys 63 eq argcnt 3
+  if and eq u_sys 63 ne get sim_launch 0 0
     sim_read_stdin
+    ret
+  end
+  if or eq u_sys 67 eq u_sys 68
+    sim_positioned u_sys
     ret
   end
   if eq u_sys 64
@@ -807,6 +928,62 @@ fn sim_exec_fma u_w ulong to void
   end
 end
 
+note FCLASS examines the raw bits. Converting a signaling NaN to a wider
+note float before classifying it would incorrectly set the quiet bit.
+fn sim_fclass u_a ulong u_fmt ulong to ulong
+  u_bits = get sim_f u_a
+  u_sign = ulong 0x8000000000000000
+  u_inf = ulong 0x7ff0000000000000
+  u_quiet = ulong 0x8000000000000
+  if eq u_fmt 0
+    if ne shr u_bits 32 0xffffffff
+      ret 512
+    end
+    u_sign = 0x80000000
+    u_inf = 0x7f800000
+    u_quiet = 0x400000
+  end
+  u_mag = and u_bits sub u_sign 1
+  if gt u_mag u_inf
+    if eq and u_mag u_quiet 0
+      ret 256
+    end
+    ret 512
+  end
+  note Negative infinity, normal, subnormal and zero occupy bits 0..3.
+  note Positive values occupy the corresponding bits in reverse order.
+  u_bit = ulong 0
+  if lt u_mag u_inf
+    u_bit = 1
+    if lt u_mag shl u_quiet 1
+      u_bit = 2
+      if eq u_mag 0
+        u_bit = 3
+      end
+    end
+  end
+  if eq and u_bits u_sign 0
+    u_bit = sub 7 u_bit
+  end
+  ret shl ulong 1 u_bit
+end
+
+note RISC-V min/max return the numeric operand when exactly one input
+note is NaN, even for a signaling NaN. Equal zeros sort by sign bit.
+note Single precision inputs widen exactly. sim_put_* canonicalize NaN.
+fn sim_minmax u_max ulong u_a f64 u_b f64 to f64
+  if ne u_a u_a
+    ret u_b
+  end
+  if ne u_b u_b
+    ret u_a
+  end
+  if eq u_max 0
+    ret fmin u_a u_b
+  end
+  ret fmax u_a u_b
+end
+
 fn sim_exec_fp u_w ulong to void
   u_rd = and shr u_w 7 31
   u_rm = and shr u_w 12 7
@@ -823,6 +1000,27 @@ fn sim_exec_fp u_w ulong to void
       sim_put_single u_rd sim_arith_s u_group sim_single u_a sim_single u_b
     else
       sim_put_double u_rd sim_arith_d u_group bitcast f64 get sim_f u_a bitcast f64 get sim_f u_b
+    end
+    ret
+  end
+  if and eq u_group 28 and eq u_b 0 eq u_rm 1
+    put sim_x u_rd sim_fclass u_a u_fmt
+    ret
+  end
+  if and eq u_group 11 and eq u_b 0 eq u_rm 0
+    if eq u_fmt 0
+      sim_put_single u_rd fsqrt sim_single u_a
+    else
+      sim_put_double u_rd fsqrt bitcast f64 get sim_f u_a
+    end
+    ret
+  end
+  if and eq u_group 5 le u_rm 1
+    u_mm = sim_minmax u_rm sim_as_double u_a u_fmt sim_as_double u_b u_fmt
+    if eq u_fmt 0
+      sim_put_single u_rd f32 u_mm
+    else
+      sim_put_double u_rd u_mm
     end
     ret
   end
@@ -963,14 +1161,17 @@ fn main to int
     put sim_x u_i 0
     put sim_f u_i 0
   end
-  put sim_x 2 add SIM_STACK_BASE sub SIM_STACK_SIZE 16
   put sim_st 4 get sim_st 0
   put sim_st 6 0
   put sim_st 7 0
   put sim_st 8 0
+  sim_initial_stack
+  if ne get sim_st 6 0
+    sim_fail SIM_ERR_FAULT sim_e_fault
+  end
   u_steps = ulong 0
   u_limit = SIM_MAX_STEPS
-  if eq argcnt 3
+  if ne get sim_launch 0 0
     u_limit = 100000000
   end
   while lt u_steps u_limit bound 100000000

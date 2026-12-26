@@ -1,0 +1,486 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The C input adapter tokenizes pinned upstream sources. Header declarations
+note and function bodies share a token space. Token offsets always refer to the
+note bytes whose digest was checked, never to a file reopened after checking.
+text ct_lex "/src/cmd/gc/lex.c"
+text ct_lex_sha "45b9828a522c3a75d40c65f1afc23045d17cc07e96d5911662fbfff733df8614"
+text ct_go "/src/cmd/gc/go.h"
+text ct_go_sha "483fe0487726a6c263ba9b5e7d522459271f1521f3187cbee254e45a77ab9456"
+text ct_tab "/src/cmd/gc/y.tab.h"
+text ct_tab_sha "4aaac939b4ebb2456eba4b1a63adf9917d12597e8c623f752ebe6277606504e0"
+text ct_utf "/src/lib9/utf/runetypebody-6.3.0.h"
+text ct_utf_sha "fa3cd2b59b92fed07c6933031bcf65ae53ea22a35378a0383fe8efc2a13c85d4"
+text ct_unread "goboot: missing source "
+text ct_wrong "goboot: source digest mismatch "
+text ct_where "goboot: source line "
+text ct_at " near "
+text ct_why " error "
+text ct_eof "end of source"
+const CT_ID ulong 256
+const CT_NUMBER ulong 257
+const CT_CHAR ulong 258
+const CT_STRING ulong 259
+const CT_INC ulong 260
+const CT_DEC ulong 261
+const CT_ARROW ulong 262
+const CT_EQ ulong 263
+const CT_NE ulong 264
+const CT_LE ulong 265
+const CT_GE ulong 266
+const CT_AND ulong 267
+const CT_OR ulong 268
+const CT_ADDSET ulong 269
+const CT_SUBSET ulong 270
+global ct_k ulong *
+global ct_off ulong *
+global ct_len ulong *
+global ct_ln ulong *
+global ct_seg ulong 5
+global ct_ix ulong 5
+global ct_state ulong 5
+note ct_state: cursor, total tokens, current line, numeric scratch, spare.
+
+fn ct_digest digest view uchar * to bool
+if ne len digest 64
+ret false
+end
+cb_sha_rb 0 get cb_n 0
+for ii ulong 64
+if ne get cb_shex ii get digest ii
+ret false
+end
+end
+ret true
+end
+
+fn ct_checked suffix view uchar * digest view uchar * to void
+if not cb_pa_arg 1
+exit 2
+end
+if eq get cb_n 3 0
+exit 2
+end
+cb_pa_tx suffix
+if not cb_read_pa
+cb_err ct_unread
+cb_wbuf_pa 2
+cb_err cb_nl
+exit 1
+end
+if not ct_digest digest
+cb_err ct_wrong
+cb_wbuf_pa 2
+cb_err cb_nl
+exit 1
+end
+end
+
+text ct_license "/LICENSE"
+text ct_license_sha "dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d"
+text ct_owner "\nnote The translated scanner derives from Go 1.4 src/cmd/gc/lex.c.\nnote Copyright 2009 The Go Authors. All rights reserved.\nnote The upstream license follows.\n"
+text ct_note "note "
+fn ct_notice to void
+note This reuses the input buffer after the last token reference.
+ct_checked ct_license ct_license_sha
+cb_wb_tx ct_owner
+startline = true
+for j ulong get cb_n 0 bound 65536
+if startline
+cb_wb_tx ct_note
+end
+ch = get cb_rb j
+cb_wb_ch ch
+startline = eq ch 10
+end
+cb_wb_ch 10
+end
+
+fn ct_file section ulong suffix view uchar * digest view uchar * to void
+ct_checked suffix digest
+put ct_seg section get cb_n 1
+cb_wb_rb 0 get cb_n 0
+cb_wb_ch 10
+end
+
+fn ct_load to void
+cb_wb_clr
+ct_file 0 ct_go ct_go_sha
+ct_file 1 ct_tab ct_tab_sha
+ct_file 2 ct_utf ct_utf_sha
+ct_file 3 ct_lex ct_lex_sha
+total = get cb_n 1
+put ct_seg 4 total
+if not cb_rb_need add total 4
+exit 70
+end
+for j ulong total bound 9223372036854775807
+put cb_rb j get cb_wb j
+end
+for j ulong 4
+put cb_rb add j total 0
+end
+put cb_n 0 total
+cb_wb_clr
+cap = add total 4
+zz = enlarge ct_k cap
+if ne zz 0
+exit 70
+end
+zz = enlarge ct_off cap
+if ne zz 0
+exit 70
+end
+zz = enlarge ct_len cap
+if ne zz 0
+exit 70
+end
+zz = enlarge ct_ln cap
+if ne zz 0
+exit 70
+end
+end
+
+fn ct_pos to ulong
+ret get ct_state 0
+end
+
+fn ct_set nn ulong to void
+if gt nn add get ct_state 1 1
+exit 74
+end
+put ct_state 0 nn
+end
+
+fn ct_error code ulong to void
+ii = ct_pos
+cb_err ct_where
+cb_wnum 2 get ct_ln ii
+cb_err ct_at
+if gt get ct_len ii 0
+zz = write 2 cb_rb get ct_off ii get ct_len ii
+else
+cb_err ct_eof
+end
+cb_err ct_why
+cb_wnum 2 code
+cb_err cb_nl
+exit 3
+end
+
+fn ct_digit x uchar to bool
+ret and ge x 48 le x 57
+end
+
+fn ct_alpha x uchar to bool
+v = or x 32
+ret or eq x 95 and ge v 97 le v 122
+end
+
+fn ct_pair c uchar d uchar to ulong
+if eq d 61
+if eq c 61
+ret CT_EQ
+end
+if eq c 33
+ret CT_NE
+end
+if eq c 60
+ret CT_LE
+end
+if eq c 62
+ret CT_GE
+end
+if eq c 43
+ret CT_ADDSET
+end
+if eq c 45
+ret CT_SUBSET
+end
+end
+if and eq c 45 eq d 62
+ret CT_ARROW
+end
+if eq c d
+if eq c 43
+ret CT_INC
+end
+if eq c 45
+ret CT_DEC
+end
+if eq c 38
+ret CT_AND
+end
+if eq c 124
+ret CT_OR
+end
+end
+ret ulong c
+end
+
+fn ct_skip p0 ulong limit ulong to ulong
+p = p0
+while lt p limit bound 9223372036854775807
+c = get cb_rb p
+d = get cb_rb add p 1
+if le c 32
+if eq c 10
+put ct_state 2 add get ct_state 2 1
+end
+p = add p 1
+continue
+end
+if and eq c 47 eq d 47
+while ne get cb_rb p 10 bound 9223372036854775807
+p = add p 1
+end
+continue
+end
+if and eq c 47 eq d 42
+p = add p 2
+while lt p limit bound 9223372036854775807
+if and eq get cb_rb p 42 eq get cb_rb add p 1 47
+break
+end
+if eq get cb_rb p 10
+put ct_state 2 add get ct_state 2 1
+end
+p = add p 1
+end
+if ge p limit
+ct_error 10
+end
+p = add p 2
+continue
+end
+break
+end
+ret p
+end
+
+fn ct_quote p0 ulong lim ulong to ulong
+q = get cb_rb p0
+p = add p0 1
+while lt p lim bound 9223372036854775807
+c = get cb_rb p
+p = add p 1
+if eq c q
+ret p
+end
+if eq c 92
+p = add p 1
+end
+end
+ct_error 11
+ret lim
+end
+
+fn ct_token ii ulong p0 ulong lim ulong to ulong
+p = add p0 1
+c = get cb_rb p0
+k = ct_pair c get cb_rb p
+if or ct_alpha c ct_digit c
+k = CT_ID
+if ct_digit c
+k = CT_NUMBER
+end
+while lt p lim bound 9223372036854775807
+v = get cb_rb p
+if not or ct_alpha v ct_digit v
+break
+end
+p = add p 1
+end
+if and eq k CT_NUMBER eq get cb_rb p 46
+p = add p 1
+while ct_digit get cb_rb p bound 9223372036854775807
+p = add p 1
+end
+end
+else
+if or eq c 39 eq c 34
+p = ct_quote p0 lim
+k = CT_CHAR
+if eq c 34
+k = CT_STRING
+end
+else
+if ge k CT_INC
+p = add p 1
+end
+end
+end
+put ct_k ii k
+put ct_off ii p0
+put ct_len ii sub p p0
+put ct_ln ii get ct_state 2
+ret p
+end
+
+fn ct_scan to void
+ct_load
+ii = ulong 1
+for seg ulong 4
+p = get ct_seg seg
+lim = get ct_seg add seg 1
+put ct_ix seg ii
+put ct_state 2 1
+while lt p lim bound 9223372036854775807
+p = ct_skip p lim
+if ge p lim
+break
+end
+p = ct_token ii p lim
+ii = add ii 1
+end
+end
+put ct_ix 4 ii
+put ct_state 1 sub ii 1
+ct_set get ct_ix 3
+end
+
+fn ct_eq idx ulong s view uchar * to bool
+if ne get ct_len idx len s
+ret false
+end
+ret cb_rb_match_at get ct_off idx s
+end
+
+fn ct_same a ulong b ulong to bool
+nn = get ct_len a
+if ne nn get ct_len b
+ret false
+end
+for j ulong nn bound 9223372036854775807
+if ne get cb_rb add get ct_off a j get cb_rb add get ct_off b j
+ret false
+end
+end
+ret true
+end
+
+fn ct_emit idx ulong to void
+cb_wb_rb get ct_off idx get ct_len idx
+end
+
+fn ct_kind to ulong
+ret get ct_k ct_pos
+end
+
+fn ct_pop to ulong
+j = ct_pos
+if eq ct_kind 0
+ct_error 12
+end
+ct_set add j 1
+ret j
+end
+
+fn ct_accept k ulong to bool
+if ne ct_kind k
+ret false
+end
+ii = ct_pop
+ret true
+end
+
+fn ct_want k ulong to void
+if not ct_accept k
+ct_error add k 1000
+end
+end
+
+fn ct_word s view uchar * to bool
+if not ct_eq ct_pos s
+ret false
+end
+ii = ct_pop
+ret true
+end
+
+fn ct_find s view uchar * limit ulong to ulong
+j = ct_pos
+while lt j limit bound 9223372036854775807
+if ct_eq j s
+ret j
+end
+j = add j 1
+end
+ct_error 13
+ret 0
+end
+
+text ct_zero "0.0"
+text ct_eight "1e8"
+fn ct_uint idx ulong to ulong
+if ct_eq idx ct_zero
+ret 0
+end
+if ct_eq idx ct_eight
+ret 100000000
+end
+p = get ct_off idx
+e = add p get ct_len idx
+rad = ulong 10
+if and gt sub e p 1 eq get cb_rb p 48
+rad = 8
+if eq or get cb_rb add p 1 32 120
+rad = 16
+p = add p 2
+end
+end
+x = ulong 0
+while lt p e bound 9223372036854775807
+d = cb_hex_val get cb_rb p
+if ge d rad
+ct_error 14
+end
+x = add mul x rad d
+p = add p 1
+end
+ret x
+end
+
+fn ct_esc x uchar to ulong
+if eq x 97
+ret 7
+end
+if eq x 98
+ret 8
+end
+if eq x 102
+ret 12
+end
+if eq x 110
+ret 10
+end
+if eq x 114
+ret 13
+end
+if eq x 116
+ret 9
+end
+if eq x 118
+ret 11
+end
+if eq x 48
+ret 0
+end
+if or eq x 92 or eq x 39 eq x 34
+ret ulong x
+end
+ct_error 15
+ret 0
+end
+
+fn ct_char idx ulong to ulong
+p = get ct_off idx
+if eq get ct_len idx 3
+ret ulong get cb_rb add p 1
+end
+if and eq get ct_len idx 4 eq get cb_rb add p 1 92
+ret ct_esc get cb_rb add p 2
+end
+ct_error 16
+ret 0
+end

@@ -1,0 +1,413 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The source dialect uses the Linux amd64 LP64 data model.
+note Type fields are kind, size, alignment, element, count, member vector,
+note function parameters or name, and cached pointer. Primitive records
+note are allocated once in the reserved range, indexed by their kind.
+const HT_VOID ulong 16
+const HT_I8 ulong 24
+const HT_U8 ulong 32
+const HT_I16 ulong 40
+const HT_U16 ulong 48
+const HT_I32 ulong 56
+const HT_U32 ulong 64
+const HT_I64 ulong 72
+const HT_U64 ulong 80
+const HT_F32 ulong 88
+const HT_F64 ulong 96
+const HT_PTR ulong 104
+const HT_ARRAY ulong 112
+const HT_FUNCTION ulong 120
+const HT_STRUCT ulong 128
+const HT_UNION ulong 136
+const HT_ALIAS ulong 1
+const HT_ENUMVAL ulong 2
+const HT_GLOBAL ulong 3
+const HT_LOCAL ulong 4
+const HT_TAG ulong 5
+const HT_TYPEDEF ulong 1
+const HT_STATIC ulong 2
+const HT_EXTERN ulong 4
+text hk_void "void"
+const KW_VOID ulong 1
+text hk__Bool "_Bool"
+const KW__BOOL ulong 2
+text hk_char "char"
+const KW_CHAR ulong 3
+text hk_short "short"
+const KW_SHORT ulong 4
+text hk_int "int"
+const KW_INT ulong 5
+text hk_long "long"
+const KW_LONG ulong 6
+text hk_float "float"
+const KW_FLOAT ulong 7
+text hk_double "double"
+const KW_DOUBLE ulong 8
+text hk_unsigned "unsigned"
+const KW_UNSIGNED ulong 9
+text hk_signed "signed"
+const KW_SIGNED ulong 10
+text hk_enum "enum"
+const KW_ENUM ulong 11
+text hk_struct "struct"
+const KW_STRUCT ulong 12
+text hk_union "union"
+const KW_UNION ulong 13
+text hk_const "const"
+const KW_CONST ulong 14
+text hk_volatile "volatile"
+const KW_VOLATILE ulong 15
+text hk_restrict "restrict"
+const KW_RESTRICT ulong 16
+text hk_register "register"
+const KW_REGISTER ulong 17
+text hk_auto "auto"
+const KW_AUTO ulong 18
+text hk_inline "inline"
+const KW_INLINE ulong 19
+text hk_typedef "typedef"
+const KW_TYPEDEF ulong 20
+text hk_static "static"
+const KW_STATIC ulong 21
+text hk_extern "extern"
+const KW_EXTERN ulong 22
+text hk_sizeof "sizeof"
+const KW_SIZEOF ulong 23
+text hk_if "if"
+const KW_IF ulong 24
+text hk_else "else"
+const KW_ELSE ulong 25
+text hk_while "while"
+const KW_WHILE ulong 26
+text hk_for "for"
+const KW_FOR ulong 27
+text hk_do "do"
+const KW_DO ulong 28
+text hk_return "return"
+const KW_RETURN ulong 29
+text hk_switch "switch"
+const KW_SWITCH ulong 30
+text hk_case "case"
+const KW_CASE ulong 31
+text hk_default "default"
+const KW_DEFAULT ulong 32
+text hk_break "break"
+const KW_BREAK ulong 33
+text hk_continue "continue"
+const KW_CONTINUE ulong 34
+text hk_goto "goto"
+const KW_GOTO ulong 35
+text hk_va_arg "va_arg"
+const KW_VA_ARG ulong 36
+text hk_va_start "va_start"
+const KW_VA_START ulong 37
+text hk_va_end "va_end"
+const KW_VA_END ulong 38
+text hk_va_copy "va_copy"
+const KW_VA_COPY ulong 39
+text hb_int8_t "int8_t"
+text hb_int16_t "int16_t"
+text hb_int32_t "int32_t"
+text hb_int64_t "int64_t"
+text hb_uint8_t "uint8_t"
+text hb_uint16_t "uint16_t"
+text hb_uint32_t "uint32_t"
+text hb_uint64_t "uint64_t"
+text hb_size_t "size_t"
+text hb_time_t "time_t"
+text hb_ssize_t "ssize_t"
+text hb_off_t "off_t"
+text hb_ptrdiff_t "ptrdiff_t"
+text hb_pid_t "pid_t"
+text hb_intptr_t "intptr_t"
+text hb_uintptr_t "uintptr_t"
+text hb_va_list "va_list"
+text hb_sigjmp_buf "sigjmp_buf"
+text hb_jmp_buf "jmp_buf"
+text hb_FILE "FILE"
+text ht_stat "stat"
+text ht_mode "st_mode"
+
+fn htkw sym ulong to ulong
+if lt sym H_FIRST
+ret 0
+end
+ret hg sym 10
+end
+
+fn htpos to ulong
+ret get hr 6
+end
+
+fn htset p ulong to void
+put hr 6 p
+end
+
+fn htt to ulong
+ret hg htpos 0
+end
+
+fn htpeek to ulong
+ret hg htpos 4
+end
+
+fn htk to ulong
+ret htkw htt
+end
+
+fn hterror n ulong to void
+p = htpos
+hmark hg p 1 hg p 2 hg p 0
+hfail n
+end
+
+fn httake to ulong
+t = htt
+if eq t 0
+hterror 150
+end
+htset add htpos 4
+ret t
+end
+
+fn htaccept t ulong to bool
+if ne t htt
+ret false
+end
+z = httake
+ret true
+end
+
+fn htwant t ulong to void
+if not htaccept t
+hterror add 2000 t
+end
+end
+
+fn htid to bool
+ret and eq hkind htt H_NAME eq htk 0
+end
+
+fn htskipgroup open1 ulong close1 ulong to void
+htwant open1
+depth = ulong 1
+while gt depth 0 bound 9223372036854775807
+t = httake
+if eq t open1
+depth = add depth 1
+end
+if eq t close1
+depth = sub depth 1
+end
+end
+end
+
+fn htsize ty ulong to ulong
+ret hg ty 1
+end
+
+fn htal ty ulong to ulong
+ret hg ty 2
+end
+
+fn htalign n ulong a ulong to ulong
+ret and add n sub a 1 sub 0 a
+end
+
+fn htkind ty ulong to ulong
+ret hg ty 0
+end
+
+fn htbase ty ulong to ulong
+ret hg ty 3
+end
+
+fn htwidth ty ulong to ulong
+if eq htkind ty HT_ARRAY
+ret mul hg ty 4 htsize htbase ty
+end
+ret htsize ty
+end
+
+fn htprim k ulong size1 ulong to void
+hzero k 8
+hs k 0 k
+hs k 1 size1
+hs k 2 size1
+end
+
+fn httype k ulong size1 ulong align1 ulong base ulong to ulong
+p = hnew 8
+hzero p 8
+hs p 0 k
+hs p 1 size1
+hs p 2 align1
+hs p 3 base
+ret p
+end
+
+fn htptr ty ulong to ulong
+if ne hg ty 7 0
+ret hg ty 7
+end
+q = httype HT_PTR 8 8 ty
+hs ty 7 q
+ret q
+end
+
+fn htarray ty ulong n ulong to ulong
+q = httype HT_ARRAY mul htsize ty n htal ty ty
+hs q 4 n
+ret q
+end
+
+fn htdecay ty ulong to ulong
+if eq htkind ty HT_ARRAY
+ret htptr htbase ty
+end
+if eq htkind ty HT_FUNCTION
+ret htptr ty
+end
+ret ty
+end
+
+fn htbinding sym ulong to ulong
+if lt sym H_FIRST
+ret 0
+end
+ret hg sym 5
+end
+
+fn htisalias sym ulong to bool
+ret eq hg htbinding sym 2 HT_ALIAS
+end
+
+fn htscope to ulong
+ret hn get hr 13
+end
+
+note Binding fields: name, type, class, value, storage flags, shadowed
+note binding, function or data record, and the owning scope level.
+fn htbind sym ulong ty ulong cls ulong val ulong attr ulong to ulong
+r = hnew 8
+hzero r 8
+hs r 0 sym
+hs r 1 ty
+hs r 2 cls
+hs r 3 val
+hs r 4 attr
+hs r 7 get hr 14
+slot = ulong 5
+if eq cls HT_TAG
+slot = 6
+end
+if ne sym 0
+hs r 5 hg sym slot
+hs sym slot r
+hpush get hr 13 r
+end
+ret r
+end
+
+fn htleave mark ulong to void
+v = get hr 13
+while gt hn v mark bound 9223372036854775807
+r = hpop v
+slot = ulong 5
+if eq hg r 2 HT_TAG
+slot = 6
+end
+hs hg r 0 slot hg r 5
+end
+end
+
+fn htbuiltin sym ulong ty ulong to void
+r = htbind sym ty HT_ALIAS 0 0
+end
+
+fn htinit to void
+put hr 13 hvec
+htprim HT_VOID 1
+htprim HT_I8 1
+htprim HT_U8 1
+htprim HT_I16 2
+htprim HT_U16 2
+htprim HT_I32 4
+htprim HT_U32 4
+htprim HT_I64 8
+htprim HT_U64 8
+htprim HT_F32 4
+htprim HT_F64 8
+hs hword hk_void 10 KW_VOID
+hs hword hk__Bool 10 KW__BOOL
+hs hword hk_char 10 KW_CHAR
+hs hword hk_short 10 KW_SHORT
+hs hword hk_int 10 KW_INT
+hs hword hk_long 10 KW_LONG
+hs hword hk_float 10 KW_FLOAT
+hs hword hk_double 10 KW_DOUBLE
+hs hword hk_unsigned 10 KW_UNSIGNED
+hs hword hk_signed 10 KW_SIGNED
+hs hword hk_enum 10 KW_ENUM
+hs hword hk_struct 10 KW_STRUCT
+hs hword hk_union 10 KW_UNION
+hs hword hk_const 10 KW_CONST
+hs hword hk_volatile 10 KW_VOLATILE
+hs hword hk_restrict 10 KW_RESTRICT
+hs hword hk_register 10 KW_REGISTER
+hs hword hk_auto 10 KW_AUTO
+hs hword hk_inline 10 KW_INLINE
+hs hword hk_typedef 10 KW_TYPEDEF
+hs hword hk_static 10 KW_STATIC
+hs hword hk_extern 10 KW_EXTERN
+hs hword hk_sizeof 10 KW_SIZEOF
+hs hword hk_if 10 KW_IF
+hs hword hk_else 10 KW_ELSE
+hs hword hk_while 10 KW_WHILE
+hs hword hk_for 10 KW_FOR
+hs hword hk_do 10 KW_DO
+hs hword hk_return 10 KW_RETURN
+hs hword hk_switch 10 KW_SWITCH
+hs hword hk_case 10 KW_CASE
+hs hword hk_default 10 KW_DEFAULT
+hs hword hk_break 10 KW_BREAK
+hs hword hk_continue 10 KW_CONTINUE
+hs hword hk_goto 10 KW_GOTO
+hs hword hk_va_arg 10 KW_VA_ARG
+hs hword hk_va_start 10 KW_VA_START
+hs hword hk_va_end 10 KW_VA_END
+hs hword hk_va_copy 10 KW_VA_COPY
+htbuiltin hword hb_int8_t HT_I8
+htbuiltin hword hb_int16_t HT_I16
+htbuiltin hword hb_int32_t HT_I32
+htbuiltin hword hb_int64_t HT_I64
+htbuiltin hword hb_uint8_t HT_U8
+htbuiltin hword hb_uint16_t HT_U16
+htbuiltin hword hb_uint32_t HT_U32
+htbuiltin hword hb_uint64_t HT_U64
+htbuiltin hword hb_size_t HT_U64
+htbuiltin hword hb_time_t HT_I64
+htbuiltin hword hb_ssize_t HT_I64
+htbuiltin hword hb_off_t HT_I64
+htbuiltin hword hb_ptrdiff_t HT_I64
+htbuiltin hword hb_pid_t HT_I32
+htbuiltin hword hb_intptr_t HT_I64
+htbuiltin hword hb_uintptr_t HT_U64
+note In the amd64 source ABI, va_list is an array of one 24-byte
+note record. Its parameter type decays to a pointer like any other array.
+htbuiltin hword hb_va_list htarray httype HT_STRUCT 24 8 0 1
+htbuiltin hword hb_sigjmp_buf htarray HT_I64 25
+htbuiltin hword hb_jmp_buf htarray HT_I64 25
+htbuiltin hword hb_FILE HT_I64
+note Linux x86-64 stat storage used by cmd/ld/lib.c.
+st = httype HT_STRUCT 144 8 0
+fields = hvec
+hpush fields hword ht_mode
+hpush fields HT_U32
+hpush fields 24
+hs st 5 fields
+stkey = hword ht_stat
+hs st 6 stkey
+r = htbind stkey st HT_TAG 0 0
+end

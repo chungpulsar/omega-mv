@@ -1,0 +1,213 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Every C procedure becomes a native Omega function. Binary dispatch
+note splits the basic blocks and the function table without call cycles.
+text vo_head "fn cf"
+text vo_args " to ulong\np = get vr_state 1\n"
+text vo_loop "pc = get vr_state 3\nwhile true bound 9223372036854775807\n"
+text vo_guard "if lt pc "
+text vo_method "if lt method "
+text vo_call "ret cf"
+text vo_other "else\n"
+text vo_exit "exit 75\n"
+text vo_stop "end\nexit 75\n"
+text vo_dispatch "fn vdispatch method ulong to ulong\n"
+text vo_set "put vr_frames "
+text vo_image "text im"
+text vo_data "vr_image "
+text vo_im " im"
+text vo_quote " \""
+text vo_frame "vr_resize "
+text vo_main "fn main to int\nvr_start "
+text vo_errno "put vr_state 6 "
+text vo_run "put vr_state 7 get vr_state 1\nvr_mainargs\nmethod = ulong 1\nstatus1 = ulong 0\nfinished = false\nwhile true bound 9223372036854775807\nif eq method 0\nif not finished\nstatus1 = get vr_state 4\nfinished = true\nend\nmethod = vl_final\nif eq method 0\nret int and status1 255\nend\nend\nvr_protect method\nmethod = vdispatch method\nend\nexit 75\nend\n"
+text vo_hi "0123456789abcdef"
+
+fn vo_block blocks ulong id ulong to void
+k = mul id 2
+if ge k hn blocks
+cb_wb_tx vo_exit
+ret
+end
+off = ha blocks k
+size1 = ha blocks add k 1
+if eq size1 0
+cb_wb_tx vo_exit
+ret
+end
+for i ulong size1 bound 9223372036854775807
+cb_wb_ch hc add off i
+end
+end
+
+fn vo_tree blocks ulong count ulong to void
+work1 = hvec
+hlrecord work1 1 0 count 0
+while gt hn work1 0 bound 9223372036854775807
+j = sub hn work1 4
+hs work1 0 j
+p = add hg work1 2 j
+tag = hg p 0
+lo = hg p 1
+hi = hg p 2
+if eq tag 2
+cb_wb_tx vo_other
+continue
+end
+if eq tag 3
+cb_wb_tx cg_end
+continue
+end
+if eq sub hi lo 1
+if eq blocks 0
+cb_wb_tx vo_call
+cb_wb_num add lo 1
+cg_endline
+else
+vo_block blocks lo
+end
+continue
+end
+mid = shr add hi lo 1
+if eq blocks 0
+cb_wb_tx vo_method
+cb_wb_num add mid 1
+else
+cb_wb_tx vo_guard
+cb_wb_num mid
+end
+cg_endline
+hlrecord work1 3 0 0 0
+hlrecord work1 1 mid hi 0
+hlrecord work1 2 0 0 0
+hlrecord work1 1 lo mid 0
+end
+end
+
+fn vo_functions to void
+v = get hr 30
+for i ulong hn v bound 9223372036854775807
+obj = ha v i
+cb_wb_tx vo_head
+cb_wb_num add i 1
+cb_wb_tx vo_args
+if eq hg obj 3 0
+va_import hg obj 0
+else
+blocks = hg obj 7
+cb_wb_tx vo_loop
+vo_tree blocks div hn blocks 2
+cb_wb_tx vo_stop
+end
+cb_wb_tx cg_end
+cg_endline
+end
+cb_wb_tx vo_dispatch
+vo_tree 0 hn v
+cb_wb_tx cg_end
+end
+
+fn vo_emitimage start1 ulong endp ulong generate1 bool to void
+if generate1
+cb_wb_tx vo_data
+cb_wb_num start1
+cb_wb_tx vo_im
+cb_wb_num start1
+cg_endline
+ret
+end
+cb_wb_tx vo_image
+cb_wb_num start1
+cb_wb_tx vo_quote
+p = start1
+while lt p endp bound 4096
+b = vr_b p
+cb_wb_ch get vo_hi shr b 4
+cb_wb_ch get vo_hi and b 15
+p = add p 1
+end
+cb_wb_ch 34
+cg_endline
+end
+
+fn vo_images generate1 bool to void
+base = ulong 4096
+n = get hr 29
+while lt base n bound 9223372036854775807
+stop = add base 2048
+if gt stop n
+stop = n
+end
+hi = stop
+while gt hi base bound 2048
+if ne vr_b sub hi 1 0
+break
+end
+hi = sub hi 1
+end
+if gt hi base
+vo_emitimage base hi generate1
+end
+base = stop
+end
+end
+
+fn vo_entry to void
+v = get hr 30
+cb_wb_tx vo_main
+cb_wb_num get hr 29
+cg_endline
+cb_wb_tx vo_frame
+cb_wb_num hn v
+cg_endline
+for j ulong hn v bound 9223372036854775807
+obj = ha v j
+sz = hg obj 9
+if eq sz 0
+sz = 128
+end
+cb_wb_tx vo_set
+cg_u add j 1
+cb_wb_num sz
+cg_endline
+end
+vars = get hr 28
+for j ulong hn vars bound 9223372036854775807
+var1 = ha vars j
+if and eq hg var1 3 0 eq hg var1 2 0
+if not heq hg var1 0 hx_errno
+hdiag hg var1 0
+hfail 193
+end
+cb_wb_tx vo_errno
+cb_wb_num hg var1 4
+cg_endline
+end
+end
+vo_images true
+cb_wb_tx vo_run
+end
+
+fn vo_generate to void
+cb_wb_clr
+cb_wb_tx vsrc_vr_header
+cg_endline
+hs_notices
+vo_images false
+cb_wb_tx vsrc_vr_memory
+cg_endline
+cb_wb_tx vsrc_vr_string
+cg_endline
+cb_wb_tx vsrc_vr_numeric
+cg_endline
+cb_wb_tx vsrc_vr_frames
+cg_endline
+cb_wb_tx vsrc_vr_linux
+cg_endline
+cb_wb_tx vsrc_vr_convert
+cg_endline
+cb_wb_tx vsrc_vr_sort
+cg_endline
+vo_functions
+vo_entry
+end

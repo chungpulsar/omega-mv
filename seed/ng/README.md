@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # seed/ng: Omega NG
 
@@ -75,8 +75,9 @@ missing-unit expectation is inverted and the gate must end `NGBUILDGATE FAIL`, e
 The ΩIR gate also runs the native seeded-omc float and conversion-range oracles in
 `tests/ir/float-oracle.om` and `tests/ir/intcv-oracle.om` (IR.md s10), including sign-bit,
 rounding-mode, fused FMA and unsigned-to-signed range-check mutants.
-It builds ngbuild, ngcheck, ngas, ngdis, ngrun and ngrand with that omc, builds `ng` through
-`ngbuild build` (so every pin in `ng.units` is checked), requires `ngcheck --table` to equal
+It bootstraps ngbuild with that omc and uses `ngbuild build` for ngcheck, ngas, ngdis, ngrun,
+ngrand and ng. Each mutant and its clean rebuild start from the exact joined source that passed
+the tool's own pins. The gate requires `ngcheck --table` to equal
 `hostwords.tsv`, and requires `ngbuild build` to refuse a units file with one wrong pin (exit 3,
 the exact mismatch line) before it compiles anything. Then it runs every line of `tests/ir/cases`:
 the text round trip `ngdis(ngas(t)) == t`; ngcheck's whole output line, either
@@ -94,25 +95,38 @@ empty stdout, the step-limit or outside-storage line); random units of ngrand fo
 `ngas(ngdis(b)) == b`, the same bytes twice for seed 1, ngrun ending with exit 0..63 and 0 or 8
 stdout bytes, 64..95 by `exit` or 101..114 by a trap, empty stderr); one shrink with ngrun as
 the predicate (accepted, still trapping, smaller, its tape replays it); and the optimizer on every
-random seed and every `tests/opt/` fixture (`@ng opt` exit 0, ngcheck's whole ACCEPT line on the
-output, its text round trip, ngrun before and after equal, a second `@ng opt-count` finding nothing
-to move; a row `ok O NAME fns=.. inloop=A->B ...` per fixture, which must equal the row written on
-its `O`/`L` line, so a pass that stops doing its work fails). The `L` fixtures are the long
-kernels (ngrun takes 25 s to several minutes each on the Spark, twice: about 19 min of ngrun per pass
-on an idle Spark core, sum of the measured per-kernel runs), which makes a full gate run take about 40
-minutes (2353 s at 854d8152 on core 11). The workflow `.github/workflows/ng-ir-arm64.yml` keeps main's
-30-minute timeout, so a CI run of this gate would be cut off; the gate is run on the Spark. Then its negative controls:
-three deliberately wrong expectations must each trip
-their named check, three mutants of ngcheck (load and store typing disabled, the witness prefix
-changed, the class name shifted), ten mutants of ngrun (`chk.fuel` one pass late, rem MIN/-1
+random seed and every `tests/opt/` fixture. The gate requires `@ng opt` to exit 0, checks the whole
+ACCEPT line and text round trip, compares execution before and after optimization and checks that
+a second pass finds nothing left to move. Each fixture must declare the full `@ng opt-count` row.
+
+The [case list](tests/ir/cases) also specifies what a correct run produces.
+
+* `O NAME EXIT STDOUT ROW` requires the stated exit on both runs, including intentional nonzero
+  exits and traps. Write `-` for empty stdout or lowercase hex for up to 128 bytes. Stderr must be empty.
+* `L NAME ROW` requires exit 0 and the nonempty bytes of [`bench/kernels/want/NAME.out`](bench/kernels/want/).
+  Each run may report a different decimal elapsed time on stderr. Both must report it or both omit it.
+  The two independent interpreters run concurrently with separate files. The gate waits for both.
+  Child signals, missing output and read errors fail the check.
+
+For a bounded run, append `N/K` to the gate command and use a fresh scratch directory for each part
+(`1 <= N <= K <= 64`). Require exit 0 and a matching `NGIRGATE PASS part=N/K` line from every part
+on the same build. Pass `parts K N1 N2 ...` separately to check that each item was assigned exactly
+once. This command only checks the partition. It runs no tests. The earlier serial run took 2353 s
+on Spark core 11 at `854d8152`.
+
+Six controls check the gate itself. It must catch a wrong exit, offset, round trip and fixture answer,
+and reject two interpreters that both refuse their inputs or both return success without output.
+Each must trip its named check. The 34 tool mutants include three in ngcheck (load and store typing disabled, the witness prefix
+changed, the class name shifted), ten integer and control-flow mutants of ngrun (`chk.fuel` one pass late, rem MIN/-1
 giving a, u64 `chk.add` and `chk.mul` never failing, `chk.shl` without its negative bound, the signed
 conv lower bound at -2^(w-1), `chk.bounds` passing e = 0, narrow `neg` left uncanonical, the depth
 cap at 70000, the step limit one op late: `n-loop2` then names 87, not 116), a mutant ngrand (a
 random check's new token not made current) and five of opt.om (a load hoisted past the loop's
 stores and checks hoisted past their guard, both refused by ngcheck; preheader merging that
 ignores imm and BCE accepting an index one past its proof, a run differs; LICM moving a convergent
-`shfl`, the pinned `o-shfl` row differs) must each fail their named check at least once (the
-ngrand mutant: ngcheck refuses TOKEN); each mutant's pattern must occur exactly once in its source.
+`shfl`, the pinned `o-shfl` row differs). The other interpreter mutants cover floating point,
+host calls and pool storage. Every mutant must fail its named check at least once. The ngrand
+mutant must trigger TOKEN. Each mutant's pattern must occur exactly once in its source.
 Under a mutant, Q runs 100 seeds and `L` cases are skipped. Last line `NGIRGATE PASS cases=N`,
 exit 0; otherwise one `FAIL` line per failure and exit 1.
 
@@ -133,6 +147,13 @@ The tools one by one, after first birth:
 After changing a listed unit, refresh every affected `*.units` file with `./ngbuild sums LIST`.
 Capture its output into a separate file before replacing LIST; never truncate a list while `sums`
 is reading it.
+
+Compiler verification checks the tracked top-level `seed/ng/*.units` lists. On Linux it runs
+the ngbuild bootstrap and refusal tests, then builds every listed tool in scratch space. On macOS
+it checks source hashes only. The compiler stamp includes each list and the repository paths it
+names. A change to these inputs during verification invalidates the run. The Linux commit hook
+requires the NG pin and tool results alongside the frontend and strict release checks. Run the
+full IR gate separately to test the tools' behavior.
 
 ### Unit-list contract and exit status
 

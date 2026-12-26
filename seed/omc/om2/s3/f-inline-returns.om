@@ -1,0 +1,38 @@
+note Nested calls, repeated frame use and writes common to every return.
+om2
+fn fill t edit uchar 64 c int to int inline
+if eq c 1
+put t 63 40
+ret 1
+end
+put t 63 18
+ret 2
+end
+fn pair t edit uchar 64 c int to void inline
+z = fill t c
+if eq z 1
+put t 1 2
+ret
+end
+put t 1 22
+end
+fn use s edit uchar 64 fresh other edit uchar 64 fresh c int to int
+put s 0 31
+pair s c
+pair other 2
+if ne add int get other 1 int get other 63 40
+ret 3
+end
+ret add int get s 0 add int get s 1 int get s 63
+end
+fn main to int
+a = new uchar 64 11
+b = new uchar 64 13
+if ne use a b 1 73
+ret 1
+end
+if ne use a b 2 71
+ret 2
+end
+ret 73
+end

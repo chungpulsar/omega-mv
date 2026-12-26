@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/uncol/test_uncol_front.sh -- Fail-closed verification gate for Pure Seeded OM-2 UNCOL front end.
 # Pure POSIX /bin/sh.
@@ -1600,9 +1600,13 @@ kill_mutant "M15_sm121_sign" '
 ' ora_m15
 
 # M16: Break Python independent induction counter (explicit verified-trap kill rc=11: checks BOTH OM-2 defect AND WASM trap)
+# The source assigns the minimum i64 to the user variable. The real loop
+# decrements its separate counter, so the assignment cannot affect the sum.
+# Decrementing i instead traps on the first iteration. With i = 0 the mutant
+# ran until the Wasm loop limit and could hit the runner timeout first.
 ora_m16() {
   _rc=0
-  printf 'def main() -> int:\n    s = 0\n    for i in range(3, 0, -1):\n        s = s + 1\n        i = 0\n    return s\n' \
+  printf 'def main() -> int:\n    s = 0\n    for i in range(3, 0, -1):\n        s = s + 1\n        i = -9223372036854775808\n    return s\n' \
     | timeout 15s "$1" --mode python > "$TMP/m16.om" 2>"$TMP/m16.err" || _rc=$?
   [ "$_rc" -eq 0 ] || return 99
   _rc=0; timeout 15s "$OMC" --target wasm < "$TMP/m16.om" > "$TMP/m16.wasm" 2>"$TMP/m16.werr" || _rc=$?

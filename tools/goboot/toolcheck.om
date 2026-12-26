@@ -1,0 +1,525 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Check the four translated programs against pinned Go 1.4 sources.
+note Run in a clean environment to exclude installed host tooling.
+global tx_stat uchar 128
+text tx_usage "usage: toolcheck TOOL_DIR GO14_ROOT NEW_OUTPUT_DIR [--link]\n"
+text tx_tool "/6"
+text tx_prog "acgl"
+text tx_so ".stdout"
+text tx_se ".stderr"
+text tx_ok "PASS "
+text tx_bad "toolcheck: failure in "
+text tx_root "GOROOT="
+text tx_os "GOOS=linux"
+text tx_arch "GOARCH=amd64"
+text tx_cgo "CGO_ENABLED=0"
+text tx_F "-F"
+text tx_V "-V"
+text tx_w "-w"
+text tx_D "-D"
+text tx_goos "GOOS_linux"
+text tx_goarch "GOARCH_amd64"
+text tx_I "-I"
+text tx_p "-p"
+text tx_main "main"
+text tx_lib "errors"
+text tx_pack "-pack"
+text tx_trim "-trimpath"
+text tx_o "-o"
+text tx_headers "/src/cmd/ld"
+text tx_inc1 "/src/cmd/ld/textflag.h"
+text tx_inc2 "/src/runtime/runtime.h"
+text tx_sha1 "adb52b744fb301dc157453e7fd0bb5ccceed22711c031989064414902bbae4d0"
+text tx_sha2 "212814351e8561ba933dd584beb0a27f6e7c062c87ab69542ed2c6c8c59e459d"
+text tx_empty ""
+text tx_opts "--link"
+text tx_hello "/hello"
+text tx_expected "hello, world\n"
+
+text tx_src0 "/src/runtime/rt0_linux_amd64.s"
+text tx_name0 "/rt0_linux_amd64.6"
+text tx_in0 "653231c22ca6772e8569c21fffc3c6b7149f7ce881b2ebb81d754e405f869ab7"
+text tx_want0 "16ca196b2b08cb3abbe162da8f518576fa2423af730e642d9fbfc9b22bee7126"
+text tx_src1 "/src/runtime/memclr_amd64.s"
+text tx_name1 "/memclr_amd64.6"
+text tx_in1 "f6ed1801ce9dba4a7fc12d49ff8fe9c83ceae2282ad7bf0ddd5ce0cbb35df63b"
+text tx_want1 "f8d45e56005141e47275d0a311a5aafee6769cdd1400dcaa0696f57931209437"
+text tx_src2 "/src/runtime/memmove_amd64.s"
+text tx_name2 "/memmove_amd64.6"
+text tx_in2 "6cc385b16e1905a99f1b8fa2aa605b27302f48407234eef3dab4aed411625090"
+text tx_want2 "8d44793fce5587e7c77c3bd126523761cd5ce4c6f188b7e37590274a9b9e4a1a"
+text tx_src3 "/src/runtime/vdso_linux_amd64.c"
+text tx_name3 "/vdso.6"
+text tx_in3 "dfc8e4771c0af62e7bd5f3069ead9c7e9fdb8d46a23b0b72574eb292840d4c65"
+text tx_want3 "b46ac861fcd01d7efc025dc4cca02feccb0cb5617ba331c44edd0e0d0b73e41b"
+text tx_src4 "/src/errors/errors.go"
+text tx_name4 "/errors.a"
+text tx_in4 "bfdfa6c65c10f8f86c3c89d35ff8103d42a1b48d707432e2b4d3c165a46442b0"
+text tx_want4 "74103c63afb1150c696eb4c34c92d77062012980a1726ab7511f80cd6356480f"
+text tx_src5 "/test/helloworld.go"
+text tx_name5 "/hello.6"
+text tx_in5 "0957716c87876c8d9f259a02f3f56c3c56c1523bff9eb23155fd1730ead74fc6"
+text tx_want5 "9ceaa15fe233a2216824005169965d46d0eef74e8fd39012074f40d911e9c47e"
+text tx_src6 "/test/char_lit1.go"
+text tx_name6 "/bad.6"
+text tx_in6 "104348b94044c9bdd3ab3e427c674a18a33129112bd696c0898f0687164c80f7"
+text tx_want6 "@/test/char_lit1.go:16: invalid Unicode code point in escape sequence: 0xd800\n@/test/char_lit1.go:17: invalid Unicode code point in escape sequence: 0xd999\n@/test/char_lit1.go:18: invalid Unicode code point in escape sequence: 0xdc01\n@/test/char_lit1.go:19: invalid Unicode code point in escape sequence: 0xdddd\n@/test/char_lit1.go:20: invalid Unicode code point in escape sequence: 0xdfff\n@/test/char_lit1.go:23: invalid Unicode code point in escape sequence: 0x110000\n@/test/char_lit1.go:25: invalid Unicode code point in escape sequence: 0x110000\n@/test/char_lit1.go:26: invalid Unicode code point in escape sequence: 0xffffffff\n"
+text tx_src7 "/LICENSE"
+text tx_name7 "/bad-object"
+text tx_in7 "dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d"
+text tx_want7 "warning: unable to find runtime.a\n@/LICENSE: not an object file\n.shstrtab: phase error: addr=0x4010d1 but sym=0x0 type=23\n"
+text tx_emptylog ".run-stdout"
+text tx_runlog ".run-stderr"
+
+text tx_math0 "/src/math/abs_amd64.s"
+text tx_obj0 "/abs_amd64.6"
+text tx_isum0 "1fa05b91f7027b717f9b01ac665b09f5da84777fe8dc93a45e66550630dcd3d3"
+text tx_osum0 "7759e82b4ef5e94f8488d26378440be42258fa3217c6488f96a2db9f549e0b05"
+text tx_math1 "/src/math/asin_amd64.s"
+text tx_obj1 "/asin_amd64.6"
+text tx_isum1 "9c363e7b1766199ae93e4126753cb126902a41445b413e72efeb99792ff7f78b"
+text tx_osum1 "cfd007621fe2d37057cbcd2603d09e361d0df3ea322e7a7dce641ffc18c92a39"
+text tx_math2 "/src/math/atan2_amd64.s"
+text tx_obj2 "/atan2_amd64.6"
+text tx_isum2 "b9fe0b4556223759a3e4caf33a9647cf7c3327d18b14c8b0e54a58b0e4a060da"
+text tx_osum2 "130070eeb4d17c42c31a54bd666479d4d07ea31e779dbb78aafc7450ebac9aed"
+text tx_math3 "/src/math/atan_amd64.s"
+text tx_obj3 "/atan_amd64.6"
+text tx_isum3 "77bdcc6daa0a4a62705547f0211347de12e4024eddc65874b6be950ba4abcdbc"
+text tx_osum3 "5b58eab25668a27c1183392ec3f0c7e05278599ce0554342bdc892703ee25033"
+text tx_math4 "/src/math/dim_amd64.s"
+text tx_obj4 "/dim_amd64.6"
+text tx_isum4 "be807206090ee8878e1232928ba5107685b908e4d70161af0bc5b1b33ef2d8fd"
+text tx_osum4 "b33a75aef014195fa9e042bde23c0c0a7e03a19ee24321be5905d9b1367bf189"
+text tx_math5 "/src/math/exp2_amd64.s"
+text tx_obj5 "/exp2_amd64.6"
+text tx_isum5 "65d792aabf7148e3312722939214036775af4007267d01f78a7582e4969530cb"
+text tx_osum5 "78bf533c303391f960b65f58e3ec2c45b656064c675552d6884e16a2c337135e"
+text tx_math6 "/src/math/exp_amd64.s"
+text tx_obj6 "/exp_amd64.6"
+text tx_isum6 "3ea244fb6db873d398a0d5bf6858b94e34943d310e09032b6c1d2a04e16efc75"
+text tx_osum6 "ee963d50a851ec9535fc5584f2cb14e420df36f0d70db304e1078d639a1bcc2b"
+text tx_math7 "/src/math/expm1_amd64.s"
+text tx_obj7 "/expm1_amd64.6"
+text tx_isum7 "e9ea9c15b89e9ae927dab0f8c4a38616f4e799f1208ac24e0ecbecc891ae22b4"
+text tx_osum7 "958c969bb051c2370e67a749da68652121543401362d4c08b8a0d65657281a17"
+text tx_math8 "/src/math/floor_amd64.s"
+text tx_obj8 "/floor_amd64.6"
+text tx_isum8 "f91c4e112086e1881a980090276927b2f68177eeffe8de687fae0a0c9353de64"
+text tx_osum8 "868230380c6c0665d7ae0710232becf51498977c6168b743998abe1c29f86b38"
+text tx_math9 "/src/math/frexp_amd64.s"
+text tx_obj9 "/frexp_amd64.6"
+text tx_isum9 "62681b9d22763b015ccb550987f4d60227fc5c75bbc988516391c123f65f7837"
+text tx_osum9 "231811fc2ae3c4c3d9db7466fe1f97b9e26e2bc268035b074961b96c5d27b70b"
+text tx_math10 "/src/math/hypot_amd64.s"
+text tx_obj10 "/hypot_amd64.6"
+text tx_isum10 "57d321e31a336e8766741fde74e26083f1e0a1a34205d54456c6e15d119e26c3"
+text tx_osum10 "2b1c0732b9e1698289f4c9481883e07151f013c328aae0bc73b0f39a02ff15d6"
+text tx_math11 "/src/math/ldexp_amd64.s"
+text tx_obj11 "/ldexp_amd64.6"
+text tx_isum11 "cf6781b66a5118ac53be4bb347285dc66c81f4410b95cef73eca2d88b4a95c14"
+text tx_osum11 "f49e1fbfae8dae056d230f26fb3f04f286d2afcd4b5793c96cc10a8d9407b9e1"
+text tx_math12 "/src/math/log10_amd64.s"
+text tx_obj12 "/log10_amd64.6"
+text tx_isum12 "3b968766b0500baa81424cf59ef6b6e568a350e9603ff9d8374cac8cc48624c4"
+text tx_osum12 "e3e5732645d713b179b4d9489d7ba9b3829c68699a15e37be1214a93105a0c70"
+text tx_math13 "/src/math/log1p_amd64.s"
+text tx_obj13 "/log1p_amd64.6"
+text tx_isum13 "c77519b797e0d9405d5a6794f4c76a6d9a116861679e8d2a189670bb1448270c"
+text tx_osum13 "e728cf1efe264bea26b38a44dcc24e29f0645e8c7d0e5205cf754498e3b69c95"
+text tx_math14 "/src/math/log_amd64.s"
+text tx_obj14 "/log_amd64.6"
+text tx_isum14 "3620e4bf97496aad576d4b1dabc1009ccab94e45e7d6e39da99eb03e5da83fc5"
+text tx_osum14 "3223e07403d1889e7902dba01da3e5c9e2a9887b5b349395140c034779a930f6"
+text tx_math15 "/src/math/mod_amd64.s"
+text tx_obj15 "/mod_amd64.6"
+text tx_isum15 "3bf37a2c265e9da01d1ec1971ad0c30cad343dc42c01949768c0912dfae04008"
+text tx_osum15 "49901e33395c9cf36956298bd6c4b756b7b1d37e7503c6a4dbae9c22a82acef5"
+text tx_math16 "/src/math/modf_amd64.s"
+text tx_obj16 "/modf_amd64.6"
+text tx_isum16 "247e47924aa0cde481271b2e46d748817b201a910ab8eba3cdebde3f2b12f9be"
+text tx_osum16 "20969174d6a3af9a097199a02bc9f7f340cf6d7db2f4a04237e98e7373808645"
+text tx_math17 "/src/math/remainder_amd64.s"
+text tx_obj17 "/remainder_amd64.6"
+text tx_isum17 "0709460e808aa42ff651200cf8588c17e6025e11a9fd0a504cb670711d55ade2"
+text tx_osum17 "f392d04647b9b095105156f3245db919c46add840ce58b8e99fab2126eb04622"
+text tx_math18 "/src/math/sin_amd64.s"
+text tx_obj18 "/sin_amd64.6"
+text tx_isum18 "0b5a3895de4fabcf6426b6958ee7a8f37df3a812e0d8a46163f8555be5bd7303"
+text tx_osum18 "ea844bb9f55b15a54d712905dc406fe15201131f5de20e8154f969306441c073"
+text tx_math19 "/src/math/sincos_amd64.s"
+text tx_obj19 "/sincos_amd64.6"
+text tx_isum19 "b4e5af3c5c67fba04b56c1068a46b390a28d024b2cd4e2ab914f9f11d88f4c0c"
+text tx_osum19 "7df78be271af2be887795080d567259ce6e037433f438674296c8b5c43299bb6"
+text tx_math20 "/src/math/sqrt_amd64.s"
+text tx_obj20 "/sqrt_amd64.6"
+text tx_isum20 "b290d7c6eb40adadb1c618bddf4967d87457f03b0bd25fbb03f9d32353e8b3ad"
+text tx_osum20 "ac8b9c72c2fbd8be68e9f8fd99518402199440dbd8e7fe372dd480d93f48a24d"
+text tx_math21 "/src/math/tan_amd64.s"
+text tx_obj21 "/tan_amd64.6"
+text tx_isum21 "7fcef0e385e6c14722213074a1cc07fb911dfeaaf3c8edc7cc82c6e994aad911"
+text tx_osum21 "ca684d656a24047d160707fedfa80f03568a453da1fd02e271802eaa107eb941"
+
+text tx_stale "the new output directory (must not exist)"
+
+fn tx_fail name1 view uchar * to void
+cb_err tx_bad
+cb_err name1
+cb_err cb_nl
+exit 1
+end
+
+fn tx_path idx ulong name1 view uchar * to void
+if not cb_pa_arg idx
+tx_fail name1
+end
+cb_pa_tx name1
+end
+
+fn tx_verify name1 view uchar * hash1 view uchar * to void
+if not cb_sha_file_pa
+tx_fail name1
+end
+if ne len hash1 64
+tx_fail name1
+end
+for j ulong 64
+if ne get hash1 j get cb_shex j
+tx_fail name1
+end
+end
+end
+
+fn tx_env value1 view uchar * to void
+cb_pa_set value1
+cb_ev_push_env_pa
+end
+
+fn tx_prepare kind ulong to void
+cb_av_clr
+tx_path 1 tx_tool
+cb_pa_ch get tx_prog kind
+cb_av_push_pa
+end
+
+fn tx_logs name1 view uchar * ext view uchar * to int
+tx_path 3 name1
+cb_pa_tx ext
+fd = fopen cb_pa 0 get cb_n 3 524481 384
+if lt fd 0
+tx_fail name1
+end
+ret int fd
+end
+
+fn tx_invoke name1 view uchar * expected ulong to void
+fo = tx_logs name1 tx_so
+fe = tx_logs name1 tx_se
+rc = cb_spawn_fds -1 fo fe true
+if ne rc expected
+cb_wnum 2 rc
+cb_err cb_nl
+tx_fail name1
+end
+tx_path 3 name1
+cb_pa_tx tx_se
+if ne cb_file_size_pa 0
+tx_fail name1
+end
+tx_path 3 name1
+cb_pa_tx tx_so
+end
+
+fn tx_flags kind ulong archive bool to void
+if eq kind 3
+cb_av_push_tx tx_w
+ret
+end
+if eq kind 1
+cb_av_push_tx tx_F
+cb_av_push_tx tx_V
+cb_av_push_tx tx_w
+end
+if eq kind 2
+cb_av_push_tx tx_p
+if archive
+cb_av_push_tx tx_lib
+cb_av_push_tx tx_pack
+else
+cb_av_push_tx tx_main
+end
+end
+cb_av_push_tx tx_trim
+tx_path 2 tx_empty
+cb_av_push_pa
+if lt kind 2
+cb_av_push_tx tx_D
+cb_av_push_tx tx_goos
+cb_av_push_tx tx_D
+cb_av_push_tx tx_goarch
+cb_av_push_tx tx_I
+tx_path 2 tx_headers
+cb_av_push_pa
+end
+end
+
+fn tx_pass name1 view uchar * to void
+cb_out tx_ok
+cb_out name1
+cb_out cb_nl
+end
+
+fn tx_check src view uchar * input1 view uchar * to void
+tx_path 2 src
+tx_verify src input1
+end
+
+fn tx_build kind ulong src view uchar * name1 view uchar * to void
+tx_path 2 src
+archive = cb_pa_ends tx_src4
+tx_prepare kind
+tx_flags kind archive
+cb_av_push_tx tx_o
+tx_path 3 name1
+cb_av_push_pa
+tx_path 2 src
+cb_av_push_pa
+end
+
+note Match diagnostics byte for byte, substituting the actual source root.
+fn tx_diagnostic expected view uchar * to bool
+if not cb_read_pa
+ret false
+end
+tx_path 2 tx_empty
+cb_wb_clr
+for i ulong len expected bound 4096
+b = get expected i
+if eq b 64
+for j ulong get cb_n 3 bound 4096
+cb_wb_ch get cb_pa j
+end
+else
+cb_wb_ch b
+end
+end
+n = get cb_n 0
+if ne n get cb_n 1
+ret false
+end
+for i ulong n bound 9223372036854775807
+if ne get cb_rb i get cb_wb i
+ret false
+end
+end
+ret true
+end
+
+fn tx_expect name1 view uchar * expected view uchar * bad bool to void
+if bad
+tx_invoke name1 1
+if not tx_diagnostic expected
+tx_fail name1
+end
+tx_path 3 name1
+if ne lstat cb_pa 0 get cb_n 3 tx_stat 0 128 -2
+tx_fail name1
+end
+else
+tx_invoke name1 0
+if ne cb_file_size_pa 0
+tx_fail name1
+end
+tx_path 3 name1
+tx_verify name1 expected
+end
+tx_pass name1
+end
+
+fn tx_link to void
+tx_prepare 3
+cb_av_push_tx tx_o
+tx_path 3 tx_hello
+cb_av_push_pa
+tx_path 3 tx_name5
+cb_av_push_pa
+tx_invoke tx_hello 0
+if ne cb_file_size_pa 0
+tx_fail tx_hello
+end
+tx_path 3 tx_hello
+cb_av_clr
+cb_av_push_pa
+fo = tx_logs tx_hello tx_emptylog
+fe = tx_logs tx_hello tx_runlog
+rc = cb_spawn_fds -1 fo fe true
+if ne rc 0
+tx_fail tx_hello
+end
+tx_path 3 tx_hello
+cb_pa_tx tx_emptylog
+if ne cb_file_size_pa 0
+tx_fail tx_hello
+end
+tx_path 3 tx_hello
+cb_pa_tx tx_runlog
+if not cb_read_pa
+tx_fail tx_hello
+end
+if ne get cb_n 0 len tx_expected
+tx_fail tx_hello
+end
+for j ulong len tx_expected bound 256
+if ne get cb_rb j get tx_expected j
+tx_fail tx_hello
+end
+end
+tx_pass tx_hello
+end
+
+fn tx_mathtests to void
+tx_check tx_math0 tx_isum0
+tx_build 0 tx_math0 tx_obj0
+tx_expect tx_obj0 tx_osum0 false
+tx_check tx_math1 tx_isum1
+tx_build 0 tx_math1 tx_obj1
+tx_expect tx_obj1 tx_osum1 false
+tx_check tx_math2 tx_isum2
+tx_build 0 tx_math2 tx_obj2
+tx_expect tx_obj2 tx_osum2 false
+tx_check tx_math3 tx_isum3
+tx_build 0 tx_math3 tx_obj3
+tx_expect tx_obj3 tx_osum3 false
+tx_check tx_math4 tx_isum4
+tx_build 0 tx_math4 tx_obj4
+tx_expect tx_obj4 tx_osum4 false
+tx_check tx_math5 tx_isum5
+tx_build 0 tx_math5 tx_obj5
+tx_expect tx_obj5 tx_osum5 false
+tx_check tx_math6 tx_isum6
+tx_build 0 tx_math6 tx_obj6
+tx_expect tx_obj6 tx_osum6 false
+tx_check tx_math7 tx_isum7
+tx_build 0 tx_math7 tx_obj7
+tx_expect tx_obj7 tx_osum7 false
+tx_check tx_math8 tx_isum8
+tx_build 0 tx_math8 tx_obj8
+tx_expect tx_obj8 tx_osum8 false
+tx_check tx_math9 tx_isum9
+tx_build 0 tx_math9 tx_obj9
+tx_expect tx_obj9 tx_osum9 false
+tx_check tx_math10 tx_isum10
+tx_build 0 tx_math10 tx_obj10
+tx_expect tx_obj10 tx_osum10 false
+tx_check tx_math11 tx_isum11
+tx_build 0 tx_math11 tx_obj11
+tx_expect tx_obj11 tx_osum11 false
+tx_check tx_math12 tx_isum12
+tx_build 0 tx_math12 tx_obj12
+tx_expect tx_obj12 tx_osum12 false
+tx_check tx_math13 tx_isum13
+tx_build 0 tx_math13 tx_obj13
+tx_expect tx_obj13 tx_osum13 false
+tx_check tx_math14 tx_isum14
+tx_build 0 tx_math14 tx_obj14
+tx_expect tx_obj14 tx_osum14 false
+tx_check tx_math15 tx_isum15
+tx_build 0 tx_math15 tx_obj15
+tx_expect tx_obj15 tx_osum15 false
+tx_check tx_math16 tx_isum16
+tx_build 0 tx_math16 tx_obj16
+tx_expect tx_obj16 tx_osum16 false
+tx_check tx_math17 tx_isum17
+tx_build 0 tx_math17 tx_obj17
+tx_expect tx_obj17 tx_osum17 false
+tx_check tx_math18 tx_isum18
+tx_build 0 tx_math18 tx_obj18
+tx_expect tx_obj18 tx_osum18 false
+tx_check tx_math19 tx_isum19
+tx_build 0 tx_math19 tx_obj19
+tx_expect tx_obj19 tx_osum19 false
+tx_check tx_math20 tx_isum20
+tx_build 0 tx_math20 tx_obj20
+tx_expect tx_obj20 tx_osum20 false
+tx_check tx_math21 tx_isum21
+tx_build 0 tx_math21 tx_obj21
+tx_expect tx_obj21 tx_osum21 false
+end
+
+fn tx_configure idx ulong to void
+cb_ev_clr
+tx_env tx_os
+tx_env tx_arch
+tx_env tx_cgo
+if not cb_pb_arg idx
+exit 2
+end
+cb_pa_set tx_root
+cb_pa_add_pb
+cb_ev_push_env_pa
+end
+
+fn main to int
+if or lt argcnt 4 gt argcnt 5
+cb_err tx_usage
+ret 2
+end
+if eq argcnt 5
+if not cb_pa_arg 4
+ret 2
+end
+if not cb_pa_eq tx_opts
+cb_err tx_usage
+ret 2
+end
+end
+for i ulong 3
+if not cb_pa_arg add i 1
+ret 2
+end
+if or eq get cb_n 3 0 gt get cb_n 3 3000
+ret 2
+end
+end
+if ne makedir cb_pa 0 get cb_n 3 448 0
+tx_fail tx_stale
+end
+tx_configure 2
+tx_path 2 tx_inc1
+tx_verify tx_inc1 tx_sha1
+tx_path 2 tx_inc2
+tx_verify tx_inc2 tx_sha2
+tx_check tx_src0 tx_in0
+tx_build 0 tx_src0 tx_name0
+tx_expect tx_name0 tx_want0 false
+tx_check tx_src1 tx_in1
+tx_build 0 tx_src1 tx_name1
+tx_expect tx_name1 tx_want1 false
+tx_check tx_src2 tx_in2
+tx_build 0 tx_src2 tx_name2
+tx_expect tx_name2 tx_want2 false
+tx_mathtests
+tx_check tx_src3 tx_in3
+tx_build 1 tx_src3 tx_name3
+tx_expect tx_name3 tx_want3 false
+tx_check tx_src4 tx_in4
+tx_build 2 tx_src4 tx_name4
+tx_expect tx_name4 tx_want4 false
+tx_check tx_src5 tx_in5
+tx_build 2 tx_src5 tx_name5
+tx_expect tx_name5 tx_want5 false
+tx_check tx_src6 tx_in6
+tx_build 2 tx_src6 tx_name6
+tx_expect tx_name6 tx_want6 true
+note Give 6l an empty package tree for the invalid object test.
+tx_configure 3
+tx_check tx_src7 tx_in7
+tx_build 3 tx_src7 tx_name7
+tx_expect tx_name7 tx_want7 true
+if eq argcnt 5
+tx_configure 2
+tx_link
+end
+ret 0
+end

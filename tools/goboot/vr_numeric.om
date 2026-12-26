@@ -1,0 +1,202 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Integer operands are normalized to 64 bits with their proper sign.
+note The operation and type numbers are defined by host_pool and host_types.
+fn vn_true x bool to ulong
+if x
+ret 1
+end
+ret 0
+end
+
+fn vn_signed kind ulong to bool
+ret or or eq kind 24 eq kind 40 or eq kind 56 eq kind 72
+end
+
+fn vn_float kind ulong to bool
+ret or eq kind 88 eq kind 96
+end
+
+fn vn_width kind ulong to ulong
+if or eq kind 24 eq kind 32
+ret 1
+end
+if or eq kind 40 eq kind 48
+ret 2
+end
+if or eq kind 56 or eq kind 64 eq kind 88
+ret 4
+end
+ret 8
+end
+
+fn vn_fit kind ulong x ulong to ulong
+if ge kind 72
+ret x
+end
+if eq kind 16
+ret 0
+end
+ret vr_trunc x vn_width kind vn_true vn_signed kind
+end
+
+fn vn_double kind ulong x ulong to f64
+if eq kind 96
+ret bitcast f64 x
+end
+if eq kind 88
+ret f64 bitcast f32 uint x
+end
+if vn_signed kind
+ret f64 bitcast long x
+end
+ret f64 x
+end
+
+fn vn_real kind ulong x f64 to ulong
+if eq kind 96
+ret bitcast ulong x
+end
+if eq kind 88
+ret ulong bitcast uint f32 x
+end
+if vn_signed kind
+ret vn_fit kind bitcast ulong long x
+end
+ret vn_fit kind ulong x
+end
+
+fn vn_cv target1 ulong src ulong x ulong to ulong
+if eq target1 src
+ret x
+end
+if or vn_float target1 vn_float src
+ret vn_real target1 vn_double src x
+end
+ret vn_fit target1 x
+end
+
+fn vn_cond kind ulong x ulong to ulong
+if eq kind 96
+ret vn_true ne and x 9223372036854775807 0
+end
+if eq kind 88
+ret vn_true ne and x 2147483647 0
+end
+ret vn_true ne x 0
+end
+
+fn vn_fp kind ulong op1 ulong u ulong v ulong to ulong
+a = vn_double kind u
+b = vn_double kind v
+if eq op1 43
+ret vn_real kind add a b
+end
+if eq op1 45
+ret vn_real kind sub a b
+end
+if eq op1 42
+ret vn_real kind mul a b
+end
+if eq op1 47
+ret vn_real kind div a b
+end
+if eq op1 60
+ret vn_true lt a b
+end
+if eq op1 62
+ret vn_true gt a b
+end
+if eq op1 256
+ret vn_true eq a b
+end
+if eq op1 257
+ret vn_true ne a b
+end
+if eq op1 258
+ret vn_true le a b
+end
+if eq op1 259
+ret vn_true ge a b
+end
+if eq op1 418
+ret vn_real kind neg a
+end
+exit 72
+end
+
+fn vn_bin kind ulong op1 ulong a ulong b ulong to ulong
+if vn_float kind
+ret vn_fp kind op1 a b
+end
+if eq op1 43
+ret vn_fit kind add a b
+end
+if eq op1 45
+ret vn_fit kind sub a b
+end
+if eq op1 42
+ret vn_fit kind mul a b
+end
+if eq op1 47
+if vn_signed kind
+ret vn_fit kind bitcast ulong div bitcast long a bitcast long b
+end
+ret div a b
+end
+if eq op1 37
+if vn_signed kind
+ret vn_fit kind bitcast ulong rem bitcast long a bitcast long b
+end
+ret rem a b
+end
+if eq op1 38
+ret and a b
+end
+if eq op1 124
+ret or a b
+end
+if eq op1 94
+ret xor a b
+end
+if eq op1 126
+ret vn_fit kind not a
+end
+if eq op1 418
+ret vn_fit kind sub 0 a
+end
+if eq op1 262
+ret vn_fit kind shl a and b 63
+end
+if eq op1 263
+if vn_signed kind
+ret bitcast ulong shr bitcast long a and b 63
+end
+ret shr a and b 63
+end
+if eq op1 256
+ret vn_true eq a b
+end
+if eq op1 257
+ret vn_true ne a b
+end
+mask = ulong 0
+if vn_signed kind
+mask = shl ulong 1 63
+end
+x = xor a mask
+y = xor b mask
+if eq op1 60
+ret vn_true lt x y
+end
+if eq op1 62
+ret vn_true gt x y
+end
+if eq op1 258
+ret vn_true le x y
+end
+if eq op1 259
+ret vn_true ge x y
+end
+exit 72
+end

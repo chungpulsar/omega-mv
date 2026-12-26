@@ -1,0 +1,407 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Explicit host imports. Unresolved names stop translation.
+text va_nolink "goboot-host: no host binding for "
+text va_n_strlen "strlen"
+text va_c_strlen "a = vr_arg p 0\nret vr_leave p vr_strlen a\n"
+text va_n_strncmp "strncmp"
+text va_c_strncmp "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vr_strncmp a b c\n"
+text va_n_strcmp "strcmp"
+text va_c_strcmp "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vr_strcmp a b\n"
+text va_n_memset "memset"
+text va_c_memset "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vr_memset a b c\n"
+text va_n_p9getenv "p9getenv"
+text va_c_p9getenv "a = vr_arg p 0\nret vr_leave p vl_env a\n"
+text va_n_p9getwd "p9getwd"
+text va_c_p9getwd "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vl_cwd a b\n"
+text va_n_strcpy "strcpy"
+text va_c_strcpy "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vr_strcpy a b\n"
+text va_n_strncpy "strncpy"
+text va_c_strncpy "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vr_strncpy a b c\n"
+text va_n_strdup "strdup"
+text va_c_strdup "a = vr_arg p 0\nret vr_leave p vr_strdup a\n"
+text va_n_strchr "strchr"
+text va_c_strchr "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vr_strchr a b\n"
+text va_n_strrchr "strrchr"
+text va_c_strrchr "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vr_strrchr a b\n"
+text va_n_strstr "strstr"
+text va_c_strstr "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vr_strstr a b\n"
+text va_n_strcat "strcat"
+text va_c_strcat "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vr_strcat a b\n"
+text va_n_remove "remove"
+text va_c_remove "a = vr_arg p 0\nret vr_leave p vl_unlink a\n"
+text va_n_p9create "p9create"
+text va_c_p9create "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vl_open a b c true\n"
+text va_n_p9open "p9open"
+text va_c_p9open "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vl_open a b 0 false\n"
+text va_n_write "write"
+text va_c_write "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vl_write a b c\n"
+text va_n_read "read"
+text va_c_read "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vl_read a b c\n"
+text va_n_close "close"
+text va_c_close "a = vr_arg p 0\nret vr_leave p vl_error fclose vl_fd a\n"
+text va_n_memmove "memmove"
+text va_c_memmove "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vr_memmove a b c\n"
+text va_n_memcpy "memcpy"
+text va_c_memcpy "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vr_memmove a b c\n"
+text va_n_malloc "malloc"
+text va_c_malloc "a = vr_arg p 0\nret vr_leave p vr_malloc a\n"
+text va_n_realloc "realloc"
+text va_c_realloc "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vl_realloc a b\n"
+text va_n_calloc "calloc"
+text va_c_calloc "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vl_calloc a b\n"
+text va_n_free "free"
+text va_c_free "a = vr_arg p 0\nret vr_leave p vr_free a\n"
+text va_n_isalpha "isalpha"
+text va_c_isalpha "a = vr_arg p 0\nret vr_leave p vn_true vc_alpha a\n"
+text va_n_isdigit "isdigit"
+text va_c_isdigit "a = vr_arg p 0\nret vr_leave p vn_true vc_digit a\n"
+text va_n_isalnum "isalnum"
+text va_c_isalnum "a = vr_arg p 0\nret vr_leave p vn_true or vc_digit a vc_alpha a\n"
+text va_n_isspace "isspace"
+text va_c_isspace "a = vr_arg p 0\nret vr_leave p vn_true vc_space a\n"
+text va_n_isupper "isupper"
+text va_c_isupper "a = vr_arg p 0\nret vr_leave p vn_true and ge a 65 le a 90\n"
+text va_n_tolower "tolower"
+text va_c_tolower "a = vr_arg p 0\nret vr_leave p add a mul 32 vn_true and ge a 65 le a 90\n"
+text va_n_toupper "toupper"
+text va_c_toupper "a = vr_arg p 0\nret vr_leave p sub a mul 32 vn_true and ge a 97 le a 122\n"
+text va_n_strtol "strtol"
+text va_c_strtol "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vc_strtoi a b c false\n"
+text va_n_strtoll "strtoll"
+text va_c_strtoll "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vc_strtoi a b c false\n"
+text va_n_strtoul "strtoul"
+text va_c_strtoul "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vc_strtoi a b c true\n"
+text va_n_strtoull "strtoull"
+text va_c_strtoull "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vc_strtoi a b c true\n"
+text va_n_memcmp "memcmp"
+text va_c_memcmp "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vr_memcmp a b c\n"
+text va_n_memccpy "memccpy"
+text va_c_memccpy "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nd = vr_arg p 3\nret vr_leave p vc_memccpy a b c d\n"
+text va_n_memchr "memchr"
+text va_c_memchr "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vc_memchr a b c\n"
+text va_n_atexit "atexit"
+text va_c_atexit "a = vr_arg p 0\nret vr_leave p vl_atexit a\n"
+text va_n_rerrstr "rerrstr"
+text va_c_rerrstr "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vl_rerrstr a b\n"
+text va_n_frexp "frexp"
+text va_c_frexp "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vc_frexp a b\n"
+text va_n_ldexp "ldexp"
+text va_c_ldexp "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vc_ldexp a b\n"
+text va_n_floor "floor"
+text va_c_floor "a = vr_arg p 0\nret vr_leave p vc_floor a\n"
+text va_n_access "access"
+text va_c_access "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vl_access a b\n"
+text va_n_lseek "lseek"
+text va_c_lseek "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vl_seek a b c\n"
+text va_n_p9seek "p9seek"
+text va_c_p9seek "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nret vr_leave p vl_seek a b c\n"
+text va_n_lstat "lstat"
+text va_c_lstat "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p vl_lstat a b\n"
+text va_n_S_ISREG "S_ISREG"
+text va_c_S_ISREG "a = vr_arg p 0\nret vr_leave p vn_true eq and a 61440 32768\n"
+text va_n_pow "pow"
+text va_c_pow "a = vr_arg p 0\nb = vr_arg p 1\nret vr_leave p bitcast ulong vc_power bitcast f64 a long bitcast f64 b\n"
+text va_n_assert "assert"
+text va_c_assert "a = vr_arg p 0\nif eq a 0\nexit 77\nend\nret vr_leave p 0\n"
+text va_n_abort "abort"
+text va_c_abort "exit 77\n"
+text va_n_exits "exits"
+text va_c_exits "a = vr_arg p 0\nstatus1 = ulong 0\nif ne a 0\nstatus1 = vn_true ne vr_b a 0\nend\nput vr_state 4 status1\nret 0\n"
+text va_n_qsort "qsort"
+text va_c_qsort "a = vr_arg p 0\nb = vr_arg p 1\nc = vr_arg p 2\nd = vr_arg p 3\nret vs_sort p a b c d\n"
+text va_n_signal "signal"
+text va_c_signal "ret vr_leave p not ulong 0\n"
+text va_n___builtin_return_address "__builtin_return_address"
+text va_c___builtin_return_address "ret vr_leave p 0\n"
+text va_n_p9cputime "p9cputime"
+text va_c_p9cputime "ret vr_leave p 0\n"
+text va_n_werrstr "werrstr"
+text va_c_werrstr "a = vr_arg p 0\nret vr_leave p vl_werrstr a\n"
+text va_n_p9dup "p9dup"
+text va_c_p9dup "vl_stop\nexit 78\n"
+text va_n_pipe "pipe"
+text va_c_pipe "vl_stop\nexit 78\n"
+text va_n_fork "fork"
+text va_c_fork "vl_stop\nexit 78\n"
+text va_n_p9exec "p9exec"
+text va_c_p9exec "vl_stop\nexit 78\n"
+text va_n_runcmd "runcmd"
+text va_c_runcmd "vl_stop\nexit 78\n"
+text va_n_mktempdir "mktempdir"
+text va_c_mktempdir "vl_stop\nexit 78\n"
+text va_n_removeall "removeall"
+text va_c_removeall "vl_stop\nexit 78\n"
+text va_n_time "time"
+text va_c_time "vl_stop\nexit 78\n"
+
+fn va_import sym ulong to void
+if heq sym va_n_strlen
+cb_wb_tx va_c_strlen
+ret
+end
+if heq sym va_n_strncmp
+cb_wb_tx va_c_strncmp
+ret
+end
+if heq sym va_n_strcmp
+cb_wb_tx va_c_strcmp
+ret
+end
+if heq sym va_n_memset
+cb_wb_tx va_c_memset
+ret
+end
+if heq sym va_n_p9getenv
+cb_wb_tx va_c_p9getenv
+ret
+end
+if heq sym va_n_p9getwd
+cb_wb_tx va_c_p9getwd
+ret
+end
+if heq sym va_n_strcpy
+cb_wb_tx va_c_strcpy
+ret
+end
+if heq sym va_n_strncpy
+cb_wb_tx va_c_strncpy
+ret
+end
+if heq sym va_n_strdup
+cb_wb_tx va_c_strdup
+ret
+end
+if heq sym va_n_strchr
+cb_wb_tx va_c_strchr
+ret
+end
+if heq sym va_n_strrchr
+cb_wb_tx va_c_strrchr
+ret
+end
+if heq sym va_n_strstr
+cb_wb_tx va_c_strstr
+ret
+end
+if heq sym va_n_strcat
+cb_wb_tx va_c_strcat
+ret
+end
+if heq sym va_n_remove
+cb_wb_tx va_c_remove
+ret
+end
+if heq sym va_n_p9create
+cb_wb_tx va_c_p9create
+ret
+end
+if heq sym va_n_p9open
+cb_wb_tx va_c_p9open
+ret
+end
+if heq sym va_n_write
+cb_wb_tx va_c_write
+ret
+end
+if heq sym va_n_read
+cb_wb_tx va_c_read
+ret
+end
+if heq sym va_n_close
+cb_wb_tx va_c_close
+ret
+end
+if heq sym va_n_memmove
+cb_wb_tx va_c_memmove
+ret
+end
+if heq sym va_n_memcpy
+cb_wb_tx va_c_memcpy
+ret
+end
+if heq sym va_n_malloc
+cb_wb_tx va_c_malloc
+ret
+end
+if heq sym va_n_realloc
+cb_wb_tx va_c_realloc
+ret
+end
+if heq sym va_n_calloc
+cb_wb_tx va_c_calloc
+ret
+end
+if heq sym va_n_free
+cb_wb_tx va_c_free
+ret
+end
+if heq sym va_n_isalpha
+cb_wb_tx va_c_isalpha
+ret
+end
+if heq sym va_n_isdigit
+cb_wb_tx va_c_isdigit
+ret
+end
+if heq sym va_n_isalnum
+cb_wb_tx va_c_isalnum
+ret
+end
+if heq sym va_n_isspace
+cb_wb_tx va_c_isspace
+ret
+end
+if heq sym va_n_isupper
+cb_wb_tx va_c_isupper
+ret
+end
+if heq sym va_n_tolower
+cb_wb_tx va_c_tolower
+ret
+end
+if heq sym va_n_toupper
+cb_wb_tx va_c_toupper
+ret
+end
+if heq sym va_n_strtol
+cb_wb_tx va_c_strtol
+ret
+end
+if heq sym va_n_strtoll
+cb_wb_tx va_c_strtoll
+ret
+end
+if heq sym va_n_strtoul
+cb_wb_tx va_c_strtoul
+ret
+end
+if heq sym va_n_strtoull
+cb_wb_tx va_c_strtoull
+ret
+end
+if heq sym va_n_memcmp
+cb_wb_tx va_c_memcmp
+ret
+end
+if heq sym va_n_memccpy
+cb_wb_tx va_c_memccpy
+ret
+end
+if heq sym va_n_memchr
+cb_wb_tx va_c_memchr
+ret
+end
+if heq sym va_n_atexit
+cb_wb_tx va_c_atexit
+ret
+end
+if heq sym va_n_rerrstr
+cb_wb_tx va_c_rerrstr
+ret
+end
+if heq sym va_n_frexp
+cb_wb_tx va_c_frexp
+ret
+end
+if heq sym va_n_ldexp
+cb_wb_tx va_c_ldexp
+ret
+end
+if heq sym va_n_floor
+cb_wb_tx va_c_floor
+ret
+end
+if heq sym va_n_access
+cb_wb_tx va_c_access
+ret
+end
+if heq sym va_n_lseek
+cb_wb_tx va_c_lseek
+ret
+end
+if heq sym va_n_p9seek
+cb_wb_tx va_c_p9seek
+ret
+end
+if heq sym va_n_lstat
+cb_wb_tx va_c_lstat
+ret
+end
+if heq sym va_n_S_ISREG
+cb_wb_tx va_c_S_ISREG
+ret
+end
+if heq sym va_n_pow
+cb_wb_tx va_c_pow
+ret
+end
+if heq sym va_n_assert
+cb_wb_tx va_c_assert
+ret
+end
+if heq sym va_n_abort
+cb_wb_tx va_c_abort
+ret
+end
+if heq sym va_n_exits
+cb_wb_tx va_c_exits
+ret
+end
+if heq sym va_n_qsort
+cb_wb_tx va_c_qsort
+ret
+end
+if heq sym va_n_signal
+cb_wb_tx va_c_signal
+ret
+end
+if heq sym va_n___builtin_return_address
+cb_wb_tx va_c___builtin_return_address
+ret
+end
+if heq sym va_n_p9cputime
+cb_wb_tx va_c_p9cputime
+ret
+end
+if heq sym va_n_werrstr
+cb_wb_tx va_c_werrstr
+ret
+end
+if heq sym va_n_p9dup
+cb_wb_tx va_c_p9dup
+ret
+end
+if heq sym va_n_pipe
+cb_wb_tx va_c_pipe
+ret
+end
+if heq sym va_n_fork
+cb_wb_tx va_c_fork
+ret
+end
+if heq sym va_n_p9exec
+cb_wb_tx va_c_p9exec
+ret
+end
+if heq sym va_n_runcmd
+cb_wb_tx va_c_runcmd
+ret
+end
+if heq sym va_n_mktempdir
+cb_wb_tx va_c_mktempdir
+ret
+end
+if heq sym va_n_removeall
+cb_wb_tx va_c_removeall
+ret
+end
+if heq sym va_n_time
+cb_wb_tx va_c_time
+ret
+end
+cb_err va_nolink
+hdiag sym
+cb_err cb_nl
+exit 4
+end

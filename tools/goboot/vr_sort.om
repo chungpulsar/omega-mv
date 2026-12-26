@@ -1,0 +1,87 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Stable bottom-up mergesort. Comparator callbacks use the same frames
+note as translated functions. All state is local to each sort invocation.
+note Frame offsets 48 scratch, 56 width, 64 pair, 72 left, 80 right,
+note 88 destination, 96 and 104 callback arguments, 112 callback result.
+fn vs_min a ulong b ulong to ulong
+if lt a b
+ret a
+end
+ret b
+end
+
+fn vs_take p ulong a ulong size1 ulong left1 bool to void
+slot1 = ulong 80
+if left1
+slot1 = 72
+end
+pick = zr p slot1
+zw p slot1 add pick 1
+k = zr p 88
+dst = add zr p 48 mul k size1
+copied = vr_memmove dst add a mul pick size1 size1
+zw p 88 add k 1
+end
+
+fn vs_pair p ulong a ulong n ulong size1 ulong to bool
+start1 = zr p 64
+width = zr p 56
+mid = vs_min add start1 width n
+stop = vs_min add mid width n
+if eq zr p 88 stop
+zw p 64 stop
+zw p 72 stop
+zw p 80 vs_min add stop width n
+ret false
+end
+i = zr p 72
+j = zr p 80
+if and lt i mid lt j stop
+zw p 96 add a mul i size1
+zw p 104 add a mul j size1
+vr_enter get vr_state 2 1 add p 96 add p 112
+ret true
+end
+vs_take p a size1 eq j stop
+ret false
+end
+
+fn vs_sort p ulong a ulong n ulong size1 ulong cmp ulong to ulong
+if or lt n 2 eq size1 0
+ret vr_leave p 0
+end
+if or gt n div VR_LIMIT size1 eq cmp 0
+exit 70
+end
+if eq get vr_state 3 1
+vs_take p a size1 le bitcast long vn_fit 56 zr p 112 0
+else
+zw p 48 vr_malloc mul n size1
+zw p 56 1
+zw p 64 0
+zw p 72 0
+zw p 80 1
+zw p 88 0
+end
+tmp = zr p 48
+width = zr p 56
+while lt width n bound 9223372036854775807
+start1 = zr p 64
+if ge start1 n
+moved = vr_memmove a tmp mul n size1
+width = mul width 2
+zw p 56 width
+zw p 64 0
+zw p 72 0
+zw p 80 vs_min width n
+zw p 88 0
+continue
+end
+if vs_pair p a n size1
+ret cmp
+end
+end
+freed = vr_free tmp
+ret vr_leave p 0
+end

@@ -1,0 +1,29 @@
+--- stock.om
++++ refused.om
+@@ -21690,10 +21690,9 @@
+ end
+ if eq get tk 0 1
+ if eq get tl 0 7
+ if eq get tw 0 28542713606205029
+-s_enlarge w
+-ret
++fail 3
+ end
+ end
+ end
+ e = findname w
+@@ -23483,10 +23482,12 @@
+ tok
+ if eq get tk 0 1
+ if eq get tl 0 1
+ if eq get tw 0 42
+-sg_pool w t
+-ret
++if eq get progmode 0 0
++fail 9
++end
++fail 16
+ end
+ end
+ end
+ put cur 0 pc

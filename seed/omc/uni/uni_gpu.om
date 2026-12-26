@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/omc/uni/uni_gpu.om: Pure Seeded OM-2 M5 GPU Backend Router for Unified Rung-6 omc.
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed ug_ / UG_, locals u_*).
@@ -9,7 +9,7 @@ note
 note Routes Milestone 5 GPU & accelerator backends (zero external subprocesses, fail-closed):
 note   1) Tile GPU emit (sm121, sm90, intel-xe/xe, spirv/spv, wgsl, tile-a64) + OM3C01/HXP1/OMEM
 note   2) OMGS01 binary & ASCII hex strand verify, --close-loop, SM121 SASS + HXP1 emit (rc=61 tamper)
-note   3) AMD gfx942 / amd-gfx942 .isa table -> raw HSA v5 ELF (hsaco_lib.om, rc=4 on bad table)
+note   3) AMD gfx942 and gfx1201 .isa tables -> raw HSA v5 ELF (hsaco_lib.om, rc=4 on bad table)
 
 text ug_dash "-"
 text ug_def_sm121 "sm121"
@@ -23,6 +23,10 @@ text ug_e_omgs_emit "omc: OMGS01 SM121 Tile emit failed\n"
 text ug_e_hxp "omc: failed to write --hxp file\n"
 text ug_e_memo_tamper "omc: OMEM memo cache tamper detected (rc=61)\n"
 text ug_e_unsup "omc: unsupported operation for this GPU backend\n"
+text ug_def_r9700 "amd-r9700"
+text ug_e_rdna_input "omc: gfx1201 requires a matching target and an ISA table or --op vadd_f32|matmul_f32|wmma_bf16|wmma_fp8|gemv_i4\n"
+text ug_e_rdna_chip "omc: gfx1201 needs a compatible Wave32 chip and sufficient registers and LDS (default amd-r9700)\n"
+text ug_e_cdna_chip "omc: gfx942 requires a compatible Wave64 chip profile\n"
 text ug_e_gpu_fail "omc: GPU backend emit failed rc="
 text ug_e_io "omc: GPU backend I/O error\n"
 text ug_e_cubin_tgt "omc: --cubin is only supported for --target sm121\n"
@@ -383,12 +387,153 @@ fn ug_run_omgs to int
   ret 0
 end
 
-fn ug_run_gfx942 u_he ulong to int
+fn ug_hsa_chip u_tgt ulong u_name view uchar * u_len ulong to bool
+  u_id = CT_MISSING
+  if eq u_len 0
+    u_id = ctFindChip ug_def_r9700 len ug_def_r9700
+  else
+    u_id = ctFindChip u_name u_len
+  end
+  if ge u_id ctCount
+    ret false
+  end
+  if ne ctExec u_id 1
+    ret false
+  end
+  if eq u_tgt UC_TGT_GFX942
+    if or ne ctIsa u_id 19 or ne ctBackend u_id CT_BK_GFX942 ne ctSubgroup u_id 64
+      ret false
+    end
+  else
+    if or ne ctIsa u_id 23 or ne ctBackend u_id CT_BK_GFX1201 ne ctSubgroup u_id 32
+      ret false
+    end
+  end
+  if or gt get hs_cfg 6 ctNgpr u_id gt get hs_cfg 7 ctNvec u_id
+    ret false
+  end
+  ret le get hs_cfg 4 ctSmem u_id
+end
+
+note Accept a single op directive in a standalone source or a mixed kernel body.
+note A zero result selects the regular ISA parser. It rejects unknown directives.
+fn ug_rdna_body u_start ulong u_end ulong to ulong
+  u_p = ud_first_code_until u_start u_end
+  if ge add u_p 2 u_end
+    ret 0
+  end
+  if not ui_in_eq u_p add u_p 2 ui_k_op
+    ret 0
+  end
+  u_p = add u_p 2
+  if not ui_is_ws get ud_in u_p
+    ret 0
+  end
+  while lt u_p u_end bound 100000000
+    if not ui_is_ws get ud_in u_p
+      break
+    end
+    u_p = add u_p 1
+  end
+  u_s = u_p
+  while lt u_p u_end bound 100000000
+    if le get ud_in u_p 32
+      break
+    end
+    u_p = add u_p 1
+  end
+  if or eq u_s u_p gt sub u_p u_s 63
+    ret 0
+  end
+  if lt ud_first_code_until u_p u_end u_end
+    ret 0
+  end
+  u_name = new uchar 64 0
+  for u_i ulong sub u_p u_s bound 64
+    put u_name u_i get ud_in add u_s u_i
+  end
+  ret rd_op u_name sub u_p u_s
+end
+
+note Both standalone and embedded kernels select their own ISA. Never inherit the last kernel.
+fn ug_compile_hsa u_tgt ulong u_start ulong u_len ulong u_chip view uchar * u_cl ulong to ulong
+  if eq u_tgt UC_TGT_GFX1201
+    u_op = ug_rdna_body u_start add u_start u_len
+    if ne u_op 0
+      ret ug_hsa_finish u_tgt rd_emit u_op u_chip u_cl
+    end
+  end
+  hs_ens_in add u_len 1
+  for u_i ulong u_len bound 100000000
+    put hs_in u_i get ud_in add u_start u_i
+  end
+  put hs_in_len 0 u_len
+  if eq u_tgt UC_TGT_GFX942
+    ret ug_hsa_finish u_tgt hs_run_in_arch HS_ARCH_GFX942 u_chip u_cl
+  end
+  if ne u_tgt UC_TGT_GFX1201
+    ret 2
+  end
+  ret ug_hsa_finish u_tgt hs_run_in_arch HS_ARCH_GFX1201 u_chip u_cl
+end
+
+fn ug_hsa_finish u_tgt ulong u_rc ulong u_chip view uchar * u_cl ulong to ulong
+  if ne u_rc 0
+    ret u_rc
+  end
+  if and eq u_tgt UC_TGT_GFX942 eq u_cl 0
+    ret 0
+  end
+  u_crc = int 0
+  if ne get uc_st 11 0
+    u_crc = ui_load_chips
+  else
+    u_crc = ui_load_embedded_chips
+  end
+  if ne u_crc 0
+    ctWriteAll 2 ui_e_tl_tsv
+    ret ulong u_crc
+  end
+  if not ug_hsa_chip u_tgt u_chip u_cl
+    if eq u_tgt UC_TGT_GFX942
+      ctWriteAll 2 ug_e_cdna_chip
+    else
+      ctWriteAll 2 ug_e_rdna_chip
+    end
+    ret 2
+  end
+  ret 0
+end
+
+fn ug_run_hsa u_tgt ulong u_he ulong to int
   if ne get uc_st 36 0
     ctWriteAll 2 ug_e_cubin_tgt
     ret 2
   end
-  if ne get uc_st 11 0
+  u_op = false
+  if eq u_tgt UC_TGT_GFX1201
+    if or ne get uc_st 1 UC_MODE_AUTO and ne get uc_st 0 0 ne get uc_st 0 u_tgt
+      ctWriteAll 2 ug_e_rdna_input
+      ret 2
+    end
+    if and ne u_he 0 ne get ud_st 6 u_tgt
+      ctWriteAll 2 ug_e_rdna_input
+      ret 2
+    end
+    note Slots 15 through 37 hold unsupported certificate, optimizer and foreign format flags.
+    for u_j ulong 23 bound 23
+      if ne get uc_st add 15 u_j 0
+        ctWriteAll 2 ug_e_rdna_input
+        ret 2
+      end
+    end
+    if or ne get uc_st 48 0 ne get uc_st 49 0
+      ctWriteAll 2 ug_e_rdna_input
+      ret 2
+    end
+    u_op = ne get uc_st 13 0
+  end
+  if and eq u_tgt UC_TGT_GFX942 ne get uc_st 11 0
     u_crc = ui_load_chips
     if ne u_crc 0
       ctWriteAll 2 ui_e_tl_tsv
@@ -404,14 +549,17 @@ fn ug_run_gfx942 u_he ulong to int
   if gt u_n u_he
     u_len = sub u_n u_he
   end
-  hs_ens_in add u_len 1
-  u_i = ulong 0
-  while lt u_i u_len bound 100000000
-    put hs_in u_i get ud_in add u_he u_i
-    u_i = add u_i 1
+  u_rc = ulong 0
+  if u_op
+    u_id = rd_op uc_op get uc_st 14
+    if or eq u_id 0 lt ud_first_code_pos u_he u_n
+      ctWriteAll 2 ug_e_rdna_input
+      ret 2
+    end
+    u_rc = ug_hsa_finish u_tgt rd_emit u_id uc_chip get uc_st 10
+  else
+    u_rc = ug_compile_hsa u_tgt u_he u_len uc_chip get uc_st 10
   end
-  put hs_in_len 0 u_len
-  u_rc = hs_run_in
   if ne u_rc 0
     ret int u_rc
   end

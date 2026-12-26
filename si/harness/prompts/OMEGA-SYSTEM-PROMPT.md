@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega 2.0.3 System Prompt Pack
 
@@ -73,4 +73,4 @@ sh si/release/test_release_gate.sh
 sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.0.3/SHA256SUMS.txt
 ```
 
-In GitLab CI, `release-governance-gate` is blocking on `main`, `feat/*`, `ci/submit-*`, merge requests, and `v*.*.*` tags; `gitlab-release` publishes tagged releases after all 3 blocking jobs pass.
+The GitLab CI job `release-governance-gate` checks the release metadata. Before publication require `sh si/release/test_release_gate.sh --publish` with fresh passes on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU. See `si/release/README.md`.

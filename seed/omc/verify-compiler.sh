@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/verify-compiler.sh -- Fail-closed compiler qualification & stamp writer.
 # Runs:
@@ -38,7 +38,7 @@
 #  14. seed/uncol/test_omega_201.sh (Omega 2.0.1 fail-closed semantic parity & atomic --out
 #      differential suite across #2..#17 on a64linux, x86linux, wasm, and --sem-id)
 #  15. gate-release-strict.sh (Strict Omega 2.0 empty-dir 8-gate qualification suite on Linux:
-#      17 targets, 12 frontends, 8 drivers, exact 34-app roster, x86_64 QEMU + macOS Mach-O
+#      18 targets, 12 frontends, 8 drivers, exact 35-app roster, x86_64 QEMU + macOS Mach-O
 #      with all 3 .sha256 digests, >=19 exact-rc negative controls, purity & inspector audits)
 #  16. seed/uncol/diff_pipeline/run_diff_pipeline.sh (optional multi-language differential
 #      gate enabled via DIFF_PIPELINE_GATE=1; suite via DIFF_PIPELINE_SUITE=quick|issue|matrix|all)
@@ -47,6 +47,22 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 OS=$(uname -s)
+
+# Keep receipts separate per worktree and per attempt. Retire the previous
+# pass before preflight so even an early failure cannot leave it active.
+GIT_DIR_ABS=$(git -C "$ROOT" rev-parse --absolute-git-dir)
+STAMP="$GIT_DIR_ABS/omc-gate-stamp"
+RUNS="$GIT_DIR_ABS/omc-gate-runs"
+mkdir -p "$RUNS"
+RUN=$(mktemp -d "$RUNS/$(date -u +%Y%m%dT%H%M%SZ).XXXXXXXX")
+RUN_ID=${RUN##*/}
+printf '%s\n' "$RUN_ID" > "$RUN/next"
+mv -f "$RUN/next" "$RUNS/latest"
+if [ -f "$STAMP" ]; then mv "$STAMP" "$RUN/previous"; fi
+REV=$(git -C "$ROOT" rev-parse --verify -q HEAD || echo UNBORN)
+printf 'run_id=%s\nrevision=%s\nhost=%s\n' "$RUN_ID" "$REV" "$OS-$(uname -m)" > "$RUN/start"
+echo "VERIFY_COMPILER START run_id=$RUN_ID revision=$REV"
+trap 'rc=$?; printf "%s\n" "$rc" > "$RUN/exit"; exit "$rc"' EXIT
 if [ -n "${1:-}" ]; then
   OMC="$1"
 elif [ "$OS" = "Darwin" ] && [ -x "$ROOT/seed/out/omc-macos" ]; then
@@ -65,7 +81,9 @@ if [ -n "$BASE_OMC" ] && { [ ! -f "$BASE_OMC" ] || [ ! -x "$BASE_OMC" ]; }; then
   exit 2
 fi
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/omc-verify.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT INT TERM
+trap 'rc=$?; printf "%s\n" "$rc" > "$RUN/exit"; rm -rf "$TMP"; exit "$rc"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 cd "$ROOT"
 
 sha256_file() {
@@ -111,6 +129,14 @@ if [ "$OS" = "Darwin" ]; then
   MODE="macos"
 fi
 
+# Refuse to stamp a different set of inputs if a file changes during the gates.
+START_BIN_SHA=$(sha256_file "$OMC")
+START_BASE_SHA=NONE
+if [ -n "$BASE_OMC" ]; then START_BASE_SHA=$(sha256_file "$BASE_OMC"); fi
+printf 'omc_bin_sha256=%s\nbase_bin_sha256=%s\n' "$START_BIN_SHA" "$START_BASE_SHA" >> "$RUN/start"
+compute_composition_manifest
+START_MANIFEST_SHA="$COMP_MANIFEST_SHA"
+
 # A seed rebuild also writes omc.sha256. Check the independent consumer
 # pins and all 3 host sidecars before stamping the shipped compiler.
 if [ "$OS" = Linux ] && [ "$OMC" -ef seed/out/omc ]; then
@@ -133,6 +159,38 @@ if [ "$OS" = Linux ] && [ "$OMC" -ef seed/out/omc ]; then
       { echo "VERIFY_COMPILER FAIL stale seed/out/omc-x86_64.sha256" >&2; exit 1; }
   fi
 fi
+
+# Verify the actual NG consumer before qualifying either a trial or a
+# shipped compiler. Everything, including joined sources, stays in scratch.
+if [ "$OS" = Linux ]; then
+  "$OMC" < seed/ng/tests/ngbuild/gate.om > "$TMP/ngbuild-gate"
+  chmod 755 "$TMP/ngbuild-gate"
+  "$TMP/ngbuild-gate" "$OMC" "$TMP/birth" || {
+    if [ -f "$TMP/birth/err" ]; then head -c 512 "$TMP/birth/err" >&2; fi
+    echo "VERIFY_COMPILER FAIL ngbuild bootstrap (check seed/ng/ngbuild.units and seed/ng/ng.units)" >&2
+    exit 1
+  }
+fi
+for list in seed/ng/*.units; do
+  tracked=$(git ls-files -- ":(literal)$list")
+  [ -n "$tracked" ] || continue
+  if [ "$OS" = Linux ]; then
+    tool="$TMP/${list##*/}.bin"
+    if ! "$TMP/birth/ngbuild" build "$OMC" "$list" "$tool" || [ ! -s "$tool" ]; then
+      echo "VERIFY_COMPILER FAIL NG tool build: $list" >&2
+      exit 1
+    fi
+  else
+    # ngbuild uses Linux process primitives. shasum needs two spaces.
+    sed 's/ /  /' "$list" > "$TMP/ng.check"
+    shasum -a 256 --strict -c -s "$TMP/ng.check" || {
+      echo "VERIFY_COMPILER FAIL NG source pins: $list" >&2
+      exit 1
+    }
+  fi
+done
+NG_TOOLS_STATUS=NOT_RUN_NON_LINUX
+if [ "$OS" = Linux ]; then NG_TOOLS_STATUS=PASS; fi
 
 echo "=== [1/15] gate-corpus.sh ==="
 sh seed/omc/gate-corpus.sh "$OMC"
@@ -318,7 +376,7 @@ UNI_M7_STATUS="PASS"
 echo "=== [13/15] gate-uni-m8.sh ==="
 [ -f seed/omc/gate-uni-m8.sh ] \
   || { echo "VERIFY_COMPILER FAIL missing seed/omc/gate-uni-m8.sh" >&2; exit 1; }
-sh seed/omc/gate-uni-m8.sh "$OMC" --self-host
+sh seed/omc/gate-uni-m8.sh "$OMC" --self-host --match-compiler
 UNI_M8_STATUS="PASS"
 
 echo "=== [14/15] test_omega_201.sh ==="
@@ -335,11 +393,24 @@ echo "=== [15/15] gate-release-strict.sh ==="
 [ -f seed/omc/gate-release-strict.sh ] \
   || { echo "VERIFY_COMPILER FAIL missing seed/omc/gate-release-strict.sh" >&2; exit 1; }
 if [ "$OS" = "Linux" ]; then
-  if [ "$OMC" -ef seed/out/omc ] || [ -f "${OMC}.sha256" ]; then
+  if [ "$OMC" -ef seed/out/omc ]; then
     bash seed/omc/gate-release-strict.sh --omc "$OMC" --skip-crucible
   else
-    printf '%s  %s\n' "$(sha256_file "$OMC")" "$OMC" > "$TMP/trial_omc.sha256"
-    bash seed/omc/gate-release-strict.sh --omc "$OMC" --sha256-file "$TMP/trial_omc.sha256" --skip-crucible
+    # A trial can change the app catalog before the shipped hosts are rebuilt.
+    # Generate both companions from this checkout and keep the strict host tests.
+    "$OMC" --target a64linux --out "$TMP/trial-compose" < seed/omc/uni/omc_compose.om
+    for host in x86linux a64macos; do
+      "$TMP/trial-compose" --manifest seed/omc/uni/omc-uni.units --target "$host" --out "$TMP/$host.om"
+      "$OMC" --target "$host" --out "$TMP/$host" < "$TMP/$host.om"
+      printf '%s  %s\n' "$(sha256_file "$TMP/$host")" "$TMP/$host" > "$TMP/$host.sha256"
+    done
+    trial_sha="${OMC}.sha256"
+    if [ ! -f "$trial_sha" ]; then
+      trial_sha="$TMP/trial_omc.sha256"
+      printf '%s  %s\n' "$(sha256_file "$OMC")" "$OMC" > "$trial_sha"
+    fi
+    bash seed/omc/gate-release-strict.sh --omc "$OMC" --sha256-file "$trial_sha" \
+      --x86 "$TMP/x86linux" --macos "$TMP/a64macos" --skip-crucible
   fi
   STRICT_STATUS="PASS"
   ALL_UNI_PASS=1
@@ -377,10 +448,16 @@ if [ "${DIFF_PIPELINE_GATE:-0}" = "1" ]; then
 fi
 
 compute_composition_manifest
-STAMP=$(git rev-parse --git-path omc-gate-stamp)
-mkdir -p "$(dirname "$STAMP")"
+[ "$START_MANIFEST_SHA" = "$COMP_MANIFEST_SHA" ] ||
+  { echo "VERIFY_COMPILER FAIL inputs changed during verification" >&2; exit 1; }
 OM_SHA=$(sha256_file seed/omc/omc.om)
 BIN_SHA=$(sha256_file "$OMC")
+[ "$BIN_SHA" = "$START_BIN_SHA" ] ||
+  { echo "VERIFY_COMPILER FAIL candidate changed during verification" >&2; exit 1; }
+if [ -n "$BASE_OMC" ] && [ "$(sha256_file "$BASE_OMC")" != "$START_BASE_SHA" ]; then
+  echo "VERIFY_COMPILER FAIL baseline changed during verification" >&2
+  exit 1
+fi
 A64_SHA="MISSING"
 MAC_SHA="MISSING"
 X86_SHA="MISSING"
@@ -388,8 +465,10 @@ X86_SHA="MISSING"
 [ -f seed/out/omc-macos ] && MAC_SHA=$(sha256_file seed/out/omc-macos)
 [ -f seed/out/omc-x86_64 ] && X86_SHA=$(sha256_file seed/out/omc-x86_64)
 TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-TMP_STAMP="$STAMP.tmp.$$"
-cat > "$TMP_STAMP" <<EOF
+cat > "$RUN/receipt" <<EOF
+run_id=$RUN_ID
+revision=$REV
+base_bin_sha256=$START_BASE_SHA
 omc_om_sha256=$OM_SHA
 omc_bin_sha256=$BIN_SHA
 omc_a64_sha256=$A64_SHA
@@ -399,6 +478,8 @@ composition_manifest_sha256=$COMP_MANIFEST_SHA
 composition_manifest_files=$COMP_MANIFEST_FILES
 composition_manifest_source=worktree
 qualification_scope=$QUAL_SCOPE
+ng_pins=PASS
+ng_tools=$NG_TOOLS_STATUS
 corpus=PASS
 diff=PASS
 enc=PASS
@@ -422,5 +503,10 @@ diff_pipeline=$DIFF_PIPE_STATUS
 host=$OS-$(uname -m)
 ts=$TS
 EOF
-mv -f "$TMP_STAMP" "$STAMP"
+cp "$RUN/receipt" "$RUN/publish"
+[ "$(git rev-parse --verify -q HEAD || echo UNBORN)" = "$REV" ] ||
+  { echo "VERIFY_COMPILER FAIL revision changed during verification" >&2; exit 1; }
+[ "$(cat "$RUNS/latest")" = "$RUN_ID" ] ||
+  { echo "VERIFY_COMPILER FAIL superseded by a newer attempt" >&2; exit 1; }
+mv -f "$RUN/publish" "$STAMP"
 echo "VERIFY_COMPILER $VERDICT_TAG stamp=$STAMP scope=$QUAL_SCOPE composition_manifest_sha256=$COMP_MANIFEST_SHA manifest_files=$COMP_MANIFEST_FILES omc_om_sha256=$OM_SHA crucible=$CRUC_STATUS crucible_wall_ms=$CRUC_WALL crucible_min_ms=$CRUC_MIN crucible_base_ms=$BASE_MIN uni_m1=$UNI_M1_STATUS uni_m2=$UNI_M2_STATUS uni_m3=$UNI_M3_STATUS uni_m4=$UNI_M4_STATUS uni_m5=$UNI_M5_STATUS uni_m6=$UNI_M6_STATUS uni_m7=$UNI_M7_STATUS uni_m8=$UNI_M8_STATUS omega_201=$OMEGA_201_STATUS strict_release=$STRICT_STATUS diff_pipeline=$DIFF_PIPE_STATUS"

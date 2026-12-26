@@ -53,7 +53,7 @@ sm121dis_cli gpu/nvidia/om/disasm/words.om gpu/nvidia/om/disasm/sm121_dis.om gpu
 sm121dis_cli_test gpu/nvidia/om/disasm/words.om gpu/nvidia/om/disasm/sm121_dis.om gpu/nvidia/tools/sm121dis/test.om
 doctor_cli gpu/nvidia/om/tools/fmt.om gpu/nvidia/om/tools/doctor.om gpu/nvidia/tools/doctor/main.om
 doctor_cli_test gpu/nvidia/om/tools/fmt.om gpu/nvidia/om/tools/doctor.om gpu/nvidia/tools/doctor/test.om
-dagsim_cli gpu/nvidia/om/tools/dag_parse.om gpu/nvidia/om/tools/dag_eval.om gpu/nvidia/om/tools/dag_fmt.om gpu/nvidia/om/tools/dag_jstr.om gpu/nvidia/tools/dagsim/main.om
+dagsim_cli tools/dagsim/dagsim.om gpu/nvidia/tools/dagsim/main.om
 dagsim_cli_test gpu/nvidia/om/tools/dag_eval.om gpu/nvidia/om/tools/dag_fmt.om gpu/nvidia/om/tools/dag_jstr.om gpu/nvidia/tools/dagsim/test.om
 driver_device_test gpu/nvidia/native/nvrm/policy.om gpu/nvidia/driver/nvrm.om gpu/nvidia/driver/client.om gpu/nvidia/driver/device.om gpu/nvidia/driver/device_test.om
 # Pure-Omega multi-target physical hardware qualification kit (x86_64 Linux + non-NVIDIA GPUs)

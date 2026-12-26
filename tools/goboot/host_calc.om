@@ -1,0 +1,231 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Scalar and pointer expressions. The runtime and the translator share
+note the exact signedness, truncation, cast and comparison implementations.
+fn cc_literal sym ulong to ulong
+p = ulong 0
+v = f64 0.0
+scale = long 0
+point = false
+while lt p hg sym 1 bound 1024
+c = hchar sym p
+if eq c 46
+point = true
+p = add p 1
+continue
+end
+if not hdigit c
+break
+end
+v = add mul v 10.0 f64 sub c 48
+if point
+scale = sub scale 1
+end
+p = add p 1
+end
+if eq or hchar sym p 32 101
+p = add p 1
+neg1 = eq hchar sym p 45
+if or neg1 eq hchar sym p 43
+p = add p 1
+end
+power = long 0
+while hdigit hchar sym p bound 32
+power = add mul power 10 long sub hchar sym p 48
+p = add p 1
+end
+if neg1
+power = neg power
+end
+scale = add scale power
+end
+if ne p hg sym 1
+hdiag sym
+hterror 187
+end
+while gt scale 0 bound 1024
+v = mul v 10.0
+scale = sub scale 1
+end
+while lt scale 0 bound 1024
+v = div v 10.0
+scale = add scale 1
+end
+ret cg_const bitcast ulong v
+end
+
+fn cc_truth x ulong ty ulong negate1 bool to ulong
+if cg_immediate x
+truth = vn_cond cg_kind ty cg_bits x
+ret cg_const xor truth htruth negate1
+end
+n = cg_temp
+cg_begin n
+if negate1
+cb_wb_tx cg_not
+end
+cb_wb_tx cg_truth
+cg_u cg_kind ty
+cg_operand x
+if negate1
+cg_sp
+cb_wb_ch 48
+end
+cg_endline
+ret n
+end
+
+fn cc_lvalue r ulong to ulong
+if eq hg r 2 HT_LOCAL
+ret cg_addr hg r 3
+end
+obj = ho_target r
+if eq hg obj 5 0
+hdiag hg r 0
+hterror 188
+end
+ret cg_const hg obj 4
+end
+
+fn cc_read addr ulong ty ulong wantaddr ulong to ulong
+if ne wantaddr 0
+ret addr
+end
+ret cg_get addr ty
+end
+
+fn cc_simpleop op1 ulong to ulong
+if eq op1 H_ADDEQ
+ret 43
+end
+if eq op1 H_SUBEQ
+ret 45
+end
+if eq op1 H_MULEQ
+ret 42
+end
+if eq op1 H_DIVEQ
+ret 47
+end
+if eq op1 H_MODEQ
+ret 37
+end
+if eq op1 H_ANDEQ
+ret 38
+end
+if eq op1 H_XOREQ
+ret 94
+end
+if eq op1 H_OREQ
+ret 124
+end
+if eq op1 H_SHLEQ
+ret H_SHL
+end
+if eq op1 H_SHREQ
+ret H_SHR
+end
+ret op1
+end
+
+fn cc_ptrsize ty ulong to ulong
+size1 = htsize htbase ty
+if eq size1 0
+hterror 189
+end
+ret cg_const size1
+end
+
+fn cc_calc op1 ulong t1 ulong t2 ulong a ulong b ulong to ulong
+lt1 = htdecay t1
+rt1 = htdecay t2
+if or eq op1 43 eq op1 45
+if eq htkind lt1 HT_PTR
+if eq htkind rt1 HT_PTR
+diff = cg_op HT_I64 45 a b
+ret cg_op HT_I64 47 diff cc_ptrsize lt1
+end
+off = cg_op HT_U64 42 b cc_ptrsize lt1
+ret cg_op HT_U64 op1 a off
+end
+if eq htkind rt1 HT_PTR
+off = cg_op HT_U64 42 a cc_ptrsize rt1
+ret cg_op HT_U64 op1 b off
+end
+end
+ty = hxcommon t1 t2
+if or eq op1 H_SHL eq op1 H_SHR
+ty = hxpromote t1
+end
+aa = cg_cv ty t1 a
+bb = cg_cv ty t2 b
+ret cg_op ty op1 aa bb
+end
+
+fn cc_binary n ulong lhs ulong rhs ulong to ulong
+op1 = hxop n
+t1 = hxty hxat n
+t2 = hxty hxbt n
+if eq op1 44
+ret rhs
+end
+if eq hprec op1 2
+val = ulong 0
+if eq op1 61
+val = cg_cv t1 t2 rhs
+else
+old = cg_get lhs t1
+oper = cc_simpleop op1
+z = cc_calc oper t1 t2 old rhs
+val = cg_cv t1 hxcommon t1 t2 z
+end
+cg_put lhs t1 val
+if hxisagg t1
+ret lhs
+end
+ret val
+end
+ret cc_calc op1 t1 t2 lhs rhs
+end
+
+fn cc_inc n ulong addr ulong to ulong
+op1 = hxop n
+ty = hxty n
+old = cg_get addr ty
+op2 = ulong 43
+if or eq op1 HX_POSTDEC eq op1 HX_PREDEC
+op2 = 45
+end
+v = cc_calc op2 ty HT_I32 old cg_const 1
+val = cg_cv ty hxpromote ty v
+cg_put addr ty val
+if or eq op1 HX_POSTDEC eq op1 HX_POSTINC
+ret old
+end
+ret val
+end
+
+fn cc_unary n ulong child ulong wantaddr ulong to ulong
+op1 = hxop n
+ty = hxty n
+if eq op1 HX_CAST
+ret cg_cv ty hxty hxat n child
+end
+if eq op1 HX_FIELD
+ret cc_read cg_offset child hxbt n ty wantaddr
+end
+if eq op1 HX_DEREF
+ret cc_read child ty wantaddr
+end
+if eq op1 33
+ret cc_truth child hxty hxat n true
+end
+if or eq op1 126 eq op1 HX_NEG
+ret cg_op ty op1 child cg_const 0
+end
+if and ge op1 HX_POSTINC le op1 HX_PREDEC
+ret cc_inc n child
+end
+hterror 190
+ret 0
+end

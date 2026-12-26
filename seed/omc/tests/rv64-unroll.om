@@ -1,0 +1,68 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Both the rolled and expanded forms must return 73.
+om2
+global calls uint 1
+
+fn take x uint to uint
+  put calls 0 add get calls 0 1
+  ret x
+end
+
+fn recover x uint n uint to uint inline
+  ret rotr rotl x n n
+end
+
+fn main to int
+  w = new uint 8 0
+  for i ulong 2 unroll
+    for j ulong 4 unroll
+      k = uint add mul i 4 j
+      put w add mul i 4 j recover take add k 1 k
+    end
+  end
+  if ne get calls 0 8
+    ret 1
+  end
+  s = uint 0
+  for k ulong 8 unroll
+    s = add s get w k
+  end
+  if ne s 36
+    ret 2
+  end
+  a = uchar 193
+  a = rotl a 1
+  if ne a 131
+    ret 3
+  end
+  b = ushort 49344
+  b = rotr b 7
+  if ne rotl b 7 ushort 49344
+    ret 4
+  end
+  c = uint 2147483653
+  c = rotl c 0
+  n = uint 31
+  n = rotr c n
+  if ne n 11
+    ret 5
+  end
+  d = ulong 9223372036854775937
+  d = rotr d 63
+  if ne d 259
+    ret 6
+  end
+  for i uint 2 unroll
+    for j uint 4
+      if eq j 1
+        continue
+      end
+      s = add s add i j
+    end
+  end
+  if ne s 49
+    ret 7
+  end
+  ret 73
+end

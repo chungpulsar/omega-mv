@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega 2.0 Agent Prompt Kit
 
@@ -346,13 +346,14 @@ Write a small Pure-Omega tool using opt-in `short { ... }` syntax with word oper
 Run the Pure-OM-2 release governance gate and prepare a verified Omega 2.0.3 release check.
 
 1. Read `si/release/CURRENT.tsv` and `si/release/release_gate.om`.
-2. Run `sh si/release/test_release_gate.sh` and confirm `RELEASE_GOVERNANCE_SELFTEST PASS positive=1 mutants=32/32`.
+2. Run `sh si/release/test_release_gate.sh`. Require `RELEASE_GOVERNANCE_SELFTEST PASS` and check that every negative control was rejected.
 3. Run `sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.0.3/SHA256SUMS.txt`.
-4. Confirm `.gitlab-ci.yml` keeps `release-governance-gate` blocking on `main`, `feat/*`, `ci/submit-*`, merge requests, and `v*.*.*` tags, and wires `gitlab-release` on `v*` tags after all 3 blocking jobs pass.
-5. Report exact gate output, negative controls killed, and clean diff status.
+4. Confirm `.gitlab-ci.yml` keeps `release-governance-gate` blocking. Before publication follow `si/release/README.md`. Require at least one live pass each on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU for this pipeline and commit.
+5. Run `sh si/release/test_release_gate.sh --publish` in the tag job with its fresh artifacts. Hold publication on any missing or failed result.
+6. Report the exact gate output, negative controls rejected, target results and clean diff status.
 ```
 
-**What your agent should show back:** `RELEASE_GOVERNANCE_GATE PASS`, `mutants=32/32`, checksum verification table, and GitLab CI pipeline status.
+Ask for the metadata and publication results separately, including checksums and the GitLab pipeline status.
 
 ---
 

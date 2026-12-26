@@ -1,8 +1,8 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/gate-uni-m5.sh -- Fail-closed verification gate for Unified Rung-6 omc (Milestone 5).
-# Pure POSIX /bin/sh; works on both Darwin (arm64) and Linux (aarch64) with zero Python/Perl/C.
+# Host tests run on Darwin arm64 and Linux aarch64 or x86_64 with POSIX /bin/sh.
 #
 # Usage:
 #   sh seed/omc/gate-uni-m5.sh [path/to/omc] [--self-host]
@@ -33,12 +33,12 @@
 #      - 1-bit tamper refused fail-closed (rc=61, empty stdout, no --out).
 #   8. AMD gfx942 (--target gfx942 / amd-gfx942 / target gfx942\n):
 #      - Valid HSA v5 ELF64 (EM_AMDGPU=0x00e0) across addnorm5120.isa, argmax_final.isa, attn256_gate.isa;
-#        byte-exact vs standalone gpu/amd/gfx942/hsaco.om on Linux aarch64.
+#      byte-exact vs standalone gpu/amd/gfx942/hsaco.om on Linux aarch64 and x86_64.
 #      - Invalid table refused fail-closed (rc=4, empty stdout, no --out).
 #   9. Scalar SPIR-V (--target spirv / target spirv\n + binary OSC1IR v1 OR one-shot .om/.omi):
 #      - Byte-exact parity vs standalone seed/spirv/irspirv.om (demo.unit.om, traps.unit.om, .omi).
 #      - Negative controls (bad magic=20, bad version=21, truncated=22, bad op=24) refused fail-closed.
-#  10. Rung-6 M5 self-host fixpoint via omc_compose (uni_s2 == uni_s3 bit-exact + live GPU smoke).
+#  10. Rung-6 M5 self-host fixpoint via omc_compose (uni_s2 == uni_s3 bit-exact + GPU code generation).
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
@@ -68,6 +68,8 @@ done
 if [ -z "$OMC" ]; then
   if [ "$OS" = "Darwin" ] && [ -x "$ROOT/seed/out/omc-macos" ]; then
     OMC="$ROOT/seed/out/omc-macos"
+  elif [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+    OMC="$ROOT/seed/out/omc-x86_64"
   else
     OMC="$ROOT/seed/out/omc"
   fi
@@ -90,8 +92,12 @@ if [ "$OS" = "Darwin" ]; then
 elif [ "$OS" = "Linux" ] && [ "$ARCH" = "aarch64" ]; then
   HOST_TGT="a64linux"
   HOST_HDR=""
+elif [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+  HOST_TGT="x86linux"
+  HOST_HDR="target x86linux
+"
 else
-  echo "GATE_UNI_M5 NOT_RUN unsupported host $OS-$ARCH (requires Darwin arm64 or Linux aarch64)" >&2
+  echo "GATE_UNI_M5 NOT_RUN unsupported host $OS-$ARCH (requires Darwin arm64 or Linux aarch64 or x86_64)" >&2
   exit 3
 fi
 
@@ -436,6 +442,69 @@ printf 'not_a_valid_isa_line_without_colon\n' | "$OMC" --target gfx942 --out "$T
 [ ! -s "$TMP/hs_bad.stdout" ] && [ ! -e "$TMP/hs_bad.hsaco" ] || fail "8b gfx942 bad table leaked output"
 pass "8 gfx942/amd-gfx942 HSA v5 ELF64 (EM_AMDGPU=0x00e0) verified & bad table refused (rc=4)"
 
+# RDNA 4. Compare the actual machine code against an independent assembler
+# reference for the Wave32 kernel, including the third word of GLOBAL ops.
+rdna=gpu/amd/gfx1201/vadd.isa
+"$OMC" --target gfx1201 --op vadd_f32 </dev/null > "$TMP/rdna.hsaco" || fail "8c gfx1201 builtin"
+"$OMC" --target amd-gfx1201 --chip amd-r9700 --chips seed/ng/target/chips.tsv < "$rdna" > "$TMP/rdna.table" || fail "8c gfx1201 table"
+cmp -s "$TMP/rdna.hsaco" "$TMP/rdna.table" || fail "8c gfx1201 builtin/table mismatch"
+{ printf 'target gfx1201\n'; cat "$rdna"; } | "$OMC" --out "$TMP/rdna.hdr" > "$TMP/rdna.stdout" || fail "8c gfx1201 header"
+[ ! -s "$TMP/rdna.stdout" ] && cmp -s "$TMP/rdna.hsaco" "$TMP/rdna.hdr" || fail "8c gfx1201 --out"
+[ "$(hex_slice "$TMP/rdna.hsaco" 0 9)" = 7f454c460201014003 ] || fail "8c AMD HSA v5 ident"
+[ "$(hex_slice "$TMP/rdna.hsaco" 16 4)" = 0300e000 ] || fail "8c ELF type/machine"
+[ "$(hex_slice "$TMP/rdna.hsaco" 48 4)" = 4e000000 ] || fail "8c gfx1201 e_flags"
+[ "$(hex_slice "$TMP/rdna.hsaco" 520 4)" = 1c000000 ] || fail "8c kernarg size"
+[ "$(hex_slice "$TMP/rdna.hsaco" 528 8)" = 0001000000000000 ] || fail "8c kernel entry"
+[ "$(hex_slice "$TMP/rdna.hsaco" 568 2)" = 0804 ] || fail "8c Wave32 properties"
+[ "$(hex_slice "$TMP/rdna.hsaco" 768 96)" = "004100f4000000f8002200f4100000f8800200f4180000f8758502840200004a0000c7bf0a00987d82000030040005ee0100000000000000060005ee02000000000000000000c0bf01050206088006ee00008000000000000000c1bf0000b0bf" ] || fail "8c gfx1201 vadd instruction bytes"
+pass "8c gfx1201 native Wave32 HSACO, R9700 profile and vector-add encodings"
+for kernel in matmul_f32 wmma_bf16 wmma_fp8 gemv_i4; do
+  table=$kernel
+  [ "$kernel" != matmul_f32 ] || table=matmul
+  "$OMC" --target gfx1201 --op "$kernel" </dev/null > "$TMP/$kernel.hsaco" || fail "8c $kernel"
+  "$OMC" --target gfx1201 < "gpu/amd/gfx1201/$table.isa" > "$TMP/table.hsaco" || fail "8c $table.isa"
+  cmp -s "$TMP/$kernel.hsaco" "$TMP/table.hsaco" || fail "8c $kernel differs from table"
+  printf 'target amd-gfx1201\nop %s\n' "$kernel" | "$OMC" > "$TMP/directive.hsaco" || fail "8c $kernel directive"
+  cmp -s "$TMP/$kernel.hsaco" "$TMP/directive.hsaco" || fail "8c $kernel directive mismatch"
+done
+cp "$TMP/rdna.hsaco" "$TMP/vadd_f32.hsaco"
+pass "8c gfx1201 FP32 matrix, BF16/OCP FP8 WMMA and INT4 reduction routes"
+
+rdna_reject() {
+  expected=$1
+  shift
+  rc=0
+  "$OMC" "$@" --out "$TMP/rdna.bad" > "$TMP/rdna.neg" 2> "$TMP/rdna.err" || rc=$?
+  [ "$rc" -eq "$expected" ] || fail "8d $* expected $expected, got $rc"
+  [ ! -e "$TMP/rdna.bad" ] && [ ! -s "$TMP/rdna.neg" ] && [ -s "$TMP/rdna.err" ] || fail "8d $* output or missing diagnostic"
+}
+rdna_reject 2 --target gfx1200 < "$rdna"
+rdna_reject 2 --target gfx1201 --op nonexistent </dev/null
+rdna_reject 2 --target gfx1201 --chip amd-mi300x < "$rdna"
+rdna_reject 2 --target gfx942 --chip amd-r9700 < gpu/amd/gfx942/addnorm5120.isa
+rdna_reject 2 --target gfx942 --chip amd-rdna4 < gpu/amd/gfx942/addnorm5120.isa
+rdna_reject 2 --target gfx942 --chip unknown < gpu/amd/gfx942/addnorm5120.isa
+"$OMC" --target gfx942 --chip amd-mi300x < gpu/amd/gfx942/addnorm5120.isa > "$TMP/cdna.hsaco" || fail "8d MI300X profile"
+rdna_reject 4 --target gfx1201 </dev/null
+cat "$rdna" "$rdna" | rdna_reject 4 --target gfx1201
+printf 'op\nvadd_f32\n' | rdna_reject 4 --target gfx1201
+sed '/^amd-r9700/s/106/2/' seed/ng/target/chips.tsv > "$TMP/rdna.small.tsv"
+rdna_reject 2 --target gfx1201 --chips "$TMP/rdna.small.tsv" < "$rdna"
+rdna_reject 2 --target gfx1201 --chip amd-rdna4 < "$rdna"
+rdna_reject 2 --target gfx1201 --chip missing < "$rdna"
+rdna_reject 2 --target gfx1201 --cubin < "$rdna"
+rdna_reject 2 --target gfx1201 --mode tile < "$rdna"
+rdna_reject 4 --target gfx942 < "$rdna"
+rdna_reject 4 --target gfx1201 < gpu/amd/gfx942/addnorm5120.isa
+{ printf 'target gfx942\n'; cat "$rdna"; } | rdna_reject 2 --target gfx1201
+{ printf 'target gfx1201\n'; cat "$rdna"; } | rdna_reject 2 --target gfx942
+sed 's/0x408$/0x8/' "$rdna" | rdna_reject 4 --target gfx1201
+sed 's/^F 3 3$/F 3 4/' "$rdna" | rdna_reject 4 --target gfx1201
+sed 's/^B 3 2 0 32 0$/B 3 3 0 32 0/' "$rdna" | rdna_reject 4 --target gfx1201
+sed 's/^B 3 2 0 32 0$/B 3 2 0 32 0\
+B 3 2 8 8 0/' "$rdna" | rdna_reject 4 --target gfx1201
+pass "8d gfx1201 rejects cross-target, Wave64, profile, width and field errors before output"
+
 # ---------------------------------------------------------------------------
 # 9. Scalar SPIR-V (--target spirv / target spirv\n + binary OSC1IR v1 & one-shot .om/.omi)
 # ---------------------------------------------------------------------------
@@ -497,6 +566,156 @@ if [ -f seed/omc/uni/omc_compose.om ] && [ -f seed/omc/uni/omc-uni.units ]; then
     || fail "10a compiling omc_compose.om failed: $(cat "$TMP/p10_comp_build.err")"
   chmod 755 "$TMP/omc_compose"
 
+  if [ "$OS" = Linux ]; then
+    # Host-only instruction replay. This block never opens a GPU.
+    "$TMP/omc_compose" --manifest gpu/amd/gfx1201/qualify.units --out "$TMP/qualify.om" || fail "8e qualifier composition"
+    "$OMC" --target "$HOST_TGT" --out "$TMP/qualify" < "$TMP/qualify.om" || fail "8e qualifier compile"
+    "$OMC" --target "$HOST_TGT" --build-app amd-rdna --out "$TMP/rq.embedded" || fail "8e embedded app"
+    cmp -s "$TMP/rq.embedded" "$TMP/qualify" || fail "8e embedded app differs from qualify.units"
+    chmod 755 "$TMP/qualify"
+    "$TMP/qualify" selftest > "$TMP/rq.self" || fail "8e host self-test"
+    for kernel in vadd_f32 matmul_f32 wmma_bf16 wmma_fp8 gemv_i4; do
+      "$TMP/qualify" replay "$kernel" "$TMP/$kernel.hsaco" > "$TMP/rq.out" || fail "8e $kernel replay"
+      grep -q 'replay=PASS .*hardware=NOT_RUN' "$TMP/rq.out" || fail "8e $kernel missing replay result"
+    done
+    patch_byte "$TMP/rdna.hsaco" 48 76 "$TMP/wrong-target.hsaco"
+    rc=0
+    "$TMP/qualify" check vadd_f32 "$TMP/wrong-target.hsaco" > "$TMP/rq.neg" 2>&1 || rc=$?
+    [ "$rc" = 65 ] || fail "8e accepted machine change"
+    # Change only the embedded instruction tables. Do not patch the interpreter.
+    for pair in 06020501:4a020501:88 bfc00000:7e000000:87 7d98000a:7e000000:87 cc46400c:cc41400c:88 f4004100:f4014100:87 \
+      7a021107:1a021107:87 bfc60000:bfc00000:87 06000705:06000702:88 7d940080:7e000000:87 00004005:00003e05:88; do
+      from=${pair%%:*}
+      rest=${pair#*:}
+      to=${rest%:*}
+      expected=${rest#*:}
+      sed "/^text rd_.*_table /s/0x$from/0x$to/g" "$TMP/qualify.om" > "$TMP/rq.mut.om"
+      "$OMC" --target "$HOST_TGT" --out "$TMP/rq.mut" < "$TMP/rq.mut.om" || fail "8e mutant $from compile"
+      chmod 755 "$TMP/rq.mut"
+      rc=0
+      "$TMP/rq.mut" selftest > "$TMP/rq.mut.log" 2>&1 || rc=$?
+      [ "$rc" = "$expected" ] || fail "8e mutant $from returned $rc, expected $expected"
+    done
+    printf '\100\200\001\201\177\377\017\015' | "$TMP/qualify" convert-fnuz > "$TMP/rq.fp8" || fail "8e FNUZ conversion"
+    [ "$(hex_slice "$TMP/rq.fp8" 0 8)" = 387f008077f70806 ] || fail "8e FP8 values"
+    pass "8e gfx1201 host instruction replay, tail, waits, arithmetic, FP8 and type controls"
+    # W rows [7,-7,0,...] and [-7,7,0,...] times [7,-7,0,...]. Expect 98 and -98.
+    { printf '\000\000\340\100\000\000\340\300'; dd if=/dev/zero bs=504 count=1 2>/dev/null; } > "$TMP/rq.x"
+    { printf '\000\000\340\300\000\000\340\100'; dd if=/dev/zero bs=504 count=1 2>/dev/null; } > "$TMP/rq.y"
+    cat "$TMP/rq.x" "$TMP/rq.y" | "$TMP/qualify" pack-i4 > "$TMP/rq.w4" || fail "8h pack weights"
+    "$TMP/qualify" pack-i4 < "$TMP/rq.x" > "$TMP/rq.v4" || fail "8h pack vector"
+    [ "$(wc -c < "$TMP/rq.v4")" -eq 66 ] && [ "$(hex_slice "$TMP/rq.v4" 0 1)" = 97 ] || fail "8h nibble order or block size"
+    "$TMP/qualify" unpack-i4 < "$TMP/rq.v4" > "$TMP/rq.expand" || fail "8h unpack"
+    cmp -s "$TMP/rq.expand" "$TMP/rq.x" || fail "8h exact representable values"
+    "$TMP/qualify" replay gemv_i4 "$TMP/gemv_i4.hsaco" "$TMP/rq.w4" "$TMP/rq.v4" "$TMP/rq.c" > "$TMP/rq.out" || fail "8h custom GEMV"
+    [ "$(hex_slice "$TMP/rq.c" 0 8)" = 0000c4420000c4c2 ] || fail "8h signed projection"
+    rc=0
+    "$TMP/qualify" replay gemv_i4 "$TMP/gemv_i4.hsaco" "$TMP/rq.w4" "$TMP/rq.v4" "$TMP/rq.x" > "$TMP/rq.err" 2>&1 || rc=$?
+    [ "$rc" = 74 ] && ! grep -q 'replay=PASS' "$TMP/rq.err" && cmp -s "$TMP/rq.expand" "$TMP/rq.x" || fail "8h output clobber"
+    for prec in kv4 kv8; do
+      "$TMP/qualify" "pack-$prec" < "$TMP/rq.x" > "$TMP/rq.$prec" || fail "8h $prec pack"
+      "$TMP/qualify" "unpack-$prec" < "$TMP/rq.$prec" > "$TMP/rq.exp" || fail "8h $prec unpack"
+      [ "$(wc -c < "$TMP/rq.exp")" -eq 512 ] || fail "8h $prec output length"
+    done
+    [ "$(wc -c < "$TMP/rq.kv4")" -eq 72 ] && [ "$(wc -c < "$TMP/rq.kv8")" -eq 136 ] || fail "8h KV sizes"
+    for codec in pack-i4 unpack-i4 pack-kv4 unpack-kv4 pack-kv8 unpack-kv8; do
+      rc=0
+      printf '\001' | "$TMP/qualify" "$codec" > "$TMP/rq.neg" 2>&1 || rc=$?
+      [ "$rc" = 65 ] || fail "8h $codec accepted partial block"
+    done
+    dd if=/dev/zero bs=66 count=1 2>/dev/null > "$TMP/rq.no-scale"
+    for bad in "$TMP/rq.x" "$TMP/rq.no-scale"; do
+      rc=0
+      "$TMP/qualify" replay gemv_i4 "$TMP/gemv_i4.hsaco" "$bad" "$TMP/rq.v4" "$TMP/rq.refused" > "$TMP/rq.err" 2>&1 || rc=$?
+      [ "$rc" = 65 ] && [ ! -e "$TMP/rq.refused" ] || fail "8h accepted malformed packed block"
+    done
+    pass "8h signed INT4 projection, KV codecs, invalid streams and output preservation"
+    cat > "$TMP/props" <<'EOF'
+gfx_target_version 120001
+vendor_id 4098
+device_id 30032
+location_id 768
+domain 0
+drm_render_minor 131
+simd_count 128
+simd_per_cu 2
+array_count 8
+simd_arrays_per_engine 2
+max_waves_per_simd 16
+lds_size_in_kb 64
+num_xcc 1
+EOF
+    "$TMP/qualify" topology "$TMP/props" > "$TMP/rq.props" || fail "8f Wave32 topology"
+    grep -q 'cwsr_bytes=30699520 control_bytes=28672' "$TMP/rq.props" || fail "8f RDNA context size"
+    sed '/^num_xcc /d; s/^domain 0$/domain 70000/' "$TMP/props" > "$TMP/rq.extra"
+    printf 'cwsr_size 31457280\nctl_stack_size 32768' >> "$TMP/rq.extra"
+    "$TMP/qualify" topology "$TMP/rq.extra" > "$TMP/rq.props" || fail "8f supplied topology"
+    grep -q 'domain=70000 .*cwsr_bytes=31457280 control_bytes=32768' "$TMP/rq.props" || fail "8f supplied context size"
+    for extra in 'num_xcc 0' 'num_xcc x' 'cwsr_size 8192\nctl_stack_size 4096' \
+      'cwsr_size 32768\nctl_stack_size 28672' 'cwsr_size 31457280\nctl_stack_size 4096'; do
+      sed '/^num_xcc /d' "$TMP/props" > "$TMP/rq.reject"
+      printf '%b' "$extra" >> "$TMP/rq.reject"
+      rc=0
+      "$TMP/qualify" topology "$TMP/rq.reject" > "$TMP/rq.err" 2>&1 || rc=$?
+      [ "$rc" = 66 ] || fail "8f invalid final field or context stack returned $rc"
+    done
+    for bad in 's/120001/120000/' 's/4098/4318/' 's/num_xcc 1/num_xcc 0/' 's/131/8/' \
+      's/simd_count 128/simd_count 129/' 's/simd_count 128/simd_count 18446744073709551616/' \
+      's/simd_per_cu 2/simd_per_cu 0/' 's/lds_size_in_kb 64/lds_size_in_kb 1/' 's/num_xcc 1/num_xcc x/'; do
+      sed "$bad" "$TMP/props" > "$TMP/rq.reject"
+      rc=0
+      "$TMP/qualify" topology "$TMP/rq.reject" > "$TMP/rq.err" 2>&1 || rc=$?
+      [ "$rc" = 66 ] || fail "8f topology $bad returned $rc"
+    done
+    pass "8f synthetic gfx1201 topology, context sizing and negative controls"
+    # Byte budgets only. Explicit free memory for every rank, no device reads.
+    rdna_plan() {
+      rd_w=$1 rd_k=$2 rd_cpu=$3
+      shift 3
+      "$TMP/qualify" plan 27000000000 32 8 128 "$rd_w" "$rd_k" 32768 1 2048 2048 "$rd_cpu" 32768 "$@" > "$TMP/rq.plan"
+    }
+    rdna_plan 8 16 0 && grep -q 'context_tokens=20163 ' "$TMP/rq.plan" || fail "8g context cap"
+    rdna_plan 4 8 0 && grep -q 'context_tokens=32768 kv_bytes_per_token_per_rank=69632 host_weight_bytes=0' "$TMP/rq.plan" || fail "8g quantized budget"
+    rdna_plan 8 16 4096 && grep -q 'context_tokens=32768 .*host_weight_bytes=1652072448' "$TMP/rq.plan" || fail "8g CPU cap"
+    rdna_plan 8 16 0 19000 && grep -q 'devices=2 .*context_tokens=29251 ' "$TMP/rq.plan" || fail "8g uneven ranks"
+    # A 7937-value weight shard needs 63 complete INT4 blocks. With 33
+    # values per KV vector both K and V need a second block per token.
+    "$TMP/qualify" plan 7937 1 1 33 4 4 1 1 0 0 0 2 > "$TMP/rq.plan" || fail "8g padded shape"
+    grep -q 'kv_bytes_per_token_per_rank=72 ' "$TMP/rq.plan" || fail "8g KV block padding"
+    grep -q 'resident_weight_bytes=8192 ' "$TMP/rq.plan" || fail "8g weight block padding"
+    rc=0
+    rdna_plan 8 16 0 14000 || rc=$?
+    [ "$rc" = 72 ] || fail "8g overcommitted rank returned $rc"
+    rc=0
+    rdna_plan 8 16 0 32768 32768 || rc=$?
+    [ "$rc" = 64 ] || fail "8g unsupported rank count returned $rc"
+    rc=0
+    "$TMP/qualify" plan 18446744073709551615 32 8 128 8 16 32768 1 2048 2048 0 32768 > "$TMP/rq.plan" || rc=$?
+    [ "$rc" = 75 ] || fail "8g budget overflow returned $rc"
+    pass "8g per-rank weight, KV, offload and variable context budgets"
+
+    # Run the actual AQL packet writer against private anonymous CPU mappings.
+    "$TMP/omc_compose" --manifest gpu/amd/gfx1201/queue_test.units --out "$TMP/queue.om" || fail "8i queue composition"
+    "$OMC" --target "$HOST_TGT" --out "$TMP/queue" < "$TMP/queue.om" || fail "8i queue compile"
+    chmod 755 "$TMP/queue"
+    for mode in 0 1 2 3 4; do
+      rc=0
+      timeout 8 "$TMP/queue" "$mode" > "$TMP/queue.$mode" 2>&1 || rc=$?
+      case "$mode:$rc" in
+        0:0|1:78|2:75|3:66|4:75) ;;
+        *) fail "8i queue control $mode returned $rc" ;;
+      esac
+    done
+    grep -q 'queue_cpu=PASS packets=129 slots=64 hardware=NOT_RUN' "$TMP/queue.0" || fail "8i packet wrap"
+    grep -qx 'OMEGA queue_inactive_signal=17' "$TMP/queue.1" || fail "8i fault signal"
+    grep -qx 'OMEGA diag queue_write_pointer 0' "$TMP/queue.1" || fail "8i submitted on inactive queue"
+    grep -q 'signal_wait fail errno=110' "$TMP/queue.2" || fail "8i completion deadline"
+    grep -qx 'OMEGA diag queue_write_pointer 1' "$TMP/queue.2" || fail "8i stalled completion"
+    grep -q 'dispatch fail errno=110' "$TMP/queue.4" || fail "8i producer deadline"
+    grep -qx 'OMEGA diag queue_write_pointer 64' "$TMP/queue.4" || fail "8i overwrote an unread slot"
+    pass "8i gfx1201 host-only queue wrap, inactive signal, stalled completion and full ring"
+  fi
+
   "$TMP/omc_compose" --manifest seed/omc/uni/omc-uni.units --target "$HOST_TGT" --out "$TMP/uni.om" \
     2>"$TMP/p10_comp_run.err" \
     || fail "10a omc_compose failed: $(cat "$TMP/p10_comp_run.err")"
@@ -522,7 +741,7 @@ if [ -f seed/omc/uni/omc_compose.om ] && [ -f seed/omc/uni/omc-uni.units ]; then
       || fail "10c uni_s3 codesign --verify failed: $(cat "$TMP/p10_cs.err")"
   fi
 
-  # Live GPU smoke tests on self-hosted uni_s3
+  # Compare GPU code emitted by the self-hosted uni_s3 compiler.
   "$TMP/uni_s3" --target sm121 --op mxfp4_gemv < /dev/null > "$TMP/p10_sm121.sass" \
     || fail "10d uni_s3 sm121 smoke failed"
   cmp -s "$TMP/sm121_ref.sass" "$TMP/p10_sm121.sass" || fail "10d uni_s3 sm121 mismatch"
@@ -530,12 +749,14 @@ if [ -f seed/omc/uni/omc_compose.om ] && [ -f seed/omc/uni/omc-uni.units ]; then
   "$TMP/uni_s3" --target gfx942 < gpu/amd/gfx942/addnorm5120.isa > "$TMP/p10_gfx942.hsaco" \
     || fail "10d uni_s3 gfx942 smoke failed"
   cmp -s "$TMP/hs_addnorm5120_uni.hsaco" "$TMP/p10_gfx942.hsaco" || fail "10d uni_s3 gfx942 mismatch"
+  "$TMP/uni_s3" --target gfx1201 --op vadd_f32 </dev/null > "$TMP/p10_gfx1201.hsaco" || fail "10d uni_s3 gfx1201"
+  cmp -s "$TMP/rdna.hsaco" "$TMP/p10_gfx1201.hsaco" || fail "10d uni_s3 gfx1201 mismatch"
 
   { printf 'target spirv\n'; cat seed/spirv/demo.unit.om; } | "$TMP/uni_s3" > "$TMP/p10_sv.spv" \
     || fail "10d uni_s3 scalar spirv smoke failed"
   cmp -s "$TMP/sv_demo_ref.spv" "$TMP/p10_sv.spv" || fail "10d uni_s3 scalar spirv mismatch"
 
-  pass "10 Rung-6 M5 self-host fixpoint bit-exact (sha256=$U3_SHA, live GPU smoke PASS)"
+  pass "10 Rung-6 M5 self-host fixpoint bit-exact (sha256=$U3_SHA, GPU code generation PASS, hardware=NOT_RUN)"
 elif [ "$REQUIRE_SELF_HOST" -eq 1 ]; then
   fail "10 --self-host requested but seed/omc/uni/omc_compose.om or omc-uni.units missing"
 else

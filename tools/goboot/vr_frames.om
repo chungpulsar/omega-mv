@@ -1,0 +1,107 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Native Omega functions use explicit C activation records. Each record
+note begins with its parent, continuation, argument vector and result slot.
+note All data and context belong to one invocation of this translated tool.
+
+fn zr p ulong off ulong to ulong
+ret get vr_mem shr add p off 3
+end
+
+fn zw p ulong off ulong value1 ulong to void
+put vr_mem shr add p off 3 value1
+end
+
+fn vr_protect method ulong to void
+if or eq method 0 ge method len vr_frames
+exit 75
+end
+if gt add get vr_state 1 get vr_frames method get vr_state 5
+exit 73
+end
+put vr_state 2 method
+end
+
+fn vr_enter id ulong resume ulong args ulong dest ulong to void
+p = get vr_state 1
+q = add p get vr_frames id
+if gt add q 64 get vr_state 5
+exit 73
+end
+zw q 0 p
+zw q 8 id
+zw q 16 resume
+zw q 24 dest
+zw q 32 args
+put vr_state 1 q
+put vr_state 3 0
+end
+
+fn vr_leave p ulong x ulong to ulong
+q = zr p 0
+if eq q 0
+put vr_state 4 x
+ret 0
+end
+dest = zr p 24
+if ne dest 0
+vr_sq dest x
+end
+put vr_state 1 q
+put vr_state 3 zr p 16
+ret zr p 8
+end
+
+fn vr_leave_mem p ulong addr ulong n ulong to ulong
+dest = zr p 24
+if ne dest 0
+u = vr_memmove dest addr n
+end
+zw p 24 0
+ret vr_leave p 0
+end
+
+fn vr_arg p ulong i ulong to ulong
+ret vr_q add zr p 32 mul i 8
+end
+
+fn vr_hex c uchar to ulong
+if le c 57
+ret sub ulong c 48
+end
+ret sub ulong c 87
+end
+
+fn vr_image p ulong s view uchar * to void
+for j ulong div len s 2 bound 9223372036854775807
+x = mul j 2
+vr_w add p j add mul vr_hex get s x 16 vr_hex get s add x 1
+end
+end
+
+fn vr_resize n ulong to void
+z = enlarge vr_frames add n 1
+if ne z 0
+exit 70
+end
+end
+
+fn vr_mainargs to void
+n = ulong argcnt
+arr = vr_malloc mul add n 1 8
+for i ulong n bound 9223372036854775807
+len1 = argread i vr_args 0 len vr_args
+if lt len1 0
+exit 74
+end
+addr = vr_malloc add ulong len1 1
+for j ulong ulong len1 bound 131072
+vr_w add addr j ulong get vr_args j
+end
+vr_sq add arr mul i 8 addr
+end
+args = vr_malloc 24
+vr_sq args n
+vr_sq add args 8 arr
+vr_sq add get vr_state 1 32 args
+end

@@ -27,14 +27,16 @@
 #                          outside storage at OFF"
 # K SEED STATUS             ngrand shrink SEED STATUS with ngrun as the predicate: the result is accepted,
 #                          ngrun exits STATUS on it, it is smaller than SEED's unit, its tape replays it
-# O NAME [ROW]              seed/ng/tests/opt/NAME.oir through `@ng opt`: exit 0, stderr empty, ngcheck's
-#                          whole ACCEPT line, ngas(ngdis(out)) == out, ngrun before == after (exit, stdout,
-#                          stderr; one decimal clock line each side counts as equal), `@ng opt-count` of
+# O NAME EXIT STDOUT ROW    seed/ng/tests/opt/NAME.oir through `@ng opt`. Require exit 0, empty stderr,
+#                          ngcheck's full ACCEPT line, ngas(ngdis(out)) == out and ngrun returning EXIT
+#                          before and after with exact STDOUT and empty stderr. STDOUT is '-' for empty
+#                          or up to 128 bytes in lowercase hexadecimal. Require `@ng opt-count` of
 #                          the output a fixed point; prints "ok O NAME fns=.. loops=.. inloop=A->B ...".
-#                          ROW, when given (" fns=.. preheaders=.."), must equal `@ng opt-count` of the
+#                          ROW (" fns=.. preheaders=..") must equal `@ng opt-count` of the
 #                          input after its "opt", so each pass is pinned to do what it did, no less
 #                          ("FAIL ...: opt counts differ, got ..." otherwise)
-# L NAME [ROW]              as O, for a long-running unit: skipped under a mutant
+# L NAME ROW                as O with exit 0, stdout equal to bench/kernels/want/NAME.out and either empty
+#                          stderr or one decimal clock line on both sides. Skipped under a mutant.
 T a-arith 0 -
 T a-back 0 -
 T a-fib 0 -
@@ -220,9 +222,9 @@ G over x 14 16777216
 # B3: table counts over 65536 are LIMIT at the count, before the entries (count only and populated).
 # ng lifts the globals count cap only (IR.md s12), pinned separately on the corresponding M row.
 M k-soa 26 1 23 24
-# Globals count at 28 becomes 16777216 (IR.md s12 lifts that cap for ng only). With s5 records of
-# five bytes, the third entry at 42 has class 5 at 46: s11 NONCANONICAL, not TRUNCATED (s14 reader).
-M a-fib 31 1 23 28 13 42
+# Globals count at 28 becomes 16777216 (IR.md s12 lifts that cap for ng only). The second
+# global at 37 names type 256 in a unit with no user types. The s14 reader must report REF there.
+M a-fib 31 1 23 28 24 37
 M a-fib 34 1 23 32
 M a-fib 40 1 23 38
 M a-fib 52 1 23 50
@@ -243,20 +245,20 @@ K 6 103
 # cases-front-ir.txt but x-float and linear, front-m3 536bbc83 built by ngbuild sha256 78cb2aed..., as ngdis
 # text; o-pre2 (a loop entered by a cbr and a br: a new preheader) and o-zero (a loop of zero passes holding a
 # check that would fail and a division by zero) by hand
-O x-bits fns=1 loops=0 inloop=0->0 phi=3 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-conv fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-divmin fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-fib fns=2 loops=0 inloop=0->0 phi=1 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-fuel fns=1 loops=1 inloop=11->7 phi=0 bce=0 hoisted=4 merged=1 rotated=1 preheaders=0
-O x-fuelok fns=1 loops=1 inloop=11->7 phi=0 bce=0 hoisted=4 merged=2 rotated=1 preheaders=0
-O x-hello fns=1 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-i8 fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-index fns=1 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-indexok fns=1 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-ovf64 fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-ovf64ok fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-remmin fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
-O x-shift fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-bits 243 - fns=1 loops=0 inloop=0->0 phi=3 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-conv 105 - fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-divmin 101 - fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-fib 17 - fns=2 loops=0 inloop=0->0 phi=1 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-fuel 104 - fns=1 loops=1 inloop=11->7 phi=0 bce=0 hoisted=4 merged=1 rotated=1 preheaders=0
+O x-fuelok 224 - fns=1 loops=1 inloop=11->7 phi=0 bce=0 hoisted=4 merged=2 rotated=1 preheaders=0
+O x-hello 0 68656c6c6f0a fns=1 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-i8 101 - fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-index 103 - fns=1 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-indexok 42 - fns=1 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-ovf64 101 - fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-ovf64ok 255 - fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-remmin 5 - fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O x-shift 107 - fns=2 loops=0 inloop=0->0 phi=0 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
 L arith fns=2 loops=2 inloop=43->26 phi=7 bce=4 hoisted=14 merged=5 rotated=2 preheaders=0
 L branch fns=2 loops=3 inloop=65->40 phi=22 bce=3 hoisted=25 merged=16 rotated=3 preheaders=0
 L leafcall fns=3 loops=2 inloop=35->21 phi=7 bce=3 hoisted=12 merged=6 rotated=2 preheaders=0
@@ -267,21 +269,21 @@ L sieve fns=3 loops=6 inloop=102->61 phi=18 bce=5 hoisted=42 merged=16 rotated=6
 L sort fns=5 loops=6 inloop=119->71 phi=15 bce=11 hoisted=42 merged=22 rotated=6 preheaders=0
 # matmul: without PHI 145->88 hoisted=72 merged=32; the outer index its inner loops carry unchanged makes i*300 invariant
 L matmul fns=4 loops=8 inloop=145->87 phi=34 bce=5 hoisted=76 merged=33 rotated=8 preheaders=0
-O o-pre2 fns=1 loops=1 inloop=10->6 phi=0 bce=2 hoisted=3 merged=0 rotated=1 preheaders=1
-O o-zero fns=1 loops=1 inloop=10->6 phi=0 bce=0 hoisted=4 merged=2 rotated=1 preheaders=0
-O o-bce0 fns=1 loops=1 inloop=9->6 phi=0 bce=2 hoisted=2 merged=0 rotated=1 preheaders=0
-O o-bce1 fns=1 loops=1 inloop=9->7 phi=0 bce=1 hoisted=2 merged=0 rotated=1 preheaders=0
-O o-shfl fns=2 loops=1 inloop=6->5 phi=0 bce=0 hoisted=1 merged=0 rotated=1 preheaders=0
+O o-pre2 106 - fns=1 loops=1 inloop=10->6 phi=0 bce=2 hoisted=3 merged=0 rotated=1 preheaders=1
+O o-zero 42 - fns=1 loops=1 inloop=10->6 phi=0 bce=0 hoisted=4 merged=2 rotated=1 preheaders=0
+O o-bce0 3 - fns=1 loops=1 inloop=9->6 phi=0 bce=2 hoisted=2 merged=0 rotated=1 preheaders=0
+O o-bce1 103 - fns=1 loops=1 inloop=9->7 phi=0 bce=1 hoisted=2 merged=0 rotated=1 preheaders=0
+O o-shfl 0 - fns=2 loops=1 inloop=6->5 phi=0 bce=0 hoisted=1 merged=0 rotated=1 preheaders=0
 # a kernel loop with an invariant mma (operands from mmald before the loop): it stays in the loop; 854d8152 gave 8->5 hoisted=3
-O o-mma fns=2 loops=1 inloop=8->6 phi=0 bce=2 hoisted=2 merged=0 rotated=1 preheaders=0
+O o-mma 0 - fns=2 loops=1 inloop=8->6 phi=0 bce=2 hoisted=2 merged=0 rotated=1 preheaders=0
 # o-phi: a join whose first parameter gets 7 or 9 by path (it stays) and whose second gets the same value on
 # both paths (PHI removes it); exit 18. A PHI that kept a parameter's first argument even where another br
 # passes a different one exits 16 (the PHI mutant in the READY; the gate's O check "opt run differs" fires)
-O o-phi fns=1 loops=0 inloop=0->0 phi=1 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
+O o-phi 18 - fns=1 loops=0 inloop=0->0 phi=1 bce=0 hoisted=0 merged=0 rotated=0 preheaders=0
 # o-phi2: a loop join whose parameter gets `bitcast u64 %1` on one path and the equal op of block 0 on the
 # other; LICM merges the first into the second only after PHI ran, so one PHI round leaves phi=0 here and a
 # second `@ng opt` removes it (ngrand seed 523); the repeat of PHI, BCE and LICM removes it in one; exit 140
-O o-phi2 fns=1 loops=1 inloop=16->11 phi=1 bce=0 hoisted=5 merged=2 rotated=1 preheaders=0
+O o-phi2 140 - fns=1 loops=1 inloop=16->11 phi=1 bce=0 hoisted=5 merged=2 rotated=1 preheaders=0
 # Float sign-bit and toward-zero minimal repros, plus unsigned-to-signed checked conversion.
 N n-bcastf32 0 0
 N n-bcastf64 0 0
@@ -361,7 +363,7 @@ R x-symlbig
 T x-pool 0 -
 R x-pool
 T r28-pool-stale 28 186
-O o-pool
+O o-pool 0 - fns=4 loops=0 inloop=0->0 phi=23 bce=2 hoisted=0 merged=0 rotated=0 preheaders=0
 T r16-pool-array 16 41
 T r16-pool-bool 16 32
 T r16-pool-fixed 16 72
@@ -377,4 +379,4 @@ T x-pool-bound 0 -
 R x-pool-bound
 M x-pool 36 3 13 32
 # Bounded t_pool_grow: 64 elements, sum 2016; pool readers stay inside both loops.
-O o-pool-loop
+O o-pool-loop 7 - fns=1 loops=2 inloop=38->27 phi=9 bce=0 hoisted=11 merged=3 rotated=2 preheaders=0

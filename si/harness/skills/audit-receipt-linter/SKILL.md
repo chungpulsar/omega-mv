@@ -5,6 +5,54 @@ description: "Enforce 2026-11-28 audit floors (RLWE HES, ZK-STARK, Lean 4), GPU 
 
 # Audit Receipt & Pre-Publish Honesty Linter (2026-11-28 Standards)
 
+## Check a dated support entry
+
+For **Verified on YYYY-MM-DD (UTC)**, open the direct evidence link and compare
+the original UTC run date, build, device, workload, checked outputs and
+controls with the entry. A document edit or a new publication date leaves
+the original verification date intact. A later failure stays visible.
+See [dated support records](../omega-communication/SKILL.md#dated-support-records).
+
+## Check a new run before linting
+
+Never reuse a previous run's receipt to verify a current claim. Obtain the
+expected run ID and launch details from the current job independently of
+the candidate receipt. Compare its UTC start and end, revision, binary
+hashes, platform, device, command, exit status, output hashes, controls
+and applicable fault counters with the logs captured by the launcher.
+Reject mismatches and missing evidence. A passing content lint cannot
+establish that the job ran.
+
+For example, the strict compiler gate emits the same JSON to stdout and
+`--receipt-json`. Have the launcher retain its unique `run-id`, captured
+`gate.stdout` and `receipt.json` together outside the reporting directory.
+Obtain `RUN_ID` and `JOB` from the active launcher independently of
+`REPORT`. After the job closes its files, compare the receipt with the
+captured result and the proposed copies. Stop on any nonzero result.
+
+```bash
+set -o pipefail
+test -n "$JOB" && test -n "$REPORT" &&
+    test -n "$RUN_ID" && test -s "$JOB/receipt.json" &&
+    test ! "$JOB/run-id" -ef "$REPORT/run-id" &&
+    test ! "$JOB/receipt.json" -ef "$REPORT/receipt.json" &&
+    printf '%s\n' "$RUN_ID" | cmp - "$JOB/run-id" &&
+    test "$(grep -c '^STRICT_GATE_JSON ' "$JOB/gate.stdout")" = 1 &&
+    sed -n 's/^STRICT_GATE_JSON //p' "$JOB/gate.stdout" | cmp - "$JOB/receipt.json" &&
+    cmp "$JOB/run-id" "$REPORT/run-id" &&
+    cmp "$JOB/receipt.json" "$REPORT/receipt.json" &&
+    omega-receipt-lint check "$JOB/receipt.json"
+```
+
+This verifies the copies only. Check the outcome and controls against
+the live logs before making a claim. With the same binary, test a
+different run ID and a stale receipt relabeled with the correct run ID.
+Both must fail. Preserve the original job records during these controls.
+
+For a new claim, follow
+[fresh verification](../omega-communication/SKILL.md#fresh-verification).
+A dated link documents the original result only.
+
 Run `omega-receipt-lint` (in `omega-harness/cli/`) before accepting any cryptographic, formal-proof, GPU-silicon, or public release artifact across any Omega repository or `/swarm`.
 
 ## 1. Lane 1: Cryptographic Parameter Floor Guardrails

@@ -1,12 +1,10 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # gate-pools.sh [OMC] -- run-time pools (docs/RUNTIME-POOLS.md sections 3, 4, 5, 7 and 11). The compiler
-# under test is the argument, else $OMC, else seed/out/omc. The control CTRL (environment) defaults to the
-# base omc 1e628c80..., read from history (f615b139), with the pinned bool-field correction and the rules
-# copied from the pinned reference below. Retain the historical controls and
-# build the unified references separately from the signed pre-release tree.
-# Compare every non-pool unit and run the refusal suite on all five controls.
+# under test is the argument, else $OMC, else seed/out/omc. The default builds
+# five historical controls plus a frozen 2.0.3 with pool syntax disabled. All
+# six must refuse the pool cases. Compare ordinary units against the last one.
 # Cases in seed/omc/tests/pools (NAME.om, NAME.want: stdout, then `status N`). One line per check; last line RC=0 when all passed.
 #  0. Controls: CTRL refuses `global P ulong *` (error 16) and `enlarge` (error 3), and every pools case.
 #     The cases are generated: `python3 seed/omc/tests/pools/mk.py DIR` gives every committed NAME.om and
@@ -54,6 +52,7 @@
 #     NOT_RUN and the gate's last line says so.
 # POOLS_ONLY="1 3 M" runs only the named sections (0 always runs).
 set -eu
+export LC_ALL=C
 O0=$(pwd)
 R=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 cd "$R"
@@ -86,6 +85,9 @@ say "compiler under test $S $(sha256sum "$S" | cut -c1-16)"
 
 historical=
 previous=
+leaves=
+pressure=
+untyped=
 BASE=1e628c80d5bd2ad0b08eb46d8abff66eff284a74e5a302e589c2d61cfe9f7347
 if [ -n "${CTRL:-}" ]; then
   case $CTRL in /*) ;; *) CTRL=$O0/$CTRL ;; esac
@@ -479,14 +481,62 @@ PYBOOL
   untyped=$CTRL
   pressure=$B/no-pools-typed
   CTRL=$B/no-pools-leaves
+  # Pair both reference compilers with the original expressions from their pinned source tree.
+  # The live wscore splits its whitespace test and no longer exhausts the old allocator.
   for unit in seed/modules/rm6/gate_rm6.om train/omega-llm/tools/wscore/wscore.om; do
+    git cat-file blob "$stock:$unit" > "$B/pressure.om" || bad "missing pressure fixture: $stock:$unit"
     rc=0
-    "$pressure" < "$unit" > "$B/refused" 2>"$B/reason" || rc=$?
+    "$pressure" < "$B/pressure.om" > "$B/refused" 2>"$B/reason" || rc=$?
     [ "$rc" = 12 ] && [ ! -s "$B/refused" ] && grep -Eq '^omc: line [0-9]+: error 12$' "$B/reason" || bad "missing historical register refusal: $unit"
-    "$CTRL" < "$unit" > "$B/recovered" || bad "reference failed on $unit"
+    "$CTRL" < "$B/pressure.om" > "$B/recovered" || bad "reference failed on $stock:$unit"
     [ -s "$B/recovered" ] || bad "empty reference artifact: $unit"
-    say "PASS reference: $unit historical error 12, current reference emits code"
+    say "PASS reference: $stock:$unit historical error 12, corrected reference emits code"
+    "$CTRL" < "$unit" > "$B/live-ref" || bad "reference failed on $unit"
+    [ -s "$B/live-ref" ] || bad "empty live reference artifact: $unit"
+    "$S" < "$unit" > "$B/live" || bad "compiler failed on $unit"
+    [ -s "$B/live" ] || bad "empty live artifact: $unit"
+    say "PASS current: $unit both compilers emit code"
   done
+  # The M1 controls above exercise historical behavior. Isolate pool syntax
+  # from later code generation changes with a separate, frozen 2.0.3 build.
+  # Neither the seed, compiler source nor composer comes from the worktree.
+  leaves=$CTRL
+  CTRL=$B/no-pools-203
+  (
+    set -eu
+    pin=c65682cc98f212acbb54bc16e9a6bae5f732d612
+    units=seed/omc/uni/omc-uni.units
+    core=seed/omc/omc.om
+    check_pin() { printf '%s  %s\n' "$1" "$2" | sha256sum -c --quiet -; }
+    git cat-file blob "$pin:$units" > "$B/units-203"
+    check_pin 7e1c23fb85778883bdd19603287c23a221bdeec1f8340a70783b7a8e4540f0e4 "$B/units-203"
+    mkdir "$B/release"
+    git archive "$pin" seed/rung4/om4.bin seed/omc/uni/omc_compose.om "$units" \
+      $(awk 'NF == 2 && $1 !~ /^#/ {print $2}' "$B/units-203") > "$B/release.tar"
+    cd "$B/release"
+    tar -xf "$B/release.tar"
+    check_pin 69c30a419c7d6dc6ed34266159bdc90d27ad98a76ac88b833ac002fa00f4bb77 seed/rung4/om4.bin
+    check_pin dfef97291317c373f1cf568e28378c782f37f6c39f7025e8552f062e5f3be9e5 "$core"
+    check_pin c4e9af99c0ed2672b3b8b95c71c606fd9ce70ff29e6822070823fd8b0ddba949 seed/omc/uni/omc_compose.om
+    seed/rung4/om4.bin < "$core" > builder
+    check_pin 0b363e560f393694c885aaef5c88a619e02478b855a11d5787a44f2247b4927e builder
+    chmod 700 builder
+    ./builder < seed/omc/uni/omc_compose.om > composer
+    check_pin e1e91e8139f3dc4566faf758bcba2d2701fde1386785a830b02a8de142eed143 composer
+    chmod 700 composer
+    ./composer --manifest "$units" --target a64linux --out original.om
+    check_pin bf8fd9380adeda087d2ba93767f0ac8edc6b4a2ae1e4b8e0650400848c59fd4c original.om
+    ./builder < original.om > original
+    check_pin 43fde93ff059a5f2d8b1b66e090316f0a74f9e46ff8b123f5cf81ab1263c4cab original
+    # Turn off only statement and declaration dispatch for the two pool words.
+    patch --batch --fuzz=0 "$core" < "$R/$T/control-203.patch"
+    check_pin 792420cf96237ef4fc5f91885b59342f328f0918c23f63ffec924d8a416c6f20 "$core"
+    ./composer --manifest "$units" --target a64linux --out disabled.om
+    check_pin 58cf71e55276b92307c33bdff66cf354f210763bb95215a64ee5cab40c193de3 disabled.om
+    ./builder < disabled.om > "$CTRL"
+    check_pin f33a48dcf928efa030beaf1baabe8cb86631609648f63ccf7d971d3e57a34ccf "$CTRL"
+    chmod 700 "$CTRL"
+  )
 fi
 say "control $CTRL $(sha256sum "$CTRL" | cut -c1-16)"
 
@@ -539,7 +589,7 @@ run() { # run NAME: ck with the compiler under test, or fail the gate
 
 # 0. Run all the refusal checks against every pinned control when using the default.
 reference=$CTRL
-for CTRL in ${historical:+"$historical"} ${previous:+"$previous"} ${untyped:+"$untyped"} ${pressure:+"$pressure"} "$reference"; do
+for CTRL in ${historical:+"$historical"} ${previous:+"$previous"} ${untyped:+"$untyped"} ${pressure:+"$pressure"} ${leaves:+"$leaves"} "$reference"; do
 say "checking no-pools control $(sha256sum "$CTRL" | cut -c1-16)"
 printf 'global P ulong *\nfn main to int\nret 0\nend\n' > $B/w.om
 "$CTRL" < $B/w.om > /dev/null 2> $B/w.err && bad "control: CTRL accepted 'global P ulong *'"
@@ -687,43 +737,53 @@ fi
 
 # 11. byte identity
 if on 11; then
-  git grep -nw enlarge -- '*.om' '*.omegese' | grep -v "^$T/" > $B/scan || true
-  grep -v '^[^:]*:[0-9]*:note ' $B/scan > $B/scanuse || true
-  sed 's/^/SCAN /' $B/scan | cut -c1-160
-  # Units that use the word on purpose are listed by name in $T/enlarge-users.txt (design 7.11: "except the files
-  # that name enlarge, listed by name"); any other user fails, and the listed ones leave the byte identity list.
-  cut -d: -f1 $B/scanuse | sort -u > $B/users
-  grep -v '^#' $T/enlarge-users.txt | sort -u > $B/allowed
-  # An exemption must name an actual tracked unit with the excluded feature.
-  # This also prevents a future file being exempted outside its own change.
-  while IFS= read -r unit; do
-    [ -n "$unit" ] || bad "11 inventory: blank entry"
-    case "$unit" in *.om) ;; *) bad "11 inventory: not an Omega unit: $unit" ;; esac
-    [ -f "$unit" ] && git --literal-pathspecs ls-files --error-unmatch -- "$unit" > /dev/null 2>&1 ||
-      bad "11 inventory: not a tracked file: $unit"
-    grep -qxF "$unit" "$B/users" || grep -qE '^global [^ ]+ [^ ]+ \*$' "$unit" ||
-      bad "11 inventory: no enlarge or run-time pool declaration: $unit"
-  done < $B/allowed
-  if [ -n "$(comm -23 $B/users $B/allowed)" ]; then bad "11 scan: units use enlarge outside $T and are not listed in $T/enlarge-users.txt: $(comm -23 $B/users $B/allowed | tr '\n' ' ')"; fi
-  say "PASS 11 scan: git grep -nw enlarge outside $T: $(wc -l < $B/scan) lines; units using the word: $(tr '\n' ' ' < $B/users)(each listed in enlarge-users.txt); the rest are notes"
+  # An entry has to be an actual tracked .om with a pool declaration or an
+  # enlarge token in code. A string table or a note is still compared.
+  git grep -nw enlarge -- '*.om' '*.omegese' > "$B/words" || bad "11 scan: git grep failed or empty"
+  grep -v "^$T/" "$B/words" > "$B/scan"
+  grep -vE '^[^:]+:[0-9]+:[[:space:]]*(note|text)([[:space:]]|$)' "$B/scan" > "$B/scanuse"
+  git grep -lE '^[[:space:]]*global[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+\*[[:space:]]*$' \
+    -- '*.om' > "$B/declarations" || bad "11 scan: pool declarations missing"
+  grep -v "^$T/" "$B/declarations" > "$B/declared"
+  cut -d: -f1 "$B/scanuse" > "$B/calls"
+  sort -u "$B/calls" "$B/declared" > "$B/users"
+  grep -v '^#' "$T/enlarge-users.txt" > "$B/named"
+  sort "$B/named" > "$B/allowed"
+  if ! cmp -s "$B/allowed" "$B/users"; then
+    diff -u "$B/allowed" "$B/users" >&2 || :
+    bad "11 inventory: update $T/enlarge-users.txt for the exact set of pool users"
+  fi
+  if grep -qv '\.om$' "$B/allowed"; then bad "11 inventory: expected .om paths"; fi
+  say "PASS 11 scan: $(wc -l < "$B/users") explicitly named pool units, including declarations without calls"
   if [ "${POOLS_SKIP_EQUIV:-0}" = 1 ]; then
     say "NOT_RUN 11 byte identity (POOLS_SKIP_EQUIV=1)"
   else
-    git ls-files '*.om' | grep -v "^$T/" | grep -vxF -f $B/allowed > $B/files
+    git ls-files '*.om' > "$B/tracked" || bad "11 inventory: cannot list tracked units"
+    grep -v "^$T/" "$B/tracked" > "$B/outside"
+    grep -vxF -f "$B/allowed" "$B/outside" > "$B/files"
     [ -z "${POOLS_EQUIV_MAX:-}" ] || { head -n "$POOLS_EQUIV_MAX" $B/files > $B/f2; mv $B/f2 $B/files; }
     n=0; d=0
     while read -r f; do
       n=$((n + 1))
+      [ -f "$f" ] && [ -r "$f" ] || bad "11 inventory: missing unit: $f"
       set +e
       timeout 60 "$S" < "$f" > $B/ea 2> $B/eae; a=$?
       timeout 60 "$CTRL" < "$f" > $B/eb 2> $B/ebe; b=$?
       set -e
+      if [ "$a" -ge 124 ] || [ "$b" -ge 124 ]; then bad "11 failed to run: $f $a $b"; fi
+      if [ "$a" = 0 ] && [ ! -s "$B/ea" ]; then bad "11 empty compiler output: $f"; fi
+      if [ "$a" != 0 ] && [ ! -s "$B/eae" ]; then bad "11 missing diagnostic: $f $a"; fi
       ea_rc=0; cmp -s "$B/ea" "$B/eb" || ea_rc=$?
       eae_rc=0; cmp -s "$B/eae" "$B/ebe" || eae_rc=$?
       if [ "$a" != "$b" ] || [ "$ea_rc" -ne 0 ] || [ "$eae_rc" -ne 0 ]; then d=$((d + 1)); say "DIFF $f $a $b"; fi
     done < $B/files
     [ $d = 0 ] || bad "11 byte identity: $d of $n units differ"
-    "$S" < $T/g1.om > $B/ea 2> $B/eae || true; "$CTRL" < $T/g1.om > $B/eb 2> $B/ebe || true
+    [ "$n" -gt 0 ] || bad "11 byte identity: no files compared"
+    "$S" < "$T/g1.om" > "$B/ea" 2> "$B/eae" || bad "11 control: OMC refuses g1"
+    rc=0
+    "$CTRL" < "$T/g1.om" > "$B/eb" 2> "$B/ebe" || rc=$?
+    [ -s "$B/ea" ] && [ ! -s "$B/eb" ] && [ "$rc" = 16 ] &&
+      grep -qxE 'omc: line [0-9]+: error 16' "$B/ebe" || bad "11 control: expected g1 code and error 16"
     files_differ "$B/eae" "$B/ebe" || bad "11 control: the comparison does not tell g1 apart"
     say "PASS 11 byte identity: $n tracked units, status stdout stderr equal under OMC and CTRL${POOLS_EQUIV_MAX:+ (first $POOLS_EQUIV_MAX only)}; control g1 differs"
   fi

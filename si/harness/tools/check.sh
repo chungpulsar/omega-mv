@@ -5,7 +5,7 @@
 # then checks:
 #   live-pin   zero frozen <!-- gen:pin --> blocks in tracked Markdown files, and all core Omega
 #              docs/skills/rules direct agents to live omega-mv main:si/release/CURRENT.tsv
-#   rules      rules lint rules/rules.txt exits 0 and rendering is deterministic
+#   rules      lint, deterministic rendering and fresh verification guidance on every route
 #   math       native math routing, margin example, and negative controls blocking Lean/Wolfram regressions
 #   controls   frozen <!-- gen:pin --> marker refused, private path/tracker leaks refused,
 #              unterminated rule refused, per-path caps & Unicode boundaries checked, malformed JSON refused
@@ -46,7 +46,9 @@ expect "version-independent harness: zero frozen gen:pin blocks and live CURRENT
 
 # Negative control: reintroducing a frozen gen:pin block must be caught
 mkdir -p "$tmp/vi_ctrl"
-cp -R rules docs skills README.md "$tmp/vi_ctrl/"
+cp -R rules docs skills "$tmp/vi_ctrl/"
+check_version_independent "$tmp/vi_ctrl"
+expect "control: the clean copy passes before adding a frozen pin" 0 $?
 printf '\n<!-- gen:pin -->\n| stale | pin |\n<!-- /gen:pin -->\n' >> "$tmp/vi_ctrl/README.md"
 check_version_independent "$tmp/vi_ctrl"
 expect "control: frozen gen:pin block is refused" 1 $?
@@ -97,6 +99,31 @@ expect "rules render is deterministic" 0 $?
     test ! -s "$tmp/decision"
 )
 expect "math & routing: native skill, live-PIN routing, strict margin and invalid input" 0 $?
+
+# Force the short generic route as well as the full renders and both stubs.
+(
+    set -e
+    printf 'target agents /full.md\ntarget generic /small.md\ncap 16384 /small.md\n' > "$tmp/short.ov"
+    "$tmp/rules" render rules/rules.txt "$tmp/short.ov" generic HEAD /small.md > "$tmp/short.rules"
+    grep -Fxq 'agents /full.md' "$tmp/short.rules"
+    for prog in agents claude codex omp watchdog generic compact long short; do
+        route="$tmp/$prog.rules"
+        grep -Fq "Never reuse a previous run's receipt for a current claim" "$route"
+        grep -Fiq "rerun the exact build and workload" "$route"
+        grep -Fq "Verified on YYYY-MM-DD (UTC)" "$route"
+        grep -Fq "direct evidence link" "$route"
+        grep -Fq "Device checkmarks require physical execution" "$route"
+        grep -Fq "An earlier pass never qualifies a later build or replaces a required gate" "$route"
+        grep -Fq "even for identical bytes" "$route"
+        grep -Fq "emulation" "$route"
+        grep -Fq "code generation" "$route"
+        if grep -Fiq -e "Before marking support in a chart, release note or handoff, rerun" \
+                -e "Rerun the exact build and workload per device" "$route"; then
+            exit 1
+        fi
+    done
+)
+expect "dated evidence links and current execution on full and compact routes" 0 $?
 
 cp rules/rules.txt "$tmp/priv.txt" && printf 'rule leak\ndate 2026-11-11\nfor all\norder 1\n| read ~/secret/notes.md\nend\n' >> "$tmp/priv.txt"
 "$tmp/rules" lint "$tmp/priv.txt" > /dev/null

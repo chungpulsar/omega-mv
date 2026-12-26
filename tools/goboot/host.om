@@ -1,0 +1,36 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Compile the selected upstream tool as native, self contained Omega.
+fn main to int
+if or lt argcnt 3 gt argcnt 4
+cb_err hs_usage
+ret 2
+end
+hinit
+htinit
+ho_init
+tool = hsymarg 2
+if not hwordin tool hs_tools
+cb_err hs_usage
+ret 2
+end
+if eq argcnt 4
+if not heq hsymarg 3 hs_only
+cb_err hs_usage
+ret 2
+end
+end
+units = hs_list hchar tool 1
+for i ulong hn units bound 4096
+ho_unit ha units i
+end
+if eq argcnt 4
+cb_wb_clr
+hs_notices
+ret houtput
+end
+ho_reach hword ho_main
+cf_all
+vo_generate
+ret houtput
+end

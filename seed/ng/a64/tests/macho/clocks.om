@@ -1,0 +1,54 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Keep a value live across both clock words. Only the status is compared.
+fn sample v long to long
+r = realns
+m = monons
+note The failed-call control sets carry with Darwin errno 14 and poisons the seconds slot.
+if eq r -14
+  ret 9
+end
+note The microsecond control supplies 2 seconds and 123456 microseconds with nonzero padding.
+if eq r add mul long 2 1000000000 mul long 123456 1000
+  ret 10
+end
+if le m 0
+  ret 1
+end
+if le m v
+  ret 2
+end
+if lt r 1700000000000000000
+  ret 4
+end
+if ge r 4102444800000000000
+  ret 5
+end
+if le r m
+  ret 3
+end
+ret 73
+end
+fn main to int
+t = monons
+note A boundary control supplies the largest signed nanosecond count.
+if eq t 9223372036854775807
+  ret 8
+end
+note The counter control supplies eleven ticks at four ticks per second.
+if eq t 2750000000
+  ret 11
+end
+if le t 0
+  ret 6
+end
+acc = ulong 0
+for j ulong 4096
+  acc = add acc j
+end
+r = sample t
+if eq acc 0
+  ret 7
+end
+ret int r
+end

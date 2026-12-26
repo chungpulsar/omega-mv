@@ -1,0 +1,229 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Shared preprocessing and C operator precedence.
+fn htruth a bool to ulong
+if a
+ret 1
+end
+ret 0
+end
+
+fn hnumber sym ulong to ulong
+base = ulong 10
+j = ulong 0
+n = hg sym 1
+if and gt n 1 eq hchar sym 0 48
+base = 8
+if eq or hchar sym 1 32 120
+base = 16
+j = 2
+end
+end
+x = ulong 0
+while lt j n bound 9223372036854775807
+c = hchar sym j
+if or eq or c 32 108 eq or c 32 117
+break
+end
+digit = cb_hex_val c
+if ge digit base
+put hr 4 sym
+hfail 122
+end
+x = add mul x base digit
+j = add j 1
+end
+ret x
+end
+
+fn hprec t ulong to ulong
+if eq t 44
+ret 1
+end
+if or eq t 61 and ge t H_ADDEQ le t H_SHREQ
+ret 2
+end
+if eq t 63
+ret 3
+end
+if eq t H_OR
+ret 4
+end
+if eq t H_AND
+ret 5
+end
+if eq t 124
+ret 6
+end
+if eq t 94
+ret 7
+end
+if eq t 38
+ret 8
+end
+if or eq t H_EQ eq t H_NE
+ret 9
+end
+if or or eq t 60 eq t 62 or eq t H_LE eq t H_GE
+ret 10
+end
+if or eq t H_SHL eq t H_SHR
+ret 11
+end
+if or eq t 43 eq t 45
+ret 12
+end
+if or eq t 42 or eq t 47 eq t 37
+ret 13
+end
+if and ge t 300 lt t 400
+ret 14
+end
+ret 0
+end
+
+fn hbinary op1 ulong a ulong b ulong to ulong
+if eq op1 43
+ret add a b
+end
+if eq op1 45
+ret sub a b
+end
+if eq op1 42
+ret mul a b
+end
+if eq op1 47
+ret div a b
+end
+if eq op1 37
+ret rem a b
+end
+if eq op1 H_SHL
+ret shl a b
+end
+if eq op1 H_SHR
+ret shr a b
+end
+if eq op1 H_AND
+ret htruth and ne a 0 ne b 0
+end
+if eq op1 H_OR
+ret htruth or ne a 0 ne b 0
+end
+if eq op1 38
+ret and a b
+end
+if eq op1 94
+ret xor a b
+end
+if eq op1 124
+ret or a b
+end
+if eq op1 H_EQ
+ret htruth eq a b
+end
+if eq op1 H_NE
+ret htruth ne a b
+end
+if eq op1 60
+ret htruth lt a b
+end
+if eq op1 62
+ret htruth gt a b
+end
+if eq op1 H_LE
+ret htruth le a b
+end
+if eq op1 H_GE
+ret htruth ge a b
+end
+hfail 123
+ret 0
+end
+
+fn hmapply stack1 ulong vals ulong to void
+op1 = hpop stack1
+b = hpop vals
+if eq op1 333
+hpush vals htruth eq b 0
+ret
+end
+if eq op1 345
+hpush vals sub 0 b
+ret
+end
+if eq op1 343
+hpush vals b
+ret
+end
+if eq op1 326
+hpush vals not b
+ret
+end
+a = hpop vals
+hpush vals hbinary op1 a b
+end
+
+fn hmtest a ulong b ulong to bool
+w = hmcondition a b
+stack1 = hvec
+vals = hvec
+operand = true
+p = hg w 2
+lim = add p hn w
+while lt p lim bound 9223372036854775807
+t = hg p 0
+p = add p 4
+if operand
+if eq t 40
+hpush stack1 t
+continue
+end
+if or eq t 33 or eq t 43 eq t 45
+hpush stack1 add t 300
+continue
+end
+if eq t 126
+hpush stack1 326
+continue
+end
+if eq hkind t H_NAME
+hpush vals 0
+else
+if ne hkind t H_NUM
+hfail 124
+end
+hpush vals hnumber t
+end
+operand = false
+continue
+end
+prec = hprec t
+while gt hn stack1 0 bound 9223372036854775807
+top = ha stack1 sub hn stack1 1
+if or eq top 40 lt hprec top prec
+break
+end
+hmapply stack1 vals
+end
+if eq t 41
+if eq hn stack1 0
+hfail 125
+end
+r = hpop stack1
+else
+if lt prec 4
+hfail 126
+end
+hpush stack1 t
+operand = true
+end
+end
+while gt hn stack1 0 bound 9223372036854775807
+hmapply stack1 vals
+end
+if ne hn vals 1
+hfail 127
+end
+ret ne ha vals 0 0
+end

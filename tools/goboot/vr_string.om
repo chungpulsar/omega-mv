@@ -1,0 +1,128 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+fn vr_strcmp a ulong b ulong to ulong
+ret vr_strncmp a b 9223372036854775807
+end
+
+fn vr_strncmp a ulong b ulong n ulong to ulong
+if eq a b
+ret 0
+end
+i = ulong 0
+while lt i n bound 9223372036854775807
+ca = vr_b add a i
+cb = vr_b add b i
+if ne ca cb
+ret sub ca cb
+end
+if eq ca 0
+ret 0
+end
+i = add i 1
+end
+ret 0
+end
+
+fn vr_memcmp a ulong b ulong n ulong to ulong
+if eq a b
+ret 0
+end
+i = ulong 0
+while lt i n bound 9223372036854775807
+ca = vr_b add a i
+cb = vr_b add b i
+if ne ca cb
+ret sub ca cb
+end
+i = add i 1
+end
+ret 0
+end
+
+fn vr_strchr a ulong c ulong to ulong
+tc = rem c 256
+i = ulong 0
+while lt i 9223372036854775807 bound 9223372036854775807
+p = add a i
+ca = vr_b p
+if eq ca tc
+ret p
+end
+if eq ca 0
+ret 0
+end
+i = add i 1
+end
+ret 0
+end
+
+fn vr_strrchr a ulong c ulong to ulong
+tc = rem c 256
+rv = ulong 0
+i = ulong 0
+while lt i 9223372036854775807 bound 9223372036854775807
+p = add a i
+ca = vr_b p
+if eq ca tc
+rv = p
+end
+if eq ca 0
+ret rv
+end
+i = add i 1
+end
+ret rv
+end
+
+fn vr_strstr a ulong b ulong to ulong
+n = vr_strlen b
+if eq n 0
+ret a
+end
+p = a
+while ne vr_b p 0 bound 9223372036854775807
+if eq vr_strncmp p b n 0
+ret p
+end
+p = add p 1
+end
+ret 0
+end
+
+fn vr_strcpy a ulong b ulong to ulong
+n = add vr_strlen b 1
+rv = vr_memmove a b n
+ret rv
+end
+
+fn vr_strncpy a ulong b ulong n ulong to ulong
+i = ulong 0
+rv = ulong 0
+while lt i n bound 9223372036854775807
+c = vr_b add b i
+if eq c 0
+rv = vr_memset add a i 0 sub n i
+ret a
+end
+vr_w add a i c
+i = add i 1
+end
+ret a
+end
+
+fn vr_strcat a ulong b ulong to ulong
+la = vr_strlen a
+nb = add vr_strlen b 1
+rv = vr_memmove add a la b nb
+ret a
+end
+
+fn vr_strdup a ulong to ulong
+n = add vr_strlen a 1
+d = vr_malloc n
+if eq d 0
+ret 0
+end
+rv = vr_memmove d a n
+ret rv
+end

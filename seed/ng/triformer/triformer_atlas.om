@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/ng/triformer/triformer_atlas.om: Between-Release Proof-Carrying Compiler Jig Atlas,
 note EGP3 independent verification bridge, Immortal zero-regression ratchet, refusal ledger,

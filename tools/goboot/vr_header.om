@@ -1,0 +1,18 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Shared storage for the virtual C address space and Linux services.
+global vr_mem ulong *
+global vr_state ulong 32
+global vr_bins ulong 36
+const VR_STACK ulong 33554432
+const VR_LIMIT ulong 8589934592
+global vr_frames ulong *
+global vr_args uchar 131072
+global vr_path uchar 4096
+global vl_buffer uchar 65536
+global vl_stat uchar 256
+global vl_exit ulong *
+global vl_n ulong 1
+text vl_bad "host tool: rejected operation\n"
+text vl_failure "host I/O error"

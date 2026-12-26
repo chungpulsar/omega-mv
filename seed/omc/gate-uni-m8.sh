@@ -1,14 +1,17 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/gate-uni-m8.sh -- Fail-closed verification gate for Unified Rung-6 omc (Milestone 8).
 # Pure POSIX /bin/sh; self-contained host verification on Linux aarch64 and Darwin arm64.
 #
 # Usage:
-#   sh seed/omc/gate-uni-m8.sh [path/to/omc] [--self-host]
+#   sh seed/omc/gate-uni-m8.sh [path/to/omc] [--self-host] [--match-compiler]
+#   --match-compiler also binds qualification to the compiler being tested.
+#   Ordinary bootstrap runs may start with an older compiler.
 #
 # Verifies Milestone 8 ("Everything Inside omc"):
-#   1. Empty-directory proof (cd "$TMP/empty_dir", zero external repo files):
+#   1. From an empty directory, build the exact catalogue for a64linux, x86linux
+#      and a64macos. Check refusals and exercise host-compatible binaries.
 #      omc --build-app list + in-memory builds of VFIO/GSP drivers (spark-vfio-boot --selftest,
 #      spark-vfio-compute selftest, spark-iort-audit/patch, spark-bar0-ident, spark-vfio-probe),
 #      Omega Diffusion (diffusion-parity --audit 19/19, diffusion-gb10, diffusion-av --audit 17/17,
@@ -31,9 +34,11 @@ ARCH=$(uname -m)
 
 OMC=""
 REQUIRE_SELF_HOST=1
+MATCH_COMPILER=0
 for arg in "$@"; do
   case "$arg" in
     --self-host) REQUIRE_SELF_HOST=1 ;;
+    --match-compiler) MATCH_COMPILER=1 ;;
     --allow-skip-self-host) REQUIRE_SELF_HOST=0 ;;
     -*)
       echo "GATE_UNI_M8 FAIL unknown argument: $arg" >&2
@@ -68,7 +73,7 @@ if [ ! -x "$OMC" ]; then
   exit 2
 fi
 
-if [ "$OS" = "Darwin" ]; then
+if [ "$OS" = "Darwin" ] && [ "$ARCH" = arm64 ]; then
   HOST_TGT="a64macos"
 elif [ "$OS" = "Linux" ] && [ "$ARCH" = "aarch64" ]; then
   HOST_TGT="a64linux"
@@ -86,6 +91,11 @@ CHECKS=0
 fail() {
   printf 'GATE_UNI_M8 FAIL %s\n' "$*" >&2
   exit 1
+}
+
+# A successful grep can hide an extra line, including a second verdict.
+exact_line() {
+  printf '%s\n' "$2" | cmp -s - "$1"
 }
 
 pass() {
@@ -167,221 +177,341 @@ ox_edge() {
 # 1. CRITICAL EMPTY-DIR PROOF: --build-app from an empty directory
 # ---------------------------------------------------------------------------
 EMPTY="$TMP/empty_dir"
-mkdir -p "$EMPTY"
+APPS="$TMP/apps"
+HOST_APPS="$APPS/$HOST_TGT"
+mkdir -p "$EMPTY" "$APPS/a64linux" "$APPS/x86linux" "$APPS/a64macos"
 
-(
-  cd "$EMPTY"
-  "$OMC" --build-app list > "$TMP/app_list.txt" 2>"$TMP/app_list.err"
-) || fail "1a --build-app list failed: $(cat "$TMP/app_list.err")"
-
-for exp_app in \
-  spark-iort-audit spark-iort-patch spark-bar0-ident spark-vfio-probe \
-  spark-vfio-boot spark-vfio-compute \
-  diffusion-gb10 diffusion-av diffusion-cpu omav-tool diffusion-parity \
-  llm-gb10 \
-  gpu-prof gpu-omtrace gpu-tilelab gpu-dagsim \
-  libcuda-emit libcudart-emit libcublas-emit libcublaslt-emit \
-  rv64-sim oxir-check pjrt-x86-emit ommp-morph \
-  amd-kfd-launch amd-serve intel-xe-launch intel-xe3-launch \
-  spirv-val spirv-run multi-vendor-qual \
-  bridge-shlib bridge-native bridge-toc \
-  omega-mcp agent-maintenance-mcp agent-qa-mcp astra-cortex-mcp \
-  harness-guard harness-law harness-pulse harness-lint harness-cli omega-inspector \
-  aien-supervise aien-supervise-root aegis-core ipl ipl-landrec release-gate \
-  omega-router zinga evidentia-v2 \
-  fleet-watch-server fleet-watch-agent fleet-watch-keygen fleet-watch-mirror \
-  droid-node droid-relay droid-funnel droid-bazinga-bridge \
-  telepathy-udp telepathy-l2 droid-hub \
-  droid-compiler-fresh droid-harness-fresh droid-mcp-fresh \
-  droid-aegis-mirrors droid-services-sites droid-workspace-fresh \
-  omega-stack-init
-do
-  grep -q "$exp_app" "$TMP/app_list.txt" || fail "1a --build-app list missing $exp_app"
-done
-
-(
-  cd "$EMPTY"
-  "$OMC" --build-app list --out "$TMP/app_list_out.txt" > "$TMP/app_list_out.stdout" 2>"$TMP/app_list_out.err"
-) || fail "1a --build-app list --out failed"
+(cd "$EMPTY" && "$OMC" --build-app list) > "$TMP/app_list.txt" 2>"$TMP/app_list.err" \
+  || fail "1a --build-app list failed: $(cat "$TMP/app_list.err")"
+(cd "$EMPTY" && "$OMC" --build-app list --out "$TMP/app_list_out.txt") \
+  > "$TMP/app_list_out.stdout" 2>"$TMP/app_list_out.err" || fail "1a --build-app list --out failed"
 [ ! -s "$TMP/app_list_out.stdout" ] || fail "1a --build-app list --out leaked stdout"
+[ ! -s "$TMP/app_list.err" ] && [ ! -s "$TMP/app_list_out.err" ] \
+  || fail "1a --build-app list leaked stderr"
 cmp -s "$TMP/app_list.txt" "$TMP/app_list_out.txt" || fail "1a --build-app list --out mismatch"
-pass "1a --build-app list (all embedded apps listed, --out byte-exact)"
 
-# Build portable + Linux apps from completely empty directory (zero external repo files!)
-if [ "$OS" = "Linux" ]; then
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app spark-vfio-boot --out "$EMPTY/spark-vfio-boot" 2>"$TMP/b_vboot.err"
-    "$OMC" --build-app spark-vfio-compute --out "$EMPTY/spark-vfio-compute" 2>"$TMP/b_vcomp.err"
-    "$OMC" --build-app spark-iort-audit --out "$EMPTY/spark-iort-audit" 2>"$TMP/b_iaud.err"
-    "$OMC" --build-app spark-iort-patch --out "$EMPTY/spark-iort-patch" 2>"$TMP/b_ipat.err"
-    "$OMC" --build-app spark-bar0-ident --out "$EMPTY/spark-bar0-ident" 2>"$TMP/b_bar0.err"
-    "$OMC" --build-app spark-vfio-probe --out "$EMPTY/spark-vfio-probe" 2>"$TMP/b_vprb.err"
-  ) || fail "1b VFIO/GSP empty-dir build failed"
-  "$EMPTY/spark-vfio-boot" --selftest > "$TMP/vboot_st.txt" 2>&1 \
+# Only the first column of an app row is a name. Reject missing, extra and
+# duplicate rows. Omit sort -u so a duplicate cannot hide in the catalogue.
+# Each app must build on a64linux. The last two columns are the required
+# exit statuses on x86linux and a64macos, respectively.
+cat > "$TMP/app_matrix" <<'END_APPS'
+spark-iort-audit      0  0
+spark-iort-patch      0  0
+spark-bar0-ident      0 25
+spark-vfio-probe     25 25
+spark-vfio-boot      25 25
+spark-vfio-compute   25 25
+diffusion-gb10        0 25
+diffusion-av          0 25
+diffusion-cpu         0 25
+omav-tool             0  0
+diffusion-parity      0 25
+llm-gb10              0 25
+gpu-prof              0  0
+gpu-omtrace           0  2
+gpu-tilelab           0  2
+gpu-dagsim            0  0
+libcuda-emit          0  0
+libcudart-emit        0  0
+libcublas-emit        0  0
+libcublaslt-emit      0  0
+rv64-sim              0  0
+oxir-check            0  0
+pjrt-x86-emit         0  0
+ommp-morph            0  0
+amd-kfd-launch        0 25
+amd-rdna              0  2
+amd-serve             0 25
+intel-xe-launch       0 25
+intel-xe3-launch      0 25
+spirv-val             0  0
+spirv-run             0  0
+multi-vendor-qual     0  0
+bridge-shlib          0  0
+bridge-native         0  0
+bridge-toc            0  0
+omega-mcp 0 25
+agent-maintenance-mcp 0 25
+agent-qa-mcp 0 25
+astra-cortex-mcp 0 25
+harness-guard 0 0
+harness-law 0 0
+harness-pulse 0 0
+harness-lint 0 0
+harness-cli 0 0
+omega-inspector 0 0
+aien-supervise 0 25
+aien-supervise-root 0 25
+aegis-core 0 0
+ipl 0 25
+ipl-landrec 0 0
+release-gate 0 0
+omega-router 0 25
+zinga 0 0
+evidentia-v2 0 0
+fleet-watch-server 0 25
+fleet-watch-agent 0 0
+fleet-watch-keygen 0 25
+fleet-watch-mirror 0 25
+droid-node 0 25
+droid-relay 0 25
+droid-funnel 0 25
+droid-bazinga-bridge 0 25
+telepathy-udp 0 25
+telepathy-l2 0 25
+droid-hub 0 25
+droid-compiler-fresh 0 25
+droid-harness-fresh 0 25
+droid-mcp-fresh 0 25
+droid-aegis-mirrors 0 25
+droid-services-sites 0 25
+droid-workspace-fresh 0 25
+omega-stack-init 0 25
+END_APPS
+awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
+LC_ALL=C awk '
+  /^$/ || /^[A-Z].*:$/ { next }
+  /^  [a-z0-9][a-z0-9-]* +[^[:space:]]/ { print $1; next }
+  { exit 1 }
+' "$TMP/app_list.txt" > "$TMP/listed" || fail "1a malformed --build-app list row"
+LC_ALL=C sort "$TMP/expected" > "$TMP/expected.sorted"
+LC_ALL=C sort "$TMP/listed" > "$TMP/listed.sorted"
+diff -u "$TMP/expected.sorted" "$TMP/listed.sorted" || fail "1a --build-app list changed"
+pass "1a --build-app list (exact embedded app names, --out byte-exact)"
+
+# Build from a source-free directory on both hosts. Check each exit status
+# directly. A subshell on the left of || suppresses errexit for every command
+# in it, so a successful final build used to conceal earlier failures.
+printf 'KEEP_APP\n' > "$TMP/keep_app"
+check_app() {
+  name=$1
+  target=$2
+  dest="$APPS/$target/$name"
+  want=$3
+  if [ "$want" -ne 0 ]; then
+    cp "$TMP/keep_app" "$dest"
+  fi
+  rc=0
+  (cd "$EMPTY" && "$OMC" --build-app "$name" --target "$target" --out "$dest") \
+    </dev/null > "$dest.stdout" 2> "$dest.err" || rc=$?
+  [ "$rc" -eq "$want" ] || fail "1a $name $target expected rc=$want got $rc: $(head -c 240 "$dest.err")"
+  [ ! -s "$dest.stdout" ] || fail "1a $name $target --out leaked stdout"
+  if [ "$want" -ne 0 ]; then
+    cmp -s "$TMP/keep_app" "$dest" || fail "1a $name $target refusal changed --out"
+    if [ "$want" -eq 2 ]; then
+      case "$name" in
+        amd-rdna) app_diag="omc: amd-rdna requires a64linux or x86linux" ;;
+        gpu-omtrace|gpu-tilelab) app_diag="omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos" ;;
+        *) fail "1a $name $target missing expected platform diagnostic" ;;
+      esac
+      exact_line "$dest.err" "$app_diag" || fail "1a $name $target wrong platform diagnostic"
+    else
+      grep -Eq '^omc: line [1-9][0-9]*: error 25$' "$dest.err" &&
+        exact_line "$dest.err" "$(head -n 1 "$dest.err")" \
+        || fail "1a $name $target missing unsupported operation diagnostic"
+    fi
+    rc=0
+    (cd "$EMPTY" && "$OMC" --build-app "$name" --target "$target" --out "$dest.absent") \
+      </dev/null > "$dest.absent.stdout" 2> "$dest.absent.err" || rc=$?
+    [ "$rc" -eq "$want" ] && [ ! -s "$dest.absent.stdout" ] && cmp -s "$dest.err" "$dest.absent.err" \
+      || fail "1a $name $target inconsistent refusal with absent output, got rc=$rc"
+    [ ! -e "$dest.absent" ] || fail "1a $name $target created output after refusal"
+    return 0
+  fi
+
+  [ ! -s "$dest.err" ] || fail "1a $name $target unexpected build diagnostic"
+  # ELF64 little-endian ET_EXEC and e_machine, or Mach-O 64 arm64 MH_EXECUTE.
+  [ -x "$dest" ] && [ "$(wc -c < "$dest")" -gt 64 ] || fail "1a $name $target missing or truncated executable"
+  case "$target:$(hex_slice "$dest" 0 20)" in
+    a64linux:7f454c46020101??????????????????0200b700) ;;
+    x86linux:7f454c46020101??????????????????02003e00) ;;
+    a64macos:cffaedfe0c000001????????02000000????????) ;;
+    *) fail "1a $name $target wrong executable header" ;;
+  esac
+  if [ "$target" = a64linux ] && [ "$OS" = Linux ]; then
+    (cd "$EMPTY" && "$OMC" --build-app "$name" --out "$dest.default") \
+      </dev/null > "$dest.default.stdout" 2> "$dest.default.err" || fail "1a $name default build failed"
+    [ ! -s "$dest.default.stdout" ] || fail "1a $name default --out leaked stdout"
+    [ ! -s "$dest.default.err" ] || fail "1a $name default build leaked stderr"
+    cmp -s "$dest" "$dest.default" || fail "1a $name default differs from a64linux"
+  fi
+  if [ "$target" = a64macos ] && [ "$OS" = Darwin ]; then
+    codesign --verify --strict "$dest" || fail "1a $name invalid Mach-O signature"
+  fi
+}
+while read -r app x86_rc mac_rc; do
+  check_app "$app" a64linux 0
+  check_app "$app" x86linux "$x86_rc"
+  check_app "$app" a64macos "$mac_rc"
+done < "$TMP/app_matrix"
+pass "1a source-free app builds and output-preserving refusals (a64linux, x86linux, a64macos)"
+
+# Also exercise the host binaries without any source tree in their cwd.
+cd "$EMPTY"
+if [ "$HOST_TGT" = a64linux ]; then
+  "$HOST_APPS/spark-vfio-boot" --selftest > "$TMP/vboot_st.txt" 2>&1 \
     || fail "1b spark-vfio-boot --selftest failed: $(cat "$TMP/vboot_st.txt")"
   grep -q 'OMEGA_VFIO_GSP_BOOT_SELFTEST: PASS' "$TMP/vboot_st.txt" \
     || fail "1b spark-vfio-boot missing PASS banner"
-  "$EMPTY/spark-vfio-compute" selftest > "$TMP/vcomp_st.txt" 2>&1 \
+  "$HOST_APPS/spark-vfio-compute" selftest > "$TMP/vcomp_st.txt" 2>&1 \
     || fail "1b spark-vfio-compute selftest failed: $(cat "$TMP/vcomp_st.txt")"
   grep -q 'OMEGA_VFIO_V6_SELFTEST: PASS' "$TMP/vcomp_st.txt" \
     || fail "1b spark-vfio-compute missing PASS banner"
   pass "1b empty-dir VFIO/GSP build (6/6 built, spark-vfio-boot --selftest & spark-vfio-compute selftest PASS)"
 
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app diffusion-parity --out "$EMPTY/diffusion-parity" 2>"$TMP/b_dpar.err"
-    "$OMC" --build-app diffusion-gb10 --out "$EMPTY/diffusion-gb10" 2>"$TMP/b_dgb10.err"
-    "$OMC" --build-app diffusion-av --out "$EMPTY/diffusion-av" 2>"$TMP/b_dav.err"
-    "$OMC" --build-app diffusion-cpu --out "$EMPTY/diffusion-cpu" 2>"$TMP/b_dcpu.err"
-    "$OMC" --build-app diffusion-cpu --target x86linux --out "$EMPTY/diffusion-cpu-x86" 2>"$TMP/b_dcpux.err"
-    "$OMC" --build-app omav-tool --out "$EMPTY/omav-tool" 2>"$TMP/b_omav.err"
-  ) || fail "1c Omega Diffusion empty-dir build failed"
-  "$EMPTY/diffusion-parity" --audit > "$TMP/dpar_aud.txt" 2>&1 \
+  "$HOST_APPS/diffusion-parity" --audit > "$TMP/dpar_aud.txt" 2>&1 \
     || fail "1c diffusion-parity --audit failed: $(cat "$TMP/dpar_aud.txt")"
   grep -q 'PASS: 19/19 SM121 kernels' "$TMP/dpar_aud.txt" \
     || fail "1c diffusion-parity --audit missing 19/19 PASS"
-  "$EMPTY/diffusion-av" --audit > "$TMP/dav_aud.txt" 2>&1 \
+  "$HOST_APPS/diffusion-av" --audit > "$TMP/dav_aud.txt" 2>&1 \
     || fail "1c diffusion-av --audit failed: $(cat "$TMP/dav_aud.txt")"
   grep -q 'PASS: 17/17 AV SM121 kernels' "$TMP/dav_aud.txt" \
     || fail "1c diffusion-av --audit missing 17/17 PASS"
   rc_av=0
-  "$EMPTY/diffusion-av" --bogus-flag >/dev/null 2>&1 || rc_av=$?
+  "$HOST_APPS/diffusion-av" --bogus-flag >/dev/null 2>&1 || rc_av=$?
   [ "$rc_av" -eq 2 ] || fail "1c diffusion-av --bogus-flag expected rc=2 got $rc_av"
-  [ "$(wc -c < "$EMPTY/diffusion-gb10")" -gt 400000 ] || fail "1c diffusion-gb10 unexpectedly small"
-  [ "$(wc -c < "$EMPTY/diffusion-cpu-x86")" -gt 400000 ] || fail "1c diffusion-cpu-x86 unexpectedly small"
-  [ "$(wc -c < "$EMPTY/omav-tool")" -gt 100000 ] || fail "1c omav-tool unexpectedly small"
+  [ "$(wc -c < "$HOST_APPS/diffusion-gb10")" -gt 400000 ] || fail "1c diffusion-gb10 unexpectedly small"
+  [ "$(wc -c < "$HOST_APPS/diffusion-cpu")" -gt 400000 ] || fail "1c diffusion-cpu unexpectedly small"
+  [ "$(wc -c < "$APPS/x86linux/diffusion-cpu")" -gt 400000 ] || fail "1c diffusion-cpu-x86 unexpectedly small"
+  [ "$(wc -c < "$HOST_APPS/omav-tool")" -gt 100000 ] || fail "1c omav-tool unexpectedly small"
   pass "1c empty-dir Omega Diffusion build (5/5 + x86 cross, 19/19 SDXL & 17/17 AV SM121 audits PASS)"
 
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app llm-gb10 --out "$EMPTY/llm-gb10" 2>"$TMP/b_llm.err"
-  ) || fail "1d llm-gb10 empty-dir build failed: $(cat "$TMP/b_llm.err")"
-  [ "$(wc -c < "$EMPTY/llm-gb10")" -gt 1000000 ] || fail "1d llm-gb10 unexpectedly small"
-  pass "1d empty-dir Native GB10 LLM Engine build (llm-gb10 $(wc -c < "$EMPTY/llm-gb10" | tr -d ' ') B)"
+  [ "$(wc -c < "$HOST_APPS/llm-gb10")" -gt 1000000 ] || fail "1d llm-gb10 unexpectedly small"
+  pass "1d empty-dir Native GB10 LLM Engine build (llm-gb10 $(wc -c < "$HOST_APPS/llm-gb10" | tr -d ' ') B)"
 
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app gpu-prof --out "$EMPTY/gpu-prof" 2>"$TMP/b_prof.err"
-    "$OMC" --build-app gpu-omtrace --out "$EMPTY/gpu-omtrace" 2>"$TMP/b_omtr.err"
-    "$OMC" --build-app gpu-tilelab --out "$EMPTY/gpu-tilelab" 2>"$TMP/b_tlab.err"
-    "$OMC" --build-app gpu-dagsim --out "$EMPTY/gpu-dagsim" 2>"$TMP/b_dsim.err"
-  ) || fail "1e GPU dev tools empty-dir build failed"
-  "$EMPTY/gpu-prof" words 0 0 > "$TMP/prof_out.txt" 2>&1 || fail "1e gpu-prof words 0 0 failed"
-  grep -q '^537206870$' "$TMP/prof_out.txt" || fail "1e gpu-prof unexpected stamp header"
-  pass "1e empty-dir GPU Dev Tools build (4/4 built, gpu-prof words verified)"
-
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app libcuda-emit --out "$EMPTY/libcuda-emit" 2>"$TMP/b_lc.err"
-    "$OMC" --build-app libcudart-emit --out "$EMPTY/libcudart-emit" 2>"$TMP/b_lrt.err"
-    "$OMC" --build-app libcublas-emit --out "$EMPTY/libcublas-emit" 2>"$TMP/b_lbl.err"
-    "$OMC" --build-app libcublaslt-emit --out "$EMPTY/libcublaslt-emit" 2>"$TMP/b_lblt.err"
-    "$EMPTY/libcuda-emit" --out "$EMPTY/libcuda.so.1" > "$TMP/lc_emit.txt"
-  ) || fail "1f CUDA shared-library emitters empty-dir build/run failed"
+  "$HOST_APPS/libcuda-emit" --out "$HOST_APPS/libcuda.so.1" > "$TMP/lc_emit.txt" || fail "1f libcuda-emit failed"
   grep -q 'SYNAPSE_LIBCUDA_EMIT: PASS bytes=131072' "$TMP/lc_emit.txt" \
     || fail "1f libcuda-emit missing PASS line"
-  [ "$(hex_slice "$EMPTY/libcuda.so.1" 0 4)" = "7f454c46" ] || fail "1f libcuda.so.1 bad ELF magic"
+  [ "$(wc -c < "$HOST_APPS/libcuda.so.1")" -eq 131072 ] || fail "1f libcuda.so.1 expected 131072B"
+  [ "$(hex_slice "$HOST_APPS/libcuda.so.1" 0 20)" = "7f454c460201010000000000000000000300b700" ] \
+    || fail "1f libcuda.so.1 expected AArch64 ET_DYN"
   pass "1f empty-dir CUDA Shared-Library Emitters (4/4 built, libcuda.so.1 131072B ET_DYN verified)"
-else
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app diffusion-cpu --target "$HOST_TGT" --out "$EMPTY/diffusion-cpu" 2>"$TMP/b_dcpu_m.err"
-    "$OMC" --build-app omav-tool --target "$HOST_TGT" --out "$EMPTY/omav-tool" 2>"$TMP/b_omav_m.err"
-    "$OMC" --build-app gpu-prof --target "$HOST_TGT" --out "$EMPTY/gpu-prof" 2>"$TMP/b_prof_m.err"
-  ) || fail "1b-1f portable empty-dir build failed on $OS"
-  "$EMPTY/gpu-prof" words 0 0 | grep -q '^537206870$' || fail "1e gpu-prof words failed on $OS"
-  pass "1b-1f portable empty-dir builds PASS on $OS (Linux GPU apps skipped on non-Linux)"
 fi
 
-# 1h: Standalone IR/VM/OpenXLA built-in apps from empty directory (portable across Linux & macOS)
-(
-  cd "$EMPTY"
-  "$OMC" --build-app rv64-sim --target "$HOST_TGT" --out "$EMPTY/rv64-sim" 2>"$TMP/b_rv64s.err"
-  "$OMC" --build-app oxir-check --target "$HOST_TGT" --out "$EMPTY/oxir-check" 2>"$TMP/b_oxchk.err"
-  "$OMC" --build-app pjrt-x86-emit --target "$HOST_TGT" --out "$EMPTY/pjrt-x86-emit" 2>"$TMP/b_pjrt.err"
-  "$EMPTY/oxir-check" --selftest > "$TMP/oxchk_st.txt" 2>&1
-  "$EMPTY/pjrt-x86-emit" "$EMPTY/libomega_pjrt.so" > "$TMP/pjrt_out.txt" 2>&1
-) || fail "1h IR/VM empty-dir build/run failed"
+"$HOST_APPS/gpu-prof" words 0 0 > "$TMP/prof_out.txt" 2>&1 || fail "1e gpu-prof words 0 0 failed"
+grep -q '^537206870$' "$TMP/prof_out.txt" || fail "1e gpu-prof unexpected stamp header"
+pass "1e source-free GPU developer tools (gpu-prof words verified on $OS)"
+
+# The embedded scheduler must resolve the same model as tools/dagsim.
+# Merely building it missed a trap when the parser header changed.
+DAG="$HOST_APPS/gpu-dagsim"
+FIX="$ROOT/tests/dagsim/fixtures"
+"$DAG" eval "$FIX/valid_tie_80.oev" > "$TMP/dag.tie" || fail "1e gpu-dagsim tie"
+exact_line "$TMP/dag.tie" '{"schema":"oev1","tool":"dagsim","offline":true,"gpu_executed":false,"status":"OK","n_ops":2,"n_res":2,"n_deps":1,"makespan_ns":20,"bound_ns":20,"synthetic":1}' \
+  || fail "1e gpu-dagsim tie schedule"
+"$DAG" eval "$FIX/m1_spark_subset.oev" --asof 2026-10-19 > "$TMP/dag.replay" || fail "1e gpu-dagsim dated replay"
+exact_line "$TMP/dag.replay" '{"schema":"oev1","tool":"dagsim","offline":true,"gpu_executed":false,"status":"OK","n_ops":3,"n_res":7,"n_deps":2,"makespan_ns":151756700,"bound_ns":151756700,"synthetic":0}' \
+  || fail "1e gpu-dagsim dated schedule"
+# Refusal records must be offline, have one status and omit both timing fields.
+dag_refusal() {
+  dag_rc=0
+  "$DAG" eval "$FIX/$1.oev" --asof "$2" > "$TMP/dag.refusal" 2> "$TMP/dag.err" || dag_rc=$?
+  [ "$dag_rc" = 1 ] && [ ! -s "$TMP/dag.err" ] &&
+    printf '{"schema":"oev1","tool":"dagsim","offline":true,"gpu_executed":false,"status":"REFUSED_%s","n_ops":%s,"n_res":%s,"n_deps":%s}\n' \
+      "$3" "$4" "$5" "$6" | cmp -s - "$TMP/dag.refusal" \
+    || fail "1e gpu-dagsim expected $3 for $1, got rc=$dag_rc"
+}
+dag_refusal m1_spark_subset 2026-12-26 STALE 3 7 2
+dag_refusal needs_arch244_trace 2026-10-19 UNKNOWN 2 7 1
+dag_refusal capacity_two_80 2026-10-19 CAPACITY 3 2 0
+dag_refusal inverted_lone 2026-10-19 LIFETIME 3 2 0
+dag_rc=0
+"$DAG" eval "$FIX/valid_tie_80.oev" --asof 2026-02-29 > "$TMP/dag.date" 2>"$TMP/dag.err" || dag_rc=$?
+[ "$dag_rc" = 2 ] && [ ! -s "$TMP/dag.date" ] &&
+  exact_line "$TMP/dag.err" 'usage: dagsim eval FILE [--asof YYYY-MM-DD]' \
+  || fail "1e gpu-dagsim invalid date"
+pass "1e gpu-dagsim offline schedules and refusal controls on $OS"
+
+# 1h: IR, VM and OpenXLA tools
+"$HOST_APPS/oxir-check" --selftest > "$TMP/oxchk_st.txt" 2>&1 \
+  || fail "1h oxir-check --selftest failed: $(head -c 240 "$TMP/oxchk_st.txt")"
+"$HOST_APPS/pjrt-x86-emit" "$HOST_APPS/libomega_pjrt.so" > "$TMP/pjrt_out.txt" 2>&1 \
+  || fail "1h pjrt-x86-emit failed: $(head -c 240 "$TMP/pjrt_out.txt")"
 grep -q 'OXCHECK_SELFTEST PASS checks=3 neg_controls=11' "$TMP/oxchk_st.txt" \
   || fail "1h oxir-check --selftest failed: $(cat "$TMP/oxchk_st.txt")"
 rc_ox=0
-(cd "$EMPTY" && "$EMPTY/oxir-check" --chips /nonexistent/chips.tsv --selftest >/dev/null 2>&1) || rc_ox=$?
+(cd "$EMPTY" && "$HOST_APPS/oxir-check" --chips /nonexistent/chips.tsv --selftest >/dev/null 2>&1) || rc_ox=$?
 [ "$rc_ox" -eq 60 ] || fail "1h oxir-check explicit bad --chips expected rc=60 got $rc_ox"
-[ "$(wc -c < "$EMPTY/libomega_pjrt.so")" -eq 16384 ] || fail "1h libomega_pjrt.so expected 16384B"
-[ "$(hex_slice "$EMPTY/libomega_pjrt.so" 0 4)" = "7f454c46" ] || fail "1h libomega_pjrt.so bad ELF magic"
-(
-  cd "$EMPTY"
-  "$OMC" --print-chips > "$EMPTY/chips.tsv" 2>"$TMP/pchips.err"
-  "$OMC" --print-chips --out "$EMPTY/chips_out.tsv" > "$TMP/pchips.stdout" 2>"$TMP/pchips_out.err"
-  "$OMC" --build-app ommp-morph --target "$HOST_TGT" --out "$EMPTY/ommp-morph" 2>"$TMP/b_morph.err"
-  "$EMPTY/ommp-morph" selftest --chips "$EMPTY/chips.tsv" > "$TMP/morph_st.txt" 2>&1
-) || fail "1h --print-chips / ommp-morph selftest failed: $(cat "$TMP/morph_st.txt" 2>/dev/null || true)"
+[ "$(wc -c < "$HOST_APPS/libomega_pjrt.so")" -eq 16384 ] || fail "1h libomega_pjrt.so expected 16384B"
+[ "$(hex_slice "$HOST_APPS/libomega_pjrt.so" 0 20)" = "7f454c4602010100000000000000000003003e00" ] \
+  || fail "1h libomega_pjrt.so expected x86-64 ET_DYN"
+"$OMC" --print-chips > "$HOST_APPS/chips.tsv" 2>"$TMP/pchips.err" \
+  || fail "1h --print-chips failed: $(head -c 240 "$TMP/pchips.err")"
+"$OMC" --print-chips --out "$HOST_APPS/chips_out.tsv" > "$TMP/pchips.stdout" 2>"$TMP/pchips_out.err" \
+  || fail "1h --print-chips --out failed: $(head -c 240 "$TMP/pchips_out.err")"
+"$HOST_APPS/ommp-morph" selftest --chips "$HOST_APPS/chips.tsv" > "$TMP/morph_st.txt" 2>&1 \
+  || fail "1h ommp-morph selftest failed: $(head -c 240 "$TMP/morph_st.txt")"
 [ ! -s "$TMP/pchips.stdout" ] || fail "1h --print-chips --out leaked stdout"
-cmp -s "$EMPTY/chips.tsv" "$EMPTY/chips_out.tsv" || fail "1h --print-chips --out mismatch"
-cmp -s seed/ng/target/chips.tsv "$EMPTY/chips.tsv" || fail "1h --print-chips differs from seed/ng/target/chips.tsv"
-grep -q 'OMMP_SELFTEST.*PASS\|PASS' "$TMP/morph_st.txt" || fail "1h ommp-morph selftest missing PASS: $(cat "$TMP/morph_st.txt")"
-pass "1h empty-dir IR/VM/Morph/PJRT apps (rv64-sim, oxir-check 3+11, pjrt-x86-emit 16384B, --print-chips + ommp-morph selftest PASS)"
+cmp -s "$HOST_APPS/chips.tsv" "$HOST_APPS/chips_out.tsv" || fail "1h --print-chips --out mismatch"
+cmp -s "$ROOT/seed/ng/target/chips.tsv" "$HOST_APPS/chips.tsv" || fail "1h --print-chips differs from seed/ng/target/chips.tsv"
+grep -q '^OMMP_SELFTEST PASS ' "$TMP/morph_st.txt" || fail "1h ommp-morph selftest missing PASS: $(cat "$TMP/morph_st.txt")"
+pass "1h empty-dir IR/VM/Morph/PJRT apps (oxir-check 3+11, pjrt-x86-emit 16384B, --print-chips + ommp-morph selftest PASS)"
 
-# 1i: Multi-Vendor GPU & Portable Compute built-in apps from empty directory (7 apps)
+# 1i: Multi-Vendor GPU & Portable Compute built-in apps from empty directory (8 apps)
 if [ "$OS" = "Linux" ]; then
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app amd-kfd-launch --out "$EMPTY/amd-kfd-launch" 2>"$TMP/b_akfd.err"
-    "$OMC" --build-app amd-serve --out "$EMPTY/amd-serve" 2>"$TMP/b_asrv.err"
-    "$OMC" --build-app intel-xe-launch --out "$EMPTY/intel-xe-launch" 2>"$TMP/b_ixe.err"
-    "$OMC" --build-app intel-xe3-launch --out "$EMPTY/intel-xe3-launch" 2>"$TMP/b_ixe3.err"
-    "$OMC" --build-app spirv-val --out "$EMPTY/spirv-val" 2>"$TMP/b_spvv.err"
-    "$OMC" --build-app spirv-run --out "$EMPTY/spirv-run" 2>"$TMP/b_spvr.err"
-    "$OMC" --build-app multi-vendor-qual --out "$EMPTY/multi-vendor-qual" 2>"$TMP/b_mvq.err"
-  ) || fail "1i multi-vendor empty-dir build failed"
-  "$EMPTY/amd-kfd-launch" --selftest | grep -q 'AMD_KFD_SELFTEST PASS ioctls=9 ebadf=9' \
-    || fail "1i amd-kfd-launch --selftest failed"
-  "$EMPTY/amd-serve" --dry-http-test | grep -q 'OMEGA_SERVE_AMD_DRY_TEST PASS' \
-    || fail "1i amd-serve --dry-http-test failed"
-  "$EMPTY/intel-xe-launch" --selftest | grep -q 'XE_SELFTEST PASS' \
-    || fail "1i intel-xe-launch --selftest failed"
-  "$EMPTY/intel-xe3-launch" --selftest | grep -q 'XE3_SELFTEST PASS ioctls=11 ebadf=11 isa=4 batch=2' \
-    || fail "1i intel-xe3-launch --selftest failed"
-  "$EMPTY/spirv-val" --selftest > "$TMP/spvv_st.txt" 2>&1 \
-    || fail "1i spirv-val --selftest failed: $(cat "$TMP/spvv_st.txt")"
-  "$EMPTY/spirv-run" --selftest > "$TMP/spvr_st.txt" 2>&1 \
-    || fail "1i spirv-run --selftest failed: $(cat "$TMP/spvr_st.txt")"
-  "$EMPTY/multi-vendor-qual" --selftest > "$TMP/mvq_st.txt" 2>&1 \
-    || fail "1i multi-vendor-qual --selftest failed: $(cat "$TMP/mvq_st.txt")"
-  pass "1i empty-dir Multi-Vendor GPU & SPIR-V apps (7/7 built & selftest PASS: amd-kfd/serve, intel-xe2/xe3, spirv-val/run, multi-vendor-qual)"
-else
-  (
-    cd "$EMPTY"
-    "$OMC" --build-app spirv-val --target "$HOST_TGT" --out "$EMPTY/spirv-val" 2>"$TMP/b_spvv.err"
-    "$OMC" --build-app spirv-run --target "$HOST_TGT" --out "$EMPTY/spirv-run" 2>"$TMP/b_spvr.err"
-    "$OMC" --build-app multi-vendor-qual --target "$HOST_TGT" --out "$EMPTY/multi-vendor-qual" 2>"$TMP/b_mvq.err"
-  ) || fail "1i portable multi-vendor empty-dir build failed on $OS"
-  "$EMPTY/spirv-val" --selftest >/dev/null 2>&1 || fail "1i spirv-val --selftest failed on $OS"
-  "$EMPTY/spirv-run" --selftest >/dev/null 2>&1 || fail "1i spirv-run --selftest failed on $OS"
-  "$EMPTY/multi-vendor-qual" --selftest >/dev/null 2>&1 || fail "1i multi-vendor-qual --selftest failed on $OS"
-  pass "1i portable SPIR-V & multi-vendor-qual empty-dir builds PASS on $OS"
+  "$HOST_APPS/amd-kfd-launch" --selftest > "$TMP/amd-kfd-launch.test" || fail "1i amd-kfd-launch --selftest failed"
+  grep -q 'AMD_KFD_SELFTEST PASS ioctls=9 ebadf=9' "$TMP/amd-kfd-launch.test" || fail "1i amd-kfd-launch unexpected test output"
+  "$HOST_APPS/amd-rdna" selftest > "$TMP/rdna.self" || fail "1i amd-rdna selftest failed"
+  grep -q 'host=PASS .*hardware=NOT_RUN' "$TMP/rdna.self" || fail "1i amd-rdna missing host result"
+  "$HOST_APPS/amd-serve" --dry-http-test > "$TMP/amd-serve.test" || fail "1i amd-serve --dry-http-test failed"
+  grep -q 'OMEGA_SERVE_AMD_DRY_TEST PASS' "$TMP/amd-serve.test" || fail "1i amd-serve unexpected test output"
+  "$HOST_APPS/intel-xe-launch" --selftest > "$TMP/intel-xe-launch.test" || fail "1i intel-xe-launch --selftest failed"
+  grep -q 'XE_SELFTEST PASS' "$TMP/intel-xe-launch.test" || fail "1i intel-xe-launch unexpected test output"
+  "$HOST_APPS/intel-xe3-launch" --selftest > "$TMP/intel-xe3-launch.test" || fail "1i intel-xe3-launch --selftest failed"
+  grep -q 'XE3_SELFTEST PASS ioctls=11 ebadf=11 isa=4 batch=2' "$TMP/intel-xe3-launch.test" || fail "1i intel-xe3-launch unexpected test output"
+  pass "1i Linux host selftests (amd-kfd/rdna/serve, intel-xe2/xe3)"
 fi
+"$HOST_APPS/multi-vendor-qual" --selftest > "$TMP/mvq_st.txt" 2>&1 \
+  || fail "1i multi-vendor-qual --selftest failed: $(cat "$TMP/mvq_st.txt")"
+grep -q '^MULTI_VENDOR_QUAL_SELFTEST PASS ' "$TMP/mvq_st.txt" || fail "1i multi-vendor-qual missing PASS"
+"$HOST_APPS/spirv-val" --selftest > "$TMP/spvv_st.txt" 2>&1 \
+  || fail "1i spirv-val --selftest failed: $(cat "$TMP/spvv_st.txt")"
+"$HOST_APPS/spirv-run" --selftest > "$TMP/spvr_st.txt" 2>&1 \
+  || fail "1i spirv-run --selftest failed: $(cat "$TMP/spvr_st.txt")"
+grep -q '^SPIRV_VAL_SELFTEST PASS ' "$TMP/spvv_st.txt" || fail "1i spirv-val missing PASS"
+grep -q '^SPIRV_RUN_SELFTEST PASS ' "$TMP/spvr_st.txt" || fail "1i spirv-run missing PASS"
+pass "1i portable SPIR-V selftests on $OS"
+
+# Exercise the embedded host directory reader too. These are files in a
+# private fixture, never a claim about the presence of physical hardware.
+MV_ROOT="$TMP/vendor-fixture"
+MV_PCI="$MV_ROOT/sys/bus/pci/devices/0000:c1:00.0"
+mkdir -p "$MV_PCI" "$MV_ROOT/dev"
+printf '0x1002\n' > "$MV_PCI/vendor"
+printf '0x120000\n' > "$MV_PCI/class"
+check_vendor_result() {
+  grep -E '^(SCOPE=|GPU_AMD_PCI |DEV_KFD=|RUNTIME_READY=|VERDICT=)' "$1" > "$TMP/mvq_fields" || return 1
+  printf '%s\n' 'SCOPE=HOST_TESTED' 'GPU_AMD_PCI count=1' "DEV_KFD=$2" \
+    "RUNTIME_READY=$3" "VERDICT=$4" | cmp -s - "$TMP/mvq_fields"
+}
+rc=0
+"$HOST_APPS/multi-vendor-qual" --root "$MV_ROOT" > "$TMP/mvq_missing" || rc=$?
+[ "$rc" = 3 ] && check_vendor_result "$TMP/mvq_missing" absent unavailable \
+    'BLOCKED_HARDWARE scope=HOST_TESTED reason=amd_kfd_runtime_unavailable' \
+  || fail "1i multi-vendor-qual failed to distinguish a missing runtime on $OS"
+: > "$MV_ROOT/dev/kfd"
+"$HOST_APPS/multi-vendor-qual" --root "$MV_ROOT" > "$TMP/mvq_ready" &&
+  check_vendor_result "$TMP/mvq_ready" present ready NON_NVIDIA_HARDWARE_PRESENT \
+  || fail "1i multi-vendor-qual failed the synthetic runtime check on $OS"
+pass "1i multi-vendor-qual --root fixtures on $OS (synthetic PCI, missing and present runtime)"
 
 # 1j: Bidirectional C, FFI & Shared-Library Bridge built-in apps from empty directory (3 apps)
-(
-  cd "$EMPTY"
-  "$OMC" --build-app bridge-shlib --target "$HOST_TGT" --out "$EMPTY/bridge-shlib" 2>"$TMP/b_bsh.err"
-  "$OMC" --build-app bridge-native --target "$HOST_TGT" --out "$EMPTY/bridge-native" 2>"$TMP/b_bnat.err"
-  "$OMC" --build-app bridge-toc --target "$HOST_TGT" --out "$EMPTY/bridge-toc" 2>"$TMP/b_btoc.err"
-) || fail "1j bridge-* empty-dir build failed"
 if [ "$OS" = "Linux" ]; then
   (
-    cd "$EMPTY"
-    printf 'object\nom2\nexport fn add42 a ulong b ulong to ulong\n  ret add a b\nend\n' | "$OMC" > "$EMPTY/br_demo.obj"
-    printf 'soname\tlibbrdemo.so.1\nexport\tadd42\t999\ncall\tadd42\t42\t19\t23\n' > "$EMPTY/br_demo.tsv"
-    "$EMPTY/bridge-shlib" lib "$EMPTY/br_demo.tsv" "$EMPTY/br_demo.obj" "$EMPTY/libbrdemo.so.1"
-    "$EMPTY/bridge-shlib" call "$EMPTY/br_demo.tsv" "$EMPTY/br_probe"
-    chmod 755 "$EMPTY/br_probe"
-    "$EMPTY/br_probe"
+    cd "$EMPTY" &&
+    printf 'object\nom2\nexport fn add42 a ulong b ulong to ulong\n  ret add a b\nend\n' | "$OMC" > "$HOST_APPS/br_demo.obj" &&
+    printf 'soname\tlibbrdemo.so.1\nexport\tadd42\t999\ncall\tadd42\t42\t19\t23\n' > "$HOST_APPS/br_demo.tsv" &&
+    "$HOST_APPS/bridge-shlib" lib "$HOST_APPS/br_demo.tsv" "$HOST_APPS/br_demo.obj" "$HOST_APPS/libbrdemo.so.1" &&
+    "$HOST_APPS/bridge-shlib" call "$HOST_APPS/br_demo.tsv" "$HOST_APPS/br_probe" &&
+    chmod 755 "$HOST_APPS/br_probe" &&
+    "$HOST_APPS/br_probe"
   ) || fail "1j bridge-shlib live ET_DYN link + ld.so probe failed"
+  pass "1j bridge-shlib live ET_DYN link and probe on Linux"
+else
+  pass "1j bridge-shlib, bridge-native and bridge-toc Mach-O builds on Darwin (Linux ET_DYN probe NOT_RUN)"
 fi
-pass "1j empty-dir Bidirectional C/FFI/Shared-Library Bridge apps (bridge-shlib live ET_DYN+probe, bridge-native, bridge-toc PASS)"
+
+cd "$ROOT"
 
 # 1k: MCP Servers, Harness & Verification built-in apps from empty directory (10 apps)
 if [ "$OS" = "Linux" ]; then
@@ -688,9 +818,10 @@ if [ "$OS" = "Linux" ] && (ulimit -f 0) 2>/dev/null; then
   rc=0
   (
     trap '' XFSZ 2>/dev/null || true
-    ulimit -f 0
+    ulimit -f 0 || exit 99
     "$OMC" --target sm121 --op rope_f32 --out "$TMP/fsize_out.sass" --hxp "$TMP/fsize_hxp.bin" --cert "$TMP/fsize_cert.bin" < /dev/null >/dev/null 2>&1
   ) || rc=$?
+  [ "$rc" -ne 99 ] || fail "3c could not set file size limit"
   [ "$rc" -ne 0 ] || fail "3c fsize sidecar write failure unexpectedly succeeded"
   [ ! -e "$TMP/fsize_out.sass" ] || fail "3c fsize sidecar write failure left orphan --out"
   [ ! -e "$TMP/fsize_hxp.bin" ] || fail "3c fsize sidecar write failure left partial --hxp"
@@ -906,7 +1037,7 @@ EOF_MV
   "$TMP/m8_drv_mv" || fail "5f driver amd-kfd + intel-xe runtime failed (rc=$?)"
   pass "5f single-file driver amd-kfd + intel-xe + gfx942 HSACO + intel-xe2 DPAS + duplicate once-only splice PASS"
 else
-  pass "5a-5d,5f Linux driver spark/amd-kfd/intel-xe runtime checks skipped on $OS"
+  echo "NOT_RUN [uni-m8] 5a-5d,5f Linux driver runtime checks require Linux (host=$OS)"
 fi
 
 # 5e negative controls: unknown driver -> rc=61, unknown sm103 kernel op -> rc=61
@@ -940,14 +1071,16 @@ rc=0
 pass "5e neg unknown driver spark-bogus & kernel sm103 bogus_op refused (rc=61, empty stdout, no --out)"
 
 # ---------------------------------------------------------------------------
-# 6. Empty-dir standalone matrix: ALL 12 frontends & ALL 17 targets (embedded chips.tsv)
+# 6. Empty-dir standalone matrix: ALL 12 frontends & ALL 18 targets (embedded chips.tsv)
 # ---------------------------------------------------------------------------
 MAT="$TMP/empty_matrix"
 mkdir -p "$MAT"
 
 (
+  set -e
+  trap 'rc=$?; [ "$rc" -eq 0 ] || fail "6a empty-dir 18-target standalone matrix failed (code=$rc)"' EXIT
   cd "$MAT"
-  # 6a: All 17 targets from empty directory (no repo files, no chips.tsv on disk)
+  # 6a: Generate code for all 18 targets from empty directory (no repo files, no chips.tsv on disk)
   printf 'fn main to int\nret 42\nend\n' > "$MAT/ret42.om"
   printf 'fn add2 a int b int to int\nret add a b\nend\n' > "$MAT/add2.om"
   printf 'fn vadd a int b int to int\nret add a b\nend\n' > "$MAT/vadd.om"
@@ -964,6 +1097,11 @@ mkdir -p "$MAT"
   [ "$(hex_slice "$MAT/t_x86l" 0 4)" = "7f454c46" ] || exit 13
   "$OMC" --target a64macos --out "$MAT/t_mac" < "$MAT/ret42.om"
   [ "$(hex_slice "$MAT/t_mac" 0 4)" = "cffaedfe" ] || exit 14
+  if [ "$HOST_TGT" = a64macos ]; then
+    codesign --verify --strict "$MAT/t_mac" || exit 14
+    rc_a=0; "$MAT/t_mac" || rc_a=$?
+    [ "$rc_a" -eq 42 ] || exit 14
+  fi
   printf 'fn main to int\nret 0\nend\n' | "$OMC" --target a64efi --out "$MAT/t_a64e"
   [ "$(hex_slice "$MAT/t_a64e" 0 2)" = "4d5a" ] || exit 15
   printf 'fn main to int\nret 0\nend\n' | "$OMC" --target x86efi --out "$MAT/t_x86e"
@@ -971,7 +1109,7 @@ mkdir -p "$MAT"
   "$OMC" --target rv64 --out "$MAT/t_rv64" < "$MAT/ret42.om"
   [ "$(hex_slice "$MAT/t_rv64" 0 4)" = "7f454c46" ] || exit 17
   [ "$(hex_slice "$MAT/t_rv64" 18 2)" = "f300" ] || exit 18
-  rc_rv=0; "$EMPTY/rv64-sim" "$MAT/t_rv64" || rc_rv=$?
+  rc_rv=0; "$HOST_APPS/rv64-sim" "$MAT/t_rv64" || rc_rv=$?
   [ "$rc_rv" -eq 42 ] || exit 19
 
   # 5 Web/Portable/ML targets: wasm, wgsl, spirv, stablehlo, nki
@@ -979,6 +1117,8 @@ mkdir -p "$MAT"
   [ "$(hex_slice "$MAT/t.wasm" 0 8)" = "0061736d01000000" ] || exit 20
   if command -v node >/dev/null 2>&1; then
     node -e 'const fs=require("fs");const b=fs.readFileSync(process.argv[1]);if(!WebAssembly.validate(b))process.exit(1);WebAssembly.instantiate(b).then(r=>{if(r.instance.exports.add2(19,23)!==42)process.exit(2);});' "$MAT/t.wasm" || exit 21
+  else
+    echo "NOT_RUN [uni-m8] WebAssembly execution requires Node"
   fi
   "$OMC" --target wgsl --op tsnc_mlp_decode --cert "$MAT/t_wgsl.cert" < /dev/null > "$MAT/t.wgsl"
   grep -q '@compute' "$MAT/t.wgsl" || exit 22
@@ -987,15 +1127,13 @@ mkdir -p "$MAT"
   [ "$(hex_slice "$MAT/t.spv" 0 4)" = "03022307" ] || exit 24
   "$OMC" --target spirv --out "$MAT/t_scalar.spv" < "$MAT/add2.om"
   [ "$(hex_slice "$MAT/t_scalar.spv" 0 4)" = "03022307" ] || exit 24
-  if [ -x "$EMPTY/spirv-val" ]; then
-    "$EMPTY/spirv-val" "$MAT/t_scalar.spv" >/dev/null 2>&1 || exit 24
-  fi
+  "$HOST_APPS/spirv-val" "$MAT/t_scalar.spv" >/dev/null 2>&1 || exit 24
   "$OMC" --target stablehlo --out "$MAT/t.mlir" < "$MAT/vadd.om"
   grep -q 'stablehlo.add' "$MAT/t.mlir" || exit 25
   printf 'fn vadd_u32 a uint b uint to uint\nret add a b\nend\n' | "$OMC" --target nki --out "$MAT/t.nki"
   [ -s "$MAT/t.nki" ] || exit 26
 
-  # 6 GPU & Tile targets (embedded chips.tsv!): sm121, sm103, sm90, intel-xe, gfx942, tile-a64
+  # 7 GPU & Tile targets (embedded chips.tsv!): sm121, sm103, sm90, intel-xe, gfx942, gfx1201, tile-a64
   "$OMC" --target sm121 --op rope_f32 --cert "$MAT/t_121.cert" < /dev/null > "$MAT/t_121.sass"
   [ "$(wc -c < "$MAT/t_121.sass")" -eq 512 ] || exit 27
   "$OMC" --target sm103 --op vecadd_sm103 --out "$MAT/t_103.sass"
@@ -1006,6 +1144,12 @@ mkdir -p "$MAT"
   [ -s "$MAT/t_xe.bin" ] || exit 30
   "$OMC" --target gfx942 --out "$MAT/t_gfx.hsaco" < "$MAT/tiny.isa"
   [ "$(hex_slice "$MAT/t_gfx.hsaco" 0 4)" = "7f454c46" ] || exit 31
+  "$OMC" --target gfx1201 --chip amd-r9700 --op vadd_f32 --out "$MAT/t_gfx1201.hsaco" </dev/null
+  [ "$(hex_slice "$MAT/t_gfx1201.hsaco" 48 4)" = "4e000000" ] || exit 36
+  if [ "$OS" = Linux ]; then
+    "$HOST_APPS/amd-rdna" replay vadd_f32 "$MAT/t_gfx1201.hsaco" > "$MAT/rdna.replay" || exit 37
+    grep -q 'replay=PASS .*values=257 hardware=NOT_RUN' "$MAT/rdna.replay" || exit 38
+  fi
   "$OMC" --target tile-a64 --chip grace-x925 --op mxfp4_moe_gemm --cert "$MAT/t_ta64.cert" < /dev/null > "$MAT/t_ta64.bin"
   [ -s "$MAT/t_ta64.bin" ] || exit 32
 
@@ -1015,10 +1159,12 @@ mkdir -p "$MAT"
   [ "$rc_bc" -eq 73 ] || exit 33
   [ ! -s "$MAT/bad_ch.stdout" ] || exit 34
   [ ! -e "$MAT/bad_ch.sass" ] || exit 35
-) || fail "6a empty-dir 17-target standalone matrix failed (code=$?)"
-pass "6a empty-dir ALL 17 targets (a64/x86/macos/efi/rv64+sim/wasm+node/wgsl/spirv/stablehlo/nki/sm121/sm103/sm90/intel-xe/gfx942/tile-a64) + bad --chips rc=73 PASS"
+)
+pass "6a code generation for 18 targets (a64/x86/macos/efi/rv64+sim/wasm/wgsl/spirv/stablehlo/nki/sm121/sm103/sm90/intel-xe/gfx942/gfx1201/tile-a64) + bad --chips rc=73 PASS"
 
 (
+  set -e
+  trap 'rc=$?; [ "$rc" -eq 0 ] || fail "6b empty-dir 12-frontend standalone matrix failed (code=$rc)"' EXIT
   cd "$MAT"
   # 6b: All 12 frontends/modes from empty directory (no repo files, no chips.tsv on disk)
   # 1. om1, 2. om2, 3. auto
@@ -1117,12 +1263,14 @@ module {
 }
 EOF_MLIR
   [ "$(wc -c < "$MAT/m_mlir.om3c")" -eq 96 ] || exit 52
-) || fail "6b empty-dir 12-frontend standalone matrix failed (code=$?)"
-pass "6b empty-dir ALL 12 frontends (om1/om2/omi/om-mod/oir/oxir/tile/om3/om4/lang-strand/mlir/auto) PASS"
+)
+pass "6b empty-dir 12 frontends (om1/om2/omi/om-mod/oir/oxir/tile/om3/om4/lang-strand/mlir/auto) PASS"
 
 # 6c: Wave 3 UNCOL Multi-Language Front Ends (8 built-in + 2 runtime --lang-spec + OM-2 = 11-way SEMANTIC_ID)
 if [ -d "$ROOT/examples/uncol" ]; then
   (
+    set -e
+    trap 'rc=$?; [ "$rc" -eq 0 ] || fail "6c empty-dir Wave 3 UNCOL 11-way front-end matrix failed (code=$rc)"' EXIT
     cd "$MAT"
     "$OMC" --print-langs > "$MAT/langs.tsv" 2>"$TMP/pl.err" || exit 60
     "$OMC" --print-langs --out "$MAT/langs_out.tsv" > "$MAT/pl.stdout" 2>"$TMP/pl_o.err" || exit 61
@@ -1204,11 +1352,14 @@ if [ -d "$ROOT/examples/uncol" ]; then
     assert_differ "$MAT/cu_vecadd.cubin" "$MAT/cu_vecu32n.cubin" || exit 77
     grep -q 'ISETP\.GE\.AND ' "$MAT/cu_add.dis" || exit 76
     "$OMC" --mode cuda --target sm121 --out "$MAT/cu_u32n.sass" < "$MAT/vecu32n.cu" || exit 76
-    "$OMC" --disasm sm121 < "$MAT/cu_u32n.sass" | grep -q 'ISETP\.GE\.U32\.AND ' || exit 76
+    "$OMC" --disasm sm121 < "$MAT/cu_u32n.sass" > "$MAT/cu_u32n.dis" || exit 76
+    grep -q 'ISETP\.GE\.U32\.AND ' "$MAT/cu_u32n.dis" || exit 76
     "$OMC" --mode cuda --target sm121 --out "$MAT/cu_mul.sass" < "$MAT/vecmul.cu" || exit 76
-    "$OMC" --disasm sm121 < "$MAT/cu_mul.sass" | grep -q 'FMUL' || exit 76
+    "$OMC" --disasm sm121 < "$MAT/cu_mul.sass" > "$MAT/cu_mul.dis" || exit 76
+    grep -q 'FMUL' "$MAT/cu_mul.dis" || exit 76
     "$OMC" --mode cuda --target sm121 --out "$MAT/cu_ge.sass" < "$MAT/vecge.cu" || exit 76
-    "$OMC" --disasm sm121 < "$MAT/cu_ge.sass" | grep -q '@!P0 EXIT' || exit 76
+    "$OMC" --disasm sm121 < "$MAT/cu_ge.sass" > "$MAT/cu_ge.dis" || exit 76
+    grep -q '@!P0 EXIT' "$MAT/cu_ge.dis" || exit 76
 
     # 5-parameter axpy.cu -> FFMA + exact params: 5 + distinct 4B CB0 offsets (alpha=0x398, n=0x39c)
     "$OMC" --mode cuda --target sm121 --cubin --out "$MAT/cu_axpy.cubin" < "$ROOT/examples/uncol/axpy.cu" || exit 76
@@ -1252,7 +1403,8 @@ if [ -d "$ROOT/examples/uncol" ]; then
       ' "$MAT/cu_u32_add.wasm" "$MAT/cu_u32_sub.wasm" "$MAT/cu_u32_ge.wasm" || exit 79
     fi
     printf '#include <stdint.h>\n__global__ void vadd_ng(const uint32_t *a, const uint32_t *b, uint32_t *c) { int idx = blockIdx.x * blockDim.x + threadIdx.x; c[idx] = a[idx] + b[idx]; }\n' \
-      | "$OMC" --mode cuda --target stablehlo | grep -q 'stablehlo.add' || exit 79
+      | "$OMC" --mode cuda --target stablehlo > "$MAT/cu_add.mlir" || exit 79
+    grep -Fq 'stablehlo.add' "$MAT/cu_add.mlir" || exit 79
 
     # Fail-closed unsupported GPU target for CUDA __global__ (sm90 -> rc=61, empty stdout, no --out)
     rc_cg=0
@@ -1313,8 +1465,8 @@ if [ -d "$ROOT/examples/uncol" ]; then
     [ "$rc_ms" -eq 61 ] || exit 88
     [ ! -s "$MAT/neg_ms.stdout" ] || exit 89
     [ ! -e "$MAT/neg_ms.bin" ] || exit 90
-  ) || fail "6c empty-dir Wave 3 UNCOL 11-way front-end matrix failed (code=$?)"
-  pass "6c empty-dir UNCOL 11-lang matrix (9-way u64 IDENTICAL SEMANTIC_ID + honest Py/JS f64 + 11/11 exec=241) + CUDA cubin + Lean .evp + neg controls PASS"
+  )
+  pass "6c empty-dir UNCOL 11-lang matrix (9-way u64 identical SEMANTIC_ID + Py/JS f64 + 11/11 exec=241) + CUDA cubin + Lean .evp + neg controls PASS"
 fi
 
 # ---------------------------------------------------------------------------
@@ -1331,35 +1483,43 @@ pass "7 omc --help complete & image size $OMC_SZ B (< 16 MiB ceiling)"
 # ---------------------------------------------------------------------------
 # 8. Rung-6 M8 self-host fixpoint via omc_compose (uni_s2 == uni_s3 bit-exact)
 # ---------------------------------------------------------------------------
+check_host_exe() {
+  chmod 755 "$1"
+  if [ "$OS" = Darwin ]; then
+    codesign --verify --strict "$1" || fail "7 invalid Mach-O signature: $1"
+  fi
+}
+
 if [ -f seed/omc/uni/omc_compose.om ] && [ -f seed/omc/uni/omc-uni.units ]; then
   "$OMC" --target "$HOST_TGT" --out "$TMP/omc_compose" < seed/omc/uni/omc_compose.om \
     2>"$TMP/p7_comp_build.err" \
     || fail "7a compiling omc_compose.om failed: $(cat "$TMP/p7_comp_build.err")"
-  chmod 755 "$TMP/omc_compose"
+  check_host_exe "$TMP/omc_compose"
 
   "$TMP/omc_compose" --manifest seed/omc/uni/omc-uni.units --target "$HOST_TGT" --out "$TMP/uni.om" \
     2>"$TMP/p7_comp_run.err" \
     || fail "7a omc_compose failed: $(cat "$TMP/p7_comp_run.err")"
   [ -s "$TMP/uni.om" ] || fail "7a omc_compose produced empty uni.om"
 
-  "$OMC" < "$TMP/uni.om" > "$TMP/uni_s1" 2>"$TMP/p7_s1.err" \
+  "$OMC" --target "$HOST_TGT" < "$TMP/uni.om" > "$TMP/uni_s1" 2>"$TMP/p7_s1.err" \
     || fail "7b uni_s1 compile failed: $(cat "$TMP/p7_s1.err")"
-  chmod 755 "$TMP/uni_s1"
+  check_host_exe "$TMP/uni_s1"
 
-  "$TMP/uni_s1" < "$TMP/uni.om" > "$TMP/uni_s2" 2>"$TMP/p7_s2.err" \
+  "$TMP/uni_s1" --target "$HOST_TGT" < "$TMP/uni.om" > "$TMP/uni_s2" 2>"$TMP/p7_s2.err" \
     || fail "7b uni_s2 compile failed: $(cat "$TMP/p7_s2.err")"
-  chmod 755 "$TMP/uni_s2"
+  check_host_exe "$TMP/uni_s2"
 
-  "$TMP/uni_s2" < "$TMP/uni.om" > "$TMP/uni_s3" 2>"$TMP/p7_s3.err" \
+  "$TMP/uni_s2" --target "$HOST_TGT" < "$TMP/uni.om" > "$TMP/uni_s3" 2>"$TMP/p7_s3.err" \
     || fail "7b uni_s3 compile failed: $(cat "$TMP/p7_s3.err")"
-  chmod 755 "$TMP/uni_s3"
+  check_host_exe "$TMP/uni_s3"
 
   cmp -s "$TMP/uni_s2" "$TMP/uni_s3" \
     || fail "7c Rung-6 M8 self-host fixpoint mismatch: uni_s2 != uni_s3"
   U3_SHA=$(sha256_file "$TMP/uni_s3")
-  if [ "$OS" = "Darwin" ]; then
-    codesign --verify "$TMP/uni_s3" 2>"$TMP/p7_cs.err" \
-      || fail "7c uni_s3 codesign --verify failed: $(cat "$TMP/p7_cs.err")"
+  if [ "$MATCH_COMPILER" = 1 ]; then
+    cmp -s "$OMC" "$TMP/uni_s3" \
+      || fail "7c compiler does not match its self-build (candidate=$(sha256_file "$OMC") rebuilt=$U3_SHA)"
+    echo "GATE_UNI_M8 COMPILER_MATCH sha256=$U3_SHA"
   fi
 
   # Live M8 smoke on self-hosted uni_s3
@@ -1375,13 +1535,15 @@ if [ -f seed/omc/uni/omc_compose.om ] && [ -f seed/omc/uni/omc-uni.units ]; then
   grep -q 'strictly read-only' "$TMP/s3_gdoc.txt" || fail "7d uni_s3 --gpu-doctor missing banner"
 
   (
-    cd "$EMPTY"
+    cd "$EMPTY" &&
     "$TMP/uni_s3" --build-app gpu-prof --target "$HOST_TGT" --out "$TMP/s3_prof"
   ) || fail "7d uni_s3 empty-dir --build-app gpu-prof failed"
-  "$TMP/s3_prof" words 0 0 | grep -q '^537206870$' || fail "7d uni_s3 gpu-prof runtime mismatch"
+  check_host_exe "$TMP/s3_prof"
+  "$TMP/s3_prof" words 0 0 > "$TMP/s3_prof.txt" || fail "7d uni_s3 gpu-prof failed"
+  grep -q '^537206870$' "$TMP/s3_prof.txt" || fail "7d uni_s3 gpu-prof runtime mismatch"
 
   pass "7 Rung-6 M8 self-host fixpoint bit-exact (sha256=$U3_SHA, sm103/inspect-cubin/gpu-doctor/build-app smoke PASS)"
-elif [ "$REQUIRE_SELF_HOST" -eq 1 ]; then
+elif [ "$REQUIRE_SELF_HOST" -eq 1 ] || [ "$MATCH_COMPILER" -eq 1 ]; then
   fail "7 --self-host requested but seed/omc/uni/omc_compose.om or omc-uni.units missing"
 else
   echo "SKIP [uni-m8] 7 self-host fixpoint (seed/omc/uni/omc_compose.om not yet present)"

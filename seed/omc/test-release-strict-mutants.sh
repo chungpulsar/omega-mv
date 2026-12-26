@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 #
 # seed/omc/test-release-strict-mutants.sh -- Rule 24 mutation self-check for gate-release-strict.sh.
@@ -38,8 +38,8 @@
 #        M25 board_lease_foreign_holder   (Gate 6A rejects foreign PID even when holder matches)
 #        M26 board_lease_pid_wrong_holder (Gate 6A enforces cumulative PID + holder constraints)
 #        M27 find_traversal_error_gate4   (Gate 4A/4C fail-closed on find traversal error)
-#        M28 extra_unknown_app_in_catalog (Gate 1D rejects 35th unexpected app in strict 34-app catalog)
-#        M29 uncol_diverged_semid         (Gate 1B 11-way UNCOL SEMANTIC_ID equivalence, Wave 3)
+#        M28 extra_unknown_app_in_catalog (Gate 1D rejects a 73rd unexpected app in the strict 72-app catalog)
+#        M29 uncol_diverged_semid         (Gate 1B nine-language u64 SEMANTIC_ID equivalence)
 #        M30 lean_sorry_accepted          (Gate 3 N16a Lean sorry exact refusal rc=61, Wave 3)
 #        M31 bad_lang_spec_accepted       (Gate 3 N17a missing --lang-spec exact refusal rc=61, Wave 3)
 #        M32 sort_failure_gate4d          (Gate 4D fail-closed when sort fails)
@@ -303,6 +303,15 @@ board_pos_out2="$(GB10_LEASE_PID="$$" GB10_LEASE_HOLDER="strict-mutants-test" ti
 printf '%s\n' "$board_pos_out2" | grep -F -q 'BOARD_LEASE_CHECK_PASS' \
   || { echo "STRICT_MUTANTS FAIL unexpected cumulative board lease output: $board_pos_out2" >&2; exit 1; }
 echo "PASS [positive] Gate 6A active GPU CLAIM accepted for executing lane (pid=$$, plain + cumulative PID/holder)"
+sed 's/mode=exclusive/mode=shared/' "$WORK/board_active.md" > "$WORK/shared.md"
+sed 's/holder=strict-mutants-test/holder=peer/;s/ CLAIM / RELEASE /' "$WORK/board_active.md" >> "$WORK/shared.md"
+shared_check() {
+  GB10_LEASE_PID="$$" GB10_LEASE_HOLDER=strict-mutants-test timeout 10 bash "$GATE" --check-board-lease "$WORK/shared.md"
+}
+shared_check || exit 1
+sed 's/ CLAIM / RELEASE /' "$WORK/board_active.md" >> "$WORK/shared.md"
+if shared_check >"$WORK/shared.out" 2>&1; then echo "FAIL released shared claim"; exit 1; fi
+grep -q 'no active GPU CLAIM' "$WORK/shared.out" || exit 1
 
 # ---------------------------------------------------------------------------
 # 2. Strict Mutant Scorer & Self-Check
@@ -723,6 +732,18 @@ kill "$FOREIGN_PID" 2>/dev/null || true
 wait "$FOREIGN_PID" 2>/dev/null || true
 FOREIGN_PID=""
 
+# Exercise a real symbol table larger than a pipe on AArch64 glibc hosts.
+# The versioned definition of free occurs before the end of the listing.
+shlib_libc=/lib/aarch64-linux-gnu/libc.so.6
+if [ -f "$shlib_libc" ]; then
+  timeout --kill-after=10s 30s bash "$GATE" --check-shared-lib "$shlib_libc" libc.so.6 free \
+    >"$WORK/shlib_positive.log" 2>&1 \
+    || { echo "STRICT_MUTANTS FAIL shared library positive check" >&2; head -n 3 "$WORK/shlib_positive.log" >&2; exit 1; }
+  grep -Fxq "SHLIB_CHECK_PASS path=$shlib_libc soname=libc.so.6 sym=free" "$WORK/shlib_positive.log" \
+    || { echo "STRICT_MUTANTS FAIL missing shared library success marker" >&2; exit 1; }
+  echo "PASS [positive] Gate 1D large AArch64 symbol table"
+fi
+
 # M21: verify_shared_lib must fail closed on missing defined GLOBAL FUNC export
 SHLIB_TARGET=""
 SHLIB_SONAME=""
@@ -787,9 +808,9 @@ run_mutant "M27_find_traversal_error_gate4" "find traversal error rc=1" \
   --omc "$OMC" --repo-root "$WORK/m27_repo" "${BASE_FLAGS[@]}"
 chmod 755 "$WORK/m27_repo/locked_dir"
 
-# M28: Gate 1D exact catalog check must reject 71 required apps plus 1 unexpected 72nd app
-cat <<'EOF' > "$WORK/m28_catalog_35.txt"
-Embedded applications (72):
+# M28: reject the 73rd app in a complete roster.
+cat <<'EOF' > "$WORK/m28_catalog_extra.txt"
+Embedded applications (73):
   spark-iort-audit     iort audit
   spark-iort-patch     iort patch
   spark-bar0-ident     bar0 ident
@@ -815,6 +836,7 @@ Embedded applications (72):
   pjrt-x86-emit        pjrt x86 emit
   ommp-morph           ommp morph
   amd-kfd-launch       amd kfd launch
+  amd-rdna             amd rdna host replay and KFD qualification
   amd-serve            amd serve
   intel-xe-launch      intel xe launch
   intel-xe3-launch     intel xe3 launch
@@ -861,32 +883,33 @@ Embedded applications (72):
   droid-services-sites droid services sites
   droid-workspace-fresh droid workspace fresh
   omega-stack-init     omega stack init
-  extra-bogus-app      unexpected 72nd app
+  extra-bogus-app      unexpected 73rd app
 EOF
 run_mutant "M28_extra_unknown_app_in_catalog" "1D --build-app list contains unexpected extra app: extra-bogus-app" \
-  --check-app-catalog "$WORK/m28_catalog_35.txt"
+  --check-app-catalog "$WORK/m28_catalog_extra.txt"
 
 if [ "$IS_UNCOL" -eq 1 ]; then
-  # M29: Diverged OSC1IR / SEMANTIC_ID on Python (semantically equivalent runtime +0, different IR!)
+  # M29: Go shares the u64 identity. Python and JS have distinct IDs.
+  # Adding zero keeps the exit code but changes the emitted OSC1IR.
   M29="$WORK/m29_omc"
   cat <<EOF > "$M29"
 #!/usr/bin/env bash
 set -euo pipefail
 real_omc="${OMC}"
-is_py=0
+is_go=0
 prev=""
 for a in "\$@"; do
-  if [ "\$prev" = "--mode" ] && [ "\$a" = "python" ]; then is_py=1; fi
+  if [ "\$prev" = "--mode" ] && [ "\$a" = "go" ]; then is_go=1; fi
   prev="\$a"
 done
-if [ "\$is_py" -eq 1 ]; then
+if [ "\$is_go" -eq 1 ]; then
   sed 's/return a$/return a + 0/' | "\$real_omc" "\$@"
   exit \$?
 fi
 exec "\$real_omc" "\$@"
 EOF
   chmod 755 "$M29"
-  run_mutant "M29_uncol_diverged_semid" "1B UNCOL 11-way SEMANTIC_ID divergence on python" \
+  run_mutant "M29_uncol_diverged_semid" "1B UNCOL 9-way u64 SEMANTIC_ID divergence on go" \
     --omc "$M29" "${BASE_FLAGS[@]}"
 
   # M30: Lean 4 sorry silently accepted with rc=0 MUST be caught by Gate 3 N16a
@@ -958,13 +981,13 @@ run_mutant_env "M32_sort_failure_gate4d" \
   -- --omc "$OMC" --repo-root "$WORK/m32_repo" "${BASE_FLAGS[@]}"
 
 # M33: Malformed single-character entry 'x' in --build-app catalog must fail closed (not be silently skipped)
-sed '$d' "$WORK/m28_catalog_35.txt" > "$WORK/m33_catalog_short.txt"
+sed '$d' "$WORK/m28_catalog_extra.txt" > "$WORK/m33_catalog_short.txt"
 printf '  x                    single char malformed entry\n' >> "$WORK/m33_catalog_short.txt"
 run_mutant "M33_malformed_catalog_short" "1D --build-app list malformed entry line" \
   --check-app-catalog "$WORK/m33_catalog_short.txt"
 
 # M34: Malformed uppercase entry 'NEW-APP' in --build-app catalog must fail closed (not be silently skipped)
-sed '$d' "$WORK/m28_catalog_35.txt" > "$WORK/m34_catalog_upper.txt"
+sed '$d' "$WORK/m28_catalog_extra.txt" > "$WORK/m34_catalog_upper.txt"
 printf '  NEW-APP              uppercase malformed entry\n' >> "$WORK/m34_catalog_upper.txt"
 run_mutant "M34_malformed_catalog_upper" "1D --build-app list malformed entry line" \
   --check-app-catalog "$WORK/m34_catalog_upper.txt"

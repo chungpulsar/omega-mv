@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Fallback compiler pin unit for standalone builds when no generated pin.om is supplied.
 note "auto" self-verifies the --omc binary at startup and reports its live SHA-256.

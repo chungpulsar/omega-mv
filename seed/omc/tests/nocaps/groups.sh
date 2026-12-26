@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # groups.sh DIR -- write one unit per arena group of omc into DIR, each driving its group past the first
 # room the group is given (OMEGESE 9.6: a_isize gives names, long names, functions, calls and trap sites an
@@ -85,9 +85,15 @@ printf 'site 65\n' > "$D/site.grp"
 awk 'BEGIN { print "fn k0 x ulong to ulong"; print "ret x"; print "end"
   for (i = 1; i < 300; i++) { printf "fn k%d x ulong to ulong\n", i; printf "ret k%d add x 1\n", i - 1; print "end" } }' > "$D/kahn.om"
 printf 'kahnfn 65\nkahncall 65\n' > "$D/kahn.grp"
-# x86addr: target x86linux, 300 globals each read at a variable index (an address fixup each): 300 mod 256 = 44.
-awk 'BEGIN { print "target x86linux"; for (i = 0; i < 300; i++) printf "global g%d uint 1\n", i; print "fn main to int"; print "s = uint 0"
-  print "i = ulong 0"; for (i = 0; i < 300; i++) printf "put g%d i uint 1\n", i; for (i = 0; i < 300; i++) printf "s = add s get g%d i\n", i
+# x86addr: x86 Linux can address a global directly in an indexed load or store.
+# Keep those accesses. Passing the same globals as views also exercises address fixups.
+awk 'BEGIN { print "target x86linux"; print "om2"
+  for (i = 0; i < 300; i++) printf "global g%d uint 1\n", i
+  print "fn pick a view uint 1 i ulong to uint"; print "ret get a i"; print "end"
+  print "fn main to int"; print "s = uint 0"; print "i = ulong 0"
+  for (i = 0; i < 300; i++) printf "put g%d i uint 1\n", i
+  for (i = 0; i < 300; i++) printf "s = add s get g%d i\n", i
+  for (i = 0; i < 300; i++) printf "if ne pick g%d i 1\nret 1\nend\n", i
   print "ret int rem s 256"; print "end" }' > "$D/x86addr.om"
 echo 44 > "$D/x86addr.want"
 echo x86 > "$D/x86addr.run"

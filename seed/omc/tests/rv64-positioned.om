@@ -1,0 +1,51 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Run with abcdef on seekable stdin. A positioned call preserves the
+note sequential file offset. Writes to the part preserve both neighbors.
+om2
+global prefix uchar 4
+text mark "!"
+
+fn descriptor fd int to int
+  ret fd
+end
+
+fn pull b edit uchar * fd int where long to long inline
+  ret pread fd b 1 sub len b 2 where
+end
+
+fn push fd int b view uchar * pos long to long
+  ret pwrite fd b 0 len b pos
+end
+
+fn main to int
+  bytes = new uchar 8 35
+  if ne pull part bytes 1 6 descriptor 0 long 1 4
+    ret 31
+  end
+  if or ne get bytes 1 35 ne get bytes 6 35
+    ret 32
+  end
+  if ne pread descriptor 0 prefix 2 2 long 5 1
+    ret 33
+  end
+  if or ne get prefix 2 102 ne get prefix 3 0
+    ret 34
+  end
+  if ne read 0 prefix 0 2 2
+    ret 35
+  end
+  if ne push 1 view part bytes 1 6 2 6
+    ret 36
+  end
+  if ne pwrite descriptor 1 mark 0 len mark long 8 1
+    ret 37
+  end
+  if ne write 1 prefix 0 2 2
+    ret 38
+  end
+  if ne pread 0 bytes len bytes 0 long 0 0
+    ret 39
+  end
+  ret 73
+end

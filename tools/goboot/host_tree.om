@@ -1,0 +1,292 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Typed expression nodes. Four common fields are operation, type,
+note first operand, second operand. Additional fields retain the third
+note operand and the source token position for diagnostics.
+const HX_VAL ulong 401
+const HX_VARIABLE ulong 402
+const HX_STRING ulong 403
+const HX_REAL ulong 404
+const HX_ADDR ulong 405
+const HX_DEREF ulong 406
+const HX_FIELD ulong 407
+const HX_CAST ulong 408
+const HX_POSTINC ulong 409
+const HX_POSTDEC ulong 410
+const HX_PREINC ulong 411
+const HX_PREDEC ulong 412
+const HX_CALL ulong 413
+const HX_VA_ARG ulong 414
+const HX_VA_START ulong 415
+const HX_VA_COPY ulong 416
+const HX_VA_END ulong 417
+const HX_NEG ulong 418
+const HX_ABS ulong 419
+const HX_BOOL ulong 420
+const HX_COND ulong 421
+const HX_TARGET ulong 422
+const HX_LOCALADDR ulong 423
+const HX_PTRADD ulong 424
+const HX_ASSIGN ulong 425
+text hx_charp "strdup strcpy strncpy strcat strncat strchr strrchr strstr getenv strerror getcwd stpcpy strpbrk memchr"
+text hx_voidp "malloc calloc realloc memset memmove memcpy bsearch alloca mmap"
+text hx_i64 "strtol strtoll atol atoll time lseek read write ftell"
+text hx_u64 "strlen strtoul strtoull strspn strcspn"
+text hx_f64 "strtod ldexp frexp floor ceil pow log exp fabs sqrt modf fmod atof"
+text hx_fmt "stdout stderr stdin"
+text hx_errno "errno"
+text hx_atof "atof"
+text hx_fmtstrtod "fmtstrtod"
+text hx_null "NULL"
+text hx_huge "HUGE_VAL"
+text hx_builtins "va_start va_arg va_copy va_end"
+text hx_eof "EOF"
+
+fn hxnode op1 ulong ty ulong a ulong b ulong to ulong
+p = hnew 6
+hs p 0 op1
+hs p 1 ty
+hs p 2 a
+hs p 3 b
+hs p 4 0
+hs p 5 htpos
+ret p
+end
+
+fn hxop x ulong to ulong
+ret hg x 0
+end
+
+fn hxty x ulong to ulong
+ret hg x 1
+end
+
+fn hxat n ulong to ulong
+ret hg n 2
+end
+
+fn hxbt n ulong to ulong
+ret hg n 3
+end
+
+fn hxval ty ulong x ulong to ulong
+ret hxnode HX_VAL ty x 0
+end
+
+fn hxisfloat ty ulong to bool
+ret or eq ty HT_F32 eq ty HT_F64
+end
+
+fn hxisagg ty ulong to bool
+k = htkind ty
+ret or eq k HT_UNION eq k HT_STRUCT
+end
+
+fn hxissigned ty ulong to bool
+ret or or eq ty HT_I8 eq ty HT_I16 or eq ty HT_I32 eq ty HT_I64
+end
+
+fn hxpromote ty ulong to ulong
+if lt ty HT_I32
+ret HT_I32
+end
+ret htdecay ty
+end
+
+fn hxcommon t1 ulong t2 ulong to ulong
+a = hxpromote t1
+b = hxpromote t2
+if or eq a b eq htkind a HT_PTR
+ret a
+end
+if eq htkind b HT_PTR
+ret b
+end
+if gt a b
+ret a
+end
+ret b
+end
+
+fn hxcast ty ulong n ulong to ulong
+if eq ty hxty n
+ret n
+end
+ret hxnode HX_CAST ty n 0
+end
+
+fn hxaddress n ulong to ulong
+if eq hxop n HX_DEREF
+ret hxat n
+end
+ret hxnode HX_ADDR htptr hxty n n 0
+end
+
+fn hxderef n ulong to ulong
+ty = htdecay hxty n
+if ne htkind ty HT_PTR
+hterror 161
+end
+ret hxnode HX_DEREF htbase ty n 0
+end
+
+fn hxmember n ulong sym ulong to ulong
+m = htfieldref hxty n sym
+if eq m 0
+hdiag sym
+cb_err h_space
+hterror 162
+end
+ret hxnode HX_FIELD hg m 1 n hg m 2
+end
+
+fn hxbin op1 ulong a ulong b ulong to ulong
+ty = hxcommon hxty a hxty b
+if eq op1 44
+ty = hxty b
+end
+if eq hprec op1 2
+ty = hxty a
+end
+if or or eq op1 H_AND eq op1 H_OR or eq hprec op1 9 eq hprec op1 10
+ty = HT_I32
+end
+if or eq op1 H_SHL eq op1 H_SHR
+ty = hxpromote hxty a
+end
+if eq op1 45
+if and eq htkind htdecay hxty a HT_PTR eq htkind htdecay hxty b HT_PTR
+ty = HT_I64
+end
+end
+ret hxnode op1 ty a b
+end
+
+fn hxcall callee ulong args ulong to ulong
+note The assembler uses atof. Route it through the same multiprecision
+note fmtstrtod used by Go's Plan 9 C compiler, with a null end pointer.
+if eq hxop callee HX_VARIABLE
+if heq hg hxat callee 0 hx_atof
+if ne hn args 1
+hterror 163
+end
+callee = hxname hword hx_fmtstrtod
+hpush args hxval htptr HT_VOID 0
+end
+end
+ty = hxty callee
+if eq htkind ty HT_PTR
+ty = htbase ty
+end
+if ne htkind ty HT_FUNCTION
+hterror 163
+end
+ret hxnode HX_CALL htbase ty callee args
+end
+
+fn hxexternal sym ulong to ulong
+if or hwordin sym hx_fmt heq sym hx_errno
+ty = ulong HT_I32
+if not heq sym hx_errno
+ty = htptr HT_I64
+end
+ret htbind sym ty HT_GLOBAL 0 HT_EXTERN
+end
+ret1 = ulong HT_I32
+if hwordin sym hx_i64
+ret1 = HT_I64
+end
+if hwordin sym hx_u64
+ret1 = HT_U64
+end
+if hwordin sym hx_f64
+ret1 = HT_F64
+end
+if hwordin sym hx_charp
+ret1 = htptr HT_I8
+end
+if hwordin sym hx_voidp
+ret1 = htptr HT_VOID
+end
+ty = httype HT_FUNCTION 1 1 ret1
+hs ty 5 hvec
+hs ty 4 1
+ret htbind sym ty HT_GLOBAL 0 HT_EXTERN
+end
+
+fn hxname sym ulong to ulong
+def1 = htbinding sym
+if eq def1 0
+if heq sym hx_huge
+ret hxval HT_F64 shl ulong 2047 52
+end
+if heq sym hx_null
+ret hxval htptr HT_VOID 0
+end
+if heq sym hx_eof
+ret hxval HT_I32 not ulong 0
+end
+if ne htt 40
+if not or or heq sym hx_errno hwordin sym hx_fmt or hwordin sym hx_voidp hwordin sym hx_charp
+hdiag sym
+cb_err h_space
+hterror 164
+end
+end
+def1 = hxexternal sym
+end
+if eq hg def1 2 HT_ENUMVAL
+ret hxval HT_I32 hg def1 3
+end
+if eq hg def1 2 HT_ALIAS
+hterror 165
+end
+ret hxnode HX_VARIABLE hg def1 1 def1 0
+end
+
+fn hxnumber t ulong to ulong
+ishex = and eq hchar t 0 48 eq or hchar t 1 32 120
+wide = false
+un = false
+for j ulong hg t 1 bound 4096
+c = or hchar t j 32
+if or or eq c 46 eq c 112 and not ishex eq c 101
+ret hxnode HX_REAL HT_F64 t 0
+end
+if eq c 108
+wide = true
+end
+if eq c 117
+un = true
+end
+end
+x = hnumber t
+if gt x 9223372036854775807
+un = true
+end
+if and not wide gt x 2147483647
+if and or un eq hchar t 0 48 le x 4294967295
+un = true
+else
+wide = true
+end
+end
+ty = ulong HT_I32
+if wide
+ty = HT_I64
+end
+if un
+ty = add ty 8
+end
+ret hxval ty x
+end
+
+fn hxstring to ulong
+pos = get hr 1
+while eq hkind htt H_STRING bound 9223372036854775807
+addr = htdecode httake
+end
+hbyte 0
+len1 = sub get hr 1 pos
+ret hxnode HX_STRING htarray HT_I8 len1 pos len1
+end

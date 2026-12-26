@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/gate-corpus.sh -- Auto-discovering real-world corpus build gate for omc.
 # Zero hardcoded GPU model or benchmark names: discovers om/gpu/*/build.sh and
@@ -24,7 +24,7 @@ OS=$(uname -s)
 BASE_OMC="${BASE_OMC:-}"
 passed=0
 skipped=0
-preexisting=0
+cross=0
 
 # On Darwin, seed/build/common.om uses Linux-only dupfd, so gpucoord-backed GPU build scripts
 # run natively on Spark (a64linux) while Darwin verifies gpucoord + seed/build/*.om cross-compile
@@ -40,21 +40,25 @@ for script in om/gpu/*/build.sh; do
     echo "SKIP_HOST $script (runs natively on a64linux; gpucoord cross-compile checked below)"
     continue
   fi
-  if ! OMC="$OMC" sh "$script" "$out" > "$TMP/$name.log" 2>&1; then
-    # Zero hardcoded exclusions: if BASE_OMC is provided and ALSO fails identically,
-    # flag as PREEXISTING_SOURCE_ERROR instead of masking a compiler regression.
-    if [ -n "$BASE_OMC" ] && [ -x "$BASE_OMC" ] && ! OMC="$BASE_OMC" sh "$script" "$out.base" > "$TMP/$name.base.log" 2>&1; then
-      preexisting=$((preexisting + 1))
-      echo "PREEXISTING_SOURCE_ERROR $script (fails on both candidate and BASE_OMC):"
-      tail -n 3 "$TMP/$name.log"
-      continue
+  if ! OMEGA_CORPUS_CHECK=1 OMC="$OMC" sh "$script" "$out" > "$TMP/$name.log" 2>&1; then
+    # A failing baseline helps diagnose the problem. It cannot qualify a
+    # failing candidate, even if both compilers report the same error.
+    if [ -n "$BASE_OMC" ] && [ -x "$BASE_OMC" ] && ! OMEGA_CORPUS_CHECK=1 OMC="$BASE_OMC" sh "$script" "$out.base" > "$TMP/$name.base.log" 2>&1; then
+      echo "BASE_OMC also failed $script:" >&2
+      tail -n 3 "$TMP/$name.base.log" >&2
     fi
     echo "GATE_CORPUS FAIL $script:" >&2
     cat "$TMP/$name.log" >&2
     exit 1
   fi
-  passed=$((passed + 1))
-  echo "PASS $script"
+  if grep -q '^CROSS_BUILD ' "$TMP/$name.log"; then
+    [ "$OS" = Darwin ] || { echo "GATE_CORPUS FAIL unexpected cross-build $script" >&2; exit 1; }
+    grep '^CROSS_BUILD ' "$TMP/$name.log"
+    cross=$((cross + 1))
+  else
+    passed=$((passed + 1))
+    echo "PASS $script"
+  fi
 done
 
 # Auto-discover pure-OM-2 coordinator mains under seed/build/*.om (compiled for default a64linux)
@@ -86,4 +90,4 @@ if [ -f "apps/om-mod/om_mod.om" ] && [ -f "apps/om-mod/om_mod_lib.om" ]; then
   echo "PASS apps/om-mod"
 fi
 
-echo "GATE_CORPUS PASS targets=$passed skipped=$skipped preexisting=$preexisting"
+echo "GATE_CORPUS PASS targets=$passed skipped=$skipped preexisting=0 cross=$cross"

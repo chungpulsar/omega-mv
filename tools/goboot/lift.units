@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+source:scanner_runtime tools/goboot/runtime.om
+decls tools/goboot/c_tokens.om
+decls tools/goboot/go14_bind.om
+decls tools/goboot/c_expr.om
+decls tools/goboot/c_flow.om
+decls tools/goboot/entry.om
+raw seed/build/common.om
+body tools/goboot/c_tokens.om
+body tools/goboot/go14_bind.om
+body tools/goboot/c_expr.om
+body tools/goboot/c_flow.om
+body tools/goboot/entry.om

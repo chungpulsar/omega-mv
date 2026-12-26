@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note src/core/eng_pnp_zeon.om -- Paper #18 (Witt ghosts, cumulants, Zeon retry, 2-SAT, P10, CNF, .om scan).
 
 fn pz_ensure_mob need ulong to void
@@ -640,6 +640,7 @@ end
 
 fn pz_analyze_cnf_np nv ulong nc ulong strict ulong to ulong
   sz = shl ulong 1 nv
+  pz_ensure_mob sz
   scnt = ulong 0
   first_m = ulong 0
   for m ulong sz bound 4096
@@ -897,6 +898,14 @@ fn pz_scan_walk_params llen ulong pos ulong mode ulong to ulong
     end
     ki = pz_kw tl
     if eq st ulong 0
+      note Only a sized OM-2 edit may consume one trailing fresh modifier.
+      note Both passes must skip it without counting a slot or a new name.
+      if eq is_arr ulong 119
+        is_arr = ulong 0
+        if and eq ki ulong 187 ne get pz_scan_st 21 ulong 0
+          continue
+        end
+      end
       if eq ki ulong 120
         break
       end
@@ -921,7 +930,7 @@ fn pz_scan_walk_params llen ulong pos ulong mode ulong to ulong
     else
       if eq st ulong 1
         if or eq ki ulong 118 eq ki ulong 119
-          is_arr = ulong 1
+          is_arr = ki
           st = ulong 2
         else
           if eq ki ulong 183
@@ -936,12 +945,12 @@ fn pz_scan_walk_params llen ulong pos ulong mode ulong to ulong
         if eq st ulong 2
           st = ulong 3
         else
-          if and eq is_arr ulong 1 and eq tl ulong 1 eq get pz_scan_tok 0 uchar 42
+          if and ne is_arr ulong 2 and eq tl ulong 1 eq get pz_scan_tok 0 uchar 42
             slots = add slots ulong 2
+            is_arr = ulong 0
           else
             slots = add slots ulong 1
           end
-          is_arr = ulong 0
           st = ulong 0
         end
       end
