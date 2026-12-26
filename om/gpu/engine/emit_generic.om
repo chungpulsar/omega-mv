@@ -35,7 +35,13 @@ end
 if eq G 4
 ret 2
 end
+if eq G 5
+ret 18
+end
 if eq G 6
+ret 18
+end
+if eq G 7
 ret 18
 end
 if eq G 8
@@ -43,6 +49,9 @@ ret 3
 end
 if eq G 12
 ret 19
+end
+if eq G 14
+ret 18
 end
 if eq G 16
 ret 4
@@ -53,6 +62,15 @@ end
 fn uGqaDivMul G ulong to ulong
 if or eq G 3 or eq G 6 eq G 12
 ret 43691
+end
+if eq G 5
+ret 52429
+end
+if eq G 7
+ret 37450
+end
+if eq G 14
+ret 18725
 end
 ret 1
 end
@@ -1119,6 +1137,135 @@ qPatch skO 1
 end
 end
 
+note =========================================================================
+note Mode 312: uAddVecInplace -- Elementwise F32 bias add: dst[i] += bias[i] for i < N
+note Args: dst[N] (R0:1), bias[N] (R2:3), N (16).
+note Grid: (ceil(N/256), 1, 1), Block: 256, SMEM: 0.
+note =========================================================================
+fn uAddVecInplace to void
+qStart 2
+qParam 22 16
+qMad 20 15 256 14
+qic 28 QZ 20 22 0 qCmp
+put q36Guard 0 1
+qic 45 QZ QZ QZ 0 qSafe
+qicImm 9 16 20 0 4 qW1
+qic 11 24 16 QZ 0 qLd
+qicImm 9 18 20 2 4 qW1
+qic 11 25 18 QZ 0 qLd
+qic 0 QZ QZ QZ 0 qW0
+qic 30 24 24 25 0 qAlu4
+qic 12 QZ 16 24 0 qSt
+qic 0 QZ QZ QZ 0 qW1
+end
+
+note =========================================================================
+note Mode 313: uVocabChunkTop64 -- Shape-parameterized 64-chunk top-128 screener
+note   Works for ANY MS_VOCAB (Qwen2 152064, Qwen3 151936, Qwen3.6 248320, Llama 128256, etc.)!
+note Args: logits[V] (R0:1), cand_ids[128] (R2:3).
+note Grid: (64, 1, 1), Block: 256, SMEM: 2048.
+note =========================================================================
+fn uVocabChunkTop64 to void
+V = get engSpec MS_VOCAB
+chunk = div add V 63 64
+qStart 2
+qMad 20 15 chunk QZ
+qNum 22 -1000000000.0f32
+qLit 23 0
+qLit 24 0
+qLit 25 chunk
+qLit 26 256
+qLit 33 V
+mVc = get q36Pc 0
+qIadd 27 24 14
+bVc = qBssy
+qic 28 QZ 27 25 0 qCmp
+skVc = qBraFwd 1
+qIadd 28 20 27
+bVb = qBssy
+qic 28 QZ 28 33 0 qCmp
+skVb = qBraFwd 1
+qicImm 9 16 28 0 4 qW1
+qic 11 29 16 QZ 0 qLd
+qic 0 QZ QZ QZ 0 qW0
+qic 34 0 29 22 0x03f04000 qCmp
+put q36Guard 0 1
+qicImm 8 22 29 QZ 1 qAlu1
+put q36Guard 0 1
+qicImm 8 23 28 QZ 1 qAlu4
+qPatch skVb 1
+qBsync bVb
+qPatch skVc 1
+qBsync bVc
+qIadd 24 24 26
+qic 28 QZ 24 25 0 qCmp
+put q36Guard 0 2
+qic 46 QZ QZ QZ sub mVc get q36Pc 0 qAlu4
+qMad 53 14 4 QZ
+qic 50 QZ 53 22 0 qSt
+qLit 54 1024
+qIadd 55 53 54
+qic 50 QZ 55 23 0 qSt
+qic 0 QZ QZ QZ 0 qW1
+qBar
+qLit 57 1
+qic 28 QZ 14 57 0 qCmp
+put q36Guard 0 1
+qic 45 QZ QZ QZ 0 qSafe
+qNum 22 -1000000000.0f32
+qLit 23 0
+qLit 32 0
+qLit 24 0
+qLit 25 256
+qLit 26 1
+mRd = get q36Pc 0
+qMad 53 24 4 QZ
+qIadd 55 53 54
+qic 49 29 53 QZ 0 qLd
+qic 49 28 55 QZ 0 qLd
+qic 0 QZ QZ QZ 0 qW0
+qic 34 0 29 22 0x03f04000 qCmp
+put q36Guard 0 1
+qicImm 8 22 29 QZ 1 qAlu1
+put q36Guard 0 1
+qicImm 8 23 28 QZ 1 qAlu1
+put q36Guard 0 1
+qicImm 8 32 24 QZ 1 qAlu4
+qIadd 24 24 26
+qic 28 QZ 24 25 0 qCmp
+put q36Guard 0 2
+qic 46 QZ QZ QZ sub mRd get q36Pc 0 qAlu4
+qicImm 9 16 15 2 4 qAlu4
+qic 12 QZ 16 23 0 qSt
+qic 0 QZ QZ QZ 0 qW1
+qNum 30 -1000000000.0f32
+qMad 53 32 4 QZ
+qic 50 QZ 53 30 0 qSt
+qic 0 QZ QZ QZ 0 qW1
+qLit 31 0
+qLit 24 0
+mRd2 = get q36Pc 0
+qMad 53 24 4 QZ
+qIadd 55 53 54
+qic 49 29 53 QZ 0 qLd
+qic 49 28 55 QZ 0 qLd
+qic 0 QZ QZ QZ 0 qW0
+qic 34 0 29 30 0x03f04000 qCmp
+put q36Guard 0 1
+qicImm 8 30 29 QZ 1 qAlu1
+put q36Guard 0 1
+qicImm 8 31 28 QZ 1 qAlu4
+qIadd 24 24 26
+qic 28 QZ 24 25 0 qCmp
+put q36Guard 0 2
+qic 46 QZ QZ QZ sub mRd2 get q36Pc 0 qAlu4
+qLit 57 64
+qIadd 57 15 57
+qicImm 9 16 57 2 4 qAlu4
+qic 12 QZ 16 31 0 qSt
+qic 0 QZ QZ QZ 0 qW1
+end
+
 fn engKernel mode ulong to bool
 if eq mode 200
 uW4Gemv4R
@@ -1170,6 +1317,14 @@ ret true
 end
 if eq mode 311
 uGdnStepB8
+ret true
+end
+if eq mode 312
+uAddVecInplace
+ret true
+end
+if eq mode 313
+uVocabChunkTop64
 ret true
 end
 if ge mode 400

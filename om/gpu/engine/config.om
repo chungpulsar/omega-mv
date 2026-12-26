@@ -75,6 +75,7 @@ text engKNq "\"num_attention_heads\""
 text engKNkv "\"num_key_value_heads\""
 text engKHd "\"head_dim\""
 text engKVocab "\"vocab_size\""
+text engKMaxPos "\"max_position_embeddings\""
 text engKNexp "\"num_experts\""
 text engKNRouted "\"n_routed_experts\""
 text engKTopk "\"num_experts_per_tok\""
@@ -514,6 +515,10 @@ if eq get engSpec MS_NKV 0
 put engSpec MS_NKV get engSpec MS_NQ
 end
 engSetIfKey tStart tot engKVocab MS_VOCAB
+engSetIfKey tStart tot engKMaxPos MS_MAX_CTX
+if or eq get engSpec MS_MAX_CTX 0 gt get engSpec MS_MAX_CTX 131072
+put engSpec MS_MAX_CTX 131072
+end
 engSetIfKey tStart tot engKNexp MS_NEXP
 if eq get engSpec MS_NEXP 0
 engSetIfKey tStart tot engKNRouted MS_NEXP

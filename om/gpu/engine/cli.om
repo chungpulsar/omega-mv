@@ -9,6 +9,16 @@ note   omega-engine serve   <model-dir> [--port PORT] [--self-test]
 global ecPort ulong 1
 global ecSelfTest ulong 1
 global ecUseLong ulong 1
+global ecPromptArgIdx ulong 1
+global ecTokImStart ulong 1
+global ecTokImEnd ulong 1
+global ecTokEot ulong 1
+global ecTokSpecMin ulong 1
+global ecTokSys ulong 1
+global ecTokUser ulong 1
+global ecTokAsst ulong 1
+global ecTokNl ulong 1
+global ecUseThink ulong 1
 global ecStreamFd int 1
 global ecMsgOutCnt ulong 1
 global ecMode ulong 1
@@ -120,7 +130,9 @@ text ecPatText "\"text\""
 text ecPatStream "\"stream\""
 text ecPatTrue "true"
 text ecRoleSys "system"
+text ecRoleUser "user"
 text ecRoleAsst "assistant"
+text ecStrNl "\n"
 text ecHdr404 "HTTP/1.1 404 Not Found\nContent-Length: 2\nConnection: close\n\n{}"
 text ecHealthA "{\"status\":\"ok\",\"engine\":\"omega-universal\",\"model_type\":\""
 text ecHealthB "\",\"hidden_size\":"
@@ -626,7 +638,7 @@ if lt gidn 4096
 put ecGenIds gidn uint tid
 put ecGenIdsLen 0 add gidn 1
 end
-if ge tid 248044
+if ge tid get ecTokSpecMin 0
 ret
 end
 off = ulong get q36TokOff tid
@@ -646,10 +658,14 @@ end
 end
 
 fn ecIsStop tok ulong to bool
-if eq tok 248046
+if eq tok get ecTokImEnd 0
 ret true
 end
-if eq tok 248044
+if eq tok get ecTokEot 0
+ret true
+end
+eos = get engSpec MS_EOS_ID
+if and gt eos 0 eq tok eos
 ret true
 end
 ret ge tok get engSpec MS_VOCAB
@@ -859,8 +875,51 @@ end
 ret genCnt
 end
 
+fn ecLookupTok1 s view uchar * fallback ulong to ulong
+sl = len s
+for i ulong sl bound 32
+put q36TokInBuf i get s i
+end
+res = new ulong 2 0
+q36TokBestGlobal 0 sl res
+if eq get res 1 sl
+ret get res 0
+end
+ret fallback
+end
+
+fn ecInitChatTokens to void
+V = get engSpec MS_VOCAB
+if and gt V 0 lt V 200000
+put ecTokEot 0 151643
+put ecTokImStart 0 151644
+put ecTokImEnd 0 151645
+put ecTokSpecMin 0 151643
+put ecUseThink 0 0
+else
+put ecTokEot 0 248044
+put ecTokImStart 0 248045
+put ecTokImEnd 0 248046
+put ecTokSpecMin 0 248044
+put ecUseThink 0 1
+end
+put ecTokSys 0 ecLookupTok1 ecRoleSys 8678
+put ecTokUser 0 ecLookupTok1 ecRoleUser 846
+put ecTokAsst 0 ecLookupTok1 ecRoleAsst 74455
+put ecTokNl 0 ecLookupTok1 ecStrNl 198
+end
+
 fn ecLoadTok to bool
 if eq get ggIsGguf 0 1
+put ecTokEot 0 248044
+put ecTokImStart 0 248045
+put ecTokImEnd 0 248046
+put ecTokSpecMin 0 248044
+put ecTokSys 0 8678
+put ecTokUser 0 846
+put ecTokAsst 0 74455
+put ecTokNl 0 198
+put ecUseThink 0 1
 ret true
 end
 tlen = engJoinPath ecSufTok
@@ -868,7 +927,11 @@ pLocal = new uchar 512 0
 for i ulong tlen bound 512
 put pLocal i get engPathTmp i
 end
-ret q36TokLoad pLocal tlen
+if not q36TokLoad pLocal tlen
+ret false
+end
+ecInitChatTokens
+ret true
 end
 
 fn ecSendJson fd int to void
@@ -1110,25 +1173,50 @@ end
 
 fn ecEmitTurn roleId ulong clen ulong cnt0 ulong to ulong
 cnt = cnt0
-put q36TokOutIds cnt 248045
+put q36TokOutIds cnt uint get ecTokImStart 0
 cnt = add cnt 1
 if eq roleId 0
-put q36TokOutIds cnt 8678
+put q36TokOutIds cnt uint get ecTokSys 0
 else
 if eq roleId 2
-put q36TokOutIds cnt 74455
+put q36TokOutIds cnt uint get ecTokAsst 0
 else
-put q36TokOutIds cnt 846
+put q36TokOutIds cnt uint get ecTokUser 0
 end
 end
 cnt = add cnt 1
-put q36TokOutIds cnt 198
+put q36TokOutIds cnt uint get ecTokNl 0
 cnt = add cnt 1
 cnt = ecTokAppendBuf clen cnt
-put q36TokOutIds cnt 248046
+put q36TokOutIds cnt uint get ecTokImEnd 0
 cnt = add cnt 1
-put q36TokOutIds cnt 198
+put q36TokOutIds cnt uint get ecTokNl 0
 cnt = add cnt 1
+ret cnt
+end
+
+fn ecEncodeChatSingle clen ulong to ulong
+cnt = ecEmitTurn 1 clen 0
+put q36TokOutIds cnt uint get ecTokImStart 0
+cnt = add cnt 1
+put q36TokOutIds cnt uint get ecTokAsst 0
+cnt = add cnt 1
+put q36TokOutIds cnt uint get ecTokNl 0
+cnt = add cnt 1
+if eq get ecUseThink 0 1
+put q36TokOutIds cnt 248068
+cnt = add cnt 1
+if ne get engSpec MS_ARCH 3
+put q36TokOutIds cnt 271
+cnt = add cnt 1
+end
+put q36TokOutIds cnt 248069
+cnt = add cnt 1
+if ne get engSpec MS_ARCH 3
+put q36TokOutIds cnt 271
+cnt = add cnt 1
+end
+end
 ret cnt
 end
 
@@ -1211,12 +1299,13 @@ end
 if eq turns 0
 ret 0
 end
-put q36TokOutIds cnt 248045
+put q36TokOutIds cnt uint get ecTokImStart 0
 cnt = add cnt 1
-put q36TokOutIds cnt 74455
+put q36TokOutIds cnt uint get ecTokAsst 0
 cnt = add cnt 1
-put q36TokOutIds cnt 198
+put q36TokOutIds cnt uint get ecTokNl 0
 cnt = add cnt 1
+if eq get ecUseThink 0 1
 put q36TokOutIds cnt 248068
 cnt = add cnt 1
 if ne get engSpec MS_ARCH 3
@@ -1228,6 +1317,7 @@ cnt = add cnt 1
 if ne get engSpec MS_ARCH 3
 put q36TokOutIds cnt 271
 cnt = add cnt 1
+end
 end
 ret cnt
 end
@@ -1300,7 +1390,7 @@ if eq get ecReqBuf 0 80
 ntok = ecEncodeMessagesHttp tot
 if eq ntok 0
 clen = ecExtractContent tot
-ntok = q36TokEncodeChatGlobal clen
+ntok = ecEncodeChatSingle clen
 end
 maxToks = ecExtractMaxToks tot
 if ecExtractStream tot
@@ -1390,6 +1480,16 @@ end
 
 fn ecRunSelfOrCli to int
 pl = len ecSelfP0
+if gt get ecPromptArgIdx 0 0
+prl = argread get ecPromptArgIdx 0 q36TokInBuf 0 65535
+if gt prl 0
+pl = ulong prl
+else
+for i ulong len ecSelfP0 bound 64
+put q36TokInBuf i get ecSelfP0 i
+end
+end
+else
 if eq get ecUseLong 0 1
 pl = len ecLongPrompt
 for i ulong len ecLongPrompt bound 512
@@ -1400,7 +1500,8 @@ for i ulong len ecSelfP0 bound 64
 put q36TokInBuf i get ecSelfP0 i
 end
 end
-ntok = q36TokEncodeChatGlobal pl
+end
+ntok = ecEncodeChatSingle pl
 g = ecRunChat ntok get ecGenN 0
 engPrint ecRunTxt
 w = write 1 ecGenText 0 get ecGenTextLen 0
@@ -2342,7 +2443,7 @@ fn ecB8EmitSseTok b ulong tid ulong to void
 if ne get ecB8Stream b 1
 ret
 end
-if ge tid 248044
+if ge tid get ecTokSpecMin 0
 ret
 end
 ecB8EnsureSseHdr b
@@ -2365,7 +2466,7 @@ if lt gidn 4096
 put ecB8GenIds add mul b 4096 gidn uint tid
 put ecB8GenIdsLen b add gidn 1
 end
-if ge tid 248044
+if ge tid get ecTokSpecMin 0
 ret
 end
 off = ulong get q36TokOff tid
@@ -2460,7 +2561,7 @@ end
 fn ecB8InitSlot b ulong cfd int tot ulong to void
 ntok = ecEncodeMessagesHttp tot
 if eq ntok 0
-ntok = q36TokEncodeChatGlobal ecExtractContent tot
+ntok = ecEncodeChatSingle ecExtractContent tot
 end
 if gt ntok 2000
 ntok = ulong 2000
@@ -2750,6 +2851,7 @@ put ecGenN 0 24
 put ecPort 0 18095
 put ecSelfTest 0 0
 put ecUseLong 0 0
+put ecPromptArgIdx 0 0
 put engUseNvfp4 0 0
 put bonUseApu 0 1
 put bonUseNvfp4 0 0
@@ -2767,9 +2869,16 @@ put ecGenN 0 ecParseU ai
 end
 if eq c0 45
 if and ge al 6 eq c2 112
+if eq get a 3 114
+if lt add ai 1 ulong argcnt
+ai = add ai 1
+put ecPromptArgIdx 0 ai
+end
+else
 if lt add ai 1 ulong argcnt
 ai = add ai 1
 put ecPort 0 ecParseU ai
+end
 end
 end
 if and ge al 6 eq c2 115
