@@ -685,8 +685,20 @@ if [ "$OS" = "Linux" ]; then
     || fail "1m droid-hub selftest failed"
   rc_mf=0; "$EMPTY/droid-mcp-fresh" --repo "$TMP/no_such_repo" --prefix "$TMP/mf_pfx" --state "$TMP/mf_st" --test-bad-qual >/dev/null 2>&1 || rc_mf=$?
   [ "$rc_mf" -eq 10 ] || fail "1m droid-mcp-fresh --test-bad-qual expected rc=10 got $rc_mf"
-  rc_am=0; "$EMPTY/droid-aegis-mirrors" --test-unauth >/dev/null 2>&1 || rc_am=$?
+  # Use the isolated route fixture from test_aegis_mirrors.sh. A busy live
+  # mirror lock returns success before the authorization test even runs.
+  am="$TMP/mirror-fixture"
+  mkdir -p "$am/state" "$am/pending"
+  : > "$am/enabled"
+  printf '#!/bin/sh\nexit 0\n' > "$am/aegis-ok"
+  chmod 755 "$am/aegis-ok"
+  rc_am=0
+  "$EMPTY/droid-aegis-mirrors" --dry-run --test-unauth --state "$am/state" \
+    --pending "$am/pending" --mirrors "$ROOT/si/release/MIRRORS.tsv" \
+    --aegis-bin "$am/aegis-ok" > "$am/output" 2>&1 || rc_am=$?
   [ "$rc_am" -eq 10 ] || fail "1m droid-aegis-mirrors --test-unauth expected rc=10 got $rc_am"
+  grep -F -q "$(printf '\tDRIFT\trefused_unauth_mirror\t')" "$am/state/aegis-mirrors.tsv" \
+    || fail "1m mirror rejection did not reach the unauthorized repository check"
   "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_dry" --profile all --dry-run > "$TMP/si_dry.out" 2>&1 \
     || fail "1m omega-stack-init --profile all --dry-run failed"
   grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=47/47' "$TMP/si_dry.out" \
