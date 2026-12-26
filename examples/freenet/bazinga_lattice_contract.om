@@ -1,0 +1,321 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Concatenate after freenet_abi.om. This is a frontier projection of OMZA01.
+note IDs are opaque digests of Bazinga atoms, including refusals. Signature and
+note guardian authority checks on the full atoms remain with Bazinga.
+note
+note All integers little endian. Header = OMZ[A/S/D], u8 version 1, u16 count.
+note State and delta = (id[32], seq u64, status u32, mdl_gain_bits u32).
+note Summary packs status into one byte and retains the other coordinates exactly.
+note This avoids both hash collisions and false convergence on a gain-only change.
+note Status order CLAIM 1 < ADMITTED 2 < REVOKED 3 is independent of sequence.
+note Scratch holds just one sorted table at 64, inside the ABI's 4096 free bytes.
+
+const ZA_CAP ulong 48
+const ZA_BAD ulong 65535
+const ZA_TAB ulong 64
+const ZA_HDR ulong 7
+const ZA_REC ulong 48
+const ZA_SUM ulong 45
+const ZA_A ulong 65
+const ZA_S ulong 83
+const ZA_D ulong 68
+
+note Match protocol/bazinga/om/zinga/zinga_lattice.om za_cmp32 byte order.
+fn za_cmp a ulong b ulong to int
+  for k ulong 32
+    x = get heap add a k
+    y = get heap add b k
+    if lt x y
+      ret -1
+    end
+    if gt x y
+      ret 1
+    end
+  end
+  ret 0
+end
+
+fn za_copy dst ulong src ulong size ulong to void
+  for k ulong size bound 2305
+    put heap add dst k get heap add src k
+  end
+end
+
+fn za_header dst ulong kind ulong cnt ulong to void
+  put heap dst uchar 79
+  put heap add dst 1 uchar 77
+  put heap add dst 2 uchar 90
+  put heap add dst 3 uchar kind
+  put heap add dst 4 uchar 1
+  frnt_w16 add dst 5 cnt
+end
+
+fn za_check p ulong size ulong kind ulong to ulong
+  if lt size ZA_HDR
+    ret ZA_BAD
+  end
+  if or ne get heap p 79 ne get heap add p 1 77
+    ret ZA_BAD
+  end
+  if or ne get heap add p 2 90 ne ulong get heap add p 3 kind
+    ret ZA_BAD
+  end
+  if ne get heap add p 4 1
+    ret ZA_BAD
+  end
+  n = frnt_r16 add p 5
+  step = ZA_REC
+  if eq kind ZA_S
+    step = ZA_SUM
+  end
+  if or gt n ZA_CAP ne size add ZA_HDR mul n step
+    ret ZA_BAD
+  end
+  row = add p ZA_HDR
+  for i ulong n bound 49
+    if gt i 0
+      if ge za_cmp sub row step row 0
+        ret ZA_BAD
+      end
+    end
+    st = ulong get heap add row 40
+    if ne kind ZA_S
+      st = frnt_r32 add row 40
+    end
+    if or lt st 1 gt st 3
+      ret ZA_BAD
+    end
+    row = add row step
+  end
+  ret n
+end
+
+note The join is the least upper bound in the pointwise product order.
+note In particular a newer sequence can never replace an existing revocation.
+fn za_join dst ulong src ulong to void
+  seq = frnt_r64 add src 32
+  if gt seq frnt_r64 add dst 32
+    frnt_w64 add dst 32 seq
+  end
+  status = frnt_r32 add src 40
+  if gt status frnt_r32 add dst 40
+    frnt_w32 add dst 40 status
+  end
+  gain = frnt_r32 add src 44
+  if gt gain frnt_r32 add dst 44
+    frnt_w32 add dst 44 gain
+  end
+end
+
+note Both inputs sorted. Advance a single cursor, shifting only on insert.
+note Refusal discards the scratch table, never modifying the host state.
+fn za_merge cnt ulong p ulong size ulong kind ulong to ulong
+  if and eq kind ZA_D eq size 0
+    ret cnt
+  end
+  n = za_check p size kind
+  if eq n ZA_BAD
+    ret ZA_BAD
+  end
+  dst = ZA_TAB
+  stop = add ZA_TAB mul cnt ZA_REC
+  for i ulong n bound 49
+    src = add add p ZA_HDR mul i ZA_REC
+    cmp = int 1
+    while lt dst stop bound 49
+      cmp = za_cmp dst src
+      if ge cmp 0
+        break
+      end
+      dst = add dst ZA_REC
+    end
+    if eq cmp 0
+      za_join dst src
+    else
+      if ge cnt ZA_CAP
+        ret ZA_BAD
+      end
+      q = stop
+      while gt q dst bound 49
+        za_copy q sub q ZA_REC ZA_REC
+        q = sub q ZA_REC
+      end
+      za_copy dst src ZA_REC
+      cnt = add cnt 1
+      stop = add stop ZA_REC
+    end
+    dst = add dst ZA_REC
+  end
+  ret cnt
+end
+
+note Bincode 1.3 fixint Vec<UpdateData>. At least 12 bytes per item,
+note so the arena size bounds the loop even for a malicious count.
+fn za_updates cnt ulong p ulong size ulong to ulong
+  if lt size 8
+    ret ZA_BAD
+  end
+  n = frnt_r64 p
+  if gt n div sub size 8 12
+    ret ZA_BAD
+  end
+  pos = add p 8
+  stop = add p size
+  for i ulong n bound 262144
+    if lt sub stop pos 4
+      ret ZA_BAD
+    end
+    tag = frnt_r32 pos
+    if gt tag 2
+      ret ZA_BAD
+    end
+    pos = add pos 4
+    kind = ZA_A
+    if eq tag 1
+      kind = ZA_D
+    end
+    for part ulong 2
+      if lt sub stop pos 8
+        ret ZA_BAD
+      end
+      bytes = frnt_r64 pos
+      pos = add pos 8
+      if gt bytes sub stop pos
+        ret ZA_BAD
+      end
+      cnt = za_merge cnt pos bytes kind
+      if eq cnt ZA_BAD
+        ret ZA_BAD
+      end
+      pos = add pos bytes
+      if ne tag 2
+        break
+      end
+      kind = ZA_D
+    end
+  end
+  if ne pos stop
+    ret ZA_BAD
+  end
+  ret cnt
+end
+
+fn validate_state params long state long related long to long
+  plen = frnt_buf_len params
+  rlen = frnt_buf_len related
+  n = za_check frnt_buf_start state frnt_buf_len state ZA_A
+  out = frnt_alloc 8
+  frnt_w32 out 0
+  if eq n ZA_BAD
+    frnt_w32 add out 4 1
+  else
+    frnt_w32 add out 4 0
+  end
+  ret frnt_result FRNT_KIND_VALIDATE out 8
+end
+
+fn update_state params long state long updates long to long
+  plen = frnt_buf_len params
+  s = frnt_buf_start state
+  n = za_check s frnt_buf_len state ZA_A
+  if eq n ZA_BAD
+    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_STATE
+  end
+  za_copy ZA_TAB add s ZA_HDR mul n ZA_REC
+  n = za_updates n frnt_buf_start updates frnt_buf_len updates
+  if eq n ZA_BAD
+    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
+  end
+  size = add ZA_HDR mul n ZA_REC
+  out = frnt_alloc add size 21
+  frnt_w32 out 0
+  put heap add out 4 uchar 1
+  frnt_w64 add out 5 size
+  za_header add out 13 ZA_A n
+  za_copy add add out 13 ZA_HDR ZA_TAB mul n ZA_REC
+  frnt_w64 add out add 13 size 0
+  ret frnt_result FRNT_KIND_UPDATE out add size 21
+end
+
+fn summarize_state params long state long to long
+  plen = frnt_buf_len params
+  s = frnt_buf_start state
+  n = za_check s frnt_buf_len state ZA_A
+  if eq n ZA_BAD
+    ret frnt_err FRNT_KIND_SUMMARIZE FRNT_ERR_INVALID_STATE
+  end
+  size = add ZA_HDR mul n ZA_SUM
+  out = frnt_alloc add size 12
+  frnt_w32 out 0
+  frnt_w64 add out 4 size
+  za_header add out 12 ZA_S n
+  for i ulong n bound 49
+    src = add add s ZA_HDR mul i ZA_REC
+    dst = add add add out 12 ZA_HDR mul i ZA_SUM
+    za_copy dst src 41
+    za_copy add dst 41 add src 44 4
+  end
+  ret frnt_result FRNT_KIND_SUMMARIZE out add size 12
+end
+
+note Send exactly the rows that would change the peer under join. For
+note incomparable rows both peers must exchange their greater coordinates.
+fn za_diff src ulong n ulong peer ulong m ulong to ulong
+  stop = add peer mul m ZA_SUM
+  cnt = ulong 0
+  for i ulong n bound 49
+    cmp = int 1
+    while lt peer stop bound 49
+      cmp = za_cmp peer src
+      if ge cmp 0
+        break
+      end
+      peer = add peer ZA_SUM
+    end
+    needed = ne cmp 0
+    if eq cmp 0
+      needed = gt get heap add src 40 get heap add peer 40
+      needed = or needed gt frnt_r64 add src 32 frnt_r64 add peer 32
+      needed = or needed gt frnt_r32 add src 44 frnt_r32 add peer 41
+      peer = add peer ZA_SUM
+    end
+    if needed
+      za_copy add ZA_TAB mul cnt ZA_REC src ZA_REC
+      cnt = add cnt 1
+    end
+    src = add src ZA_REC
+  end
+  ret cnt
+end
+
+fn get_state_delta params long state long summary long to long
+  plen = frnt_buf_len params
+  s = frnt_buf_start state
+  n = za_check s frnt_buf_len state ZA_A
+  if eq n ZA_BAD
+    ret frnt_err FRNT_KIND_DELTA FRNT_ERR_INVALID_STATE
+  end
+  p = frnt_buf_start summary
+  slen = frnt_buf_len summary
+  m = ulong 0
+  if ne slen 0
+    m = za_check p slen ZA_S
+    if eq m ZA_BAD
+      ret frnt_err FRNT_KIND_DELTA FRNT_ERR_INVALID_DELTA
+    end
+  end
+  cnt = za_diff add s ZA_HDR n add p ZA_HDR m
+  size = add ZA_HDR mul cnt ZA_REC
+  if eq cnt 0
+    size = ulong 0
+  end
+  out = frnt_alloc add size 12
+  frnt_w32 out 0
+  frnt_w64 add out 4 size
+  if gt size 0
+    za_header add out 12 ZA_D cnt
+    za_copy add add out 12 ZA_HDR ZA_TAB mul cnt ZA_REC
+  end
+  ret frnt_result FRNT_KIND_DELTA out add size 12
+end

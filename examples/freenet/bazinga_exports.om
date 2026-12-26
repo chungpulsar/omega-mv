@@ -1,0 +1,155 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Native packaging step for the staged irwasm emitter, which exports every
+note helper and region. Compact only section 7, preserving all function indices,
+note code and data. Match irwasm's output arena plus one overflow sentinel.
+global wasm uchar 8388609
+global pos ulong 1
+text api "memory|__frnt__initiate_buffer|__frnt__update_validates|validate_state|update_state|summarize_state|get_state_delta|"
+
+fn take stop ulong to ulong
+  p = get pos 0
+  if ge p stop
+    exit 61
+  end
+  put pos 0 add p 1
+  ret ulong get wasm p
+end
+
+fn uleb stop ulong to ulong
+  v = ulong 0
+  for i ulong 5
+    b = take stop
+    v = or v shl and b 127 mul i 7
+    if lt b 128
+      ret v
+    end
+  end
+  exit 62
+end
+
+fn public_name p ulong size ulong to bool
+  j = ulong 0
+  match = true
+  for i ulong len api
+    c = get api i
+    if eq c 124
+      if and match eq j size
+        ret true
+      end
+      match = true
+      j = ulong 0
+    else
+      if ge j size
+        match = false
+      else
+        if ne c get wasm add p j
+          match = false
+        end
+      end
+      j = add j 1
+    end
+  end
+  ret false
+end
+
+fn keep_entry a ulong dst ulong to ulong
+  while lt a get pos 0 bound 8388608
+    put wasm dst get wasm a
+    a = add a 1
+    dst = add dst 1
+  end
+  ret dst
+end
+
+fn filter_exports start ulong stop ulong to ulong
+  n = uleb stop
+  if ge n 128
+    exit 63
+  end
+  dst = add start 1
+  kept = ulong 0
+  for i ulong n bound 128
+    a = get pos 0
+    size = uleb stop
+    p = get pos 0
+    if gt size sub stop p
+      exit 64
+    end
+    put pos 0 add p size
+    kind = take stop
+    idx = uleb stop
+    if public_name p size
+      kept = add kept 1
+      dst = keep_entry a dst
+    end
+  end
+  if or ne kept 7 ne get pos 0 stop
+    exit 65
+  end
+  put wasm start uchar kept
+  note irwasm reserves five bytes for each section size.
+  patch_size start dst
+  ret dst
+end
+
+fn patch_size start ulong dst ulong to void
+  size = sub dst start
+  for i ulong 5
+    b = and size 127
+    if lt i 4
+      b = or b 128
+    end
+    put wasm add sub start 5 i uchar b
+    size = shr size 7
+  end
+end
+
+fn send_bytes p ulong stop ulong to void
+  while lt p stop bound 8388608
+    k = write 1 wasm p sub stop p
+    if le k 0
+      exit 66
+    end
+    p = add p ulong k
+  end
+end
+
+fn main to int
+  n = ulong 0
+  while lt n len wasm bound 8388609
+    k = read 0 wasm n sub len wasm n
+    if lt k 0
+      ret 67
+    end
+    if eq k 0
+      break
+    end
+    n = add n ulong k
+  end
+  if eq n len wasm
+    ret 68
+  end
+  put pos 0 8
+  while lt get pos 0 n bound 8388608
+    tag = take n
+    off = get pos 0
+    size = uleb n
+    start = get pos 0
+    if gt size sub n start
+      ret 69
+    end
+    stop = add start size
+    if eq tag 7
+      if ne sub start off 5
+        ret 70
+      end
+      dst = filter_exports start stop
+      send_bytes 0 dst
+      send_bytes stop n
+      ret 0
+    end
+    put pos 0 stop
+  end
+  ret 71
+end
