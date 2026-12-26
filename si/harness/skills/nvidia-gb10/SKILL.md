@@ -1,6 +1,6 @@
 ---
 name: nvidia-gb10
-description: "Load before touching the Spark GB10 GPU: chip lock, spark-window timing, shared model service, memory guards, and bare-metal/VFIO safety."
+description: "Load before touching the Spark GB10 GPU: RAM-headroom admission (MemAvailable - Mapped), spark-window timing, shared model service, memory guards, and bare-metal/VFIO safety."
 ---
 
 # NVIDIA GB10 (the Spark's GPU): how to work on it without repeating old mistakes
@@ -48,10 +48,11 @@ If a record and this file disagree, the record wins. Section 11 lists what the r
 
 ## 2. Binding rules that govern GPU use (read RULES; this is only an index)
 
-- "Shared model on MODEL_PORT: claim time on the board" (Drake, 2026-11-14). See section 4.
-- "Play well together" (2026-10-24): look first, say on the board what you run and for how long, use an idle chip
-  without asking anyone, step aside when asked, never kill or block a coworker's job. Never ask Drake for
-  permission to use an idle shared resource.
+- "RAM-headroom admission (no BOARD.md CLAIM/RELEASE)" (Drake, 2026-12-26): do not request or wait for time on
+  `~/handoffs/BOARD.md`. Check free RAM headroom (`MemAvailable - Mapped` >= workload + safety margin) and run
+  immediately. Never kill, stop, or disrupt another live job, never touch UEFI NVRAM/SPI, and strictly honor
+  `RCCA-QUARANTINE` (`chmod 000`) and VFIO teardown rules. Use `spark-window` only when exclusive benchmark
+  timing receipts are needed (section 6).
 - "Debugging a machine" (2026-10-03): read the manufacturer's documentation before experimenting. A hook
   (the harness hook `manual-guard.sh`) blocks chip and driver edits and launches until
   `docs-read REPO "SOURCE" "QUOTED LINE or DOCS SILENT on X"` is recorded (valid 8 h). Load the Spark skills
@@ -70,15 +71,15 @@ If a record and this file disagree, the record wins. Section 11 lists what the r
 
 ## 3. Before you touch the chip
 
-1. Look: `spark-window status`, `nvidia-smi --query-compute-apps=pid,name,used_memory --format=csv`,
-   `ps`, and the last 40 lines of `~/handoffs/BOARD.md` (lowercase `handoffs`, ~3 MB: always `tail` it or `grep ... | cut -c1-600`). [RULES "Play well together"]
-2. If a current CLAIM, START or RESERVED line names the chip or MODEL_PORT, wait or settle it on the board.
-3. Post a GPU lease claim before you start (what, how long, how to reach or pause you) and release it after via
-   `omega-realizer lease claim` / `omega-realizer lease release` (HTTP `POST http://127.0.0.1:18080/api/realizer/lease/{claim,release}`).
-   `~/handoffs/BOARD.md` is a read-only mirror (`chmod 444`); never append to it directly. [RULES "Team board"]
-4. The chip lock is the file `/tmp/aien-gb10.lock` (flock). Take it through `spark-window`, not by hand, when
-   timing. `spark-window locks gb10` shows holders and queue. [`BIN/spark-window` header]
-5. Check memory before any load (section 5).
+1. Check RAM headroom first (section 5): verify `MemAvailable - Mapped` in `/proc/meminfo` covers your workload
+   plus safety margin, and inspect active GPU workloads via `nvidia-smi --query-compute-apps=pid,name,used_memory --format=csv` and `ps`.
+2. Run immediately once RAM headroom is confirmed. Do NOT request or wait for time on `~/handoffs/BOARD.md`, and
+   do not acquire or wait on `BOARD.md` `CLAIM`/`RELEASE` entries for normal compute, testing, or scientific runs.
+3. Preserve all hard safety boundaries: never kill, stop, or disrupt another live job; never touch Spark UEFI
+   NVRAM or SPI/MTD flash; strictly honor `RCCA-QUARANTINE` (`chmod 000`) and single-lifecycle VFIO teardown rules.
+4. Use `spark-window` (`/tmp/aien-gb10.lock`, `flock`) ONLY when exclusive benchmark timing receipts are needed
+   (section 6). `spark-window locks gb10` shows timing holders if a timing window is active. [`BIN/spark-window` header]
+5. Leave ~10 s (or a free-RAM readiness check) after another GPU process exits before large allocations (section 5).
 6. CPU-side work during someone's timing window: run under the queen pool locks
    (`HANDOFFS/hive/queen/pool-*.lock`, flock), `taskset`, `nice 10`, and post pid/pgid so the timing lane can
    SIGSTOP and SIGCONT you. [cortex omp-learn-0bcfaab846d0e636]
@@ -123,11 +124,11 @@ Automatic actors you will meet:
 - Check: `nvidia-smi --query-compute-apps=pid,name,used_memory --format=csv`, `spark-window locks gb10`, and
   `curl -s localhost:MODEL_PORT/health` (reported fields: status, model, engine, concurrency, in_flight).
   [BOARD 2026-11-14T10:04:23Z; cortex omp-learn-a9344da0159c83f9]
-- Start (after a board CLAIM): `systemctl --user start motor-revival.service`. Stop: `systemctl --user stop
-  motor-revival.service`; wrap both in a script with a trap so the model goes down on every exit path.
+- Start (after confirming `MemAvailable - Mapped` headroom): `systemctl --user start motor-revival.service`. Stop:
+  `systemctl --user stop motor-revival.service`; wrap both in a script with a trap so the model goes down on every exit path.
   [BOARD 2026-11-13T20:26:56Z, 2026-11-14T13:40:52Z]
-- The rule (Drake, 2026-11-14): the model may be shut down and left DOWN; nobody has to put it back. Do not stop
-  it under a lane with a current claim. Post a quiet-time or test claim, then a RELEASE line. [RULES]
+- The rule (Drake, 2026-11-14; updated 2026-12-26): the model may be shut down and left DOWN; nobody has to put it back.
+  Do not stop it while another live job is actively using it. No `BOARD.md` `CLAIM`/`RELEASE` line is required.
 - While it runs it uses about 56 GiB of the shared pool (56089 MiB, nvidia-smi 2026-11-15T01:54Z) and, as started
   by the unit, holds `/tmp/aien-gb10.lock` exclusively for its whole life. Any other chip job then waits or
   reports NOT_RUN (L1072). [`spark-window status` 2026-11-15T01:54Z]
@@ -149,8 +150,9 @@ Automatic actors you will meet:
   the upload size + 12 GiB. [cortex 0d7da592-3ac5-41f7-b8d4-5559a1044163]
 - MemAvailable counts mmapped model file pages as reclaimable while they are in use. Admission should use
   MemAvailable minus Mapped. [cortex omp-learn-17961307b17bbeac; `BIN/q36-extra` header v4]
-- Wait for memory first, then take the chip lock, then check memory again; if short, drop the lock and loop.
-  Never wait for memory while holding the lock. [cortex 19998b69-4c84-4c7d-ad44-0b0d771249e9]
+- Gate admission directly on `MemAvailable - Mapped` >= workload + safety margin (no `BOARD.md` claim wait).
+  When opening an exclusive timing window via `spark-window`, wait for memory first, take the timing lock, and
+  re-check memory; never wait for memory while holding `/tmp/aien-gb10.lock`. [cortex 19998b69-4c84-4c7d-ad44-0b0d771249e9]
 - Leave about 10 s (or a readiness check) between one chip process exiting and the next starting: RM frees memory
   late and the next process dies with NV_ERR_NO_MEMORY. [cortex 9eb3320d-52bb-4e2d-b331-7b3a7b0e520b]
 
@@ -228,7 +230,7 @@ Automatic actors you will meet:
 - Changing GPU clocks or power limits. [BOARD 2026-11-09T00:28:25Z]
 - Touching UEFI NVRAM/SPI flash or the signed boot chain (always forbidden for agents; console-only for Drake).
 - Re-enabling any model service at boot. [`HANDOFFS/RULE-spark-no-idle-models.md`]
-- **Not Drake (autonomous when idle):** Using an idle chip, stopping an idle shared model under a board `CLAIM`, binding/unbinding `vfio-pci`, or performing a clean 1x `grub-reboot` VFIO recovery when `~/handoffs/BOARD.md` shows nobody else actively holds the GPU (Drake, 2026-11-30). Always acquire/release leases via `omega-realizer lease claim/release` (`BOARD.md` read-only mirror) and never `pkill` a running VFIO process or trigger sysfs PCIe FLR `reset`.
+- **Not Drake (autonomous when RAM headroom permits):** Running GPU workloads once `MemAvailable - Mapped` covers workload + safety margin (no `BOARD.md` `CLAIM`/`RELEASE` needed), stopping an idle shared model when no live job uses it, binding/unbinding `vfio-pci` when no live GPU process is active (`nvidia-smi` / `ps`), or performing a clean 1x `grub-reboot` VFIO recovery when no other live job holds the GPU (Drake, 2026-11-30; RAM-only update 2026-12-26). Never kill another live job, never `pkill` a running VFIO process, and never trigger sysfs PCIe FLR `reset`.
 
 
 ## 11-14. Reference inventories & boot checklists

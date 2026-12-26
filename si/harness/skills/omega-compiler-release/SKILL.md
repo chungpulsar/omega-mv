@@ -87,6 +87,12 @@ mandatory check. A missing or failed mandatory check still blocks release.
     Run `sh si/release/test_release_gate.sh --publish` before publication.
     The release tag pipeline also requires `release-hardware-gate`.
 
+- **x86-64 Linux Cloud Qualification (`agy --remote-agent`):**
+  - Load `x86-cloud-qualification` and run `seed/out/omc-x86_64` qualification
+    through an Antigravity cloud agent via the `agy --remote-agent` CLI
+    (recording `uname -sm`, SHA-256, positive checks, and negative controls).
+    Do not treat local `qemu-x86_64` emulation as native x86 qualification.
+
 ## 4. Publish Autonomously (Interplane First, Then GitHub)
 
 Once every required gate, CI check, and negative control is green, publish

@@ -9,7 +9,7 @@ wall=$tools/check-soak-firewall.sh
 z="$HOME/.local/bin/zinga"
 mkdir -p build/bazinga-soak
 d=$(mktemp -d "$root/build/bazinga-soak/gate.XXXXXXXX")
-trap 'rm -r "$d"' EXIT
+trap 'rm -rf "$d"' EXIT
 trap 'exit 2' HUP INT TERM
 fail() { echo "BAZINGA FAIL $*" >&2; exit 1; }
 expect() {
