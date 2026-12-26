@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/uncol/test_lean_semantics.sh -- Verification gate for Lean #19 (Euclidean /, %, total zero-divisor)
 # and #18 (natural exponentiation ^ vs ^^^ bitwise XOR, C ^ untouched).
@@ -88,6 +88,7 @@ check_4tgt() {
 check_trap_4tgt() {
   name="$1"
   src="$2"
+  expected_trap="${3:-101}"
   printf '%s\n' "$src" > "$TMP/$name.lean"
   for tgt in a64linux x86linux rv64 wasm; do
     out="$TMP/${name}_${tgt}"
@@ -98,6 +99,8 @@ check_trap_4tgt() {
       if run_wasm "$out" >"$TMP/wo" 2>"$TMP/we"; then
         fail "$name (wasm): expected trap, got $(cat "$TMP/wo")"
       fi
+      grep -q 'RuntimeError: unreachable' "$TMP/we" \
+        || fail "$name (wasm): expected unreachable, got $(head -c 320 "$TMP/we")"
     else
       chmod +x "$out"
       rc=0
@@ -106,10 +109,10 @@ check_trap_4tgt() {
         x86linux) timeout 15 qemu-x86_64 "$out" >/dev/null 2>&1 || rc=$? ;;
         rv64) timeout 15 qemu-riscv64 "$out" >/dev/null 2>&1 || rc=$? ;;
       esac
-      [ "$rc" -eq 101 ] || fail "$name ($tgt): rc=$rc expected=101 (trap 1)"
+      [ "$rc" -eq "$expected_trap" ] || fail "$name ($tgt): rc=$rc expected=$expected_trap"
     fi
   done
-  pass "$name (fail-closed trap 101 on ELF, unreachable on wasm)"
+  pass "$name (fail-closed trap $expected_trap on ELF, unreachable on wasm)"
 }
 
 check_reject() {
@@ -124,7 +127,7 @@ check_reject() {
   sha_before=$(sha256sum "$sentinel" | awk '{print $1}')
   rc=0
   timeout 30 "$OMC" --mode "$mode" "$@" --out "$sentinel" < "$TMP/$name.src" >"$TMP/so" 2>"$TMP/se" || rc=$?
-  [ "$rc" -ne 0 ] || fail "$name: expected nonzero exit, got 0"
+  [ "$rc" -eq 61 ] || fail "$name: expected frontend rejection, got rc=$rc"
   [ ! -s "$TMP/so" ] || fail "$name: expected empty stdout, got: $(cat "$TMP/so")"
   grep -Eq 'line [0-9]+:' "$TMP/se" || fail "$name: missing line N: diagnostic in stderr: $(cat "$TMP/se")"
   sha_after=$(sha256sum "$sentinel" | awk '{print $1}')
@@ -441,6 +444,40 @@ timeout 30 "$EV_KERN" --verify-v2 "$TMP/magnitude.omev2" --no-axioms >"$TMP/mag.
 [ "$mag_rc" -eq 76 ] || fail "power magnitude kernel rc=$mag_rc, expected 76"
 pass "power sign law (OMEV02, no axioms, false magnitude rejected)"
 
+# The Nat proof imports the verified Int proof and includes a separate 0^0 control.
+nat_proof="$ROOT/seed/uncol/proofs/nat_power_sign"
+timeout 30 "$EV_STORE" author "$nat_proof.evp" "$TMP/nat.omev2" "$TMP/sign.omev2" >"$TMP/nat.out" 2>&1 \
+  || fail "natural power encoding failed"
+grep -qw 'goals=0' "$TMP/nat.out" || fail "open natural power goals"
+timeout 30 "$EV_KERN" --verify-v2 "$TMP/nat.omev2" --no-axioms >"$TMP/nat.verify" 2>&1 \
+  || fail "natural power verification failed"
+grep -q 'OMEV02_KERNEL_V2_PASS' "$TMP/nat.verify" || fail "missing natural power verdict"
+grep -qw 'axiom_mask=0' "$TMP/nat.verify" || fail "nonzero natural power axiom mask"
+timeout 30 "$EV_STORE" author "$nat_proof-broken.evp" "$TMP/badzero.omev2" "$TMP/nat.omev2" >"$TMP/badzero.out" 2>&1 \
+  || fail "zero exponent control did not encode"
+grep -qw 'goals=0' "$TMP/badzero.out" || fail "open zero exponent goals"
+zero_rc=0
+timeout 30 "$EV_KERN" --verify-v2 "$TMP/badzero.omev2" --no-axioms >"$TMP/badzero.verify" 2>&1 || zero_rc=$?
+[ "$zero_rc" -eq 76 ] || fail "zero exponent control kernel rc=$zero_rc, expected 76"
+pass "natural power sign law (OMEV02, no axioms, false 0^0 rejected)"
+
+# Compare the natural and signed domains without narrowing the larger one.
+mixed_proof="$ROOT/seed/uncol/proofs/nat_int_compare"
+timeout 30 "$EV_STORE" author "$mixed_proof.evp" "$TMP/mixed.omev2" "$TMP/nat.omev2" >"$TMP/mixed.out" 2>&1 \
+  || fail "mixed comparison encoding failed"
+grep -qw 'goals=0' "$TMP/mixed.out" || fail "open mixed comparison goals"
+timeout 30 "$EV_KERN" --verify-v2 "$TMP/mixed.omev2" --no-axioms >"$TMP/mixed.verify" 2>&1 \
+  || fail "mixed comparison verification failed"
+grep -q 'OMEV02_KERNEL_V2_PASS' "$TMP/mixed.verify" || fail "missing comparison verdict"
+grep -qw 'axiom_mask=0' "$TMP/mixed.verify" || fail "nonzero mixed comparison axiom mask"
+timeout 30 "$EV_STORE" author "$mixed_proof-broken.evp" "$TMP/badcmp.omev2" "$TMP/mixed.omev2" >"$TMP/badcmp.out" 2>&1 \
+  || fail "unsigned comparison control did not encode"
+grep -qw 'goals=0' "$TMP/badcmp.out" || fail "open unsigned comparison control goals"
+cmp_rc=0
+timeout 30 "$EV_KERN" --verify-v2 "$TMP/badcmp.omev2" --no-axioms >"$TMP/badcmp.verify" 2>&1 || cmp_rc=$?
+[ "$cmp_rc" -eq 76 ] || fail "unsigned comparison kernel rc=$cmp_rc, expected 76"
+pass "mixed comparison in both orders (OMEV02, no axioms, false ordering rejected)"
+
 check_reject "rej24_false_num" lean 'theorem demo : 2 + 3 = 6 := by rfl' --emit-evp
 check_reject "rej24_false_num_default" lean 'theorem demo : 2 + 3 = 6 := by rfl'
 check_reject "rej24_zero_one" lean 'theorem bad : 0 = 1 := by rfl' --emit-evp
@@ -674,6 +711,256 @@ check_trap_4tgt "zd09_int_pow_magnitude" '
 def power (a : Int) (b : Nat) : Int := a ^ b
 def main : Int := if power 2 64 > 1 then 11 else 22
 '
+check_4tgt "zd09_int_pow_zero_forms" lean '
+def power (a : Int) (b : Nat) : Int := a ^ b
+def main : Int := Id.run do
+  if power 2 64 <= (0 : Int) then return 1
+  if (-0) <= power (-3) 99 then return 2
+  if power (-3) 100 <= (-(0 : Int)) then return 3
+  if (0 : Int) != power 0 64 then return 4
+  if power 2 64 <= (0 : Nat) then return 5
+  if (0 : Int) <= (1 - 3) ^ (65 : Nat) then return 6
+  if 2 ^ 64 <= (-0) then return 7
+  if power (1 - 3) 65 >= 0 then return 8
+  if power (18446744073709551615 : Nat) 3 <= 0 then return 9
+  if power 0 (63 - 64) == 0 then return 10
+  return 42
+' 42 42
+check_4tgt "zd09_nat_pow_sign" lean '
+def np (a b : Nat) : Nat := a ^ b
+def direct (a b : Nat) : Int := if a ^ b > 0 then 11 else 22
+def main : Int := Id.run do
+  if 2 ^ 64 <= 0 then return 1
+  if (2 : Nat) ^ 64 == 0 then return 2
+  if (2 ^ 64 : Nat) <= (0 : Nat) then return 3
+  if 0 >= np 9223372036854775808 2 then return 4
+  if np 0 0 == 0 then return 5
+  if np 0 64 != 0 then return 6
+  if direct 2 64 != 11 then return 7
+  if np 3 3 != 27 then return 8
+  if np (np 2 64) 2 == 0 then return 9
+  if np (3 - 4) 64 != 0 then return 10
+  if (1 - 3) ^ 65 != 0 then return 11
+  if 0 ^ (63 - 64) != (1 : Nat) then return 12
+  if (2 ^ 64 : Nat) <= (0 : Int) then return 13
+  if (9223372036854775808 : Nat) ^ 1 <= (0 : Int) then return 14
+  return 42
+' 42 42
+check_4tgt "zd09_uint_pow_modular" lean '
+def wrap (a : UInt64) (b : Nat) : UInt64 := a ^ b
+def direct (a : UInt64) (b : Nat) : Int := if a ^ b == 0 then 11 else 22
+def main : Int := Id.run do
+  if wrap 2 64 != 0 then return 1
+  if (2 : UInt64) ^ 64 != 0 then return 2
+  if (2 ^ 64 : UInt64) != 0 then return 3
+  if 2 ^ 64 != (0 : UInt64) then return 4
+  if direct 2 64 != 11 then return 5
+  if (1 + 1 : UInt64) ^ 64 != 0 then return 6
+  if (9223372036854775808 : UInt64) ^ 2 != 0 then return 7
+  if ((2 ^ 64 : UInt64) ^ 2) != 0 then return 8
+  return 42
+' 42 42
+check_trap_4tgt "zd09_int_pow_computed_zero" '
+def power (a : Int) (b : Nat) : Int := a ^ b
+def main : Int := if power 2 64 > (1 - 1) then 11 else 22
+'
+# Check the accumulator multiply and the square separately. The natural
+# exponent must not change the base width for a subsequent operation.
+check_4tgt "zd09_fixed_pow_wrap" lean '
+def p32 (a : Int32) (n : Nat) : Int32 := a ^ n
+def p64 (a : Int64) (n : Nat) : Int64 := a ^ n
+def nested (a : Int64) (n : Nat) : Int64 := (a ^ n) ^ 2
+def below (a : Int32) (n : Nat) : Int32 := a ^ n - 1
+def negate (a : Int64) (n : Nat) : Int64 := -(a ^ n)
+def main : Int := Id.run do
+  if p32 2 31 >= 0 then return 1
+  if p64 2 63 >= 0 then return 2
+  if p32 32768 3 != 0 then return 3
+  if p64 2147483648 3 != 0 then return 4
+  if p32 65537 2 != (65537 : Int32) * 65537 then return 5
+  if p64 4294967297 2 != (4294967297 : Int64) * 4294967297 then return 6
+  if nested 2 32 != 0 then return 7
+  if below 2 31 <= 0 then return 8
+  if negate 2 63 >= 0 then return 9
+  if p64 0 0 != 1 then return 10
+  if p32 (-2) 32 != 0 then return 11
+  if p64 (-2) 64 != 0 then return 12
+  return 42
+' 42 42
+check_4tgt "zd09_fixed_pow_context" lean '
+def literal (n : Nat) : Int64 := (-2) ^ n
+def second (x y : Int64) : Int64 := x + y
+def main : Int := Id.run do
+  let mut v : Int64 := (-2) ^ 64
+  if v != 0 then return 1
+  v := (-2) ^ 66
+  if v != 0 then return 2
+  if literal 64 != 0 then return 3
+  if second 1 ((-2) ^ 64) != 1 then return 4
+  if (0 : Int32) <= 2 ^ 31 then return 5
+  if 2 ^ 63 >= (-0 : Int64) then return 6
+  if ((-2) ^ 64 : Int64) != 0 then return 7
+  if (-2 : Int32) ^ 32 != 0 then return 8
+  if (-2 : Int64) ^ 64 != 0 then return 9
+  if (0 : Nat) >= (2 : Int) ^ 64 then return 10
+  if (-0) <= (2 : Int32) ^ 31 then return 11
+  if (2 : Int64) ^ 63 >= (-(0 : Int64)) then return 12
+  return 42
+' 42 42
+check_4tgt "zd09_signed_boundaries" lean '
+def neg32 (a b c d e : Int) (x : Int32) : Int := if x < 0 then a + b + c + d + e else 0
+def neg64 (x : Int64) : Int := if x < 0 then 42 else 0
+def below (_x : Int64) : Int64 := -9223372036854775809
+def main : Int := Id.run do
+  if (9223372036854775807 : Int) <= 0 then return 1
+  if (-9223372036854775808 : Int) >= 0 then return 2
+  if (18446744073709551615 : Nat) <= 0 then return 3
+  if (0xffff_ffff_ffff_ffff : UInt64) <= 0 then return 4
+  if (2147483648 : Int32) >= 0 then return 5
+  if (-2147483649 : Int32) <= 0 then return 6
+  if (0x8000_0000_0000_0000 : Int64) >= 0 then return 7
+  if (-0xffff_ffff_ffff_ffff : Int64) != 1 then return 8
+  if neg32 1 2 3 4 32 4294967295 != 42 then return 9
+  if neg64 18446744073709551615 != 42 then return 10
+  if below 1 != 9223372036854775807 then return 11
+  let mut x : Int64 := 9223372036854775808
+  if x >= 0 then return 12
+  x := 18446744073709551615
+  if x != -1 then return 13
+  return 42
+' 42 42
+check_4tgt "zd09_signed_arithmetic" lean '
+def main : Int := Id.run do
+  if (2147483648 / 2 : Int32) >= 0 then return 1
+  if ((9223372036854775807 + 1) / 2 : Int64) >= 0 then return 2
+  if (-9223372036854775809 + 1 : Int64) >= 0 then return 3
+  if (2147483647 + 2147483647 : Int32) != -2 then return 4
+  if (9223372036854775808 % 17 : Int64) >= 0 then return 5
+  if (-(-2147483649) : Int32) >= 0 then return 6
+  if (0 : Int64) <= 9223372036854775808 + 1 then return 7
+  if 9223372036854775808 + 1 >= (0 : Int64) then return 8
+  if (2 + 1) ^ 32 != (-501334399 : Int32) then return 9
+  if ((-9223372036854775809) ^ 1 : Int64) <= 0 then return 10
+  if (1 - 2 : Int64) >= 0 then return 11
+  return 42
+' 42 42
+check_4tgt "zd09_width_scope" lean '
+def positive (x : Int) : Int32 := if x > 0 then 42 else 0
+def sized (_x : Int32) : Int32 := Id.run do
+  let z : Int := 2147483647 + 1
+  if z <= 0 then return 1
+  if 2147483647 + 1 <= 2147483647 then return 2
+  if 1 - 2 != 0 then return 3
+  if (1 : Int32) ^ (1 + 2) != 1 then return 4
+  if (2147483647 + 1 : Int64) <= 0 then return 5
+  return positive (2147483647 + 1)
+def power (a : Int) (b : Nat) : Int := (a ^ b : Int)
+def main : Int := Id.run do
+  if power 2 64 <= 0 then return 6
+  if (2 : Int) ^ 64 <= (0 : Int) then return 7
+  if sized 1 != 42 then return 8
+  return 42
+' 42 42
+check_reject "zd09_int_range_high" lean 'def main : Int := if (9223372036854775808 : Int) > 0 then 1 else 0' --emit-om2
+grep -Eq 'line 1:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_high: missing source range diagnostic"
+check_reject "zd09_int_range_low" lean 'def main : Int := -9223372036854775809' --emit-om2
+grep -Eq 'line 1:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_low: missing source range diagnostic"
+check_reject "zd09_int_range_bind" lean 'def main : Int :=
+  let x : Int := 0x8000_0000_0000_0000 + 1
+  if x > 0 then 42 else 1' --emit-om2
+grep -Eq 'line 2:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_bind: missing source range diagnostic"
+check_reject "zd09_int_range_arg" lean 'def positive (x : Int) : Int := if x > 0 then 1 else 0
+def main : Int := positive (9223372036854775808 + 1)' --emit-om2
+grep -Eq 'line 2:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_arg: missing source range diagnostic"
+check_reject "zd09_int_range_mut" lean 'def main : Int := Id.run do
+  let mut x : Int := 1
+  x := -0x8000_0000_0000_0001
+  return x' --emit-om2
+grep -Eq 'line 3:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_mut: missing source range diagnostic"
+check_reject "zd09_int_range_deferred" lean 'def main : Int := if True then 42 else (18446744073709551615 : Int)' --emit-om2
+grep -Eq 'line 1:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_deferred: missing source range diagnostic"
+check_reject "zd09_int_range_pow" lean 'def main : Int := if (-9223372036854775809) ^ 2 > 0 then 42 else 1' --emit-om2
+grep -Eq 'line 1:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_pow: missing source range diagnostic"
+check_reject "zd09_int_range_nat" lean 'def main : Int := if ((18446744073709551615 : Nat) : Int) > 0 then 42 else 1' --emit-om2
+grep -Eq 'line 1:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_nat: missing source range diagnostic"
+check_reject "zd09_int_range_nested" lean 'def main : Int := if (-(-9223372036854775809) : Int) > 0 then 42 else 1' --emit-om2
+grep -Eq 'line 1:.*Int literal outside the signed 64-bit range' "$TMP/se" || fail "zd09_int_range_nested: missing source range diagnostic"
+check_4tgt "zd09_signed_peers" lean '
+def div32 (x : Int32) : Int32 := x / (4294967295 + 0)
+def offset (x : Int32) : Int32 := x + (2 + 1) ^ 32
+def main : Int := Id.run do
+  if div32 10 != -10 then return 1
+  if (10 : Int64) / (18446744073709551615 + 0) != -10 then return 2
+  if (4294967295 + 0) / (1 : Int32) != -1 then return 3
+  if (18446744073709551615 + 0) / (1 : Int64) != -1 then return 4
+  if (-7 % (3 : Int32)) != -1 then return 5
+  if (-2147483648 / -1) != (-2147483648 : Int32) then return 6
+  if offset 1 >= 0 then return 7
+  return 42
+' 42 42
+check_4tgt "zd09_nat_destinations" lean '
+def chooseNatValues (a : Int) (x y : Nat) : Nat := if a - 2 < 0 then x - y else 99
+def i32Branch (_x : Nat) : Nat := if (1 - 2 : Int32) < 0 then 42 else 0
+def intBranch (_x : Nat) : Nat := if (1 - 2 : Int) < 0 then 42 else 0
+def main : Int := Id.run do
+  let a : Nat := 1 - 2
+  if a != 0 then return 1
+  let b := 2 - 4
+  if b != 0 then return 2
+  let mut m : Nat := 2
+  m := 2 - 3
+  if m != 0 then return 3
+  if chooseNatValues 1 (1 - 2) 0 != 0 then return 4
+  if chooseNatValues 1 3 (1 - 2) != 3 then return 5
+  if chooseNatValues 1 1 2 != 0 then return 6
+  if i32Branch 0 != 42 then return 7
+  if intBranch 0 != 42 then return 8
+  return 42
+' 42 42
+check_reject "zd09_int_mixed_width" lean 'def main : Int := if (1 : Int32) == (1 : Int64) then 42 else 1' --emit-om2
+check_reject "zd09_pow_int_dead" lean '
+def main : Int := if 0 == 0 then 11 else (-2) ^ 64
+' --emit-om2
+check_reject "zd09_pow_int_argument" lean '
+def pick (a : Int) (b : Int64) : Int64 := b
+def main : Int := if pick ((-2) ^ 64) 1 == 1 then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_int_as_fixed" lean '
+def main : Int := if ((-2 : Int) ^ 64 : Int64) == 0 then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_int_fixed_zero" lean '
+def power (a : Int) (n : Nat) : Int := a ^ n
+def main : Int := if power 2 64 > (0 : Int64) then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_signed_nat_zero" lean '
+def power (a : Int64) (n : Nat) : Int64 := a ^ n
+def main : Int := if (0 : Nat) > power 2 63 then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_unsigned_int_zero" lean '
+def main : Int := if (2 : UInt64) ^ 64 == (0 : Int) then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_nat_unsigned_zero" lean '
+def main : Int := if (0 : UInt64) == (2 : Nat) ^ 64 then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_signed_mixed_negative_zero" lean '
+def power (a : Int64) (n : Nat) : Int64 := a ^ n
+def main : Int := if power 2 63 < (-0 : Int32) then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_bad_base_argument" lean '
+def power (a : Int) (n : Nat) : Int := a ^ n
+def main : Int := if power (2 : UInt64) 64 > 0 then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_bad_exponent_argument" lean '
+def power (a : Int64) (n : Nat) : Int64 := a ^ n
+def main : Int := if power 2 (63 : UInt64) < 0 then 11 else 22
+' --emit-om2
+check_reject "zd09_pow_bad_exponent" lean '
+def main : Int := if (2 : Int) ^ (64 : UInt64) > 0 then 11 else 22
+' --emit-om2
+check_trap_4tgt "zd09_int_pow_nested" '
+def power (a : Int) (b : Nat) : Int := a ^ b
+def main : Int := if power (power 2 64) 0 > 0 then 11 else 22
+'
 check_trap_4tgt "zd09_int_pow_branch" '
 def choose (a : Int) (b : Nat) : Int := if a > 0 then a ^ b else 0
 def main : Int := if choose 2 64 > 0 then 11 else 22
@@ -685,6 +972,407 @@ def main : Int := Id.run do
   if value > 0 then return 11
   return 22
 '
+
+# Resolve unsigned arithmetic before lowering a division, power or mask.
+# A Nat divisor can exceed the width of the dividend.
+check_4tgt "zd09_unsigned_context" lean '
+def u32arg (x : UInt32) : UInt32 := x
+def u32sum (x : UInt32) : UInt32 := x + (1 - 4) / 2
+def u32branch (x : UInt32) : UInt32 := if x > 1 then (-1) / 2 else 0
+def u64quot (x : UInt64) : UInt64 := (-1) / x
+def u64right (x : UInt64) : UInt64 := x / (-1)
+def main : Int := Id.run do
+  let mut v : UInt64 := 0
+  v := (-1) / 2
+  if v != 9223372036854775807 then return 1
+  if u32arg (4294967296 / 2) != 0 then return 2
+  if u32sum 1 != 2147483647 then return 3
+  if u32branch 2 != 2147483647 then return 4
+  if u64quot 2 != v then return 5
+  if u64right 1 != 0 then return 6
+  if (-1 % 2 : UInt64) != 1 then return 7
+  if (-18446744073709551615 : UInt64) != 1 then return 8
+  if (-4294967295) != (1 : UInt32) then return 9
+  if (4294967295 + 1 : UInt32) != 0 then return 10
+  if ((-1) / (-2) : UInt32) != 1 then return 11
+  if (18446744073709551615 + 1 : UInt64) != 0 then return 12
+  if ((65536 * 65536) / 2 : UInt32) != 0 then return 13
+  if (65536 * 65536 : UInt64) != 4294967296 then return 14
+  if ((0 - 1) + 1 : UInt32) != 0 then return 15
+  return 42
+' 42 42
+
+check_4tgt "zd09_unsigned_power" lean '
+def u32pow (n : Nat) : UInt32 := 2 ^ n
+def main : Int := Id.run do
+  if ((-1) ^ 3 : UInt32) != 4294967295 then return 1
+  if ((-1) ^ 3 : UInt64) != 18446744073709551615 then return 2
+  if ((-18446744073709551615) ^ 2 : UInt64) != 1 then return 3
+  if (2 : UInt32) ^ (1 - 4) != 1 then return 4
+  if ((-1) ^ (1 - 4) : UInt64) != 1 then return 5
+  if u32pow 64 != 0 then return 6
+  if (1 - 4 : Nat) != 0 then return 7
+  if (1 - 4 : UInt32) != 4294967293 then return 8
+  return 42
+' 42 42
+
+check_4tgt "zd09_unsigned_bits" lean '
+def main : Int := Id.run do
+  if ((1 : UInt32) <<< 4294967296) != 1 then return 1
+  if ((1 : UInt32) <<< (4294967296 % 3)) != 1 then return 2
+  if ((1 : UInt64) <<< (-1 % 3)) != 1 then return 3
+  if ((1 : UInt32) <<< (-1 % 3)) != 1 then return 4
+  if ((-1 : UInt32) &&& (-1 / 2)) != 2147483647 then return 5
+  if ((-1 : UInt64) &&& (-1 / 2)) != 9223372036854775807 then return 6
+  if ((-1 : UInt32) >>> 1) != 2147483647 then return 7
+  if ((-1 : UInt64) >>> 1) != 9223372036854775807 then return 8
+  if (((-1 / 2) &&& (-1)) : UInt32) != 2147483647 then return 9
+  if ((-1 / 2) ||| (0 : UInt64)) != 9223372036854775807 then return 10
+  if ((0 : UInt32) ^^^ (-1 / 2)) != 2147483647 then return 11
+  return 42
+' 42 42
+
+check_4tgt "zd09_unsigned_nat_mod" lean '
+def smallRem (x : UInt32) (n : Nat) : UInt32 := x % n
+def largeRem (x : UInt64) (n : Nat) : UInt64 := x % n
+def remStep (x : UInt32) (n : Nat) : UInt32 := x % (n + 1) - 2
+def main : Int := Id.run do
+  if smallRem 5 3 != 2 then return 1
+  if smallRem 5 0 != 5 then return 2
+  if smallRem 5 4294967297 != 5 then return 3
+  if smallRem 4294967295 4294967296 != 4294967295 then return 4
+  if ((7 : UInt32) % (1 - 4 : Nat)) != 7 then return 5
+  if remStep 7 2 != 4294967295 then return 6
+  if largeRem (-1) 0 != 18446744073709551615 then return 7
+  if ((7 : UInt64) % (3 : Nat) - 2) != 18446744073709551615 then return 8
+  return 42
+' 42 42
+
+check_4tgt "zd09_unsigned_zero" lean '
+def quotient (x : UInt32) : UInt32 := 19 / (x + 1)
+def residue (x : UInt32) : UInt32 := 19 % (x + 1)
+def main : Int := Id.run do
+  if quotient 4294967295 != 0 then return 1
+  if residue 4294967295 != 19 then return 2
+  if quotient 0 != 19 then return 3
+  if residue 0 != 0 then return 4
+  if (-1 : UInt32) / (65536 * 65536) != 0 then return 5
+  if (-1 : UInt32) % (65536 * 65536) != 4294967295 then return 6
+  if (-1 : UInt64) / (18446744073709551615 + 1) != 0 then return 7
+  if (-1 : UInt64) % (18446744073709551615 + 1) != 18446744073709551615 then return 8
+  return 42
+' 42 42
+
+check_trap_4tgt "zd09_unsigned_nat_overflow" '
+def remainder (x : UInt32) (n : Nat) : UInt32 := x % (n ^ 2)
+def main : Int := if remainder 5 9223372036854775809 == 5 then 11 else 22
+'
+
+# A balanced tree can exceed 4096 visits without approaching the depth
+# limit. The final leaf fixes the width of the complete sum.
+zeros='0'
+for level in 1 2 3 4 5 6 7 8 9 10 11; do
+  zeros="($zeros + $zeros)"
+done
+check_4tgt "zd09_unsigned_tree" lean "
+def deep (x : UInt64) : UInt64 := ($zeros + x) + 1
+def main : Int := if deep 18446744073709551615 == 0 then 42 else 1
+" 42 42
+
+check_reject "zd09_unsigned_width" lean '
+def main : Int := if ((-1 : UInt32) / (2 : UInt64)) == 0 then 11 else 22
+' --emit-om2
+check_reject "zd09_unsigned_over" lean '
+def main : Int := if (-18446744073709551616 : UInt64) == 0 then 11 else 22
+' --emit-om2
+check_reject "zd09_unsigned_exponent" lean '
+def main : Int := if ((1 : UInt64) ^ (3 : UInt32)) == 1 then 11 else 22
+' --emit-om2
+check_reject "zd09_unsigned_nat_div" lean '
+def main : Int := if ((7 : UInt64) / (3 : Nat)) == 2 then 11 else 22
+' --emit-om2
+check_reject "zd09_unsigned_nat_left" lean '
+def main : Int := if ((7 : Nat) % (3 : UInt64)) == 1 then 11 else 22
+' --emit-om2
+check_reject "zd09_unsigned_shift_width" lean '
+def main : Int := if ((1 : UInt32) <<< (3 : UInt64)) == 8 then 11 else 22
+' --emit-om2
+check_reject "zd09_unsigned_compare_width" lean '
+def main : Int := if (1 : UInt64) == (1 : UInt32) then 11 else 22
+' --emit-om2
+
+# Exact Int arithmetic uses the destination type. An explicitly typed Nat
+# expression still saturates. OM-2 detects an invalid ulong-to-long cast
+# with trap 5, distinct from the arithmetic overflow trap 1.
+check_4tgt "zd09_integer_context" lean '
+def signedQuot (x : Int) : Int := x / (1 - 4)
+def signedRem (x : Int) : Int := x % (2 + 1)
+def signedDiff (n m : Nat) : Int := n - m
+def signedPower (n : Nat) : Int := (n - 3) ^ 3
+def signedArg (v : Int) : Int := v
+def signedBase (v : Int) (k : Nat) : Int := v ^ k
+def signedNeg (n : Nat) : Int := -n
+def signedShift (n : Nat) (x : Int) : Int := x * (n - 2)
+def main : Int := Id.run do
+  if signedQuot 10 != -3 then return 1
+  if signedRem (-10) != 2 then return 2
+  if (1 - 3) / (2 : Int) != -1 then return 3
+  if (10 : Int) / (2 + 3) != 2 then return 4
+  if -(1 + 2) != -3 then return 5
+  if signedDiff 1 3 != -2 then return 6
+  if signedPower 1 != -8 then return 7
+  if signedArg ((3 : Nat) - 5) != -2 then return 8
+  if signedBase ((3 : Nat) - 5) 1 >= 0 then return 9
+  if signedNeg 2 != -2 then return 10
+  if signedShift 1 6 != -6 then return 11
+  if (-(18446744073709551615 + 1) : Int64) != 0 then return 12
+  return 42
+' 42 42
+check_4tgt "zd09_natural_boundaries" lean '
+def total (v : Int) : Int := v
+def fromNat (n : Nat) : Int := n
+def sat (n : Nat) : Int := (n - 3 : Nat)
+def step (n : Nat) : Nat := n - 3
+def asPower (a : Int) (b : Nat) : Int := a ^ b
+def main : Int := Id.run do
+  let m : Nat := 9223372036854775807
+  let i : Int := m
+  if total m != i then return 1
+  if fromNat m != 9223372036854775807 then return 2
+  if sat 1 != 0 then return 3
+  if step 1 != 0 then return 4
+  if asPower 3 ((1 : Nat) - 3) != 1 then return 5
+  let large : Nat := 18446744073709551615
+  if asPower large 3 <= 0 then return 6
+  if 0 >= large ^ 3 then return 7
+  if (2 : Int) ^ 64 <= (0 : Nat) then return 8
+  if (0 : Int) >= (2 : Nat) ^ 64 then return 9
+  if (1 - 3 : UInt64) == 0 then return 10
+  return 42
+' 42 42
+# Cover all six comparisons in both directions, including opposite
+# signs with identical 64-bit representations at the two extremes.
+check_4tgt "zd09_mixed_order" lean '
+def larger (n : Nat) (i : Int) : Int := Id.run do
+  if n == i || i == n || n < i || i > n || n <= i || i >= n then return 1
+  if n != i && i != n && n > i && i < n && n >= i && i <= n then return 42
+  return 2
+def sameValue (n : Nat) (i : Int) : Int := Id.run do
+  if n != i || i != n || n < i || i < n || n > i || i > n then return 1
+  if n == i && i == n && n <= i && i >= n && n >= i && i <= n then return 42
+  return 2
+def smaller (n : Nat) (i : Int) : Int := Id.run do
+  if n == i || i == n || n > i || i < n || n >= i || i <= n then return 1
+  if n != i && i != n && n < i && i > n && n <= i && i >= n then return 42
+  return 2
+def main : Int := Id.run do
+  if larger 0 (-9223372036854775808) != 42 then return 1
+  if larger 0 (-1) != 42 then return 2
+  if sameValue 0 0 != 42 then return 3
+  if smaller 0 1 != 42 then return 4
+  if smaller 0 9223372036854775807 != 42 then return 5
+  if larger 1 (-9223372036854775808) != 42 then return 6
+  if larger 1 (-1) != 42 then return 7
+  if larger 1 0 != 42 then return 8
+  if sameValue 1 1 != 42 then return 9
+  if smaller 1 9223372036854775807 != 42 then return 10
+  if larger 9223372036854775807 (-9223372036854775808) != 42 then return 11
+  if larger 9223372036854775807 (-1) != 42 then return 12
+  if larger 9223372036854775807 0 != 42 then return 13
+  if larger 9223372036854775807 1 != 42 then return 14
+  if sameValue 9223372036854775807 9223372036854775807 != 42 then return 15
+  if larger 9223372036854775808 (-9223372036854775808) != 42 then return 16
+  if larger 9223372036854775808 (-1) != 42 then return 17
+  if larger 9223372036854775808 0 != 42 then return 18
+  if larger 9223372036854775808 1 != 42 then return 19
+  if larger 9223372036854775808 9223372036854775807 != 42 then return 20
+  if larger 18446744073709551615 (-9223372036854775808) != 42 then return 21
+  if larger 18446744073709551615 (-1) != 42 then return 22
+  if larger 18446744073709551615 0 != 42 then return 23
+  if larger 18446744073709551615 1 != 42 then return 24
+  if larger 18446744073709551615 9223372036854775807 != 42 then return 25
+  return 42
+' 42 42
+check_4tgt "zd09_mixed_calls" lean '
+def fetchNat (n : Nat) : Nat := n
+def fetchInt (i : Int) : Int := i
+def main : Int := Id.run do
+  if fetchNat 7 <= fetchInt (-1) then return 1
+  if fetchInt (-1) < fetchNat 7 then return 42
+  return 2
+' 42 42
+check_4tgt "zd09_mixed_names" lean '
+def u_cmpni (n : Nat) : Nat := n
+def u_cmpin (i : Int) : Int := i
+def main : Int := Id.run do
+  if u_cmpni 1 <= u_cmpin (-1) then return 1
+  if u_cmpin (-1) >= u_cmpni 1 then return 2
+  return 42
+' 42 42
+check_4tgt "zd09_nat_limits" lean '
+def nadd (x y : Nat) : Nat := x + y
+def nmul (x y : Nat) : Nat := x * y
+def npower (x y : Nat) : Nat := x ^ y
+def uadd (x y : UInt64) : UInt64 := x + y
+def umul (x y : UInt64) : UInt64 := x * y
+def upower (x : UInt64) (y : Nat) : UInt64 := x ^ y
+def main : Int := Id.run do
+  let m : Nat := 18446744073709551615
+  if nadd m 0 != m then return 1
+  if nadd 1 18446744073709551614 != m then return 2
+  if nmul 0 m != 0 then return 3
+  if nmul m 0 != 0 then return 4
+  if nmul 4294967295 4294967297 != m then return 5
+  if npower m 0 != 1 then return 6
+  if npower m 1 != m then return 7
+  if npower 2 63 != 9223372036854775808 then return 8
+  if uadd 18446744073709551615 1 != 0 then return 9
+  if umul 9223372036854775808 2 != 0 then return 10
+  if upower 2 64 != 0 then return 11
+  if false && (2 ^ 64 : Nat) > 1 then return 12
+  if true || (18446744073709551615 : Nat) + 1 > 1 then return 42
+  return 13
+' 42 42
+check_4tgt "zd09_nat_names" lean '
+def u_natmul (x : Nat) : Nat := x * 3
+def u_natadd (x : Nat) : Nat := x + 2
+def main : Int := if u_natmul 4 + u_natadd 3 == 17 then 11 else 22
+' 11 11
+check_4tgt "zd09_nat_main" lean '
+def main : Nat := 18446744073709551615
+' 255 -1
+check_4tgt "zd09_nat_main_in_range" lean '
+def main : Int :=
+  let n : Nat := 4294967338
+  n
+' 42 42
+check_trap_4tgt "zd09_nat_main_implicit" '
+def main : Int :=
+  let n : Nat := 9223372036854775808
+  n
+' 105
+check_trap_4tgt "zd09_nat_main_explicit" '
+def main : Int :=
+  let n : Nat := 9223372036854775808
+  (n : Int)
+' 105
+# These parameters prevent constant folding of the guard. Check both
+# branches and keep the overflow trap when evaluation really is required.
+check_4tgt "zd09_sc_nat_add" lean '
+def f (x : Nat) : Int := if x > 3 || x + 1 == 4 then 11 else 22
+def main : Int := if f 18446744073709551615 == 11 && f 3 == 11 && f 1 == 22 then 11 else 22
+' 11 11
+check_4tgt "zd09_sc_nat_mul" lean '
+def f (x : Nat) : Int := if x < 3 && x * 2 == 4 then 11 else 22
+def main : Int := if f 18446744073709551615 == 22 && f 2 == 11 && f 1 == 22 then 11 else 22
+' 11 11
+check_4tgt "zd09_sc_int_neg" lean '
+def f (x : Int) : Int := if x < 0 || -x == 0 then 11 else 22
+def main : Int := f (-9223372036854775808)
+' 11 11
+check_trap_4tgt "zd09_sc_take_nat_add" '
+def f (x : Nat) : Int := if x > 0 && x + 1 == 0 then 22 else 11
+def main : Int := f 18446744073709551615
+'
+check_trap_4tgt "zd09_sc_take_nat_mul" '
+def f (x : Nat) : Int := if x > 0 && x * 2 == 0 then 22 else 11
+def main : Int := f 18446744073709551615
+'
+check_trap_4tgt "zd09_sc_take_int_neg" '
+def f (x : Int) : Int := if x > 0 || -x == 0 then 11 else 22
+def main : Int := f (-9223372036854775808)
+'
+check_trap_4tgt "zd09_nat_add" '
+def main : Int :=
+  let n : Nat := 18446744073709551615 + 1
+  if n > 1 then 42 else 1
+'
+check_trap_4tgt "zd09_nat_mul" '
+def product (x y : Nat) : Nat := x * y
+def main : Int := if product 9223372036854775808 2 > 1 then 42 else 1
+'
+check_trap_4tgt "zd09_nat_pow_square" '
+def square (n : Nat) : Nat := n ^ 2
+def main : Int := if square 4294967296 > 1 then 42 else 1
+'
+check_trap_4tgt "zd09_nat_pow_product" '
+def main : Int := if (3 ^ 41 : Nat) > 1 then 42 else 1
+'
+check_trap_4tgt "zd09_nat_pow_mixed" '
+def main : Int := if (2 : Nat) ^ 64 > (1 : Int) then 42 else 1
+'
+check_trap_4tgt "zd09_nat_ret_overflow" '
+def fromNat (n : Nat) : Int := n
+def main : Int := if fromNat 18446744073709551615 > 0 then 42 else 1
+' 105
+check_trap_4tgt "zd09_nat_let_overflow" '
+def main : Int :=
+  let n : Nat := 9223372036854775808
+  let z : Int := n
+  if z > 0 then 42 else 1
+' 105
+check_trap_4tgt "zd09_nat_arg_overflow" '
+def signOf (i : Int) : Int := if i > 0 then 42 else 1
+def main : Int :=
+  let n : Nat := 9223372036854775808
+  signOf n
+' 105
+check_trap_4tgt "zd09_nat_pow_arg_overflow" '
+def power (a : Int) (k : Nat) : Int := a ^ k
+def main : Int :=
+  let n : Nat := 18446744073709551615
+  if power n 1 > 1 then 42 else 1
+' 105
+check_trap_4tgt "zd09_nat_cast_overflow" '
+def main : Int :=
+  let n : Nat := 18446744073709551615
+  if (n : Int) > 0 then 42 else 1
+' 105
+check_reject "zd09_nat_neg_return" lean '
+def bad (n : Nat) : Nat := -n
+def main : Nat := bad 1
+' --emit-om2
+check_reject "zd09_nat_neg_let" lean '
+def main : Int :=
+  let n : Nat := 1
+  let x : Nat := -n
+  if x > 0 then 42 else 1
+' --emit-om2
+check_reject "zd09_nat_neg_arg" lean '
+def takeNat (n : Nat) : Nat := n
+def main : Nat :=
+  let n : Nat := 1
+  takeNat (-n)
+' --emit-om2
+check_reject "zd09_nat_neg_mut" lean '
+def bad (n : Nat) : Nat := Id.run do
+  let mut y : Nat := 4
+  y := -n
+  return y
+def main : Nat := bad 3
+' --emit-om2
+check_reject "zd09_nat_signed_result" lean '
+def bad (i : Int) : Nat := i
+def main : Nat := bad (-1)
+' --emit-om2
+check_reject "zd09_nat_power_fixed" lean '
+def invalid (n k : Nat) : Int32 := (n + 1) ^ k
+def main : Int := if invalid 2 2 == 9 then 42 else 1
+' --emit-om2
+check_reject "zd09_nat_negative_peer" lean '
+def main : Int := if (0 : Nat) > -1 then 42 else 1
+' --emit-om2
+timeout 30 "$OMC" --mode lean --emit-om2 < "$TMP/zd09_mixed_calls.lean" >"$TMP/mixed_calls.om" 2>"$TMP/se" \
+  || fail "mixed comparison lowering failed"
+grep -Fxq 'if le u_cmpni fetchNat 7 fetchInt neg long 1 long 0' "$TMP/mixed_calls.om" \
+  || fail "Nat vs Int comparison lost source order"
+grep -Fxq 'if lt u_cmpin fetchInt neg long 1 fetchNat 7 long 0' "$TMP/mixed_calls.om" \
+  || fail "Int vs Nat comparison lost source order"
+for operand in fetchNat fetchInt; do
+  [ "$(grep -ow "$operand" "$TMP/mixed_calls.om" | wc -l)" -eq 3 ] \
+    || fail "expected one definition and two calls for $operand"
+done
+pass "mixed comparison evaluates each operand once in source order"
 
 check_reject "zd12_mut_shadow_if" lean '
 def main : Int := Id.run do

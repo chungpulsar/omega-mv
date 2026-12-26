@@ -1,12 +1,14 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note gpu/amd/gfx942/hsaco_lib.om: Pure Seeded OM-2 AMD gfx942 HSA v5 Code-Object Writer Library.
+note gpu/amd/gfx942/hsaco_lib.om: Pure Seeded OM-2 AMD HSA v5 code-object writer.
 note Library unit for Unified Rung-6 omc (no om2 header, no fn main; hs_/HS_ prefix, u_* locals).
 note Pure in-memory 3-pass streaming writer using dynamic enlarge pools (no memfd, no seekable fd,
 note zero exit calls, tiny static BSS). Preserves 100% byte-for-byte HSACO v5 ELF output and
 note fail-closed rc=4 refusal vs standalone gpu/amd/gfx942/hsaco.om.
 
-const HS_FMT_WORDS ulong 199
+note Per format, keep id, word count, operand count, three base words,
+note three occupied-bit masks and up to 96 (word, shift, width) triples.
+const HS_FMT_WORDS ulong 297
 const HS_ARCH_GFX942 ulong 0
 const HS_ARCH_GFX90A ulong 1
 const HS_ARCH_GFX950 ulong 2
@@ -419,11 +421,11 @@ fn hs_format to ulong
 end
 
 fn hs_fieldidx u_k ulong to ulong
-  if ge u_k 64
+  if ge u_k 96
     hs_bad
     ret 0
   end
-  ret add 7 mul u_k 3
+  ret add 9 mul u_k 3
 end
 
 fn hs_bitmask u_w ulong to ulong
@@ -467,11 +469,11 @@ fn hs_setfield u_f ulong u_wd ulong u_shift ulong u_width ulong u_value ulong to
     ret
   end
   u_m = shl u_m u_shift
-  if ne and hs_fg u_f add 5 u_ix u_m 0
+  if ne and hs_fg u_f add 6 u_ix u_m 0
     hs_bad
     ret
   end
-  hs_fs u_f add 5 u_ix or hs_fg u_f add 5 u_ix u_m
+  hs_fs u_f add 6 u_ix or hs_fg u_f add 6 u_ix u_m
   hs_fs u_f add 3 u_ix or hs_fg u_f add 3 u_ix shl u_value u_shift
 end
 
@@ -731,6 +733,7 @@ fn hs_inst u_f ulong to void
   end
   u_w0 = hs_fg u_f 3
   u_w1 = hs_fg u_f 4
+  u_w2 = hs_fg u_f 5
   for u_k ulong hs_fg u_f 2
     u_ix = hs_fieldidx u_k
     if ne get hs_err 0 0
@@ -755,12 +758,19 @@ fn hs_inst u_f ulong to void
     if eq u_wd 0
       u_w0 = or u_w0 u_v
     else
-      u_w1 = or u_w1 u_v
+      if eq u_wd 1
+        u_w1 = or u_w1 u_v
+      else
+        u_w2 = or u_w2 u_v
+      end
     end
   end
   hs_emitword u_w0
-  if eq hs_fg u_f 1 2
+  if ge hs_fg u_f 1 2
     hs_emitword u_w1
+  end
+  if eq hs_fg u_f 1 3
+    hs_emitword u_w2
   end
 end
 
@@ -827,7 +837,16 @@ fn hs_kernel to void
     hs_bad
     ret
   end
-  if or gt get hs_cfg 6 102 gt get hs_cfg 7 256
+  u_smax = ulong 102
+  if eq get hs_arch 0 HS_ARCH_GFX1201
+    u_smax = ulong 106
+    note RDNA4 has no separate accumulator register file.
+    if or ne get hs_cfg 8 0 or gt get hs_cfg 4 65536 eq get hs_cfg 9 0
+      hs_bad
+      ret
+    end
+  end
+  if or gt get hs_cfg 6 u_smax gt get hs_cfg 7 256
     hs_bad
     ret
   end
@@ -938,7 +957,9 @@ fn hs_table to void
       if ne get hs_err 0 0
         ret
       end
-      if or lt u_n 1 gt u_n 2
+      note GFX12 GLOBAL instructions have three dwords. Keep the older
+      note table limit for other architectures, including CDNA3.
+      if or lt u_n 1 or gt u_n 3 and eq u_n 3 ne get hs_arch 0 HS_ARCH_GFX1201
         hs_bad
         ret
       end

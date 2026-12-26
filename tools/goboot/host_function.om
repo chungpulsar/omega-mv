@@ -1,0 +1,219 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Initialize the data image in the translator. Automatic aggregate
+note initialization uses the same typed writes at invocation time.
+fn cf_image to void
+vr_start get hr 29
+v = get hr 33
+for i ulong hn v bound 9223372036854775807
+n = ha v i
+pos = hxat n
+dst = hg n 4
+for j ulong hxbt n bound 9223372036854775807
+vr_w add dst j ulong hc add pos j
+end
+end
+end
+
+fn cf_init addr ulong v ulong to void
+p = hg v 2
+lim = add p hn v
+while lt p lim bound 9223372036854775807
+off = hg p 0
+ty = hg p 1
+n = hg p 2
+value1 = ce_eval n
+dest = cg_offset addr off
+if eq htkind ty HT_ARRAY
+size1 = htsize ty
+if lt htsize hxty n size1
+size1 = htsize hxty n
+end
+cg_copybytes dest value1 size1
+else
+cg_put dest ty cg_cv ty hxty n value1
+end
+p = add p 3
+end
+end
+
+fn cf_globals to void
+put hr 42 hvec
+put hr 35 0
+cf_image
+v = get hr 28
+for i ulong hn v bound 9223372036854775807
+obj = ha v i
+if and eq hg obj 2 0 ne hg obj 3 0
+e = hg obj 3
+if ne hg e 3 0
+cf_init cg_const hg obj 4 hg e 3
+end
+end
+end
+end
+
+fn cf_params obj ulong e ulong to void
+locals = hg e 4
+count = div hn hg hg obj 1 5 2
+put hr 39 48
+put hr 40 48
+for i ulong hn locals bound 9223372036854775807
+r = ha locals i
+ty = hg r 1
+pos = cg_alloc htsize ty
+hs r 3 pos
+if lt i count
+if hxisagg ty
+cb_wb_tx cg_copy
+cg_arg cg_addr pos
+cb_wb_tx cg_ldarg
+cg_u i
+cb_wb_num htsize ty
+cg_endline
+else
+cb_wb_tx cg_store
+cg_arg cg_addr pos
+cg_u htsize ty
+if eq ty HT_F32
+cb_wb_tx cg_fit
+cg_u HT_F32
+cg_u HT_F64
+end
+cb_wb_tx cg_ldarg
+cb_wb_num i
+cg_endline
+end
+end
+end
+put hr 41 get hr 39
+end
+
+fn cf_return n ulong to void
+ty = htbase hg get hr 35 1
+val = cg_const 0
+if ne n 0
+val = ce_eval n
+if and hxisagg ty ne hxty n HT_VOID
+cb_wb_tx cg_leavemem
+cg_arg val
+cb_wb_num htsize ty
+cg_endline
+cg_close
+ret
+end
+val = cg_cv ty hxty n val
+end
+cb_wb_tx cg_leave
+cg_operand val
+cg_endline
+cg_close
+end
+
+fn cf_switch n ulong sw ulong to void
+v = ce_eval n
+cases = hg sw 0
+ty = hxpromote hxty n
+j = ulong 0
+while lt j hn cases bound 9223372036854775807
+expr1 = ha cases j
+lab = ha cases add j 1
+case1 = ce_eval expr1
+cmp = cg_cv ty hxty expr1 case1
+cb_wb_tx cg_ifz
+cg_arg v
+cg_operand cmp
+cg_endline
+cg_goto lab
+cb_wb_tx cg_end
+j = add j 2
+end
+cg_goto hg sw 1
+cg_close
+end
+
+fn cf_step p ulong to void
+op1 = hg p 0
+a = hg p 1
+b = hg p 2
+htset hg p 3
+put hr 39 get hr 41
+if eq op1 HL_LABEL
+cg_label a
+ret
+end
+if eq get hr 37 4294967295
+ret
+end
+if eq op1 HL_JUMP
+cg_goto a
+cg_close
+ret
+end
+if or eq op1 HL_FALSE eq op1 HL_TRUE
+v = ce_eval a
+cg_if v hxty a eq op1 HL_TRUE b
+ret
+end
+if eq op1 HL_SWITCH
+cf_switch a b
+ret
+end
+if eq op1 HL_EXPR
+v = ce_eval a
+ret
+end
+if eq op1 HL_RETURN
+cf_return a
+ret
+end
+if eq op1 HL_LOCAL
+dest = cc_lvalue a
+ty = hg a 1
+if or hxisagg ty eq htkind ty HT_ARRAY
+cb_wb_tx cg_zero
+cg_arg dest
+cb_wb_ch 48
+cg_sp
+cb_wb_num htsize ty
+cg_endline
+end
+cf_init dest b
+ret
+end
+hterror 192
+end
+
+fn cf_proc obj ulong to void
+e = hg obj 3
+if eq e 0
+ret
+end
+put hr 35 obj
+put hr 36 hvec
+put hr 37 0
+put hr 38 add hg e 5 1
+cb_wb_clr
+cf_params obj e
+code = hg e 3
+p = hg code 2
+lim = add p hn code
+while lt p lim bound 9223372036854775807
+cf_step p
+p = add p 4
+end
+cg_close
+hs obj 7 get hr 36
+hs obj 9 htalign get hr 40 16
+end
+
+fn cf_all to void
+cf_globals
+v = get hr 30
+for i ulong hn v bound 9223372036854775807
+obj = ha v i
+cf_proc obj
+end
+put hr 35 0
+cb_wb_clr
+end

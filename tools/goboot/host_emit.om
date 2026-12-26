@@ -1,0 +1,290 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Native OM-2 emission. Operands are immediate bits, frame addresses
+note or values in caller-preserved slots. A branch or call closes a block.
+note hr[35..43] hold the procedure, blocks, current block, next label,
+note frame cursor, high-water mark, fixed locals, pending work and mode.
+text cg_load "vr_read "
+text cg_store "vr_store "
+text cg_copy "moved = vr_memmove "
+text cg_zero "moved = vr_memset "
+text cg_fit "vn_cv "
+text cg_binary "vn_bin "
+text cg_truth "vn_cond "
+text cg_not "vn_true eq "
+text cg_r "zr p "
+text cg_w "zw p "
+text cg_p "add p "
+text cg_add "add "
+text cg_num "ulong "
+text cg_j "pc = ulong "
+text cg_go "\ncontinue\n"
+text cg_ifz "if eq "
+text cg_ifnz "if ne "
+text cg_enter "vr_enter "
+text cg_leave "ret vr_leave p "
+text cg_leavemem "ret vr_leave_mem p "
+text cg_ret "ret "
+text cg_ret0 "ret 0\n"
+text cg_end "end\n"
+text cg_ldarg "vr_arg p "
+text cg_nl "\n"
+text cg_argptr "zr p 32"
+text cg_none "0"
+text cg_signedneg "sub ulong 0 "
+text cg_error "goboot-host: nonconstant initializer\n"
+
+fn cg_sp to void
+cb_wb_ch 32
+end
+
+fn cg_u x ulong to void
+cb_wb_num x
+cg_sp
+end
+
+fn cg_endline to void
+cb_wb_ch 10
+end
+
+fn cg_pair k ulong v ulong to ulong
+p = hnew 2
+hs p 0 k
+hs p 1 v
+ret p
+end
+
+fn cg_const v ulong to ulong
+ret cg_pair 0 v
+end
+
+fn cg_addr v ulong to ulong
+ret cg_pair 1 v
+end
+
+fn cg_slot v ulong to ulong
+ret cg_pair 2 v
+end
+
+fn cg_immediate x ulong to bool
+ret eq hg x 0 0
+end
+
+fn cg_bits x ulong to ulong
+if not cg_immediate x
+hfail 184
+end
+ret hg x 1
+end
+
+fn cg_operand x ulong to void
+kind = hg x 0
+val = hg x 1
+if eq kind 0
+if gt val 9223372036854775807
+cb_wb_tx cg_signedneg
+cb_wb_num sub 0 val
+ret
+end
+cb_wb_tx cg_num
+end
+if eq kind 1
+cb_wb_tx cg_p
+end
+if eq kind 2
+cb_wb_tx cg_r
+end
+cb_wb_num val
+end
+
+fn cg_arg n ulong to void
+cg_operand n
+cg_sp
+end
+
+fn cg_kind ty ulong to ulong
+k = htkind ty
+if ge k HT_PTR
+ret HT_U64
+end
+ret k
+end
+
+fn cg_alloc size1 ulong to ulong
+p = htalign get hr 39 8
+q = add p size1
+if gt q get hr 40
+put hr 40 q
+end
+put hr 39 q
+ret p
+end
+
+fn cg_temp to ulong
+if eq get hr 35 0
+cb_err cg_error
+hterror 185
+end
+ret cg_slot cg_alloc 8
+end
+
+fn cg_begin n ulong to void
+cb_wb_tx cg_w
+cg_u hg n 1
+end
+
+fn cg_set dst ulong val ulong to void
+cg_begin dst
+cg_operand val
+cg_endline
+end
+
+fn cg_cv target1 ulong src ulong v ulong to ulong
+a = cg_kind target1
+b = cg_kind src
+if eq a b
+ret v
+end
+if or eq a HT_VOID and ge a HT_I64 and le a HT_U64 not vn_float b
+ret v
+end
+if cg_immediate v
+ret cg_const vn_cv a b cg_bits v
+end
+out1 = cg_temp
+cg_begin out1
+cb_wb_tx cg_fit
+cg_u a
+cg_u b
+cg_operand v
+cg_endline
+ret out1
+end
+
+fn cg_op ty ulong op1 ulong a ulong b ulong to ulong
+kind = cg_kind ty
+if and cg_immediate a cg_immediate b
+ret cg_const vn_bin kind op1 cg_bits a cg_bits b
+end
+out1 = cg_temp
+cg_begin out1
+cb_wb_tx cg_binary
+cg_u kind
+cg_u op1
+cg_arg a
+cg_operand b
+cg_endline
+ret out1
+end
+
+fn cg_offset addr ulong off ulong to ulong
+if eq off 0
+ret addr
+end
+if lt hg addr 0 2
+ret cg_pair hg addr 0 add hg addr 1 off
+end
+ret cg_op HT_U64 43 addr cg_const off
+end
+
+fn cg_get addr ulong ty ulong to ulong
+if or hxisagg ty ge htkind ty HT_ARRAY
+ret addr
+end
+n = cg_temp
+cg_begin n
+cb_wb_tx cg_load
+cg_arg addr
+cg_u htsize ty
+cb_wb_num htruth hxissigned ty
+cg_endline
+ret n
+end
+
+fn cg_copybytes addr ulong src ulong size1 ulong to void
+if eq get hr 35 0
+r = vr_memmove cg_bits addr cg_bits src size1
+ret
+end
+cb_wb_tx cg_copy
+cg_arg addr
+cg_arg src
+cb_wb_num size1
+cg_endline
+end
+
+fn cg_put addr ulong ty ulong x ulong to void
+if or hxisagg ty eq htkind ty HT_ARRAY
+cg_copybytes addr x htsize ty
+ret
+end
+if eq get hr 35 0
+vr_store cg_bits addr htsize ty cg_bits x
+ret
+end
+cb_wb_tx cg_store
+cg_arg addr
+cg_u htsize ty
+cg_operand x
+cg_endline
+end
+
+fn cg_blockid to ulong
+i = get hr 38
+put hr 38 add i 1
+ret i
+end
+
+fn cg_close to void
+v = get hr 36
+i = get hr 37
+if eq i 4294967295
+ret
+end
+while le hn v mul i 2 bound 9223372036854775807
+hpush v 0
+hpush v 0
+end
+k = mul i 2
+if ne ha v k 0
+hfail 186
+end
+n = get cb_n 1
+p = hbytes n
+for j ulong n bound 9223372036854775807
+put hb add p j get cb_wb j
+end
+hat v k p
+hat v add k 1 n
+put hr 37 4294967295
+cb_wb_clr
+end
+
+fn cg_goto lab ulong to void
+cb_wb_tx cg_j
+cb_wb_num lab
+cb_wb_tx cg_go
+end
+
+fn cg_label lab ulong to void
+if ne get hr 37 4294967295
+cg_goto lab
+cg_close
+end
+put hr 37 lab
+end
+
+fn cg_if v ulong ty ulong yes bool lab ulong to void
+if yes
+cb_wb_tx cg_ifnz
+else
+cb_wb_tx cg_ifz
+end
+cb_wb_tx cg_truth
+cg_u cg_kind ty
+cg_arg v
+cb_wb_ch 48
+cg_endline
+cg_goto lab
+cb_wb_tx cg_end
+end

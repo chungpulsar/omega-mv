@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omegese: a program language built for the AI writer
 
@@ -749,9 +749,10 @@ is error 7.
   FPCR, including subnormals, infinities, signed zero, quieting signaling NaNs and invalid operations
   such as zero times infinity. NaN payload selection is Arm's rule, not a host-library rule.
   In particular `(1+2^-52)*(1-2^-52)-1` is `-2^-104` for f64 rather than the zero from separately
-  rounded multiply and add. x86linux and x86efi refuse a well-typed `fma` with error 9: their SSE2
-  baseline does not provide a fused instruction, and no unfused fallback is permitted. The operands
-  are typed first, so errors 7 and 11 have the same line and code on every target. IR mode refuses
+  rounded multiply and add. The unified compiler uses a software implementation on `x86linux`
+  that preserves one rounding even without FMA3. The standalone core for `x86linux` and both
+  compilers for `x86efi` refuse a well-typed `fma` with error 9. The operands are typed first,
+  so errors 7 and 11 have the same line and code on every target. IR mode refuses
   float words with error 3. (gate8 fma, neg_fma_* on AArch64, x86linux and x86efi; gate-fma
   wrong-opcode, unfused and rounding mutants)
 - Conversions `<type> value` handle int<->float, f32<->f64 and float->int. Int to float is SCVTF/UCVTF

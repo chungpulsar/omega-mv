@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/omc/uni/uni_cli.om: Pure OM-2 CLI flag & subcommand parser for Unified Rung-6 omc.
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed uc_ / UC_).
@@ -26,6 +26,7 @@ const UC_TGT_WGSL ulong 14
 const UC_TGT_GFX942 ulong 15
 const UC_TGT_TILE_A64 ulong 16
 const UC_TGT_SM103 ulong 17
+const UC_TGT_GFX1201 ulong 18
 const UC_CAP_RAW_IR ulong 100
 const UC_CAP_SEM_ID ulong 101
 
@@ -177,6 +178,8 @@ text uc_t_spv "spv"
 text uc_t_wgsl "wgsl"
 text uc_t_gfx942 "gfx942"
 text uc_t_amd_gfx942 "amd-gfx942"
+text uc_t_gfx1201 "gfx1201"
+text uc_t_amd_gfx1201 "amd-gfx1201"
 text uc_t_tile_a64 "tile-a64"
 text uc_t_sm103 "sm103"
 
@@ -208,9 +211,9 @@ text uc_c_seal "seal"
 text uc_c_verify "verify"
 
 text uc_e_arg "omc: unknown flag or argument\n"
-text uc_e_tgt "omc: invalid or missing --target value (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|tile-a64)\n"
+text uc_e_tgt "omc: invalid or missing --target value (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
 text uc_e_tgt_pfx "omc: unsupported --target '"
-text uc_e_tgt_sfx "' (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|tile-a64)\n"
+text uc_e_tgt_sfx "' (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
 text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|custom)\n"
 text uc_e_mode_pfx "omc: unsupported --mode '"
 text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|custom)\n"
@@ -323,6 +326,9 @@ fn uc_parse_target u_l ulong to ulong
   if or uc_eq u_l uc_t_gfx942 uc_eq u_l uc_t_amd_gfx942
     ret UC_TGT_GFX942
   end
+  if or uc_eq u_l uc_t_gfx1201 uc_eq u_l uc_t_amd_gfx1201
+    ret UC_TGT_GFX1201
+  end
   if uc_eq u_l uc_t_tile_a64
     ret UC_TGT_TILE_A64
   end
@@ -339,8 +345,12 @@ fn uc_is_m4_target u_tid ulong to bool
   ret false
 end
 
+fn uc_is_amd_hsa u_tid ulong to bool
+  ret or eq u_tid UC_TGT_GFX942 eq u_tid UC_TGT_GFX1201
+end
+
 fn uc_is_m5_target u_tid ulong to bool
-  if and ge u_tid UC_TGT_SM121 le u_tid UC_TGT_SM103
+  if and ge u_tid UC_TGT_SM121 le u_tid UC_TGT_GFX1201
     ret true
   end
   ret false

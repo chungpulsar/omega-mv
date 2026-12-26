@@ -1,0 +1,326 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Build from rv64_archive_data.om, common.om after its om2 header, then this file.
+note Give the existing RV64 ladder a private tree with hash-checked references.
+note No historical table is regenerated. No RV64 binaries ship in the archive.
+
+fn ra_fail what view uchar * to void
+  cb_err ra_bad
+  cb_err what
+  cb_err cb_nl
+  exit 1
+end
+
+fn ra_arg i ulong to void
+  if not cb_pa_arg i
+    ra_fail ra_usage
+  end
+  n = get cb_n 3
+  if or eq n 0 gt n 880
+    ra_fail ra_path_limit
+  end
+end
+
+fn ra_path rel view uchar * to void
+  ra_arg 1
+  cb_pa_ch 47
+  cb_pa_tx rel
+end
+
+fn ra_dir rel view uchar * to void
+  ra_path rel
+  if ne makedir cb_pa 0 get cb_n 3 448 0
+    ra_fail rel
+  end
+end
+
+fn ra_pin rel view uchar * digest view uchar * to void
+  ra_path rel
+  if not cb_sha_file_pa
+    ra_fail rel
+  end
+  if ne len digest 64
+    ra_fail rel
+  end
+  for i ulong 64
+    if ne get cb_shex i get digest i
+      ra_fail rel
+    end
+  end
+end
+
+fn ra_copy rel view uchar * to void
+  ra_path rel
+  cb_pb_from_pa
+  cb_pa_set rel
+  if not cb_copy_pa_to_pb 384
+    ra_fail rel
+  end
+end
+
+fn ra_stage rel view uchar * digest view uchar * to void
+  ra_copy rel
+  ra_pin rel digest
+end
+
+note Reject packaged references even though the ladder reads our private copies.
+fn ra_absent rel view uchar * to void
+  fd = fopen rel 0 len rel 526336 0
+  if eq fd -2
+    ret
+  end
+  if lt fd 0
+    ra_fail rel
+  end
+  z = fclose int fd
+  cb_err ra_bad
+  cb_err ra_binary
+  cb_err rel
+  cb_err cb_nl
+  exit 1
+end
+
+note Reject missing, malformed and duplicate records, including a second match.
+fn ra_field key view uchar * value view uchar * size ulong to void
+  if or gt size 64 gt size len value
+    ra_fail key
+  end
+  n = get cb_n 0
+  p = ulong 0
+  found = false
+  while lt p n bound 4096
+    e = p
+    while lt e n bound 4096
+      if eq get cb_rb e 10
+        break
+      end
+      e = add e 1
+    end
+    v = add p len key
+    if lt v e
+      sep = get cb_rb v
+      if and cb_rb_match_at p key eq sep 9
+        v = add v 1
+        if or found ne sub e v size
+          ra_fail key
+        end
+        for i ulong size bound 64
+          if ne get cb_rb add v i get value i
+            ra_fail key
+          end
+        end
+        found = true
+      end
+    end
+    p = add e 1
+  end
+  if not found
+    ra_fail key
+  end
+end
+
+fn ra_host to void
+  cb_pa_set ra_manifest
+  if gt cb_file_size_pa 4096
+    ra_fail ra_manifest
+  end
+  if not cb_read_pa
+    ra_fail ra_manifest
+  end
+  if gt get cb_n 0 4096
+    ra_fail ra_manifest
+  end
+  ra_field ra_arch ra_layout len ra_layout
+  ra_arg 3
+  arm = cb_pa_eq ra_arm
+  if not or arm cb_pa_eq ra_x64
+    ra_fail ra_usage
+  end
+  if not cb_sha_file_pa
+    if arm
+      ra_fail ra_arm
+    end
+    ra_fail ra_x64
+  end
+  note The same streamed read produced the byte count and the digest.
+  cb_wb_clr
+  cb_wb_num get cb_n 10
+  digits = get cb_n 1
+  for i ulong digits bound 20
+    put ra_size i get cb_wb i
+  end
+  if arm
+    ra_field ra_arm_key cb_shex 64
+    ra_field ra_arm_size ra_size digits
+  else
+    ra_field ra_x64_key cb_shex 64
+    ra_field ra_x64_size ra_size digits
+  end
+end
+
+fn ra_run what view uchar * to void
+  if ne cb_spawn_fds -1 -1 -1 false 0
+    ra_fail what
+  end
+end
+
+fn ra_load src view uchar * dst view uchar * digest view uchar * to void
+  cb_av_clr
+  cb_av_push_tx ra_sh
+  ra_path ra_loader
+  cb_av_push_pa
+  ra_path src
+  cb_av_push_pa
+  ra_path dst
+  cb_av_push_pa
+  ra_run dst
+  ra_pin dst digest
+end
+
+fn ra_build tool view uchar * src view uchar * dst view uchar * to void
+  cb_av_clr
+  ra_arg 2
+  cb_av_push_pa
+  ra_path tool
+  if ne chmod cb_pa 0 get cb_n 3 448 0
+    ra_fail tool
+  end
+  cb_av_push_pa
+  ra_path src
+  fi = fopen cb_pa 0 get cb_n 3 524288 0
+  if lt fi 0
+    ra_fail src
+  end
+  ra_path dst
+  fo = fopen cb_pa 0 get cb_n 3 524481 384
+  if lt fo 0
+    ra_fail dst
+  end
+  if ne cb_spawn_fds int fi int fo -1 false 0
+    ra_fail ra_qfailed
+  end
+end
+
+fn ra_compile src view uchar * dst view uchar * embedded bool to void
+  cb_av_clr
+  ra_arg 3
+  cb_av_push_pa
+  fi = long -1
+  if embedded
+    cb_av_push_tx ra_app
+    cb_av_push_tx ra_appsim
+  else
+    ra_path src
+    fi = fopen cb_pa 0 get cb_n 3 524288 0
+    if lt fi 0
+      ra_fail src
+    end
+  end
+  cb_av_push_tx ra_argout
+  ra_path dst
+  cb_av_push_pa
+  if ne cb_spawn_fds int fi -1 -1 false 0
+    ra_fail dst
+  end
+end
+
+fn ra_replay to void
+  ra_compile ra_sim ra_sim1 false
+  ra_compile ra_sim ra_sim2 true
+  ra_path ra_sim1
+  if le cb_file_size_pa 0
+    ra_fail ra_sim1
+  end
+  cb_pb_from_pa
+  ra_path ra_sim2
+  if not cb_cmp_pa_pb
+    ra_fail ra_sim
+  end
+  ra_compile ra_gate ra_exe false
+  cb_av_clr
+  ra_path ra_exe
+  if ne chmod cb_pa 0 get cb_n 3 448 0
+    ra_fail ra_exe
+  end
+  cb_av_push_pa
+  ra_arg 1
+  cb_av_push_pa
+  ra_path ra_replay_dir
+  cb_av_push_pa
+  ra_arg 3
+  cb_av_push_pa
+  ra_arg 2
+  cb_av_push_pa
+  ra_path ra_log
+  fo = fopen cb_pa 0 get cb_n 3 524481 384
+  if lt fo 0
+    ra_fail ra_log
+  end
+  if ne cb_spawn_fds -1 int fo -1 false 0
+    ra_fail ra_gate
+  end
+  ra_path ra_log
+  if not cb_read_pa
+    ra_fail ra_log
+  end
+  n = get cb_n 0
+  if lt n len ra_ok
+    ra_fail ra_log
+  end
+  if not cb_rb_match_at sub n len ra_ok ra_ok
+    ra_fail ra_log
+  end
+end
+
+fn main to int
+  if ne argcnt 4
+    cb_err ra_usage
+    ret 2
+  end
+  ra_arg 2
+  if ne get cb_pa 0 47
+    ra_fail ra_tool
+  end
+  ra_host
+  ra_absent ra_sbin
+  ra_absent ra_hbin
+  ra_absent ra_abin
+  ra_absent ra_xbin
+  ra_arg 1
+  if ne makedir cb_pa 0 get cb_n 3 448 0
+    ra_fail ra_new
+  end
+  ra_dir ra_seed
+  ra_dir ra_sub
+  ra_dir ra_m2
+  ra_dir ra_rv
+  ra_dir ra_r0
+  ra_dir ra_r1
+  ra_dir ra_r2
+  ra_stage ra_loader ra_loader_sha
+  ra_stage ra_gate ra_gate_sha
+  ra_copy ra_sim
+  ra_stage ra_arm0 ra_arm0_sha
+  ra_stage ra_arm1 ra_arm1_sha
+  ra_stage ra_arm2 ra_arm2_sha
+  ra_stage ra_armh ra_armh_sha
+  ra_stage ra_arma ra_arma_sha
+  ra_stage ra_xhex ra_xhex_sha
+  ra_stage ra_shex ra_shex_sha
+  ra_stage ra_hhex ra_hhex_sha
+  ra_stage ra_hsym ra_hsym_sha
+  ra_stage ra_ahex ra_ahex_sha
+  ra_stage ra_table ra_table_sha
+  ra_stage ra_asym ra_asym_sha
+  ra_stage ra_ssym ra_ssym_sha
+  ra_load ra_xhex ra_xbin ra_x_sha
+  ra_load ra_shex ra_sbin ra_s_sha
+  ra_build ra_sbin ra_hhex ra_hbin
+  ra_pin ra_hbin ra_h_sha
+  ra_build ra_hbin ra_ahex ra_abin
+  ra_pin ra_abin ra_a_sha
+  ra_replay
+  cb_out ra_pass
+  cb_out ra_limits
+  ret 0
+end

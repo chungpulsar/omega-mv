@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Diagnostic source generator. Compose after the core of seed/trace/sha256.om; compile in OM-2.
 note Usage: diaggen OMC_SOURCE ERROR_REG SHA_SOURCE RUNTIME_SOURCE [sites]
@@ -25,6 +25,20 @@ text presites "text d2sites \""
 text tail "\"\n"
 text header "\nnote D2-GENERATED-BEGIN\n"
 text footer "\nnote D2-GENERATED-END\n"
+text dgstore "put"
+text dgname "d2site"
+text dgput "put d2site 0 "
+text dgfail "fail"
+text dgnfail "nfail"
+text dgunk "unkfail"
+text dgnfn "fn nfail "
+text dgufn "fn unkfail "
+text dgforward "fail code"
+text dgbad "diaggen: missing, repeated or mismatched diagnostic site at line "
+global dgids ulong *
+global marks ulong 2
+text sizetag "seeded-"
+text sizedesc "\tGenerated from seeded source and executable\t"
 
 fn load arg ulong to void
 p = argread arg path 0 len path
@@ -206,13 +220,145 @@ i = add i ulong nr
 end
 end
 
-global marks ulong 2
+note Validate the source while scanning it, before emitting any replacement bytes.
+note A site consists of three adjacent lines: note, assignment and refusal.
+note The two forwarding helpers keep the site set by their callers.
+
+fn site_error row ulong to void
+ot dgbad
+decimal row
+ob 10
+sent = write 2 obuf 0 get on 0
+exit 68
+end
+
+fn site_id a ulong b ulong row ulong to ulong
+if ge a b
+site_error row
+end
+if eq get buf a 48
+site_error row
+end
+v = ulong 0
+for di ulong sub b a bound 9223372036854775807
+c = get buf add a di
+if or lt c 48 gt c 57
+site_error row
+end
+d = sub ulong c 48
+if gt v div sub 18446744073709551615 d 10
+site_error row
+end
+v = add mul v 10 d
+end
+ret v
+end
+
+fn new_site a ulong b ulong row ulong to ulong
+p = add a len sitehead
+q = p
+while lt q b bound 9223372036854775807
+if eq get buf q 124
+break
+end
+q = add q 1
+end
+if ge add q 1 b
+site_error row
+end
+id = site_id p q row
+note Site numbers can be sparse. Grow by the number of sites, never by the largest ID.
+n = len dgids
+for di ulong n bound 9223372036854775807
+if eq get dgids di id
+site_error row
+end
+end
+z = enlarge dgids add n 1
+if ne z 0
+exit 63
+end
+put dgids n id
+ret id
+end
+
+fn site_indent a ulong b ulong to ulong
+p = a
+while lt p b bound 9223372036854775807
+c = get buf p
+if and ne c 32 and ne c 9 ne c 13
+break
+end
+p = add p 1
+end
+ret p
+end
+
+
+fn site_word p ulong j ulong name view uchar * to bool
+if not match p name
+ret false
+end
+q = add p len name
+if ge q j
+ret eq q j
+end
+c = get buf q
+ret or eq c 32 or eq c 9 eq c 13
+end
+
+fn site_assignment p ulong j ulong to bool
+if not site_word p j dgstore
+ret false
+end
+q = site_indent add p len dgstore j
+ret site_word q j dgname
+end
+
 fn scan to void
 i = ulong 0
 nb = ulong 0
 ends = ulong 0
+row = ulong 0
+id = ulong 0
+expect = false
+forward = false
 while lt i get bn 0 bound 9223372036854775807
 j = nl i
+row = add row 1
+p = site_indent i j
+if match p fnhead
+forward = or match p dgnfn match p dgufn
+end
+if ne id 0
+if not match i dgput
+site_error row
+end
+if ne site_id add i len dgput j row id
+site_error row
+end
+id = 0
+expect = true
+else
+if or site_word p j dgfail or site_word p j dgnfail site_word p j dgunk
+if not expect
+if not and forward and eq j add p len dgforward match p dgforward
+site_error row
+end
+end
+expect = false
+else
+if or expect site_assignment p j
+site_error row
+end
+if match p sitehead
+if ne p i
+site_error row
+end
+id = new_site i j row
+end
+end
+end
 if match i beginmark
 put marks 0 i
 nb = add nb 1
@@ -222,6 +368,9 @@ put marks 1 add j 1
 ends = add ends 1
 end
 i = add j 1
+end
+if or expect or ne id 0 eq len dgids 0
+site_error add row 1
 end
 if or or ne nb 1 ne ends 1 le get marks 1 get marks 0
 exit 66
@@ -328,8 +477,6 @@ end
 end
 end
 end
-text sizetag "seeded-"
-text sizedesc "\tGenerated from seeded source and executable\t"
 
 fn decimal n ulong to void
 if ge n 10

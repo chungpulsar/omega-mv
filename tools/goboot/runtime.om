@@ -1,0 +1,722 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Token-mode host interface for the translated Go 1.4 lexer.
+note Usage: read one Go file on stdin, write TOKEN number line per token.
+note With --detail append kind and hex payload; names, text, literal spellings
+note and decoded strings retain their exact bytes. No type checking or parser.
+global lr_mem long *
+global lr_top ulong 3
+global lr_src uchar *
+global lr_io ulong 6
+global lr_dest uchar 65536
+global lr_num_buf uchar 32
+global lr_arg uchar 16
+global lr_mpi ulong 16
+text lr_hex "0123456789abcdef"
+text lr_tok "TOKEN "
+text lr_opt "--detail"
+text lr_bad "usage: scanner [--detail] < file.go\n"
+text lr_err "lexer at physical line "
+text lr_sep ": "
+text lr_newline "\n"
+
+fn lr_flush to void
+p = ulong 0
+n = get lr_io 2
+while lt p n bound 65536
+wr = write 1 lr_dest p sub n p
+if le wr 0
+exit 74
+end
+p = add p ulong wr
+end
+put lr_io 2 0
+end
+
+fn lr_chr c uchar to void
+p = get lr_io 2
+put lr_dest p c
+p = add p 1
+put lr_io 2 p
+if eq p 65536
+lr_flush
+end
+end
+
+fn lr_txt s view uchar * to void
+for j ulong len s bound 65536
+lr_chr get s j
+end
+end
+
+fn lr_errtxt s view uchar * to void
+wr = write 2 s 0 len s
+end
+
+fn lr_num fd int vv long to void
+x = ulong vv
+j = ulong 32
+for i ulong 21
+j = sub j 1
+put lr_num_buf j uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+if eq fd 2
+wr = write 2 lr_num_buf j sub 32 j
+ret
+end
+while lt j 32 bound 32
+lr_chr get lr_num_buf j
+j = add j 1
+end
+end
+
+fn lr_capacity need ulong to void
+if le need len lr_mem
+ret
+end
+if gt need 1152921504606846975
+exit 70
+end
+hi = add mul len lr_mem 2 4096
+if gt hi 1152921504606846975
+hi = need
+end
+if lt hi need
+hi = need
+end
+rc = enlarge lr_mem hi
+if ne rc 0
+exit 70
+end
+end
+
+fn lx_bound startp long to void
+lr_capacity ulong startp
+put lr_top 0 ulong startp
+put lr_top 1 ulong startp
+end
+
+fn lc_true yes bool to long
+if yes
+ret 1
+end
+ret 0
+end
+
+fn lc_get addr long to long
+if le addr 0
+exit 71
+end
+ret get lr_mem ulong addr
+end
+
+fn lc_set addr long vv long to void
+if le addr 0
+exit 71
+end
+put lr_mem ulong addr vv
+end
+
+fn lc_post addr long diff long to long
+x = lc_get addr
+lc_set addr add x diff
+ret x
+end
+
+note Temporary literal storage is reclaimed after each reported token.
+note Only the active bracket stack lives across calls to yylex.
+fn lx_mal nn long to long
+if le nn 0
+exit 71
+end
+p = get lr_top 1
+q = add p ulong nn
+lr_capacity q
+for j ulong ulong nn bound 9223372036854775807
+put lr_mem add p j 0
+end
+put lr_top 1 q
+ret long p
+end
+
+fn lx_remal old long nn long extra long to long
+if eq add old nn long get lr_top 1
+more = lx_mal extra
+ret old
+end
+p = lx_mal add nn extra
+for j ulong ulong nn bound 9223372036854775807
+lc_set add p long j lc_get add old long j
+end
+ret p
+end
+
+fn lx_malloc nn long to long
+put lr_top 1 get lr_top 0
+p = lx_mal nn
+put lr_top 0 get lr_top 1
+ret p
+end
+
+fn lx_free addr long to long
+if ne add ulong addr 2 get lr_top 0
+exit 71
+end
+put lr_top 0 ulong addr
+put lr_top 1 ulong addr
+ret 0
+end
+
+fn lr_input to void
+p = ulong 0
+while true bound 9223372036854775807
+if gt p 9223372036854710271
+exit 70
+end
+if lt len lr_src add p 65536
+z = enlarge lr_src add mul p 2 65536
+if ne z 0
+exit 70
+end
+end
+nr = read 0 lr_src p 65536
+if lt nr 0
+exit 74
+end
+if eq nr 0
+break
+end
+p = add p ulong nr
+end
+put lr_io 0 p
+if ge p 3
+if and eq get lr_src 0 239 and eq get lr_src 1 187 eq get lr_src 2 191
+put lr_io 1 3
+end
+end
+end
+
+fn lx_BGETC stream long to long
+i = get lr_io 1
+if ge i get lr_io 0
+note The pinned getc probes two bytes after 0xef, then may push both
+note back. An EOF probe never consumed a byte. Cancel it before rewinding.
+put lr_io 5 add get lr_io 5 1
+ret -1
+end
+put lr_io 1 add i 1
+ret long get lr_src i
+end
+
+fn lx_Bungetc stream long to long
+missed = get lr_io 5
+if gt missed 0
+put lr_io 5 sub missed 1
+ret 0
+end
+p = get lr_io 1
+if gt p 0
+put lr_io 1 sub p 1
+end
+ret 0
+end
+
+fn lx_isdigit c long to long
+ret lc_true and ge c 48 le c 57
+end
+
+fn lx_isalpha c long to long
+lo = or c 32
+ret lc_true and ge lo 97 le lo 122
+end
+
+fn lx_isalnum c long to long
+ret or lx_isdigit c lx_isalpha c
+end
+
+fn lx_lookup aa long to long
+lc_set 50 lx_ident aa
+ret 50
+end
+
+fn lx_linehist path long line1 long n long to long
+note The token protocol uses physical source lines. Keep directive offsets
+note available without rewriting the scanner's own lexlineno counter.
+lc_set 54 line1
+lc_set 55 lc_get 26
+ret 0
+end
+
+fn lr_byte c long to void
+put lr_num_buf 0 uchar c
+wr = write 2 lr_num_buf 0 1
+end
+
+fn lr_errhex vv long width ulong to void
+v = ulong vv
+j = ulong 32
+for k ulong 16
+j = sub j 1
+put lr_num_buf j get lr_hex and v 15
+v = shr v 4
+if and eq v 0 ge sub 32 j width
+break
+end
+end
+wr = write 2 lr_num_buf j sub 32 j
+end
+
+fn lr_errrune vv long to void
+c = vv
+if or or gt c 1114111 lt c 0 and ge c 55296 le c 57343
+c = 65533
+end
+if lt c 128
+lr_byte c
+ret
+end
+if lt c 2048
+lr_byte add 192 div c 64
+else
+if lt c 65536
+lr_byte add 224 div c 4096
+else
+lr_byte add 240 div c 262144
+lr_byte add 128 and div c 4096 63
+end
+lr_byte add 128 and div c 64 63
+end
+lr_byte add 128 and c 63
+end
+
+fn lr_format p0 long vv long to long
+p = p0
+c = lc_get p
+if eq c 115
+s = vv
+while ne lc_get s 0 bound 1024
+lr_byte lc_get s
+s = add s 1
+end
+ret add p 1
+end
+if eq c 99
+lr_errrune vv
+ret add p 1
+end
+if eq c 100
+lr_num 2 vv
+ret add p 1
+end
+width = ulong 1
+if eq c 117
+p = add p 1
+end
+if eq c 48
+p = add p 2
+width = 4
+end
+if eq c 35
+p = add p 3
+lr_byte 48
+lr_byte 120
+end
+if ne lc_get p 120
+exit 71
+end
+lr_errhex vv width
+ret add p 1
+end
+
+fn lr_error line1 long msg long first long second long to long
+put lr_io 3 add get lr_io 3 1
+lr_errtxt lr_err
+n = line1
+if lt n 1
+n = 1
+end
+lr_num 2 n
+lr_errtxt lr_sep
+p = msg
+vv = first
+while ne lc_get p 0 bound 65536
+c = lc_get p
+p = add p 1
+if eq c 37
+p = lr_format p vv
+vv = second
+else
+lr_byte c
+end
+end
+lr_errtxt lr_newline
+if ge get lr_io 3 10
+lr_flush
+exit 1
+end
+ret 0
+end
+
+fn lx_yyerror msg long first long second long to long
+ret lr_error lc_get 25 msg first second
+end
+
+fn lx_yyerrorl line1 long msg long to long
+ret lr_error line1 msg 0 0
+end
+
+fn lx_flusherrors to long
+note The diagnostic sink writes synchronously.
+ret 0
+end
+
+fn lx_errorexit to long
+lr_flush
+exit 1
+end
+
+note Match the older lib9 scanner's buffering rule. It collects all bytes
+note implied by the lead byte before validating continuation and range.
+fn lx_fullrune pos long nn long to long
+if le nn 0
+ret 0
+end
+c = lc_get pos
+if lt c 128
+ret 1
+end
+if lt c 224
+ret lc_true ge nn 2
+end
+if lt c 240
+ret lc_true ge nn 3
+end
+ret lc_true ge nn 4
+end
+
+fn lx_runelen rr long to long
+if lt rr 128
+ret 1
+end
+if lt rr 2048
+ret 2
+end
+if le rr 65535
+ret 3
+end
+if gt rr 1114111
+ret 3
+end
+ret 4
+end
+
+fn lr_scalar rr long to bool
+if or lt rr 0 gt rr 1114111
+ret false
+end
+ret or lt rr 55296 ge rr 57344
+end
+
+fn lx_chartorune dst long pos long to long
+c = lc_get pos
+lc_set dst 65533
+if lt c 128
+lc_set dst c
+ret 1
+end
+if or lt c 194 gt c 244
+ret 1
+end
+n = long 2
+rr = and c 31
+if ge c 224
+n = 3
+rr = and c 15
+end
+if ge c 240
+n = 4
+rr = and c 7
+end
+i = long 1
+while lt i n bound 4
+b = lc_get add pos i
+if ne and b 192 128
+ret 1
+end
+rr = add mul rr 64 and b 63
+i = add i 1
+end
+if or ne lx_runelen rr n not lr_scalar rr
+ret 1
+end
+lc_set dst rr
+ret n
+end
+
+fn lx_runetochar dst long src long to long
+rr = lc_get src
+if not lr_scalar rr
+rr = 65533
+end
+n = lx_runelen rr
+i = sub n 1
+while gt i 0 bound 4
+lc_set add dst i or 128 and rr 63
+rr = div rr 64
+i = sub i 1
+end
+if eq n 2
+rr = or rr 192
+end
+if eq n 3
+rr = or rr 224
+end
+if eq n 4
+rr = or rr 240
+end
+lc_set dst rr
+ret n
+end
+
+note C string helpers over lc_get and lc_set cells
+
+fn ls_strlen aa long to long
+pa = aa
+cc = lc_get pa
+while ne cc 0 bound 9223372036854775807
+pa = add pa 1
+cc = lc_get pa
+end
+ret sub pa aa
+end
+
+fn ls_copy dst long src long to void
+pd = dst
+ps = src
+cc = lc_get ps
+while ne cc 0 bound 9223372036854775807
+lc_set pd cc
+pd = add pd 1
+ps = add ps 1
+cc = lc_get ps
+end
+lc_set pd 0
+end
+
+fn lx_strcmp aa long bb long to long
+pa = aa
+pb = bb
+ca = lc_get pa
+cb = lc_get pb
+while ne ca 0 bound 9223372036854775807
+if ne ca cb
+ret sub ca cb
+end
+pa = add pa 1
+pb = add pb 1
+ca = lc_get pa
+cb = lc_get pb
+end
+ret sub ca cb
+end
+
+fn lx_strchr aa long vv long to long
+pa = aa
+mk = long 255
+tg = and vv mk
+cc = lc_get pa
+while ne cc 0 bound 9223372036854775807
+if eq cc tg
+ret pa
+end
+pa = add pa 1
+cc = lc_get pa
+end
+if eq tg 0
+ret pa
+end
+ret 0
+end
+
+fn lx_strcpy dst long src long to long
+ls_copy dst src
+ret dst
+end
+
+fn lx_strcat dst long src long to long
+sz = ls_strlen dst
+pd = add dst sz
+ls_copy pd src
+ret dst
+end
+
+fn lx_strdup src long to long
+sz = ls_strlen src
+nn = add sz 1
+pd = lx_mal nn
+if eq pd 0
+ret 0
+end
+ls_copy pd src
+ret pd
+end
+
+note Keep the spelling of each numeric token. The semantic pass owns floating
+note conversion. Check the capacity of Go 1.4's 16 unsigned 29-bit limbs.
+fn lr_integer aa long to bool
+for j ulong 16
+put lr_mpi j 0
+end
+p = aa
+rad = ulong 10
+if eq lc_get p 48
+rad = 8
+if eq or lc_get add p 1 32 120
+rad = 16
+p = add p 2
+end
+end
+while ne lc_get p 0 bound 500
+c = lc_get p
+carry = ulong sub c 48
+if ge c 65
+carry = ulong sub or c 32 87
+end
+if ge carry rad
+ret false
+end
+for j ulong 16
+vv = add mul get lr_mpi j rad carry
+put lr_mpi j and vv 536870911
+carry = shr vv 29
+end
+if ne carry 0
+ret false
+end
+p = add p 1
+end
+ret true
+end
+
+fn lx_mpatofix dst long src long to long
+if not lr_integer src
+lc_set dst 1
+end
+lc_set add dst 1 src
+ret 0
+end
+
+fn lx_mpatoflt dst long src long to long
+lc_set dst 0
+lc_set add dst 1 src
+ret 0
+end
+
+fn lx_mpmovecfix dst long vv long to long
+lc_set dst 0
+lc_set add dst 1 vv
+ret 0
+end
+
+fn lx_mpmovecflt dst long vv long to long
+ret lx_mpmovecfix dst vv
+end
+
+fn lr_payload addr long nn long to void
+for j ulong ulong nn bound 9223372036854775807
+c = ulong lc_get add addr long j
+lr_chr get lr_hex and shr c 4 15
+lr_chr get lr_hex and c 15
+end
+end
+
+fn lr_detail token long to void
+if eq token 279
+lr_txt lr_sep
+lr_payload 64 ls_strlen 64
+ret
+end
+if eq token 259
+lr_txt lr_sep
+lr_num 1 lc_get 40
+ret
+end
+if ne token 258
+ret
+end
+kind = lc_get 41
+lr_txt lr_sep
+lr_num 1 kind
+lr_chr 32
+where = lc_get 42
+if eq kind 5
+lr_payload add where 4 lc_get where
+ret
+end
+if eq kind 2
+lr_num 1 lc_get add where 1
+ret
+end
+lr_payload 64 ls_strlen 64
+end
+
+fn lr_report token long to void
+lr_txt lr_tok
+lr_num 1 token
+lr_chr 32
+lr_num 1 lc_get 25
+if ne get lr_io 4 0
+lr_detail token
+end
+lr_chr 10
+end
+
+fn lr_args to bool
+if eq argcnt 1
+ret true
+end
+if ne argcnt 2
+ret false
+end
+sz = argread 1 lr_arg 0 16
+if ne sz long len lr_opt
+ret false
+end
+for j ulong len lr_opt bound 16
+if ne get lr_arg j get lr_opt j
+ret false
+end
+end
+put lr_io 4 1
+ret true
+end
+
+fn main to int
+if not lr_args
+lr_errtxt lr_bad
+ret 2
+end
+lr_input
+lx_initdata
+lc_set 8 1
+lc_set 26 1
+lc_set 35 36
+while true bound 9223372036854775807
+put lr_top 1 get lr_top 0
+token = lx_yylex
+if lt token 0
+break
+end
+lr_report token
+end
+lr_flush
+if ne get lr_io 3 0
+ret 1
+end
+ret 0
+end

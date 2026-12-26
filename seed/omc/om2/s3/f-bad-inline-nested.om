@@ -1,0 +1,24 @@
+note The middle exit skips element zero through a second inline frame.
+om2
+fn fill t edit uchar 2 c int to void inline
+if eq c 1
+put t 0 71
+ret
+end
+if eq c 2
+put t 1 72
+ret
+end
+put t 0 73
+end
+fn relay t edit uchar 2 c int to void inline
+fill t c
+end
+fn use s edit uchar 2 fresh c int to int
+relay s c
+ret int get s 0
+end
+fn main to int
+a = new uchar 2 11
+ret use a 2
+end

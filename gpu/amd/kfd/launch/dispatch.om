@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note launch: table,ninputs,repeats,timeoutns,outbytes,groupsX,groupsY,queueid,bell,belloff,ringslots.
 global launch ulong 11
@@ -35,6 +35,7 @@ text dargaddr "packet_kernarg_address"
 text dnan "output_first8_nan_fill_count"
 text dsum "output_first8_expected_vadd_sum_count"
 text dtimeout "wait_timeout_ns"
+text rd_fault "OMEGA queue_inactive_signal="
 fn diag name view uchar * value ulong to void
 emit diagprefix
 emit name
@@ -133,6 +134,11 @@ r = checked mapset lh 5 180 4 2
 r = checked mapset lh 5 192 8 mapaddr lh 4
 end
 fn queueinit to void
+if rdqueue
+if or ne get launch 1 3 ne get launch 10 64
+exit 66
+end
+end
 if eq get launch 10 0
 put launch 10 16
 end
@@ -160,8 +166,18 @@ end
 for i ulong get launch 10 bound 9223372036854775807
 r = checked mapset lh 3 mul i 64 4 1
 end
+note AQL needs an EOP buffer on RDNA 4. The qualifier reserves the final record.
+eop = long 0
+if rdqueue
+note WRITABLE | PUBLIC | NO_SUBSTITUTE | VRAM. The EOP buffer holds data.
+eop = allocate 10 4096 0xb0000001
+zeromap eop 0 4096
+end
 stepbegin stqueue get dev 2
 zerohdr
+if rdqueue
+hput 64 8 4096
+end
 note Same WP/RP handle selects the compiler-owned AMD queue ABI; address bytes stay zero.
 hput 32 4 mul get launch 10 64
 hput 36 4 get dev 2
@@ -180,8 +196,11 @@ put queueinput 0 mapaddr lh 3
 put queueinput 1 add mapaddr lh 5 56
 put queueinput 2 add mapaddr lh 5 128
 put queueinput 7 0
+if ne eop 0
+put queueinput 7 mapaddr eop
+end
 put queueinput 9 mapaddr lh 6
-r = checked kfdctl int get dev 0 3227011842 hdr 0 88 lh 3 lh 5 lh 5 long 0 lh 6
+r = checked kfdctl int get dev 0 3227011842 hdr 0 88 lh 3 lh 5 lh 5 eop lh 6
 put launch 7 hget 52 4
 r = checked mapset lh 5 32 8 get launch 7
 stepend
@@ -192,19 +211,43 @@ stepbegin stbell belloff
 put launch 8 ulong checked kfdmap int get dev 0 sub belloff rem belloff 8192 8192
 stepend
 end
+fn packethead to ulong
+if rdqueue
+ret 0x00011502
+end
+ret 0x00021502
+end
+fn packetshape to void
+width = ulong 64
+dims = ulong 2
+if rdqueue
+width = ulong 32
+dims = ulong 1
+end
+if or eq get launch 5 0 gt get launch 5 div ulong 4294967295 width
+exit 66
+end
+if and rdqueue ne get launch 6 1
+exit 66
+end
+hput 2 2 dims
+hput 4 2 width
+hput 6 2 1
+hput 8 2 1
+hput 12 4 mul get launch 5 width
+hput 16 4 get launch 6
+hput 20 4 1
+end
+fn packetslot id ulong to ulong
+ret mul rem id get launch 10 64
+end
 fn packet id ulong to void
-slot = mul rem id 16 64
+slot = packetslot id
 put diagstate 2 slot
 zerohdr
 note First dword kept INVALID until every other field is published.
 hput 0 2 1
-hput 2 2 2
-hput 4 2 64
-hput 6 2 1
-hput 8 2 1
-hput 12 4 mul get launch 5 64
-hput 16 4 get launch 6
-hput 20 4 1
+packetshape
 note HSA packet order differs from descriptor order: private at 24, group at 28.
 hput 24 4 get el 10
 hput 28 4 get el 9
@@ -214,14 +257,27 @@ hput 56 8 mapaddr lh 7
 r = checked mapset lh 3 slot 4 1
 r = checked mapwrite lh 3 add slot 4 hdr 4 60
 cpufence
-note type KERNEL_DISPATCH=2, barrier=1, acquire/release SYSTEM=2, dimensions=2.
-r = checked mapset lh 3 slot 4 0x00021502
+note Publish the dispatch type, barrier, SYSTEM fences and dimensions together.
+r = checked mapset lh 3 slot 4 packethead
 cpufence
 r = checked mapset lh 5 56 8 add id 1
 cpufence
 r = checked mapset long get launch 8 get launch 9 8 id
 end
+fn checkqueue to void
+if rdqueue
+fault = mapget lh 4 8 8
+if ne fault 0
+emit rd_fault
+printnum fault
+emit newline
+diagnostics
+exit 78
+end
+end
+end
 fn deadline start long to void
+checkqueue
 now = monons
 if lt now start
 steprow 110 false
@@ -245,7 +301,10 @@ steprow ulong neg start false
 exit 74
 end
 for i ulong get launch 2 bound 9223372036854775807
-while ge sub i mapget lh 5 128 8 16 bound 9223372036854775807
+if rdqueue
+deadline start
+end
+while ge sub i mapget lh 5 128 8 get launch 10 bound 9223372036854775807
 deadline start
 cpurelax
 end
@@ -258,6 +317,9 @@ deadline start
 cpurelax
 end
 cpufence
+if rdqueue
+deadline start
+end
 stepend
 elapsed = sub monons start
 if lt elapsed 0

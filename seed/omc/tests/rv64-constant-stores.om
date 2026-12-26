@@ -1,0 +1,47 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note M4 input generator. Both emitted programs must exit 73.
+om2
+text header "global g ulong 1\nfn main to int\n"
+text repeated "put g 0 73\n"
+text done "ret int get g 0\nend\n"
+text branch "if false\n"
+text invalid "put g 1 bitcast ulong f64 -0.0\n"
+text body "end\nn = ulong 0\nfor i ulong 2\nput g 0 1\n"
+text clear "put g 0 bitcast ulong f64 0.0\n"
+text check "if ne get g 0 0\nret 1\nend\nn = add n 1\nend\nret int add n 71\nend\n"
+
+fn emit buf view uchar * to void
+  amount = write 1 buf 0 len buf
+  if ne amount long len buf
+    exit 3
+  end
+end
+
+fn main to int
+  if gt argcnt 2
+    ret 2
+  end
+  emit header
+  if eq argcnt 1
+    note One shared literal fits the register table. Unneeded helpers
+    note would overflow the 4096 call fixups in this valid program.
+    for j ulong 4050
+      emit repeated
+    end
+    emit done
+  else
+    note The unreachable stores must never trap. The following group
+    note must run inside the loop and preserve the caller's live n.
+    emit branch
+    for k ulong 512
+      emit invalid
+    end
+    emit body
+    for m ulong 128
+      emit clear
+    end
+    emit check
+  end
+  ret 0
+end

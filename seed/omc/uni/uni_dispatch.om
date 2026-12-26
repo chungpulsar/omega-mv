@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/omc/uni/uni_dispatch.om: Pure OM-2 unified stdin/dialect/om-mod dispatcher for Rung-6 omc.
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed ud_ / UD_).
@@ -640,6 +640,10 @@ fn ud_scan_target_hdr to void
     put ud_st 6 UC_TGT_GFX942
     ret
   end
+  if or ud_hdr_eq 7 u_p uc_t_gfx1201 ud_hdr_eq 7 u_p uc_t_amd_gfx1201
+    put ud_st 6 UC_TGT_GFX1201
+    ret
+  end
   if ud_hdr_eq 7 u_p uc_t_tile_a64
     put ud_st 6 UC_TGT_TILE_A64
     ret
@@ -689,7 +693,11 @@ end
 
 note ud_first_code_pos: skip blank lines and note lines starting at u_start; return line start or u_n.
 fn ud_first_code_pos u_start ulong to ulong
-  u_n = get ud_st 0
+  ret ud_first_code_until u_start get ud_st 0
+end
+
+note Mixed kernels must stop scanning at the end of their own body.
+fn ud_first_code_until u_start ulong u_n ulong to ulong
   u_p = u_start
   note Each continuing path consumes at least a newline.
   while lt u_p u_n bound 9223372036854775807
@@ -1496,6 +1504,14 @@ fn ud_run to int
       ret ug_run_sm103_cli
     end
   end
+  if eq get uc_st 0 UC_TGT_GFX1201
+    if or ne get uc_st 1 UC_MODE_AUTO ne get uc_st 13 0
+      ret ug_run_hsa UC_TGT_GFX1201 0
+    end
+    ud_read_stdin
+    ud_scan_target_hdr
+    ret ug_run_hsa UC_TGT_GFX1201 get ud_st 4
+  end
 
   ud_read_stdin
   if ne get uc_st 33 0
@@ -1564,6 +1580,10 @@ fn ud_run to int
   u_he = get ud_st 4
   u_m5 = ug_active_m5_target
 
+  if eq u_m5 UC_TGT_GFX1201
+    ret ug_run_hsa u_m5 u_he
+  end
+
   if eq u_mode UC_MODE_OM3
     ret ux_run_om3 u_he
   end
@@ -1600,7 +1620,7 @@ fn ud_run to int
   end
 
   if eq u_m5 UC_TGT_GFX942
-    ret ug_run_gfx942 u_he
+    ret ug_run_hsa u_m5 u_he
   end
 
   if ug_is_tile_gpu_target u_m5

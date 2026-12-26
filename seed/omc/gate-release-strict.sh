@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 #
 # seed/omc/gate-release-strict.sh -- Strict, fail-closed Omega 2.0 release qualification suite.
@@ -14,9 +14,9 @@
 #            lang-strand, omi short{}+argview, --print-chips, --print-langs, 11-way UNCOL
 #            SEMANTIC_ID + ARM64/x86-64/WASM parity, CUDA __global__->cubin, Lean 4->OMEV02)
 #   Gate 1C: Empty-dir Multi-Vendor GPU targets, developer CLI & driver directives (sm90, sm103,
-#            sm121, gfx942, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
+#            sm121, gfx942, gfx1201, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
 #            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe)
-#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 34-app roster, incl. ommp-morph selftest
+#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 35-app roster, incl. ommp-morph selftest
 #            & live bridge-shlib/bridge-native/bridge-toc), host self-tests & CUDA ET_DYN emitters
 #   Gate 2 : Cross-host standalone binaries (omc-x86_64 via qemu-x86_64 in empty dir + omc-macos + sha256)
 #   Gate 3 : Negative controls & hostile-input refusal suite (>= 12 exact-rc refusals + copy scan)
@@ -60,7 +60,7 @@
 #   --mit-dir <path>             Optional MIT standalone sync directory to audit in Gate 4
 #   --repo-root <path>           Override repository root for Gate 4/5/6 audits
 #   --base-omc <path>            Baseline omc binary for Gate 5 Crucible <= 5% regression check
-#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 34)
+#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 35)
 #   --full-seed                  Run isolated 408-byte cold-seed bootstrap fixpoint in Gate 5
 #   --gb10                       Enable Gate 6 live 48-SM Blackwell GB10 hardware verification
 #   --check-xid-logs A B         Offline fail-closed Gate 6B/6E monotonic XID check on dmesg files A B
@@ -88,7 +88,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=34
+MIN_APPS=35
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -593,7 +593,7 @@ EXPECTED_STRICT_APPS=(
   gpu-prof gpu-omtrace gpu-tilelab gpu-dagsim
   libcuda-emit libcudart-emit libcublas-emit libcublaslt-emit
   rv64-sim oxir-check pjrt-x86-emit ommp-morph
-  amd-kfd-launch amd-serve intel-xe-launch intel-xe3-launch
+  amd-kfd-launch amd-rdna amd-serve intel-xe-launch intel-xe3-launch
   spirv-val spirv-run multi-vendor-qual
   bridge-shlib bridge-native bridge-toc
 )
@@ -635,14 +635,17 @@ verify_app_catalog_file() {
     || fail "1D --build-app list has $APP_TOTAL apps (strict minimum: $MIN_APPS)"
   if [ "$ALLOW_PRE_M8" -eq 0 ]; then
     local expected_count="${#EXPECTED_STRICT_APPS[@]}"
+    # grep -q can close a pipe mid-printf and trip pipefail for a valid app.
+    local expected_out="$WORK/app_catalog_expected.txt"
+    printf '%s\n' "${EXPECTED_STRICT_APPS[@]}" > "$expected_out"
     local listed_app req_app
     for listed_app in "${APP_LIST[@]}"; do
-      if ! printf '%s\n' "${EXPECTED_STRICT_APPS[@]}" | grep -Fxq "$listed_app"; then
+      if ! grep -Fxq -- "$listed_app" "$expected_out"; then
         fail "1D --build-app list contains unexpected extra app: ${listed_app}"
       fi
     done
     for req_app in "${EXPECTED_STRICT_APPS[@]}"; do
-      if ! printf '%s\n' "${APP_LIST[@]}" | grep -Fxq "$req_app"; then
+      if ! grep -Fxq -- "$req_app" "$parsed_out"; then
         fail "1D --build-app list missing required Omega 2.0 embedded app: ${req_app}"
       fi
     done
@@ -733,9 +736,11 @@ verify_shared_lib() {
   verify_elf64 "$f" "b700" "$label" "0300"
   command -v readelf >/dev/null 2>&1 || fail "$label: readelf missing on host"
   local dyn syms
+  # Drain each readelf listing. With pipefail an early matching exit
+  # can give printf SIGPIPE and turn a present export into a failure.
   dyn="$(run_t readelf -d "$f" 2>&1)" || fail "$label: readelf -d failed"
   printf '%s\n' "$dyn" | awk -v want="[${want_soname}]" '
-    $2 == "(SONAME)" && $3 == "Library" && $4 == "soname:" && $5 == want { found = 1; exit 0 }
+    $2 == "(SONAME)" && $3 == "Library" && $4 == "soname:" && $5 == want { found = 1 }
     END { exit(found ? 0 : 1) }
   ' || fail "$label: DT_SONAME mismatch on (SONAME) row (want [${want_soname}])"
   syms="$(run_t readelf -D -s -W "$f" 2>&1)" || fail "$label: readelf -D -s failed"
@@ -743,7 +748,7 @@ verify_shared_lib() {
     $4 == "FUNC" && $5 == "GLOBAL" && $7 != "UND" && NF >= 8 {
       nm = $8
       sub(/@@.*$/, "", nm)
-      if (nm == sym) { found = 1; exit 0 }
+      if (nm == sym) { found = 1 }
     }
     END { exit(found ? 0 : 1) }
   ' || fail "$label: missing defined GLOBAL FUNC export ${want_sym}"
@@ -773,15 +778,21 @@ verify_gb10_board_lease() {
   local board_file="$1"
   [ -f "$board_file" ] && [ -r "$board_file" ] || fail "6A missing or unreadable GPU lease board file: $board_file"
   local last_ev ev_verb
-  last_ev="$(awk '
+  # Concurrent holders interleave events. Follow this holder through release,
+  # retaining the latest event for the legacy unscoped offline checks.
+  last_ev="$(awk -v owner="${GB10_LEASE_HOLDER:-}" -v pid="${GB10_LEASE_PID:-}" '
     /^[[:space:]]*-[[:space:]]+[0-9T:Z.+-]+[[:space:]]+(CLAIM|RELEASE)[[:space:]]/ {
       is_gpu = 0
       for (i = 4; i <= NF; i++) {
         if ($i == "board_ref=gpu" || $i == "dev_mask=1") { is_gpu = 1; break }
       }
-      if (is_gpu) last = $0
+      if (!is_gpu) next
+      last = $0
+      if (owner != "" && pid != "") {
+        for (i = 4; i <= NF; i++) if ($i == "holder=" owner) own = $0
+      }
     }
-    END { if (last != "") print last }
+    END { if (own != "") print own; else if (last != "") print last }
   ' "$board_file")" || fail "6A failed to parse GPU lease board file: $board_file"
   [ -n "$last_ev" ] || fail "6A no GPU lease events found on $board_file"
   ev_verb="$(printf '%s\n' "$last_ev" | awk '{print $3}')"
@@ -811,7 +822,13 @@ verify_gb10_board_lease() {
   local claim_mode claim_dev_mask claim_board_ref claim_pid claim_ttl claim_ts claim_holder now_s ts_val ttl_val
   IFS=$'\x1f' read -r claim_mode claim_dev_mask claim_board_ref claim_pid claim_ttl claim_ts claim_holder <<< "$parsed_fields"
 
-  [ "$claim_mode" = "exclusive" ] || fail "6A GPU CLAIM mode=${claim_mode:-<missing>} != exclusive ($last_ev)"
+  case "$claim_mode" in
+    shared)
+      [ -n "${GB10_LEASE_PID:-}" ] && [ -n "${GB10_LEASE_HOLDER:-}" ] ||
+        fail "6A shared GPU claim requires a pinned PID and holder" ;;
+    exclusive) [ "$RUN_GB10" -eq 0 ] || fail "6A live verification requires shared access" ;;
+    *) fail "6A unknown GPU CLAIM mode" ;;
+  esac
   [ "$claim_dev_mask" = "1" ] || fail "6A GPU CLAIM dev_mask=${claim_dev_mask:-<missing>} != 1 ($last_ev)"
   [ "$claim_board_ref" = "gpu" ] || fail "6A GPU CLAIM board_ref=${claim_board_ref:-<missing>} != gpu ($last_ev)"
   case "$claim_pid" in
@@ -2118,6 +2135,16 @@ EOF
 verify_elf64 "$WORK/g_gfx942.hsaco" "e000" "1C gfx942 HSACO"
 pass "1C --target gfx942 HSA v5 ELF64 (EM_AMDGPU=0x00e0) PASS"
 
+if [ "$HAS_M8_TOOLS" -eq 1 ]; then
+  (cd "$EMPTY" && run_t ./omc --target gfx1201 --chip amd-r9700 --op vadd_f32 --out "$WORK/g_gfx1201.hsaco" \
+    </dev/null > "$WORK/g_gfx1201.stdout" 2>"$WORK/g_gfx1201.err") \
+    || fail "1C --target gfx1201 failed: $(cat "$WORK/g_gfx1201.err")"
+  [ ! -s "$WORK/g_gfx1201.stdout" ] || fail "1C gfx1201 --out leaked stdout"
+  verify_elf64 "$WORK/g_gfx1201.hsaco" "e000" "1C gfx1201 HSACO"
+  [ "$(hex_slice "$WORK/g_gfx1201.hsaco" 48 4)" = 4e000000 ] || fail "1C gfx1201 e_flags"
+  pass "1C --target gfx1201 HSA v5 Wave32 vector addition PASS"
+fi
+
 (cd "$EMPTY" && run_t ./omc --target intel-xe "${CHIPS_ARG[@]}" --chip intel-xe3-ptl --op xmx_dpas_bf16 --cert "$WORK/g_xe.om3c" --out "$WORK/g_xe.bin" < /dev/null > "$WORK/g_xe.stdout" 2>"$WORK/g_xe.err") \
   || fail "1C --target intel-xe failed: $(cat "$WORK/g_xe.err")"
 [ ! -s "$WORK/g_xe.stdout" ] && [ "$(file_size "$WORK/g_xe.bin")" -gt 0 ] \
@@ -2309,6 +2336,14 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
           run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
             || fail "1D amd-kfd-launch selftest failed: $(cat "$WORK/apps/${app}.test")"
         fi
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      amd-rdna)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 || fail "1D amd-rdna selftest failed"
+        grep -q 'host=PASS .*hardware=NOT_RUN' "$WORK/apps/${app}.test" || fail "1D amd-rdna missing host result"
+        run_t "$app_bin" replay vadd_f32 "$WORK/g_gfx1201.hsaco" > "$WORK/apps/${app}.replay" 2>&1 \
+          || fail "1D amd-rdna replay failed"
+        grep -q 'replay=PASS .*values=257 hardware=NOT_RUN' "$WORK/apps/${app}.replay" || fail "1D amd-rdna replay result"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       amd-serve)
@@ -2504,6 +2539,9 @@ if [ -x "$OMC_X86" ]; then
       || fail "2A omc-x86_64 --build-app list failed: $(cat "$WORK/x86_al.err")"
     cmp -s "$WORK/app_list.txt" "$WORK/x86_app_list.txt" \
       || fail "2A omc-x86_64 --build-app list differs from a64 omc"
+    (cd "$EMPTY_X86" && run_t "$QEMU_X86" ./omc-x86_64 --target gfx1201 --op vadd_f32 \
+      --out "$WORK/x86_rdna.hsaco" </dev/null) || fail "2A x86 gfx1201 emit"
+    cmp -s "$WORK/g_gfx1201.hsaco" "$WORK/x86_rdna.hsaco" || fail "2A gfx1201 HSACO differs across hosts"
 
     (cd "$EMPTY_X86" && run_t "$QEMU_X86" ./omc-x86_64 --build-app spark-bar0-ident --target a64linux --out "$WORK/x86_bar0" > "$WORK/x86_b0.stdout" 2>"$WORK/x86_b0.err") \
       || fail "2A omc-x86_64 --build-app spark-bar0-ident failed: $(cat "$WORK/x86_b0.err")"
@@ -3020,8 +3058,10 @@ if [ "$RUN_GB10" -eq 1 ]; then
   echo "=== [Gate 6] Live 48-SM Blackwell GB10 Hardware Gate ==="
 
   BOARD_FILE="${BOARD_FILE:-$HOME/handoffs/BOARD.md}"
+  exec {shared_gpu_fd}</tmp/aien-gb10.lock || fail "6A GB10 lock unavailable"
+  flock -sn "$shared_gpu_fd" || fail "6A incompatible GB10 lock held"
   verify_gb10_board_lease "$BOARD_FILE"
-  pass "6A BOARD.md active GPU CLAIM verified"
+  pass "6A BOARD.md active GPU CLAIM verified (shared, correctness only)"
 
   DMESG_BEFORE="$(sudo -n dmesg 2>"$WORK/dmesg0.err")" \
     || fail "6B sudo -n dmesg failed for fail-closed XID baseline: $(cat "$WORK/dmesg0.err")"
@@ -3076,6 +3116,7 @@ if [ "$RUN_GB10" -eq 1 ]; then
   fi
   [ "$XID_DELTA" -eq 0 ] \
     || fail "6E non-zero XID_DELTA=${XID_DELTA} (new NVRM: Xid at/after ${TS0_SEC}.${TS0_UPAD})"
+  verify_gb10_board_lease "$BOARD_FILE"
   GB10_STATUS="FULL_WORKLOAD_GPU_PASS_XID_DELTA_0"
   pass "6E GB10 hardware gate XID_DELTA=0 (baseline_ts=${TS0_SEC}.${TS0_UPAD} xids_at_ts=${TS0_XIDS})"
 fi

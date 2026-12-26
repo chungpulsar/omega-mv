@@ -1,0 +1,377 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Translation unit scoped C macros. Parameters are substituted by tokens.
+note Expansion has its own explicit frame stack to avoid host recursion.
+text hm_defined "defined"
+text hm_one "1"
+text hm_zero "0"
+text hm_linux "__linux__"
+text hm_stdc "__STDC__"
+text hm_stdlib "_STDLIB_H"
+text hm_arch "__x86_64__"
+text hm_exp "GOEXPERIMENT"
+text hm_noexp "\"\""
+text hm_errno "ERANGE"
+text hm_segv "SIGSEGV"
+text hm_bus "SIGBUS"
+text hm_seven "7"
+text hm_eleven "11"
+text hm_erange "34"
+text hm_GOOS "GOOS"
+text hv_GOOS "\"linux\""
+text hm_GOARCH "GOARCH"
+text hv_GOARCH "\"amd64\""
+text hm_GOROOT "GOROOT"
+text hv_GOROOT "\"/usr/local/go\""
+text hm_GOVERSION "GOVERSION"
+text hv_GOVERSION "\"go1.4-bootstrap-20170531\""
+text hm_GOARM "GOARM"
+text hv_GOARM "\"7\""
+text hm_GO386 "GO386"
+text hv_GO386 "\"sse2\""
+text hm_GO_EXTLINK_ENABLED "GO_EXTLINK_ENABLED"
+text hv_GO_EXTLINK_ENABLED "\"\""
+text hm_p9 "PLAN9PORT"
+text hm_dir "src/lib9/"
+text hm_defaults "src/lib9/goos.c"
+
+fn hmacro sym ulong to ulong
+if ne hkind sym H_NAME
+ret 0
+end
+ret hg sym 4
+end
+
+fn hdef sym ulong params ulong first ulong lim ulong to void
+if ne hkind sym H_NAME
+hfail 110
+end
+m = hnew 4
+hs m 0 params
+hs m 1 first
+hs m 2 lim
+hs m 3 0
+hs sym 4 m
+hpush get hr 7 sym
+end
+
+fn hobject sym ulong val ulong to void
+p = hnew 4
+hzero p 4
+hs p 0 val
+hdef sym 0 p add p 4
+end
+
+fn hnumtxt s view uchar * to ulong
+p = get hr 1
+hbtxt s
+ret hintern p len s H_NUM
+end
+
+fn hmstring sym ulong s view uchar * to void
+p = get hr 1
+hbtxt s
+hobject sym hintern p len s H_STRING
+end
+
+fn hmprefix sym ulong name1 view uchar * to bool
+if lt hg sym 1 len name1
+ret false
+end
+for j ulong len name1 bound 4096
+if ne hchar sym j get name1 j
+ret false
+end
+end
+ret true
+end
+
+fn hmreset to void
+v = get hr 7
+if ne v 0
+for i ulong hn v bound 9223372036854775807
+hs ha v i 4 0
+end
+end
+put hr 7 hvec
+put hr 8 hnumtxt hm_one
+put hr 9 hnumtxt hm_zero
+hobject hword hm_linux get hr 8
+hobject hword hm_arch get hr 8
+hobject hword hm_stdc get hr 8
+hobject hword hm_stdlib get hr 8
+hobject hword hm_errno hnumtxt hm_erange
+hobject hword hm_segv hnumtxt hm_eleven
+hobject hword hm_bus hnumtxt hm_seven
+p = get hr 1
+hbtxt hm_noexp
+hobject hword hm_exp hintern p 2 H_STRING
+source1 = get hr 31
+if hmprefix source1 hm_dir
+hobject hword hm_p9 get hr 8
+end
+if not heq source1 hm_defaults
+ret
+end
+hmstring hword hm_GOOS hv_GOOS
+hmstring hword hm_GOARCH hv_GOARCH
+hmstring hword hm_GOROOT hv_GOROOT
+hmstring hword hm_GOVERSION hv_GOVERSION
+hmstring hword hm_GOARM hv_GOARM
+hmstring hword hm_GO386 hv_GO386
+hmstring hword hm_GO_EXTLINK_ENABLED hv_GO_EXTLINK_ENABLED
+end
+
+fn hmdefine startp ulong lim ulong to void
+if ge startp lim
+hfail 111
+end
+sym = hg startp 0
+params = ulong 0
+p = add startp 4
+if lt p lim
+if and eq hg p 0 40 eq hg p 3 0
+params = hvec
+p = add p 4
+while lt p lim bound 9223372036854775807
+if eq hg p 0 41
+break
+end
+if ne hkind hg p 0 H_NAME
+hfail 112
+end
+hpush params hg p 0
+p = add p 4
+if ne hg p 0 44
+break
+end
+p = add p 4
+end
+if or ge p lim ne hg p 0 41
+hfail 113
+end
+p = add p 4
+end
+end
+hdef sym params p lim
+end
+
+fn hmarg vals ulong names ulong key ulong to ulong
+if eq names 0
+ret 0
+end
+for j ulong hn names bound 9223372036854775807
+if eq ha names j key
+ret ha vals j
+end
+end
+ret 0
+end
+
+fn hmskip p0 ulong endp ulong to ulong
+p = p0
+while lt p endp bound 9223372036854775807
+if ne hg p 0 10
+break
+end
+p = add p 4
+end
+ret p
+end
+
+fn hmcollect f ulong params ulong startp ulong to ulong
+p = startp
+vals = hvec
+depth = ulong 0
+v = hvec
+lim = hg f 1
+while lt p lim bound 9223372036854775807
+t = hg p 0
+p = add p 4
+if eq t 10
+continue
+end
+if eq depth 0
+if or eq t 44 eq t 41
+if or gt hn params 0 gt hn v 0
+hpush vals v
+end
+if eq t 41
+if ne hn vals hn params
+hfail 114
+end
+hs f 0 p
+ret vals
+end
+v = hvec
+continue
+end
+end
+if eq t 40
+depth = add depth 1
+end
+if eq t 41
+depth = sub depth 1
+end
+hpush v t
+end
+hfail 115
+ret 0
+end
+
+fn hmpaste a ulong b ulong to ulong
+if or ne hkind a H_NAME ne hkind b H_NAME
+hfail 116
+end
+p = get hr 1
+for j ulong hg a 1 bound 9223372036854775807
+hbyte hchar a j
+end
+for j ulong hg b 1 bound 9223372036854775807
+hbyte hchar b j
+end
+ret hintern p sub get hr 1 p H_NAME
+end
+
+fn hmbody m ulong args ulong site ulong to ulong
+v = hvec
+p = hg m 1
+lim = hg m 2
+names = hg m 0
+join = false
+while lt p lim bound 9223372036854775807
+t = hg p 0
+p = add p 4
+if eq t H_PASTE
+join = true
+continue
+end
+if eq t 35
+hfail 117
+end
+arg = hmarg args names t
+cnt = ulong 1
+if ne arg 0
+cnt = hn arg
+end
+for j ulong cnt bound 9223372036854775807
+x = t
+if ne arg 0
+x = ha arg j
+end
+if join
+if lt hn v 4
+hfail 118
+end
+hs v 0 sub hn v 4
+x = hmpaste ha v hn v x
+join = false
+end
+htoken v x hg site 1 hg site 2 1
+end
+end
+if join
+hfail 119
+end
+ret v
+end
+
+fn hmframe stack1 ulong p ulong endp ulong m ulong to void
+f = hvmore stack1 3
+hs f 0 p
+hs f 1 endp
+hs f 2 m
+end
+
+fn hmexpand dest ulong startp ulong endp ulong to void
+frames = hvec
+hmframe frames startp endp 0
+while gt hn frames 0 bound 9223372036854775807
+f = add hg frames 2 sub hn frames 3
+p = hg f 0
+lim = hg f 1
+if ge p lim
+m0 = hg f 2
+if ne m0 0
+hs m0 3 0
+end
+hs frames 0 sub hn frames 3
+continue
+end
+hs f 0 add p 4
+t = hg p 0
+if eq t 10
+continue
+end
+hmexpandone dest frames f p
+end
+end
+
+fn hmexpandone dest ulong frames ulong f ulong p ulong to void
+t = hg p 0
+lim = hg f 1
+m = hmacro t
+if ne m 0
+if ne hg m 3 0
+m = 0
+end
+end
+args = ulong 0
+if ne m 0
+params = hg m 0
+if ne params 0
+nextp = hmskip hg f 0 lim
+if ge nextp lim
+m = 0
+else
+if ne hg nextp 0 40
+m = 0
+else
+hmark hg p 1 hg p 2 t
+args = hmcollect f params add nextp 4
+end
+end
+end
+end
+if eq m 0
+htoken dest t hg p 1 hg p 2 hg p 3
+ret
+end
+hs m 3 1
+body1 = hmbody m args p
+base = hg body1 2
+hmframe frames base add base hn body1 m
+end
+
+fn hmcondition a ulong b ulong to ulong
+v = hvec
+p = a
+while lt p b bound 9223372036854775807
+t = hg p 0
+if heq t hm_defined
+p = add p 4
+par = eq hg p 0 40
+if par
+p = add p 4
+end
+if or ge p b ne hkind hg p 0 H_NAME
+hfail 120
+end
+t = get hr 9
+if ne hmacro hg p 0 0
+t = get hr 8
+end
+if par
+p = add p 4
+if or ge p b ne hg p 0 41
+hfail 121
+end
+end
+end
+htoken v t hg p 1 hg p 2 1
+p = add p 4
+end
+w = hvec
+hmexpand w hg v 2 add hg v 2 hn v
+ret w
+end

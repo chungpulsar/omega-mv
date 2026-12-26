@@ -1,0 +1,6 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+; A projection that uses the unsigned base as the answer fails at 0^0.
+theorem PS.badZeroPower
+  (Eq@1 PS.Z (PS.pow (PS.ofNat (PS.natUnit Nat.zero)) Nat.zero) PS.Z.zero)
+  by exact (Eq.refl@1 PS.Z PS.Z.zero)

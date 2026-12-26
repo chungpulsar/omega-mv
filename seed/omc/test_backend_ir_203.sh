@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/test_backend_ir_203.sh
 # Focused regression suite for v2.0.3 backend, IR, RV64, and CLI fixes:
@@ -66,6 +66,12 @@ process.exit(Number(inst.exports.main()) & 255);
   echo "$rc"
 }
 
+NOT_RUN=0
+not_run_case() {
+  echo "NOT_RUN $1 (runner unavailable)" >&2
+  NOT_RUN=$((NOT_RUN + 1))
+}
+
 check_run_eq() {
   name="$1"
   tgt="$2"
@@ -80,7 +86,9 @@ check_run_eq() {
     return 0
   fi
   got=$(run_bin "$tgt" "$out")
-  if [ "$got" = "SKIP" ] || [ "$got" = "$want" ]; then
+  if [ "$got" = "SKIP" ]; then
+    not_run_case "$name [$tgt]"
+  elif [ "$got" = "$want" ]; then
     pass_case "$name [$tgt] = $got"
   else
     fail_case "$name [$tgt] got=$got want=$want"
@@ -147,7 +155,9 @@ crc=0
 OMC_DIAGNOSTICS=1 timeout 20 "$OMC" --mode c --target rv64 --out "$TMP/z3_src_rv64" < "$TMP/z3_rec.c" >/dev/null 2>"$TMP/z3s.err" || crc=$?
 if [ "$crc" -eq 0 ]; then
   got=$(run_bin rv64 "$TMP/z3_src_rv64")
-  if [ "$got" = "SKIP" ] || [ "$got" = "55" ]; then
+  if [ "$got" = "SKIP" ]; then
+    not_run_case "zdb03_src_rec [rv64]"
+  elif [ "$got" = "55" ]; then
     pass_case "zdb03_src_rec [rv64] = $got"
   else
     fail_case "zdb03_src_rec [rv64] got=$got want=55"
@@ -202,13 +212,57 @@ check_run_eq "zdb06_fma" rv64 "$TMP/z6_fma.om" 11
 check_run_eq "zdb06_fma" wasm "$TMP/z6_fma.om" 11
 check_run_eq "zdb06_fsqrt" a64linux "$TMP/z6_fsqrt.om" 22
 check_run_eq "zdb06_fsqrt" x86linux "$TMP/z6_fsqrt.om" 22
-check_compile_rc "zdb06_fsqrt" rv64 "$TMP/z6_fsqrt.om" 7 "floating-point intrinsic is unsupported for this IR target"
+check_run_eq "zdb06_fsqrt" rv64 "$TMP/z6_fsqrt.om" 22
 check_compile_rc "zdb06_fsqrt" wasm "$TMP/z6_fsqrt.om" 7 "floating-point intrinsic is unsupported for this IR target"
 check_run_eq "zdb06_fmin" a64linux "$TMP/z6_fmin.om" 11
 check_run_eq "zdb06_fmin" x86linux "$TMP/z6_fmin.om" 11
-check_compile_rc "zdb06_fmin" rv64 "$TMP/z6_fmin.om" 7 "floating-point intrinsic is unsupported for this IR target"
+check_run_eq "zdb06_fmin" rv64 "$TMP/z6_fmin.om" 11
 check_compile_rc "zdb06_fmin" wasm "$TMP/z6_fmin.om" 7 "floating-point intrinsic is unsupported for this IR target"
 check_compile_rc "zdb06_classic_ir_fma" a64linux "$TMP/z6_classic_fma.om" 3
+
+# A nearby trap stub in a previous function can be reached by either
+# a short unconditional jump (explicit trap) or a conditional overflow.
+cat > "$TMP/trap_reuse.om" <<'OM'
+om2
+fn first x int to int
+  if eq x 0
+    trap 7
+  end
+  ret x
+end
+fn second y int to int
+  if eq y 0
+    trap 7
+  end
+  ret first y
+end
+fn main to int
+  ret second 0
+end
+OM
+check_run_eq "x86_trap_reuse" x86linux "$TMP/trap_reuse.om" 107
+sed 's/ret second 0/ret second 42/' "$TMP/trap_reuse.om" > "$TMP/trap_safe.om"
+check_run_eq "x86_trap_safe" x86linux "$TMP/trap_safe.om" 42
+sed '/^fn second/,$s/trap 7/trap 2/' "$TMP/trap_reuse.om" > "$TMP/trap_distinct.om"
+check_run_eq "x86_trap_distinct" x86linux "$TMP/trap_distinct.om" 102
+cat > "$TMP/trap_overflow.om" <<'OM'
+om2
+fn first x long to long
+  if eq x 0
+    trap 1
+  end
+  ret x
+end
+fn second y long to long
+  ret add y 1
+end
+fn main to int
+  ret int second 9223372036854775807
+end
+OM
+check_run_eq "x86_trap_overflow" x86linux "$TMP/trap_overflow.om" 101
+sed 's/second 9223372036854775807/second 41/' "$TMP/trap_overflow.om" > "$TMP/trap_no_overflow.om"
+check_run_eq "x86_trap_no_overflow" x86linux "$TMP/trap_no_overflow.om" 42
 
 # --- ZDB-07: fparse exact 2^63 and 2^64-1 literals + overflow/syntax controls ---
 printf 'fn main to int\nx = f64 9223372036854775808.0\nb = bitcast u64 x\nif eq b u64 4890909195324358656\nret 11\nend\nret 22\nend\n' > "$TMP/z7_2p63.om"
@@ -243,7 +297,11 @@ if [ "$crc" -eq 3 ] && grep -F -q "omc: line 3: error 3" "$TMP/z10_hdr.err"; the
 else
   fail_case "zdb10_explicit_target_hdr rc=$crc err=$(tr '\n' ' ' < "$TMP/z10_hdr.err")"
 fi
-check_compile_rc "zdb10_fsqrt_line3" rv64 "$TMP/z6_fsqrt.om" 7 "omc: line 3: error 7"
+# Supported hosts and RV64 should locate the type error at the call.
+printf 'fn main to int\nx = int 4\nr = fsqrt x\nret int r\nend\n' > "$TMP/z10_fsqrt_int.om"
+for t in a64linux x86linux rv64; do
+  check_compile_rc "zdb10_fsqrt_line3" "$t" "$TMP/z10_fsqrt_int.om" 7 "omc: line 3: error 7: type mismatch"
+done
 check_compile_rc "zdb10_fsqrt_line3" wasm "$TMP/z6_fsqrt.om" 7 "omc: line 3: error 7"
 
 # --- ZDB-12: strict CLI --disasm sm121 ---
@@ -437,5 +495,6 @@ for v9m in "--sem-id" "--opt" "--egraph" "--target a64linux" "--target x86linux"
   done
 done
 
-echo "BACKEND_IR_203 pass=$PASS fail=$FAIL omc=$OMC"
-[ "$FAIL" -eq 0 ]
+echo "BACKEND_IR_203 pass=$PASS fail=$FAIL not_run=$NOT_RUN omc=$OMC"
+[ "$FAIL" -eq 0 ] || exit 1
+[ "$NOT_RUN" -eq 0 ] || exit 2

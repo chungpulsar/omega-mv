@@ -1,0 +1,176 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Flatten static and automatic aggregate initializers into typed writes.
+note Each frame holds container type, byte offset, member index, explicit
+note braces and whether the preceding initializer consumed an element.
+fn hiwrite v ulong off ulong ty ulong n ulong to void
+p = hvmore v 3
+hs p 0 off
+hs p 1 ty
+hs p 2 n
+end
+
+fn hiarray ty ulong count ulong to void
+if eq hg ty 4 0
+hs ty 4 count
+hs ty 1 mul count htsize htbase ty
+end
+end
+
+fn hifield ty ulong index ulong to ulong
+v = hg ty 5
+if ge mul index 3 hn v
+hterror 171
+end
+ret add hg v 2 mul index 3
+end
+
+fn hicount ty ulong to ulong
+if eq htkind ty HT_ARRAY
+ret hg ty 4
+end
+if eq htkind ty HT_UNION
+ret 1
+end
+if eq htkind ty HT_STRUCT
+ret div hn hg ty 5 3
+end
+ret 1
+end
+
+fn hichararray ty ulong to bool
+if ne htkind ty HT_ARRAY
+ret false
+end
+ret and eq htsize htbase ty 1 eq hkind htt H_STRING
+end
+
+fn hipush frames ulong ty ulong off ulong braces bool to void
+p = hvmore frames 5
+hs p 0 ty
+hs p 1 off
+hs p 2 0
+hs p 3 htruth braces
+hs p 4 0
+end
+
+fn hiindex f ulong ty ulong to void
+if htaccept 91
+idx = hteval
+htwant 93
+htwant 61
+hs f 2 idx
+end
+if htaccept 46
+sym = httake
+member1 = htfieldref ty sym
+if eq member1 0
+hterror 172
+end
+htwant 61
+hs f 2 div sub member1 hg hg ty 5 2 3
+end
+end
+
+fn hielement frames ulong writes ulong ty ulong off ulong to void
+if htaccept 123
+hipush frames ty off true
+ret
+end
+if hichararray ty
+n = hxstring
+hiarray ty hxbt n
+hiwrite writes off ty n
+ret
+end
+if or hxisagg ty eq htkind ty HT_ARRAY
+if htid
+def1 = htbinding htt
+if and ne def1 0 eq hg def1 1 ty
+hiwrite writes off ty heexpr 2
+ret
+end
+end
+hipush frames ty off false
+ret
+end
+hiwrite writes off ty heexpr 2
+end
+
+fn hiinit root ulong to ulong
+writes = hvec
+if not htaccept 123
+n = heexpr 2
+if and eq htkind root HT_ARRAY eq hxop n HX_STRING
+hiarray root hxbt n
+end
+hiwrite writes 0 root n
+ret writes
+end
+frames = hvec
+hipush frames root 0 true
+while gt hn frames 0 bound 9223372036854775807
+f = add hg frames 2 sub hn frames 5
+ty = hg f 0
+off = hg f 1
+index = hg f 2
+braces = ne hg f 3 0
+if not braces
+if or ge index hicount ty or eq htt 125 and eq htt 44 eq htpeek 125
+hs frames 0 sub hn frames 5
+continue
+end
+end
+if ne hg f 4 0
+if ne htt 125
+htwant 44
+end
+end
+if braces
+if htaccept 125
+if eq htkind ty HT_ARRAY
+hiarray ty index
+end
+hs frames 0 sub hn frames 5
+continue
+end
+hiindex f ty
+index = hg f 2
+end
+hs f 4 1
+hs f 2 add index 1
+if eq htkind ty HT_ARRAY
+if and eq index 0 hichararray ty
+n = hxstring
+hiarray ty hxbt n
+hiwrite writes off ty n
+continue
+end
+subty = htbase ty
+hielement frames writes subty add off mul index htsize subty
+continue
+end
+if hxisagg ty
+member = hifield ty index
+hielement frames writes hg member 1 add off hg member 2
+continue
+end
+hielement frames writes ty off
+end
+ret writes
+end
+
+fn higlobals entries ulong to void
+for i ulong hn entries bound 9223372036854775807
+e = ha entries i
+ty = hg hg e 0 1
+if and ne hg e 1 0 ne htkind ty HT_FUNCTION
+htset hg e 1
+initdata = hiinit ty
+hs e 3 initdata
+if ne htpos hg e 2
+hterror 173
+end
+end
+end
+end

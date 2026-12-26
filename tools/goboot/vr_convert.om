@@ -1,0 +1,194 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note C locale numeric conversion and elementary operations used by 6a,
+note 6c, 6g and 6l. All floating values use their binary64 bit pattern.
+fn vc_space c ulong to bool
+ret or eq c 32 and ge c 9 le c 13
+end
+
+fn vc_alpha c ulong to bool
+x = or c 32
+ret and ge x 97 le x 122
+end
+
+fn vc_digit c ulong to bool
+ret and ge c 48 le c 57
+end
+
+fn vc_idigit c ulong to ulong
+if vc_digit c
+ret sub c 48
+end
+if vc_alpha c
+ret sub or c 32 87
+end
+ret 99
+end
+
+fn vc_start s ulong to ulong
+p = s
+while vc_space vr_b p bound 9223372036854775807
+p = add p 1
+end
+ret p
+end
+
+fn vc_sign p ulong to bool
+c = vr_b p
+ret or eq c 45 eq c 43
+end
+
+fn vc_strtoi s ulong endp ulong radix ulong un bool to ulong
+if ne endp 0
+vr_sq endp s
+end
+if or eq radix 1 gt radix 36
+ret 0
+end
+p = vc_start s
+negative = eq vr_b p 45
+if vc_sign p
+p = add p 1
+end
+base = radix
+if or eq base 0 eq base 16
+if eq vr_b p 48
+if eq or vr_b add p 1 32 120
+if lt vc_idigit vr_b add p 2 16
+p = add p 2
+base = 16
+end
+end
+if eq base 0
+base = 8
+end
+end
+end
+if eq base 0
+base = 10
+end
+limit = not ulong 0
+if not un
+limit = add 9223372036854775807 vn_true negative
+end
+first = p
+x = ulong 0
+overflow = false
+while true bound 9223372036854775807
+d = vc_idigit vr_b p
+if ge d base
+break
+end
+if gt x div sub limit d base
+overflow = true
+end
+x = add mul x base d
+p = add p 1
+end
+if and ne p first ne endp 0
+vr_sq endp p
+end
+if overflow
+if ne get vr_state 6 0
+vr_store get vr_state 6 4 34
+end
+if and not un negative
+ret sub 0 limit
+end
+ret limit
+end
+if negative
+ret sub 0 x
+end
+ret x
+end
+
+fn vc_power base f64 exp1 long to f64
+x = base
+k = exp1
+if lt k 0
+k = neg k
+end
+v = f64 1.0
+while gt k 0 bound 64
+if ne and k 1 0
+v = mul v x
+end
+x = mul x x
+k = shr k 1
+end
+if lt exp1 0
+ret div f64 1.0 v
+end
+ret v
+end
+
+fn vc_frexp u ulong ptr1 ulong to ulong
+x = u
+e = long and shr x 52 2047
+diff = long 0
+if and eq e 0 ne and x 4503599627370495 0
+x = bitcast ulong mul bitcast f64 x 18014398509481984.0
+e = long and shr x 52 2047
+diff = -54
+end
+if or eq e 0 eq e 2047
+vr_store ptr1 4 0
+ret x
+end
+vr_store ptr1 4 bitcast ulong add sub e 1022 diff
+ret or and x not shl ulong 2047 52 shl ulong 1022 52
+end
+
+fn vc_ldexp u ulong exp1 ulong to ulong
+x = bitcast f64 u
+e = long bitcast int uint and exp1 4294967295
+if gt e 4096
+e = 4096
+end
+if lt e -4096
+e = -4096
+end
+while lt e -1022 bound 8
+x = mul x bitcast f64 shl ulong 1 52
+e = add e 1022
+end
+while gt e 1023 bound 8
+x = mul x bitcast f64 shl ulong 2046 52
+e = sub e 1023
+end
+ret bitcast ulong mul x bitcast f64 shl ulong add e 1023 52
+end
+
+fn vc_floor u ulong to ulong
+e = and shr u 52 2047
+if or ge e 1075 eq and u 9223372036854775807 0
+ret u
+end
+x = bitcast f64 u
+r = f64 long x
+if gt r x
+r = sub r 1.0
+end
+ret bitcast ulong r
+end
+
+fn vc_memchr src ulong c ulong n ulong to ulong
+for i ulong n bound 9223372036854775807
+if eq vr_b add src i and c 255
+ret add src i
+end
+end
+ret 0
+end
+
+fn vc_memccpy dst ulong src ulong c ulong n ulong to ulong
+for i ulong n bound 9223372036854775807
+b = vr_b add src i
+vr_w add dst i b
+if eq b and c 255
+ret add add dst i 1
+end
+end
+ret 0
+end

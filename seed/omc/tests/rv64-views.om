@@ -1,0 +1,71 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note OM-2 source argument slots and private RV64 handles have different sizes.
+om2
+text msg "OK"
+text blank ""
+global scalar short 3
+
+fn inspect x view uchar * y view uchar * z view uchar * sizes view short * to ulong
+  if ne len sizes 3
+    exit 40
+  end
+  if ne len z 0
+    exit 41
+  end
+  if ne get x 0 get y 0
+    exit 42
+  end
+  ret add len x len y
+end
+
+fn copyword dst edit uchar * to void
+  if ne argread 1 dst 1 sub len dst 2 3
+    exit 43
+  end
+end
+
+fn forward w edit uchar 5 to void
+  copyword edit w
+end
+
+fn tweak p edit f32 * to void
+  put p sub len p 1 f32 -0.0
+end
+
+fn checknum q view short * to int
+  if ne len q 3
+    exit 44
+  end
+  ret int get q 1
+end
+
+fn dumpbuf b view uchar * to void
+  if ne write 1 b 0 len b long len b
+    exit 45
+  end
+end
+
+fn main to int
+  if ne inspect msg view msg blank scalar 4
+    ret 46
+  end
+  put scalar 1 short -7
+  if ne checknum scalar -7
+    ret 47
+  end
+  a = new uchar 5 uchar 35
+  forward a
+  if ne inspect a a blank scalar 10
+    ret 48
+  end
+  fp = new f32 3 1.0f32
+  tweak fp
+  if ne bitcast uint get fp 2 0x80000000
+    ret 49
+  end
+  dumpbuf msg
+  dumpbuf blank
+  dumpbuf a
+  exit 329
+end

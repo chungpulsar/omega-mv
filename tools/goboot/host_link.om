@@ -1,0 +1,263 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Link the parsed host translation units in an Omega address space.
+note Object fields: spelling, type, function flag, defining entry, address
+note or procedure ID, reached, file, mutable lowering data, host operation.
+text ho_main "p9main"
+text ho_linkerr "multiple definitions of "
+text ho_need "needs "
+text ho_stats "objects functions bytes words: "
+
+fn ho_init to void
+put hr 27 hvec
+put hr 28 hvec
+put hr 29 4096
+put hr 30 hvec
+put hr 32 hvec
+put hr 33 hvec
+put hr 34 hvec
+end
+
+fn ho_alloc size1 ulong alignment ulong to ulong
+p = htalign get hr 29 alignment
+q = add p size1
+if or lt q p gt q 2147483648
+hfail 180
+end
+put hr 29 q
+ret p
+end
+
+fn ho_new name1 ulong ty ulong to ulong
+obj = hnew 12
+hzero obj 12
+hs obj 0 name1
+hs obj 1 ty
+hs obj 2 htruth eq htkind ty HT_FUNCTION
+hs obj 6 get hr 31
+hpush get hr 27 obj
+ret obj
+end
+
+fn ho_ext sym ulong ty ulong to ulong
+obj = hg sym 7
+if eq obj 0
+obj = ho_new sym ty
+hs sym 7 obj
+end
+ret obj
+end
+
+fn ho_link entries ulong to void
+count = hn entries
+for i ulong count bound 9223372036854775807
+e = ha entries i
+r = hg e 0
+sym = hg r 0
+if and eq hg r 7 0 ne and hg r 4 HT_STATIC 0
+if eq hg sym 11 0
+hs sym 11 ho_new sym hg r 1
+end
+end
+end
+for i ulong count bound 9223372036854775807
+e = ha entries i
+r = hg e 0
+sym = hg r 0
+ty = hg r 1
+obj = hg sym 11
+if ne hg r 7 0
+obj = ho_new sym ty
+end
+if eq obj 0
+obj = ho_ext sym ty
+end
+hs e 7 obj
+old = hg obj 3
+if ne hg e 1 0
+if ne old 0
+if ne hg old 1 0
+cb_err ho_linkerr
+hdiag sym
+cb_err cb_nl
+htset hg e 1
+hterror 181
+end
+end
+hs obj 1 ty
+hs obj 3 e
+continue
+end
+if and eq hg obj 2 0 eq and hg r 4 HT_EXTERN 0
+if or eq old 0 eq htsize hg obj 1 0
+hs obj 1 ty
+hs obj 3 e
+end
+end
+end
+for i ulong count bound 9223372036854775807
+e = ha entries i
+hs hg hg e 0 0 11 0
+end
+end
+
+fn ho_unit file1 ulong to void
+put hr 31 file1
+hpush get hr 32 file1
+hmreset
+v = hpunit file1
+htset hg v 2
+scope = htscope
+entries = hvec
+httop entries
+higlobals entries
+hlall entries
+ho_link entries
+htleave scope
+end
+
+fn ho_target r ulong to ulong
+if eq hg r 6 0
+ret ho_ext hg r 0 hg r 1
+end
+ret hg hg r 6 7
+end
+
+fn ho_mark obj ulong to void
+if ne hg obj 5 0
+ret
+end
+hs obj 5 1
+hpush get hr 28 obj
+if ne hg obj 2 0
+v = get hr 30
+hpush v obj
+hs obj 4 hn v
+else
+ty = hg obj 1
+hs obj 4 ho_alloc htsize ty htal ty
+end
+end
+
+fn ho_visit n0 ulong to void
+w = get hr 34
+hpush w n0
+while gt hn w 0 bound 9223372036854775807
+n = hpop w
+if eq n 0
+continue
+end
+op1 = hxop n
+if eq op1 HX_VARIABLE
+r = hxat n
+if eq hg r 2 HT_GLOBAL
+ho_mark ho_target r
+end
+continue
+end
+if or eq op1 HX_VAL eq op1 HX_REAL
+continue
+end
+if eq op1 HX_STRING
+if eq hg n 4 0
+hs n 4 ho_alloc hxbt n 1
+hpush get hr 33 n
+end
+continue
+end
+hpush w hxat n
+if eq op1 HX_CALL
+args = hxbt n
+for j ulong hn args bound 9223372036854775807
+hpush w ha args j
+end
+continue
+end
+if eq op1 HX_COND
+hpush w hg n 4
+end
+if ne op1 HX_FIELD
+hpush w hxbt n
+end
+end
+end
+
+fn ho_initrefs v ulong to void
+if eq v 0
+ret
+end
+j = ulong 2
+while lt j hn v bound 9223372036854775807
+ho_visit ha v j
+j = add j 3
+end
+end
+
+fn ho_references obj ulong to void
+e = hg obj 3
+if eq e 0
+ret
+end
+v = hg e 3
+if eq hg obj 2 0
+ho_initrefs v
+ret
+end
+p = hg v 2
+lim = add p hn v
+while lt p lim bound 9223372036854775807
+k = hg p 0
+if eq k HL_LOCAL
+ho_initrefs hg p 2
+else
+if ge k HL_FALSE
+ho_visit hg p 1
+end
+end
+if eq k HL_SWITCH
+cases = hg hg p 2 0
+j = ulong 0
+while lt j hn cases bound 9223372036854775807
+ho_visit ha cases j
+j = add j 2
+end
+end
+p = add p 4
+end
+end
+
+fn ho_reach sym ulong to void
+obj = hg sym 7
+if or eq obj 0 eq hg obj 3 0
+put hr 4 sym
+hfail 182
+end
+ho_mark obj
+i = ulong 0
+live = get hr 28
+while lt i hn live bound 9223372036854775807
+ho_references ha live i
+i = add i 1
+end
+end
+
+fn ho_report to void
+v = get hr 28
+for i ulong hn v bound 9223372036854775807
+r = ha v i
+if eq hg r 3 0
+hwrite hg r 0
+cb_wb_ch 32
+end
+end
+cb_wb_ch 10
+cb_wb_tx ho_stats
+cb_wb_num hn v
+cb_wb_ch 32
+cb_wb_num hn get hr 30
+cb_wb_ch 32
+cb_wb_num get hr 29
+cb_wb_ch 32
+cb_wb_num get hr 0
+cb_wb_ch 10
+end

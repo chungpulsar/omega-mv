@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/omc/uni/uni_apps.om: Pure Seeded OM-2 In-Memory App & Driver Builder for Unified Rung-6 omc.
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed uapp_ / UAPP_, locals u_*).
@@ -40,6 +40,7 @@ const UAPP_MULTI_VENDOR_QUAL ulong 31
 const UAPP_BRIDGE_SHLIB ulong 32
 const UAPP_BRIDGE_NATIVE ulong 33
 const UAPP_BRIDGE_TOC ulong 34
+const UAPP_AMD_RDNA ulong 35
 
 text uapp_n_list "list"
 text uapp_n_iort_audit "spark-iort-audit"
@@ -73,9 +74,20 @@ text uapp_n_intel_xe3_launch "intel-xe3-launch"
 text uapp_n_spirv_val "spirv-val"
 text uapp_n_spirv_run "spirv-run"
 text uapp_n_multi_vendor_qual "multi-vendor-qual"
+text uapp_mv_linux "note nq_linux_begin\n"
+text uapp_mv_shared "note nq_shared_begin\n"
+text uapp_e_mv "omc: missing multi-vendor-qual host boundaries\n"
 text uapp_n_bridge_shlib "bridge-shlib"
 text uapp_n_bridge_native "bridge-native"
 text uapp_n_bridge_toc "bridge-toc"
+text uapp_n_rdna "amd-rdna"
+text uapp_e_rdna "omc: amd-rdna requires a64linux or x86linux\n"
+text uapp_e_process "omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos\n"
+text uapp_vadd_pfx "text rd_vadd_table \""
+text uapp_matmul_pfx "text rd_matmul_table \""
+text uapp_bf16_pfx "text rd_bf16_table \""
+text uapp_fp8_pfx "text rd_fp8_table \""
+text uapp_i4_pfx "text rd_i4_table \""
 
 text uapp_e_unknown "omc: unknown --build-app name (run 'omc --build-app list' to see embedded apps)\n"
 text uapp_e_tgt "omc: --build-app requires a host target (a64linux|a64macos|x86linux|a64efi|x86efi)\n"
@@ -83,7 +95,7 @@ text uapp_e_io "omc: --build-app output write error\n"
 text uapp_ox_pfx "text ox_emb_chips \""
 text uapp_ox_sfx "\"\n"
 
-text uapp_catalog "Embedded Pure Seeded Omega apps, drivers, and tools (omc --build-app <name> [--target <arch>] [--out <path>]):\n\nDirect VFIO/GSP Driver (Blackwell GB10):\n  spark-iort-audit    Inspect ACPI IORT SMMU mappings for GB10 VFIO readiness\n  spark-iort-patch    Generate patched ACPI IORT table for direct VFIO/GSP mode\n  spark-bar0-ident    Identify GB10 PCIe BAR0 chip and architecture registers\n  spark-vfio-probe    Probe GB10 VFIO group, IOMMU container, and BAR0 visibility\n  spark-vfio-boot     Boot NVIDIA GB10 GSP firmware directly over VFIO\n  spark-vfio-compute  Execute direct VFIO/GSP SM121 compute dispatches on GB10\n\nOmega Diffusion (Image + HyperLoRA + Cinema Video + 48 kHz Sound):\n  diffusion-gb10      SDXL + HyperLoRA native Blackwell GB10 SM121 worker\n  diffusion-av        LTX-2.3 Cinema Video + OMAV01 60fps + 48 kHz BigVGAN v2 GB10 worker\n  diffusion-cpu       Portable CPU SDXL + HyperLoRA worker (NEON a64 / SSE2 x86)\n  omav-tool           OMAV01 60fps video/audio mux, interpolate, and Merkle verify CLI\n  diffusion-parity    19-kernel SM121 static auditor and GB10 parity qualification CLI\n\nNative Blackwell GB10 LLM Engine:\n  llm-gb10            Native SM121 Qwen4 / NVFP4 / Bonsai / Arboris LLM engine\n\nGPU Developer Tools:\n  gpu-prof            GPU launch stamp word emitter and roofline profiler\n  gpu-omtrace         Compile and runtime OTR1 / Chrome / OTLP trace tool\n  gpu-tilelab         Deterministic TileLab schedule replay driver\n  gpu-dagsim          Offline OEV1 resource-DAG schedule simulator\n\nPure Seeded Omega CUDA Shared-Library Emitters:\n  libcuda-emit        Emit AArch64 libcuda.so.1 CUDA 13.0 Driver API shared library\n  libcudart-emit      Emit AArch64 libcudart.so.13 CUDA Runtime API shared library\n  libcublas-emit      Emit AArch64 libcublas.so.13 BLAS API shared library\n  libcublaslt-emit    Emit AArch64 libcublasLt.so.13 matmul heuristic shared library\n\nStandalone IR, VM, Poly-Silicon & OpenXLA Tools:\n  rv64-sim            Standalone RISC-V 64 (RV64IM) ELF64 validator and simulator\n  oxir-check          Independent OXIR v1 (OXIR01) wire verifier and SEMANTIC_ID CLI\n  pjrt-x86-emit       Emit x86-64 libomega_pjrt.so OpenXLA PJRT C API shared library\n  ommp-morph          OMMP01 Poly-Silicon Chameleon packer, verifier, and runtime morpher\n\nMulti-Vendor GPU & Portable Compute (AMD KFD, Intel Xe2/Xe3, Khronos SPIR-V/OpenCL):\n  amd-kfd-launch      AMD Instinct gfx942 /dev/kfd HSA AQL compute launcher\n  amd-serve           AMD Instinct gfx942 OpenAI HTTP/SSE inference server\n  intel-xe-launch     Intel Arc Xe2 (bmg/lnl) drm/xe compute launcher\n  intel-xe3-launch    Intel Panther Lake Xe3 (ptl) drm/xe compute launcher\n  spirv-val           Khronos SPIR-V binary structural and capability validator\n  spirv-run           Khronos SPIR-V compute executor and OpenCL 2.1 ICD linker\n  multi-vendor-qual   Multi-vendor PCI, KFD, DRM, and OpenCL host probe CLI\n\nBidirectional C, FFI & Shared-Library Bridge Tools:\n  bridge-shlib        Link Pure Seeded Omega export/extern objects into ELF64 .so shared libraries\n  bridge-native       Generate C, .h, Python, Rust, Zig, and Go FFI bindings from Omega machine code\n  bridge-toc          Translate bounded Pure Seeded Omega source units to portable C and Python\n"
+text uapp_catalog "Embedded Pure Seeded Omega apps, drivers, and tools (omc --build-app <name> [--target <arch>] [--out <path>]):\n\nDirect VFIO/GSP Driver (Blackwell GB10):\n  spark-iort-audit    Inspect ACPI IORT SMMU mappings for GB10 VFIO readiness\n  spark-iort-patch    Generate patched ACPI IORT table for direct VFIO/GSP mode\n  spark-bar0-ident    Identify GB10 PCIe BAR0 chip and architecture registers\n  spark-vfio-probe    Probe GB10 VFIO group, IOMMU container, and BAR0 visibility\n  spark-vfio-boot     Boot NVIDIA GB10 GSP firmware directly over VFIO\n  spark-vfio-compute  Execute direct VFIO/GSP SM121 compute dispatches on GB10\n\nOmega Diffusion (Image + HyperLoRA + Cinema Video + 48 kHz Sound):\n  diffusion-gb10      SDXL + HyperLoRA native Blackwell GB10 SM121 worker\n  diffusion-av        LTX-2.3 Cinema Video + OMAV01 60fps + 48 kHz BigVGAN v2 GB10 worker\n  diffusion-cpu       Portable CPU SDXL + HyperLoRA worker (NEON a64 / SSE2 x86)\n  omav-tool           OMAV01 60fps video/audio mux, interpolate, and Merkle verify CLI\n  diffusion-parity    19-kernel SM121 static auditor and GB10 parity qualification CLI\n\nNative Blackwell GB10 LLM Engine:\n  llm-gb10            Native SM121 Qwen4 / NVFP4 / Bonsai / Arboris LLM engine\n\nGPU Developer Tools:\n  gpu-prof            GPU launch stamp word emitter and roofline profiler\n  gpu-omtrace         Compile and runtime OTR1 / Chrome / OTLP trace tool\n  gpu-tilelab         Deterministic TileLab schedule replay driver\n  gpu-dagsim          Offline OEV1 resource-DAG schedule simulator\n\nPure Seeded Omega CUDA Shared-Library Emitters:\n  libcuda-emit        Emit AArch64 libcuda.so.1 CUDA 13.0 Driver API shared library\n  libcudart-emit      Emit AArch64 libcudart.so.13 CUDA Runtime API shared library\n  libcublas-emit      Emit AArch64 libcublas.so.13 BLAS API shared library\n  libcublaslt-emit    Emit AArch64 libcublasLt.so.13 matmul heuristic shared library\n\nStandalone IR, VM, Poly-Silicon & OpenXLA Tools:\n  rv64-sim            Standalone RISC-V 64 (RV64IM) ELF64 validator and simulator\n  oxir-check          Independent OXIR v1 (OXIR01) wire verifier and SEMANTIC_ID CLI\n  pjrt-x86-emit       Emit x86-64 libomega_pjrt.so OpenXLA PJRT C API shared library\n  ommp-morph          OMMP01 Poly-Silicon Chameleon packer, verifier, and runtime morpher\n\nMulti-Vendor GPU & Portable Compute (AMD KFD, Intel Xe2/Xe3, Khronos SPIR-V/OpenCL):\n  amd-rdna            AMD gfx1201 host replay, capacity planner and direct Linux KFD qualification\n  amd-kfd-launch      AMD Instinct gfx942 /dev/kfd HSA AQL compute launcher\n  amd-serve           AMD Instinct gfx942 OpenAI HTTP/SSE inference server\n  intel-xe-launch     Intel Arc Xe2 (bmg/lnl) drm/xe compute launcher\n  intel-xe3-launch    Intel Panther Lake Xe3 (ptl) drm/xe compute launcher\n  spirv-val           Khronos SPIR-V binary structural and capability validator\n  spirv-run           Khronos SPIR-V compute executor and OpenCL 2.1 ICD linker\n  multi-vendor-qual   Multi-vendor PCI, KFD, DRM, and OpenCL host probe CLI\n\nBidirectional C, FFI & Shared-Library Bridge Tools:\n  bridge-shlib        Link Pure Seeded Omega export/extern objects into ELF64 .so shared libraries\n  bridge-native       Generate C, .h, Python, Rust, Zig, and Go FFI bindings from Omega machine code\n  bridge-toc          Translate bounded Pure Seeded Omega source units to portable C and Python\n"
 
 fn uapp_name_eq u_pat view uchar * to bool
   u_n = get uc_st 40
@@ -201,11 +213,14 @@ fn uapp_find_id to ulong
   if uapp_name_eq uapp_n_bridge_toc
     ret UAPP_BRIDGE_TOC
   end
+  if uapp_name_eq uapp_n_rdna
+    ret UAPP_AMD_RDNA
+  end
   ret UAPP_NONE
 end
 
 fn uapp_is_om1 u_id ulong to bool
-  if or eq u_id UAPP_GPU_OMTRACE or eq u_id UAPP_GPU_TILELAB eq u_id UAPP_GPU_DAGSIM
+  if or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
     ret true
   end
   if or eq u_id UAPP_BRIDGE_NATIVE eq u_id UAPP_BRIDGE_TOC
@@ -265,14 +280,13 @@ fn uapp_push_raw u_s view uchar * to void
   put ud_st 1 u_dst
 end
 
-fn uapp_push_om2 u_s view uchar * to void
-  u_n = len u_s
-  if eq u_n 0
+fn uapp_push_om2_span u_s view uchar * u_start ulong u_n ulong to void
+  if ge u_start u_n
     ret
   end
   u_dst = get ud_st 1
-  ud_ens_out add u_dst add u_n 2
-  u_p = ulong 0
+  ud_ens_out add u_dst add sub u_n u_start 2
+  u_p = u_start
   while lt u_p u_n bound 16777216
     u_ls = u_p
     while lt u_p u_n bound 16777216
@@ -303,6 +317,10 @@ fn uapp_push_om2 u_s view uchar * to void
     end
   end
   put ud_st 1 u_dst
+end
+
+fn uapp_push_om2 u_s view uchar * to void
+  uapp_push_om2_span u_s 0 len u_s
 end
 
 fn uapp_push_gpu_base to void
@@ -482,11 +500,8 @@ fn uapp_asm_tools u_id ulong to void
     ret
   end
   if eq u_id UAPP_GPU_DAGSIM
-    uapp_push_raw uapp_u_gt_dp
-    uapp_push_raw uapp_u_gt_de
-    uapp_push_raw uapp_u_gt_df
-    uapp_push_raw uapp_u_gt_dj
-    uapp_push_raw uapp_u_gt_dmain
+    uapp_push_om2 uapp_u_gt_dagsim
+    uapp_push_om2 uapp_u_gt_dmain
     ret
   end
 end
@@ -511,13 +526,13 @@ fn uapp_asm_compat u_id ulong to void
   end
 end
 
-fn uapp_emit_ox_chips to void
-  ud_out_push_text uapp_ox_pfx
-  u_n = len u_chips_tsv
+fn uapp_literal u_pfx view uchar * u_src view uchar * to void
+  ud_out_push_text u_pfx
+  u_n = len u_src
   u_dst = get ud_st 1
   ud_ens_out add u_dst add mul u_n 2 8
-  for u_i ulong u_n bound 65536
-    u_c = get u_chips_tsv u_i
+  for u_i ulong u_n bound 100000000
+    u_c = get u_src u_i
     if eq u_c 10
       put ud_out u_dst 92
       put ud_out add u_dst 1 110
@@ -549,7 +564,7 @@ fn uapp_asm_irvm u_id ulong to void
     ret
   end
   if eq u_id UAPP_OXIR_CHECK
-    uapp_emit_ox_chips
+    uapp_literal uapp_ox_pfx u_chips_tsv
     uapp_push_om2 uapp_u_oxir_chk
     ret
   end
@@ -575,7 +590,69 @@ fn uapp_asm_irvm u_id ulong to void
   end
 end
 
+note The standalone qualifier includes its Linux directory operations.
+note Select the host implementation once while assembling the embedded app.
+fn uapp_mv_boundary u_tag view uchar * to ulong
+  u_n = len uapp_u_mv_qual
+  u_p = ulong 0
+  while le add u_p len u_tag u_n bound 16777216
+    u_i = ulong 0
+    while lt u_i len u_tag bound 128
+      if ne get uapp_u_mv_qual add u_p u_i get u_tag u_i
+        break
+      end
+      u_i = add u_i 1
+    end
+    if eq u_i len u_tag
+      ret u_p
+    end
+    while lt u_p u_n bound 16777216
+      u_p = add u_p 1
+      if eq get uapp_u_mv_qual sub u_p 1 10
+        break
+      end
+    end
+  end
+  ret u_n
+end
+
+fn uapp_asm_mv_mac to bool
+  u_first = uapp_mv_boundary uapp_mv_linux
+  u_last = uapp_mv_boundary uapp_mv_shared
+  if or ge u_first u_last ge u_last len uapp_u_mv_qual
+    ret false
+  end
+  uapp_push_om2_span uapp_u_mv_qual 0 u_first
+  uapp_push_om2 uapp_u_mv_darwin
+  uapp_push_om2_span uapp_u_mv_qual u_last len uapp_u_mv_qual
+  ret true
+end
+
 fn uapp_asm_vendors u_id ulong to void
+  if eq u_id UAPP_AMD_RDNA
+    note Keep the order in gfx1201/qualify.units. M5 compares the compiled artifacts.
+    uapp_push_om2 uapp_rd_hsa
+    uapp_literal uapp_vadd_pfx rd_vadd_table
+    uapp_literal uapp_matmul_pfx rd_matmul_table
+    uapp_literal uapp_bf16_pfx rd_bf16_table
+    uapp_literal uapp_fp8_pfx rd_fp8_table
+    uapp_literal uapp_i4_pfx rd_i4_table
+    uapp_push_om2 uapp_rd_kernels
+    uapp_push_om2 uapp_rd_common
+    uapp_push_om2 uapp_rd_elf
+    uapp_push_om2 uapp_rd_device
+    uapp_push_om2 uapp_rd_dispatch
+    uapp_push_om2 uapp_rd_cli
+    uapp_push_om2 uapp_rd_budget
+    uapp_push_om2 uapp_rd_precision
+    uapp_push_om2 uapp_rd_quant
+    uapp_push_om2 uapp_rd_fp
+    uapp_push_om2 uapp_rd_fma
+    uapp_push_om2 uapp_rd_projection
+    uapp_push_om2 uapp_rd_replay
+    uapp_push_om2 uapp_rd_qualify
+    ret
+  end
   if eq u_id UAPP_AMD_KFD_LAUNCH
     uapp_push_om2 uapp_u_mv_amd_kfd
     ret
@@ -652,6 +729,16 @@ fn uapp_run to int
     ret 2
   end
   u_tid = get uc_st 0
+  if and eq u_tid UC_TGT_A64MACOS or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
+    u_wp = write 2 uapp_e_process 0 len uapp_e_process
+    ret 2
+  end
+  if eq u_id UAPP_AMD_RDNA
+    if and ne u_tid UC_TGT_NONE and ne u_tid UC_TGT_A64LINUX ne u_tid UC_TGT_X86LINUX
+      u_we = write 2 uapp_e_rdna 0 len uapp_e_rdna
+      ret 2
+    end
+  end
   if gt u_tid UC_TGT_X86EFI
     u_w1 = write 2 uapp_e_tgt 0 len uapp_e_tgt
     ret 2
@@ -679,8 +766,15 @@ fn uapp_run to int
             if le u_id UAPP_OMMP_MORPH
               uapp_asm_irvm u_id
             else
-              if le u_id UAPP_MULTI_VENDOR_QUAL
-                uapp_asm_vendors u_id
+              if or le u_id UAPP_MULTI_VENDOR_QUAL eq u_id UAPP_AMD_RDNA
+                if and eq u_id UAPP_MULTI_VENDOR_QUAL eq u_tid UC_TGT_A64MACOS
+                  if not uapp_asm_mv_mac
+                    u_we = write 2 uapp_e_mv 0 len uapp_e_mv
+                    ret 2
+                  end
+                else
+                  uapp_asm_vendors u_id
+                end
               else
                 uapp_asm_bridge u_id
               end

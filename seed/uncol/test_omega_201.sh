@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/uncol/test_omega_201.sh -- Independent TDD & differential verification harness
 # for Omega 2.0.1 (GitHub issues #2 through #17 + v2.0.0 preservation checks).
@@ -996,6 +996,53 @@ int main(void) {
 EOF
 check_parity "#9" "C nested blocks + param shadow + loop shadow + outer-assign control" c "$TMP/i9_c_deep.c" c "a64linux x86linux wasm"
 
+cat <<'EOF' > "$TMP/i9_c_hidden_fn.c"
+int f(int f) { return f + 1; }
+int main(void) {
+  int n = f(38);
+  if (n == 39) { int f = 1; n += f; }
+  for (int f = 0; f < 1; f++) { n += 1; }
+  return f(n);
+}
+EOF
+check_parity "#9" "C local hides a function only until scope exit" c "$TMP/i9_c_hidden_fn.c" c "a64linux x86linux wasm"
+
+cat <<'EOF' > "$TMP/i9_c_words.c"
+int add(int sub, int mul);
+int main(void) {
+  int u_gof0 = 49;
+  int u_v0 = 7;
+  int later = add(u_gof0, u_v0);
+  int add = later;
+  return add;
+}
+int add(int sub, int mul) { return sub - mul; }
+int later(int x) { return x; }
+EOF
+check_parity "#9" "C calls and declarations avoid OM words and source names" c "$TMP/i9_c_words.c" c "a64linux x86linux wasm"
+
+cat <<'EOF' > "$TMP/i9_c_bad_call.c"
+int f(int x) { return x; }
+int main(void) { int f = 0; return f(42); }
+EOF
+check_reject "#9" "C call through local scalar" c "$TMP/i9_c_bad_call.c" "a64linux x86linux rv64 wasm emit-om2 emit-ir sem-id" 1 "called object is not a function"
+
+cat <<'EOF' > "$TMP/i9_c_bad_init.c"
+int f(int x) { return x; }
+int main(void) { int f = f(42); return f; }
+EOF
+check_reject "#9" "C declarator hides function in initializer" c "$TMP/i9_c_bad_init.c" "a64linux x86linux rv64 wasm emit-om2 emit-ir sem-id" 1 "own initializer"
+
+cat <<'EOF' > "$TMP/i9_c_bad_for.c"
+int f(int x) { return x; }
+int main(void) {
+  int n = 0;
+  for (int f = f(1); f < 2; f++) { n++; }
+  return n;
+}
+EOF
+check_reject "#9" "C for declarator hides function in initializer" c "$TMP/i9_c_bad_for.c" "a64linux x86linux rv64 wasm emit-om2 emit-ir sem-id" 1 "own initializer"
+
 cat <<'EOF' > "$TMP/i9_js_repro.js"
 function main(){let x=1;if(true){let x=5;}return x;}
 EOF
@@ -1050,6 +1097,84 @@ func main() int {
 }
 EOF
 check_parity "#9" "Go block shadowing x:=9 preserves outer x=1" go "$TMP/i9_go.go" c "a64linux x86linux wasm" 1
+
+# Exercise Go inference in the mandatory compiler gate, including targets
+# where native shifts trap. A runaway countdown returns a distinct sentinel.
+cat <<'EOF' > "$TMP/i9_go_signed.go"
+package main
+func main() int {
+  x := 1
+  x -= 4
+  if x >= 0 || x / 2 != -1 { return 91 }
+  var y = 1
+  y -= 4
+  if y % 2 != -1 { return 92 }
+  u := uint64(1)
+  u -= 2
+  if u <= 0 { return 93 }
+  s := 0
+  for i := 2; i >= 0; i-- {
+    i := i + 1
+    s += i
+    if s > 6 || i <= 0 { return 94 }
+  }
+  n := 64
+  if 1 << n != 0 || x >> n != -1 { return 95 }
+  return s
+}
+EOF
+check_parity "#9" "Go signed inference, unsigned control, loop shadow and wide shift" go "$TMP/i9_go_signed.go" fixed "a64linux x86linux wasm" 6
+
+cat <<'EOF' > "$TMP/i9_go_limits.go"
+func main() int {
+  x := 9223372036854775807
+  x++
+  if x >= 0 || x / -1 != x { return 91 }
+  x--
+  if x < 0 { return 92 }
+  y := 4611686018427387904
+  y *= 2
+  if y >= 0 || -y != y { return 93 }
+  return 7
+}
+EOF
+check_parity "#9" "Go signed boundary arithmetic" go "$TMP/i9_go_limits.go" fixed "a64linux x86linux wasm" 7
+
+cat <<'EOF' > "$TMP/i9_go_shift.go"
+func main() int {
+  var n uint32 = 40
+  x := 1 << n
+  if x <= 0 { return 91 }
+  var z int32 = 0
+  if 1 << n != z { return 92 }
+  var one uint64 = 1
+  var top uint64 = 1 << 63
+  if top >> 63 != one || (1 << 63) >> 63 != 1 { return 93 }
+  k := -1
+  if k >= 0 && 1 << k == 0 { return 94 }
+  const bits = 70
+  if (1 << uint(bits)) >> bits != 1 { return 95 }
+  if int32(((1 << n) + 1) >> n) != 0 { return 96 }
+  var y int32 = 1 << (1 << n)
+  if y != 0 { return 97 }
+  return 7
+}
+EOF
+check_parity "#9" "Go shift width and constant evaluation" go "$TMP/i9_go_shift.go" fixed "a64linux x86linux wasm" 7
+printf 'func main() int { x := 1 << 63; return x }\n' > "$TMP/i9_go_range.go"
+check_reject "#9" "Go untyped constant overflows int" go "$TMP/i9_go_range.go" "a64linux emit-om2 sem-id" 1 "overflows int"
+printf 'func main() int { const n uint = 63; x := 1 << n; return x }\n' > "$TMP/i9_go_named.go"
+check_reject "#9" "Go named shift count stays constant" go "$TMP/i9_go_named.go" "a64linux emit-om2 sem-id" 1 "overflows int"
+printf 'func main() int { var x uint64 = -1; return int(x) }\n' > "$TMP/i9_go_negative.go"
+check_reject "#9" "Go negative unsigned initializer" go "$TMP/i9_go_negative.go" "a64linux emit-om2 sem-id" 1 "overflows integer"
+printf 'func main() int { x := 1; var y uint64 = x; return int(y) }\n' > "$TMP/i9_go_mixed.go"
+check_reject "#9" "Go typed assignment requires conversion" go "$TMP/i9_go_mixed.go" "a64linux emit-om2 sem-id" 1 "mismatched"
+printf 'func main() int { x := 1; return x >> int32(-1) }\n' > "$TMP/i9_go_badcount.go"
+check_reject "#9" "Go negative constant shift count" go "$TMP/i9_go_badcount.go" "a64linux emit-om2 sem-id" 1 "shift count"
+printf 'func main() int { n := 1; if 1 << n { return 7 }; return 8 }\n' > "$TMP/i9_go_cond.go"
+check_reject "#9" "Go shift cannot supply a boolean condition" go "$TMP/i9_go_cond.go" "a64linux emit-om2 sem-id" 1 "bool"
+printf 'func main() int { for i := 0; i < 1; i++ { }; return i }\n' > "$TMP/i9_go_expired.go"
+check_reject "#9" "Go expired loop variable" go "$TMP/i9_go_expired.go" "a64linux emit-om2 sem-id" 1 "unknown identifier"
 
 cat <<'EOF' > "$TMP/i9_zig.zig"
 pub fn main() i32 {

@@ -1,5 +1,10 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note src/proc/proc_ir.om -- Canonical OSC1IR v1/v2 binary decoder, mechanical Lean 4 lifter, and Binary IR Mutant Collider.
+
+text lf_udiv "(udiv "
+text lf_urem "(urem "
+text lf_umin "(umin "
+text lf_umax "(umax "
 
 fn ir_rdec p ulong to ulong
   i = p
@@ -669,52 +674,19 @@ fn lf_emit_u64_lit v ulong to void
 end
 
 fn lf_emit_binop op ulong a ulong b ulong to void
-  if eq op ulong 13
-    po_c ulong 40
-    po_c ulong 117
-    po_c ulong 100
-    po_c ulong 105
-    po_c ulong 118
-    po_c ulong 32
-    lf_env_ref a
-    po_c ulong 32
-    lf_env_ref b
-    po_c ulong 41
-    ret
-  end
-  if eq op ulong 14
-    po_c ulong 40
-    po_c ulong 117
-    po_c ulong 114
-    po_c ulong 101
-    po_c ulong 109
-    po_c ulong 32
-    lf_env_ref a
-    po_c ulong 32
-    lf_env_ref b
-    po_c ulong 41
-    ret
-  end
-  if eq op ulong 24
-    po_c ulong 40
-    po_c ulong 117
-    po_c ulong 109
-    po_c ulong 105
-    po_c ulong 110
-    po_c ulong 32
-    lf_env_ref a
-    po_c ulong 32
-    lf_env_ref b
-    po_c ulong 41
-    ret
-  end
-  if eq op ulong 25
-    po_c ulong 40
-    po_c ulong 117
-    po_c ulong 109
-    po_c ulong 97
-    po_c ulong 120
-    po_c ulong 32
+  if or or eq op ulong 13 eq op ulong 14 or eq op ulong 24 eq op ulong 25
+    if eq op ulong 13
+      po_str lf_udiv
+    end
+    if eq op ulong 14
+      po_str lf_urem
+    end
+    if eq op ulong 24
+      po_str lf_umin
+    end
+    if eq op ulong 25
+      po_str lf_umax
+    end
     lf_env_ref a
     po_c ulong 32
     lf_env_ref b

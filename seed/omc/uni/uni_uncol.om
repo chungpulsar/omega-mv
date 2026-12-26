@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/omc/uni/uni_uncol.om: Pure Seeded OM-2 UNCOL Multi-Language Front-End Bridge for Unified Rung-6 omc.
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed uu_ / UU_, locals u_*).
@@ -105,6 +105,10 @@ fn uu_set_target_name u_tgt ulong to void
   end
   if eq u_tgt UC_TGT_GFX942
     uu_copy_tgt_str uc_t_gfx942
+    ret
+  end
+  if eq u_tgt UC_TGT_GFX1201
+    uu_copy_tgt_str uc_t_gfx1201
     ret
   end
   if eq u_tgt UC_TGT_TILE_A64
@@ -261,7 +265,7 @@ fn uu_config_lower u_lang ulong u_tgt ulong to bool
     put uf_cfg 0 UF_CUDA_SPIRV
     ret true
   end
-  if or ug_is_tile_gpu_target u_tgt or eq u_tgt UC_TGT_GFX942 eq u_tgt UC_TGT_SM103
+  if or ug_is_tile_gpu_target u_tgt or uc_is_amd_hsa u_tgt eq u_tgt UC_TGT_SM103
     u_w = write 2 uu_e_cuda_gpu 0 len uu_e_cuda_gpu
     ret false
   end

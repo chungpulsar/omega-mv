@@ -1,0 +1,550 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note C labels, forward jumps, case fallthrough and structured loop exits.
+note Assemble straight-line fragments in cb_wb and resolve targets only when
+note the complete function is known. No dependency on source line numbers.
+const BC_NEXT ulong 1
+const BC_RET ulong 2
+const BC_JMP ulong 3
+const BC_TEST ulong 4
+const BC_SWITCH ulong 5
+const BC_ONE ulong 6
+const BC_BLOCK ulong 7
+const BC_ELSE ulong 8
+const BC_MARK ulong 9
+const BC_LOOP ulong 10
+const BC_DOWHILE ulong 11
+const BC_ENDSW ulong 12
+global bc_state ulong 10
+note 0 pc, 1 number of labels, 2 break, 3 continue, 4 switch pc,
+note 5 case count, 6 output base, 7 highwater, 8 current statement token.
+global bc_code ulong *
+global bc_lab ulong *
+global bc_cases ulong *
+text bc_l_if "if"
+text bc_l_else "else"
+text bc_l_switch "switch"
+text bc_l_case "case"
+text bc_l_default "default"
+text bc_l_while "while"
+text bc_l_do "do"
+text bc_l_for "for"
+text bc_l_break "break"
+text bc_l_cont "continue"
+text bc_l_goto "goto"
+text bc_l_ret "return"
+text bc_l_static "static"
+text bc_l_void "void"
+text bc_param " arg"
+text bc_argt " long"
+text bc_set_arg " arg"
+text bc_nulret "ret 0\n"
+text bc_sw "cswitch = "
+text bc_iszero "if eq "
+text bc_pre "pc = ulong 1\ncswitch = long 0\ndiscarded = long 0\nwhile true bound 9223372036854775807\n"
+text bc_here "if eq pc "
+text bc_setpc "pc = "
+text bc_case "if eq cswitch "
+text bc_end "end\nret 0\nend\n"
+text bc_origin "note lex.c line "
+text bc_fnname "note upstream scanner function "
+
+fn bc_alloc to void
+nn = mul 8 add get ct_ix 4 2
+zz = enlarge bc_code nn
+if ne zz 0
+exit 70
+end
+zz = enlarge bc_lab nn
+if ne zz 0
+exit 70
+end
+zz = enlarge bc_cases nn
+if ne zz 0
+exit 70
+end
+end
+
+fn bc_pc to ulong
+ret get bc_state 0
+end
+
+fn bc_new to ulong
+q = add get bc_state 1 1
+put bc_state 1 q
+put bc_lab mul q 2 0
+put bc_lab add mul q 2 1 0
+ret q
+end
+
+fn bc_mark lab ulong to void
+if or eq lab 0 ne get bc_lab mul lab 2 0
+ct_error 40
+end
+put bc_lab mul lab 2 add bc_pc 1
+end
+
+fn bc_named tok ulong to ulong
+j = get bc_state 1
+while gt j 0 bound 9223372036854775807
+id = get bc_lab add mul j 2 1
+if ne id 0
+if ct_same tok id
+ret j
+end
+end
+j = sub j 1
+end
+q = bc_new
+put bc_lab add mul q 2 1 tok
+ret q
+end
+
+fn bc_begin kind ulong target ulong to void
+q = add bc_pc 1
+put bc_state 0 q
+basep = mul q 6
+put bc_code basep kind
+put bc_code add basep 1 get cb_n 1
+put bc_code add basep 2 target
+put bc_code add basep 3 0
+put bc_code add basep 4 0
+put bc_code add basep 5 get ct_ln get bc_state 8
+end
+
+fn bc_jump_to lab ulong to void
+if eq lab 0
+ct_error 41
+end
+bc_begin BC_JMP lab
+end
+
+fn bc_condition lab ulong to void
+bc_begin BC_TEST lab
+n = ce_parse
+ce_prepare n
+cb_wb_tx bc_iszero
+ce_emit n
+cb_wb_tx ce_zero
+cb_wb_ch 10
+end
+
+fn bc_case_add isdefault bool to void
+pc0 = get bc_state 4
+if eq pc0 0
+ct_error 42
+end
+if isdefault
+put bc_code add mul pc0 6 4 add bc_pc 1
+else
+tok = ct_pop
+k = get ct_k tok
+if not or eq k CT_ID or eq k CT_CHAR eq k CT_NUMBER
+ct_error 43
+end
+ix = add get bc_state 5 1
+put bc_state 5 ix
+headp = add mul pc0 6 3
+put bc_cases mul ix 3 get bc_code headp
+put bc_cases add mul ix 3 1 tok
+put bc_cases add mul ix 3 2 add bc_pc 1
+put bc_code headp ix
+end
+ct_want 58
+end
+
+fn bc_switch to void
+ct_want 40
+br = bc_new
+cx_push BC_ENDSW get bc_state 2 get bc_state 4 br
+put bc_state 2 br
+bc_begin BC_SWITCH br
+put bc_state 4 bc_pc
+n = ce_parse
+ce_prepare n
+cb_wb_tx bc_sw
+ce_emit n
+cb_wb_ch 10
+ct_want 41
+cx_push BC_ONE 0 0 0
+end
+
+fn bc_simple to void
+bc_begin BC_NEXT 0
+ce_statement
+end
+
+fn bc_loop what ulong to void
+br = bc_new
+headp = bc_new
+cont = headp
+if eq what BC_DOWHILE
+cont = bc_new
+cx_push BC_DOWHILE get bc_state 2 get bc_state 3 headp
+bc_mark headp
+else
+cx_push BC_LOOP get bc_state 2 get bc_state 3 0
+ct_want 40
+if eq what 0
+bc_mark headp
+bc_condition br
+else
+if ne ct_kind 59
+bc_simple
+end
+ct_want 59
+bc_mark headp
+if ne ct_kind 59
+bc_condition br
+end
+ct_want 59
+if ne ct_kind 41
+body = bc_new
+bc_jump_to body
+cont = bc_new
+bc_mark cont
+bc_simple
+bc_jump_to headp
+bc_mark body
+end
+end
+ct_want 41
+end
+put bc_state 2 br
+put bc_state 3 cont
+cx_push BC_ONE 0 0 0
+end
+
+fn bc_declare to void
+staticflag = ct_word bc_l_static
+if not ts_in ct_pos ts_var
+ct_error 44
+end
+tidx = ct_pop
+while true bound 9223372036854775807
+pointer = ct_accept 42
+nameidx = ct_pos
+ct_want CT_ID
+if ct_accept 91
+note The sole local array in getr is the UTF-8 work area.
+extent = ts_number ct_pop
+ct_want 43
+extent = add extent ct_uint ct_pop
+ct_want 93
+ts_add nameidx 3 ts_alloc_cells extent
+else
+ts_add nameidx 2 ts_alloc_cells 1
+end
+if not ct_accept 44
+break
+end
+end
+ct_want 59
+end
+
+fn bc_one to void
+put bc_state 8 ct_pos
+if ct_accept 123
+cx_push BC_BLOCK get ts_state 0 0 0
+ret
+end
+if ct_accept 59
+ret
+end
+if ct_word bc_l_case
+bc_case_add false
+ret
+end
+if ct_word bc_l_default
+bc_case_add true
+ret
+end
+if and eq ct_kind CT_ID eq get ct_k add ct_pos 1 58
+idx = ct_pop
+ct_want 58
+bc_mark bc_named idx
+ret
+end
+if ct_word bc_l_if
+ct_want 40
+dest = bc_new
+bc_condition dest
+ct_want 41
+cx_push BC_ELSE dest 0 0
+cx_push BC_ONE 0 0 0
+ret
+end
+if ct_word bc_l_switch
+bc_switch
+ret
+end
+if ct_word bc_l_while
+bc_loop 0
+ret
+end
+if ct_word bc_l_for
+bc_loop 1
+ret
+end
+if ct_word bc_l_do
+bc_loop BC_DOWHILE
+ret
+end
+if ct_word bc_l_break
+bc_jump_to get bc_state 2
+ct_want 59
+ret
+end
+if ct_word bc_l_cont
+bc_jump_to get bc_state 3
+ct_want 59
+ret
+end
+if ct_word bc_l_goto
+bc_jump_to bc_named ct_pos
+ct_want CT_ID
+ct_want 59
+ret
+end
+if ct_word bc_l_ret
+bc_begin BC_RET 0
+n = ce_parse
+ce_prepare n
+cb_wb_tx ts_ret
+ce_emit n
+cb_wb_ch 10
+ct_want 59
+ret
+end
+if or ct_eq ct_pos bc_l_static ts_in ct_pos ts_var
+bc_declare
+ret
+end
+bc_simple
+ct_want 59
+end
+
+fn bc_finish_loop act ulong a ulong b ulong c ulong to void
+if eq act BC_DOWHILE
+bc_mark get bc_state 3
+if not ct_word bc_l_while
+ct_error 45
+end
+ct_want 40
+bc_condition get bc_state 2
+ct_want 41
+ct_want 59
+bc_jump_to c
+else
+bc_jump_to get bc_state 3
+end
+bc_mark get bc_state 2
+put bc_state 2 a
+put bc_state 3 b
+end
+
+fn bc_step to void
+act = cx_get 0
+a = cx_get 1
+b = cx_get 2
+c = cx_get 3
+cx_pop
+if eq act BC_ONE
+bc_one
+ret
+end
+if eq act BC_BLOCK
+if ct_accept 125
+put ts_state 0 a
+else
+cx_push BC_BLOCK a 0 0
+cx_push BC_ONE 0 0 0
+end
+ret
+end
+if eq act BC_ELSE
+if ct_word bc_l_else
+skip = bc_new
+bc_jump_to skip
+bc_mark a
+cx_push BC_MARK skip 0 0
+cx_push BC_ONE 0 0 0
+else
+bc_mark a
+end
+ret
+end
+if eq act BC_MARK
+bc_mark a
+ret
+end
+if eq act BC_ENDSW
+bc_mark c
+put bc_state 2 a
+put bc_state 4 b
+ret
+end
+bc_finish_loop act a b c
+end
+
+fn bc_label_target lab ulong to ulong
+atp = get bc_lab mul lab 2
+if or eq atp 0 gt atp bc_pc
+ct_error 46
+end
+ret atp
+end
+
+fn bc_target q ulong to void
+cb_wb_tx bc_setpc
+cb_wb_num q
+cb_wb_ch 10
+end
+
+fn bc_emit_switch pp ulong to void
+dflt = get bc_code add pp 4
+if eq dflt 0
+dflt = bc_label_target get bc_code add pp 2
+end
+bc_target dflt
+j = get bc_code add pp 3
+while ne j 0 bound 9223372036854775807
+tok = get bc_cases add mul j 3 1
+cb_wb_tx bc_case
+if eq get ct_k tok CT_CHAR
+cb_wb_num ct_char tok
+else
+if eq get ct_k tok CT_NUMBER
+cb_wb_num ct_uint tok
+else
+if ct_eq tok ts_eof
+cb_wb_tx ts_minus
+else
+cb_wb_num ts_number tok
+end
+end
+end
+cb_wb_ch 10
+bc_target get bc_cases add mul j 3 2
+cb_wb_tx ts_e
+j = get bc_cases mul j 3
+end
+end
+
+fn bc_emit_one q ulong to void
+pp = mul q 6
+kind = get bc_code pp
+cb_wb_tx bc_origin
+cb_wb_num get bc_code add pp 5
+cb_wb_ch 10
+cb_wb_tx bc_here
+cb_wb_num q
+cb_wb_ch 10
+if or eq kind BC_NEXT eq kind BC_TEST
+bc_target add q 1
+end
+p = get bc_code add pp 1
+stop = get bc_code add pp 7
+while lt p stop bound 9223372036854775807
+cb_wb_ch get cb_sb sub p get bc_state 6
+p = add p 1
+end
+if or eq kind BC_TEST eq kind BC_JMP
+bc_target bc_label_target get bc_code add pp 2
+if eq kind BC_TEST
+cb_wb_tx ts_e
+end
+end
+if eq kind BC_SWITCH
+bc_emit_switch pp
+end
+cb_wb_tx ts_e
+end
+
+fn bc_resolve to void
+n = bc_pc
+put bc_code add mul n 6 7 get cb_n 1
+startp = get bc_state 6
+count = sub get cb_n 1 startp
+if not cb_sb_need count
+exit 70
+end
+for k ulong count bound 9223372036854775807
+put cb_sb k get cb_wb add startp k
+end
+put cb_n 1 startp
+cb_wb_tx bc_pre
+for k ulong n bound 9223372036854775807
+bc_emit_one add k 1
+end
+cb_wb_tx bc_end
+end
+
+fn bc_params to void
+first = get ts_state 0
+ct_want 40
+if not ct_word bc_l_void
+while true bound 9223372036854775807
+if not ts_in ct_pos ts_var
+ct_error 47
+end
+typeidx = ct_pop
+ptrflag = ct_accept 42
+param = ct_pos
+ct_want CT_ID
+addr = ts_alloc_cells 1
+ts_add param 2 addr
+cb_wb_tx bc_param
+cb_wb_num addr
+cb_wb_tx bc_argt
+if not ct_accept 44
+break
+end
+end
+end
+ct_want 41
+cb_wb_tx ts_to
+count = sub get ts_state 0 first
+for u ulong count bound 8
+argaddr = get ts_val add add first u 1
+cb_wb_tx ce_store
+cb_wb_num argaddr
+cb_wb_tx bc_set_arg
+cb_wb_num argaddr
+cb_wb_ch 10
+end
+end
+
+fn bc_function name1 view uchar * to void
+ct_set get ct_ix 3
+while true bound 9223372036854775807
+idx = ct_find name1 get ct_ix 4
+ct_set add idx 1
+if eq ct_kind 40
+ce_parens
+if eq ct_kind 123
+ct_set idx
+break
+end
+end
+end
+for j ulong 10
+put bc_state j 0
+end
+put ts_state 0 get ts_state 1
+id = ct_pop
+cb_wb_tx bc_fnname
+ct_emit id
+cb_wb_ch 10
+cb_wb_tx ts_fn
+ct_emit id
+bc_params
+put bc_state 6 get cb_n 1
+cx_push BC_ONE 0 0 0
+while gt cx_depth 0 bound 9223372036854775807
+bc_step
+end
+bc_begin BC_RET 0
+cb_wb_tx bc_nulret
+bc_resolve
+end

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Go source and artifact lock. Compose after seed/build/common.om.
 note The downloaded Go distribution is only an oracle. No command executes it.

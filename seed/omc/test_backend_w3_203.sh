@@ -1,13 +1,40 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # Disjoint Wave 3 backend regression suite (POSIX sh).
+# Usage: sh seed/omc/test_backend_w3_203.sh [path/to/omc]
+# An explicit path takes precedence over OMC and the shipped compiler.
 # Covers RT-S1-09, RT-S2-11, RT-S2-06, RT-S2-12, and RT-S1-10.
 # Does not touch seed/omc/test_backend_ir_203.sh.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-OMC=${OMC:-$ROOT/seed/out/omc}
+case $# in
+  0)
+    OMC=${OMC:-$ROOT/seed/out/omc}
+    # Keep PATH lookup for bare command names supplied through OMC.
+    case "$OMC" in
+      */*) ;;
+      *)
+        selected=$(command -v -- "$OMC" 2>/dev/null || :)
+        case "$selected" in
+          */*) OMC=$selected ;;
+          *) echo "FAIL missing executable omc on PATH: $OMC" >&2; exit 2 ;;
+        esac ;;
+    esac ;;
+  1) OMC=$1 ;;
+  *) echo "usage: $0 [path/to/omc]" >&2; exit 2 ;;
+esac
+case "$OMC" in
+  '') echo "FAIL empty omc path" >&2; exit 2 ;;
+  /*) ;;
+  *) OMC="$PWD/$OMC" ;;
+esac
+if [ ! -f "$OMC" ] || [ ! -x "$OMC" ]; then
+  echo "FAIL missing executable omc: $OMC" >&2
+  exit 2
+fi
+printf 'Wave 3 backend compiler: %s\n' "$OMC"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/backend_w3_203.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
@@ -215,6 +242,11 @@ done
 chmod 755 "$TMP/ir_caps_ok_a64linux"
 expect_rc rt_s1_10_ok_run_a64 73 "$TMP/ir_caps_ok_a64linux"
 expect_rc rt_s1_10_ok_run_sim 73 "$TMP/rv64_sim" "$TMP/ir_caps_ok_rv64"
+# A late array handle must also survive RV64 private reference validation.
+sed 's/late = ulong 73/late = new int 2 73/;s/ret int late/ret get late 1/' \
+  "$TMP/ir_caps_ok.om" > "$TMP/ir_caps_local.om"
+expect_compile_rc rt_s1_10_late_array rv64 "$TMP/ir_caps_local.om" 0 "$TMP/ir_caps_local_rv64"
+expect_rc rt_s1_10_late_array_sim 73 "$TMP/rv64_sim" "$TMP/ir_caps_local_rv64"
 if command -v qemu-x86_64 >/dev/null 2>&1; then
   expect_rc rt_s1_10_ok_run_x86 73 qemu-x86_64 "$TMP/ir_caps_ok_x86linux"
 fi
@@ -230,6 +262,23 @@ fi
 } >"$TMP/ir_caps_over.om"
 expect_compile_rc rt_s1_10_over480_refuse rv64 "$TMP/ir_caps_over.om" 14 "$TMP/ir_caps_over_rv64" 1
 expect_compile_rc rt_s1_10_over480_refuse wasm "$TMP/ir_caps_over.om" 14 "$TMP/ir_caps_over_wasm" 1
+
+# A distinct constant at every step must still exhaust the register table.
+# The diagnostic catalogue must describe the same limit as ir_newreg.
+printf 'keep\n' > "$TMP/keep"
+for tgt in rv64 wasm; do
+  cp "$TMP/keep" "$TMP/existing"
+  rc=0
+  OMC_DIAGNOSTICS=2 "$OMC" --target "$tgt" --out "$TMP/existing" <"$TMP/ir_caps_over.om" \
+    >"$TMP/cout" 2>"$TMP/cerr" || rc=$?
+  if [ "$rc" -eq 14 ] && [ ! -s "$TMP/cout" ] && cmp -s "$TMP/keep" "$TMP/existing" &&
+     grep -q '^omc-diag 2 code=14 site=D467 ' "$TMP/cerr" &&
+     grep -Fq 'condition if ge r 480;' "$TMP/cerr"; then
+    ok "rt_s1_10_register_limit ($tgt)"
+  else
+    bad "rt_s1_10_register_limit" "$tgt expected D467 at 480 registers and unchanged output, got rc=$rc"
+  fi
+done
 
 {
   printf 'om2\nfn chk x f64 want int to ulong\n  if ne int x want\n    ret 1\n  end\n  ret 0\nend\n'

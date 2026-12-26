@@ -1,0 +1,278 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pratt parser with an explicit stack. The accumulator carries the
+note completed subtree to the next continuation. Only binary comma has
+note precedence one, so an argument parses with minimum precedence two.
+const HE_BEGIN ulong 1
+const HE_CHAIN ulong 2
+const HE_PAREN ulong 3
+const HE_UNARY ulong 4
+const HE_BINARY ulong 5
+const HE_TERNARY ulong 6
+const HE_JOIN ulong 7
+const HE_INDEX ulong 8
+const HE_CALL ulong 9
+const HE_VARARG ulong 10
+const HE_VA2 ulong 11
+const HE_CAST ulong 12
+text he_wide "L"
+
+fn hepush stack1 ulong tag ulong a ulong b ulong to void
+f = hvmore stack1 3
+hs f 0 tag
+hs f 1 a
+hs f 2 b
+end
+
+fn hepop stack1 ulong to ulong
+j = sub hn stack1 3
+hs stack1 0 j
+ret add hg stack1 2 j
+end
+
+fn heunary op1 ulong n ulong to ulong
+if eq op1 38
+ret hxaddress n
+end
+if eq op1 42
+ret hxderef n
+end
+if eq op1 33
+ret hxnode 33 HT_I32 n 0
+end
+if eq op1 126
+ret hxnode 126 hxpromote hxty n n 0
+end
+if eq op1 43
+ret hxcast hxpromote hxty n n
+end
+if eq op1 45
+ret hxnode HX_NEG hxpromote hxty n n 0
+end
+if eq op1 H_INC
+ret hxnode HX_PREINC hxty n n 0
+end
+if eq op1 H_DEC
+ret hxnode HX_PREDEC hxty n n 0
+end
+if eq op1 0
+ret hxval HT_U64 htsize hxty n
+end
+hterror 166
+ret 0
+end
+
+fn hetype to ulong
+base = htfull
+ty = htdeclarator base
+if ne get hr 15 0
+hterror 167
+end
+htwant 41
+ret ty
+end
+
+fn heprefix stack1 ulong to ulong
+t = htt
+k = htk
+if eq hkind t H_STRING
+ret hxstring
+end
+if and heq t he_wide eq hkind htpeek H_CHAR
+z = httake
+ret hxval HT_I32 htcval httake
+end
+if eq hkind t H_CHAR
+ret hxval HT_I32 htcval httake
+end
+if eq hkind t H_NUM
+ret hxnumber httake
+end
+if eq k KW_SIZEOF
+z = httake
+if eq htt 40
+p = htpos
+z = httake
+if htisdecl
+ret hxval HT_U64 htsize hetype
+end
+htset p
+end
+hepush stack1 HE_UNARY 0 0
+hepush stack1 HE_BEGIN 14 0
+ret 0
+end
+if and ge k KW_VA_ARG le k KW_VA_COPY
+z = httake
+htwant 40
+hepush stack1 HE_VARARG k 0
+hepush stack1 HE_BEGIN 2 0
+ret 0
+end
+if htid
+ret hxname httake
+end
+if htaccept 40
+if htisdecl
+ty = hetype
+hepush stack1 HE_CAST ty 0
+hepush stack1 HE_BEGIN 14 0
+else
+hepush stack1 HE_PAREN 0 0
+hepush stack1 HE_BEGIN 1 0
+end
+ret 0
+end
+if or or or eq t 43 eq t 45 or eq t 33 eq t 126 or or eq t H_INC eq t H_DEC or eq t 42 eq t 38
+hepush stack1 HE_UNARY httake 0
+hepush stack1 HE_BEGIN 14 0
+ret 0
+end
+hterror 168
+ret 0
+end
+
+fn hechain stack1 ulong n ulong minimum ulong to ulong
+t = htt
+if or eq t 46 eq t H_ARROW
+z = httake
+v = n
+if eq t H_ARROW
+v = hxderef n
+end
+hepush stack1 HE_CHAIN minimum 0
+ret hxmember v httake
+end
+if or eq t H_INC eq t H_DEC
+z = httake
+hepush stack1 HE_CHAIN minimum 0
+if eq t H_INC
+ret hxnode HX_POSTINC hxty n n 0
+end
+ret hxnode HX_POSTDEC hxty n n 0
+end
+if htaccept 91
+hepush stack1 HE_CHAIN minimum 0
+hepush stack1 HE_INDEX n 0
+hepush stack1 HE_BEGIN 1 0
+ret 0
+end
+if htaccept 40
+hepush stack1 HE_CHAIN minimum 0
+args = hvec
+if htaccept 41
+ret hxcall n args
+end
+hepush stack1 HE_CALL n args
+hepush stack1 HE_BEGIN 2 0
+ret 0
+end
+prec = hprec t
+if lt prec minimum
+ret n
+end
+z = httake
+hepush stack1 HE_CHAIN minimum 0
+if eq t 63
+hepush stack1 HE_TERNARY n 0
+hepush stack1 HE_BEGIN 1 0
+ret 0
+end
+hepush stack1 HE_BINARY t n
+if ne prec 2
+prec = add prec 1
+end
+hepush stack1 HE_BEGIN prec 0
+ret 0
+end
+
+fn heexpr minimum ulong to ulong
+stack1 = hvec
+hepush stack1 HE_BEGIN minimum 0
+n = ulong 0
+while gt hn stack1 0 bound 9223372036854775807
+f = hepop stack1
+op1 = hg f 0
+a = hg f 1
+b = hg f 2
+if eq op1 HE_BEGIN
+hepush stack1 HE_CHAIN a 0
+n = heprefix stack1
+continue
+end
+if eq op1 HE_CHAIN
+n = hechain stack1 n a
+continue
+end
+if eq op1 HE_PAREN
+htwant 41
+continue
+end
+if eq op1 HE_UNARY
+n = heunary a n
+continue
+end
+if eq op1 HE_CAST
+n = hxcast a n
+continue
+end
+if eq op1 HE_BINARY
+n = hxbin a b n
+continue
+end
+if eq op1 HE_TERNARY
+htwant 58
+hepush stack1 HE_JOIN a n
+hepush stack1 HE_BEGIN 3 0
+continue
+end
+if eq op1 HE_JOIN
+q = hxnode HX_COND hxcommon hxty b hxty n a b
+hs q 4 n
+n = q
+continue
+end
+if eq op1 HE_INDEX
+htwant 93
+n = hxderef hxbin 43 a n
+continue
+end
+if eq op1 HE_CALL
+hpush b n
+if htaccept 44
+hepush stack1 HE_CALL a b
+hepush stack1 HE_BEGIN 2 0
+else
+htwant 41
+n = hxcall a b
+end
+continue
+end
+if eq op1 HE_VARARG
+if eq a KW_VA_END
+htwant 41
+n = hxnode HX_VA_END HT_VOID n 0
+continue
+end
+htwant 44
+if eq a KW_VA_ARG
+n = hxnode HX_VA_ARG hetype n 0
+continue
+end
+hepush stack1 HE_VA2 a n
+hepush stack1 HE_BEGIN 2 0
+continue
+end
+if eq op1 HE_VA2
+htwant 41
+mode = ulong HX_VA_START
+if eq a KW_VA_COPY
+mode = HX_VA_COPY
+end
+n = hxnode mode HT_VOID b n
+continue
+end
+hterror 169
+end
+ret n
+end

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # Host-only CPU verification of seed/spirv/irspirv.om. spirv-val, the OpenCL CPU
 # host and parity.py are read-only oracles, never generators of IR or SPIR-V.

@@ -1,0 +1,248 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note C preprocessing tokens. One vector entry takes four words:
+note spelling, physical file, logical line, preceding whitespace.
+note Source bytes are spliced before scanning and retained by the interner.
+fn hsymarg idx ulong to ulong
+if not cb_pa_arg idx
+exit 2
+end
+n = get cb_n 3
+if eq n 0
+exit 2
+end
+p = hbytes n
+for i ulong n bound 4096
+put hb add p i get cb_pa i
+end
+ret hintern p n H_FILE
+end
+
+fn hpath file1 ulong to void
+if not cb_pa_arg 1
+exit 2
+end
+if eq get cb_n 3 0
+exit 2
+end
+cb_pa_ch 47
+for j ulong hg file1 1 bound 4096
+cb_pa_ch hchar file1 j
+end
+end
+
+fn hdigit c uchar to bool
+ret and ge c 48 le c 57
+end
+
+fn halpha c uchar to bool
+low = or c 32
+ret or or eq c 95 ge c 128 and ge low 97 le low 122
+end
+
+fn hnumend p0 ulong to ulong
+p = p0
+prev = uchar 0
+while true bound 9223372036854775807
+c = hc p
+if not or or hdigit c halpha c eq c 46
+if not and or eq c 43 eq c 45 or eq or prev 32 101 eq or prev 32 112
+break
+end
+end
+prev = c
+p = add p 1
+end
+ret p
+end
+
+fn hop pos ulong to ulong
+a = hc pos
+b = hc add pos 1
+c = hc add pos 2
+j = div len h_ops 3
+while gt j 0 bound 128
+j = sub j 1
+p = mul j 3
+if and eq a get h_ops p eq b get h_ops add p 1
+tailch = get h_ops add p 2
+if or eq tailch 32 eq tailch c
+ret add 256 j
+end
+end
+end
+ret ulong a
+end
+
+fn hquote pos ulong to ulong
+delim = hc pos
+p = add pos 1
+while true bound 9223372036854775807
+a = hc p
+if or eq a 0 eq a 10
+hfail 101
+end
+p = add p 1
+if eq a delim
+ret p
+end
+if eq a 92
+if eq hc p 0
+hfail 102
+end
+p = add p 1
+end
+end
+ret p
+end
+
+fn htoken vec ulong x ulong file1 ulong line1 ulong sp ulong to void
+p = hvmore vec 4
+hs p 0 x
+hs p 1 file1
+hs p 2 line1
+hs p 3 sp
+end
+
+fn hsplice to ulong
+n = get cb_n 0
+p = hbytes add n 4
+i = ulong 0
+j = p
+while lt i n bound 9223372036854775807
+c = get cb_rb i
+if eq c 0
+hfail 103
+end
+i = add i 1
+if and eq c 92 lt i n
+if eq get cb_rb i 10
+i = add i 1
+continue
+end
+end
+put hb j c
+j = add j 1
+end
+for k ulong 4
+put hb add j k 0
+end
+ret p
+end
+
+fn hscan file1 ulong to ulong
+v = hvec
+p = hsplice
+line1 = ulong 1
+gap = ulong 0
+while ne hc p 0 bound 9223372036854775807
+a = hc p
+b = hc add p 1
+if eq a 10
+htoken v 10 file1 line1 1
+line1 = add line1 1
+gap = 0
+p = add p 1
+continue
+end
+if le a 32
+gap = 1
+p = add p 1
+continue
+end
+if and eq a 47 eq b 47
+gap = 1
+while not or eq hc p 0 eq hc p 10 bound 9223372036854775807
+p = add p 1
+end
+continue
+end
+if and eq a 47 eq b 42
+gap = 1
+p = add p 2
+while not and eq hc p 42 eq hc add p 1 47 bound 9223372036854775807
+if eq hc p 0
+hmark file1 line1 0
+hfail 104
+end
+if eq hc p 10
+line1 = add line1 1
+end
+p = add p 1
+end
+p = add p 2
+continue
+end
+q = p
+sym = ulong 0
+if halpha a
+p = add p 1
+while or hdigit hc p halpha hc p bound 9223372036854775807
+p = add p 1
+end
+sym = hintern q sub p q H_NAME
+else
+if or hdigit a and eq a 46 hdigit b
+p = hnumend p
+sym = hintern q sub p q H_NUM
+else
+if or eq a 34 eq a 39
+hmark file1 line1 0
+p = hquote p
+kind = ulong H_STRING
+if eq a 39
+kind = H_CHAR
+end
+sym = hintern q sub p q kind
+else
+sym = hop p
+p = add p 1
+if ge sym 256
+p = add p 1
+if and ge sym H_SHLEQ le sym H_ELL
+p = add p 1
+end
+end
+end
+end
+end
+htoken v sym file1 line1 gap
+gap = 0
+end
+htoken v 10 file1 line1 1
+htoken v 0 file1 line1 0
+ret v
+end
+
+fn hrawsource file1 ulong to ulong
+if ne hg file1 8 0
+ret hg file1 8
+end
+hmark file1 1 0
+hpath file1
+if not cb_read_pa
+hs_error hs_missing file1
+end
+hs_check file1
+tokens = hscan file1
+hs file1 8 tokens
+ret tokens
+end
+
+fn hshow v ulong to void
+p = hg v 2
+endp = add p hn v
+while lt p endp bound 9223372036854775807
+t = hg p 0
+if eq t 0
+break
+end
+if eq t 10
+cb_wb_ch 10
+else
+hwrite t
+cb_wb_ch 32
+end
+p = add p 4
+end
+end

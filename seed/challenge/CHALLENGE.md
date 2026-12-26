@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # The seed-chain bootstrap challenge
 
@@ -31,6 +31,46 @@ A standalone pass covers the source package. The monorepo's historical Git pins,
 ### Preparing a standalone release
 
 In a fresh standalone export on Linux AArch64, run `sh seed/build-hosts.sh --release-pins X.Y.Z` with the new version number. This requires QEMU and binfmt. It creates the versioned x86 table and `si/release/CURRENT.tsv`, then verifies them with a cold x86 rebuild before retaining either file. It refuses to replace existing pins. The packaging tool accepts nonempty inputs smaller than 16 MiB each. Ordinary builds and challenge runs never regenerate the reference values.
+
+## Standalone RV64 source replay
+
+Run these commands from the root of a fresh standalone Linux source archive
+that includes the RV64 sources and `si/release/CURRENT.tsv`. They require
+`qemu-riscv64` on the path. The first command builds the host compiler from
+the seed. No Git checkout or installed Omega compiler is required.
+
+```sh
+timeout 110 sh seed/omega-from-seed.sh
+case "$(uname -m)" in
+  aarch64) omc=seed/out/omc ;;
+  x86_64)  omc=seed/out/omc-x86_64 ;;
+esac
+work=$(mktemp -d)
+{
+  cat seed/challenge/rv64_archive_data.om
+  tail -n +2 seed/build/common.om
+  cat seed/challenge/rv64_archive.om
+} > "$work/replay.om"
+timeout 30 "$omc" --out "$work/replay" < "$work/replay.om"
+chmod +x "$work/replay"
+timeout 90 "$work/replay" "$work/tree" "$(command -v qemu-riscv64)" "$omc"
+```
+
+The verifier checks the host compiler digest and byte count. It rebuilds
+the RV64 references under `$work/tree` and checks each digest before use.
+It also compares the simulator compiled from source with the compiler's
+embedded version. The original ladder then checks the seed, hex linker,
+assembler, cross-builds, generated programs and 36 negative controls.
+
+Look for `RV64_ARCHIVE PASS`. The underlying ladder log is in
+`$work/tree/ladder.log`. Its reference binaries were reconstructed in
+scratch space. Running the last command again must fail because the
+directory already exists. Use a fresh directory for each replay.
+
+This is a partial ladder under QEMU and the Omega simulator. It does not
+establish native hardware operation or a self-hosted RV64 compiler. The
+historical `test-seed-rv64.sh` uses the original monorepo checkout at the
+commit pinned below for the additional M2 and RTL checks.
 
 ## Full monorepo
 
@@ -120,7 +160,7 @@ PASS stage3 compiles r5b_fwd.om; it runs and exits 7
   automatically by GitLab CI `result-check` against the matching published table: `expected.txt`,
   `expected-x86_64.txt`, or `expected-v1.txt`) or with the "I reproduced it" issue template at
   <https://gitlab.com/drakestapleton/omega-seed-challenge> (mirrored at
-  <https://github.com/drakestapleton/omega-seed-challenge>).
+  [GitHub](https://github.com/drakestapleton/omega-seed-challenge)).
 
 ## What a pass shows, and what it does not
 

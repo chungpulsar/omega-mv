@@ -1,0 +1,235 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The translated host tools hold C objects in a relocatable little-endian
+note data segment. C pointers are byte offsets. The first page stays unused.
+note vr_state: heap bump, frame top, next function, next block, return value.
+
+fn vr_reserve amount ulong to void
+if gt amount VR_LIMIT
+exit 70
+end
+needed = shr add amount 7 3
+if le needed len vr_mem
+ret
+end
+cap = add needed add div needed 2 4096
+if gt cap shr VR_LIMIT 3
+cap = shr VR_LIMIT 3
+end
+r = enlarge vr_mem cap
+if ne r 0
+exit 70
+end
+end
+
+fn vr_start end1 ulong to void
+base = and add end1 15 not ulong 15
+if gt base sub VR_LIMIT VR_STACK
+exit 70
+end
+put vr_state 0 add base VR_STACK
+put vr_state 1 base
+put vr_state 5 add base VR_STACK
+vr_reserve add base VR_STACK
+end
+
+fn vr_malloc n ulong to ulong
+if gt n VR_LIMIT
+exit 70
+end
+k = ulong 4
+while lt shl ulong 1 k n bound 36
+k = add k 1
+end
+size1 = shl ulong 1 k
+p = get vr_bins k
+if ne p 0
+put vr_bins k get vr_mem shr p 3
+put vr_mem sub shr p 3 1 k
+ret p
+end
+p = add get vr_state 0 16
+q = add p size1
+vr_reserve q
+put vr_state 0 q
+put vr_mem sub shr p 3 1 k
+ret p
+end
+
+fn vr_free addr ulong to ulong
+if eq addr 0
+ret 0
+end
+floor1 = get vr_state 5
+if or lt addr floor1 ne and addr 15 0
+exit 76
+end
+i = shr addr 3
+k = get vr_mem sub i 1
+if or lt k 4 gt k 33
+exit 76
+end
+put vr_mem sub i 1 0
+put vr_mem i get vr_bins k
+put vr_bins k addr
+ret 0
+end
+
+fn vr_b p ulong to ulong
+if lt p 4096
+exit 71
+end
+cell = get vr_mem shr p 3
+ret and shr cell mul and p 7 8 255
+end
+
+fn vr_w p ulong c ulong to void
+if lt p 4096
+exit 71
+end
+i = shr p 3
+s = mul and p 7 8
+cell = get vr_mem i
+x = and cell not shl ulong 255 s
+put vr_mem i or x shl and c 255 s
+end
+
+fn vr_q p ulong to ulong
+if lt p 4096
+exit 71
+end
+i = shr p 3
+a = get vr_mem i
+s = mul and p 7 8
+if eq s 0
+ret a
+end
+b = get vr_mem add i 1
+ret or shr a s shl b sub 64 s
+end
+
+fn vr_sq p ulong x ulong to void
+if lt p 4096
+exit 71
+end
+if eq and p 7 0
+put vr_mem shr p 3 x
+ret
+end
+for j ulong 8
+vr_w add p j shr x mul j 8
+end
+end
+
+fn vr_mask n ulong to ulong
+if eq n 8
+ret not ulong 0
+end
+ret sub shl ulong 1 mul n 8 1
+end
+
+fn vr_trunc v ulong n ulong signed1 ulong to ulong
+if eq n 8
+ret v
+end
+mask = vr_mask n
+x = and v mask
+if and ne signed1 0 gt x shr mask 1
+ret or x not mask
+end
+ret x
+end
+
+fn vr_read p ulong n ulong signed1 ulong to ulong
+if eq n 1
+ret vr_trunc vr_b p 1 signed1
+end
+if eq n 8
+ret vr_q p
+end
+if lt p 4096
+exit 71
+end
+if le add and p 7 n 8
+cell = get vr_mem shr p 3
+x = shr cell mul and p 7 8
+ret vr_trunc x n signed1
+end
+ret vr_trunc vr_q p n signed1
+end
+
+fn vr_store p ulong n ulong x ulong to void
+if eq n 1
+vr_w p x
+ret
+end
+if eq n 8
+vr_sq p x
+ret
+end
+if lt p 4096
+exit 71
+end
+if le add and p 7 n 8
+i = shr p 3
+s = mul and p 7 8
+mask = vr_mask n
+cell = get vr_mem i
+orig = and cell not shl mask s
+put vr_mem i or orig shl and mask x s
+ret
+end
+for j ulong n bound 8
+vr_w add p j shr x mul j 8
+end
+end
+
+fn vr_strlen s ulong to ulong
+i = s
+while ne vr_b i 0 bound 9223372036854775807
+i = add i 1
+end
+ret sub i s
+end
+
+fn vr_memset dst ulong c ulong n ulong to ulong
+i = ulong 0
+fill = mul and c 255 72340172838076673
+while le add i 8 n bound 9223372036854775807
+vr_sq add dst i fill
+i = add i 8
+end
+while lt i n bound 8
+vr_w add dst i c
+i = add i 1
+end
+ret dst
+end
+
+fn vr_memmove dst ulong src ulong n ulong to ulong
+if eq dst src
+ret dst
+end
+if and gt dst src lt dst add src n
+j = n
+while ge j 8 bound 9223372036854775807
+j = sub j 8
+vr_sq add dst j vr_q add src j
+end
+while gt j 0 bound 8
+j = sub j 1
+vr_w add dst j vr_b add src j
+end
+ret dst
+end
+i = ulong 0
+while le add i 8 n bound 9223372036854775807
+vr_sq add dst i vr_q add src i
+i = add i 8
+end
+while lt i n bound 8
+vr_w add dst i vr_b add src i
+i = add i 1
+end
+ret dst
+end

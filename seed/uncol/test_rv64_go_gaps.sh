@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/uncol/test_rv64_go_gaps.sh -- Focused gate for RV64 recursion (#7) and Go := lexical scoping (#9).
 # Usage: sh seed/uncol/test_rv64_go_gaps.sh [path/to/omc]
@@ -181,7 +181,40 @@ check_go sibling_types 'func main() int { if true { x := 5; if x != 5 { return 9
 check_go var_shadow 'func main() int { x := 1; if true { var x int = 5; x += 1; if x != 6 { return 99 } }; return x }' 1
 check_go for_step_inner 'func main() int { i := 8; s := 0; for i := 0; i < 4; i += 2 { if true { i := 50; s += i }; s += i }; return i * 100 + s }' 134
 check_go guard_ret_shadow 'func main() int { x := 1; if false { x := 5; return x }; return x }' 1
-check_refuse_rc go_inner_out_of_scope 3 'error 3' 'func main() int { if true { y := 5 }; return y }\n' --mode go --target a64linux --out "$TMP/go_oos.a64"
+check_refuse_rc go_inner_out_of_scope 61 'unknown identifier' 'func main() int { if true { y := 5 }; return y }\n' --mode go --target a64linux --out "$TMP/go_oos.a64"
+
+# Go default integer type, including lookup before and after a loop body.
+check_go infer_compare 'func main() int { x := 1; x -= 2; if x < 0 { return 7 }; return 8 }' 7
+check_go infer_div 'func main() int { x := 1; x -= 4; return 10 + x / 2 }' 9
+check_go infer_rem 'func main() int { var x = 1; x -= 4; return 10 + x % 2 }' 9
+check_go infer_expr 'func main() int { x := 7 / 3; x -= 3; if x < 0 { return 7 }; return 8 }' 7
+check_go infer_fold 'func main() int { x := 1 + 2; x -= 4; if x < 0 { return 7 }; return 8 }' 7
+check_go infer_copy 'func main() int { x := 1; y := x; y--; y--; if y < 0 { return 7 }; return 8 }' 7
+check_go infer_countdown 'func main() int { s := 0; for i := 2; i >= 0; i-- { s++; if s > 4 { return 99 } }; return s }' 3
+check_go infer_unsigned 'func main() int { x := uint64(1); x -= 2; if x > 0 { return 7 }; return 8 }' 7
+check_go infer_call 'func hi() uint64 { return 18446744073709551615 }\nfunc main() int { x := hi(); if x > 0 { return 7 }; return 8 }' 7
+check_go infer_bool 'func main() int { x := 1 < 2; if x { return 7 }; return 8 }' 7
+check_go infer_width 'func main() int { x := 2147483647; x++; var y int = x; if y > 2147483647 { return 7 }; return 8 }' 7
+check_go infer_uint_width 'func main() int { x := uint(1); x <<= 32; if x > 0 { return 7 }; return 8 }' 7
+check_go infer_typed_int 'func f(x int) int { return x + 1 }\nfunc main() int { if f(2147483647) > 2147483647 { return 7 }; return 8 }' 7
+check_go infer_max 'func main() int { x := 9223372036854775807; x++; if x < 0 { return 7 }; return 8 }' 7
+check_go infer_min 'func main() int { x := -9223372036854775808; x--; if x > 0 { return 7 }; return 8 }' 7
+check_go infer_negate 'func main() int { x := -9223372036854775808; if -x == x { return 7 }; return 8 }' 7
+check_go infer_product 'func main() int { x := 4611686018427387904; x *= 2; if x < 0 { return 7 }; return 8 }' 7
+check_go infer_div_min 'func main() int { x := -9223372036854775808; y := -1; if x / y == x { return 7 }; return 8 }' 7
+check_go infer_div32_min 'func main() int { var x int32 = -2147483648; if x / -1 == x { return 7 }; return 8 }' 7
+check_go infer_short_circuit 'func main() int { x := 0; if x != 0 && 1 / x > 0 { return 91 }; if x == 0 || 1 << (x - 1) != 0 { return 7 }; return 8 }' 7
+check_prog go_zero_divisor go 'func main() int { x := 0; return 7 / x }' 102
+check_go infer_for_shadow 'func main() int { s := 0; for i := 0; i < 3; i++ { i := 7; s += i }; return s }' 21
+check_go infer_for_rhs 'func main() int { i := 8; s := 0; for i := 0; i < 3; i++ { i := i + 1; if i == 2 { continue }; s += i }; return i + s }' 12
+check_go infer_for_var 'func main() int { s := 0; for i := 0; i < 2; i++ { var i int = i + 5; s += i }; return s }' 11
+check_go infer_for_assign 'func main() int { i := 4; for i = 1; i < 3; i++ { i := 1; if i != 1 { return 8 } }; return i }' 3
+check_go infer_for_step 'func main() int { x := 1; s := 0; for i := 0; i < 2; i += x { x := 3; s += x }; return s }' 6
+check_go infer_for_saved_step 'func main() int { s := 0; for i := 0; i < 1 << 33; i += 1 << 32 { y := 1 << 31; if y <= 0 { return 91 }; s++; if s > 2 { return 99 } }; return s }' 2
+check_go infer_for_nested 'func main() int { s := 0; for i := 0; i < 2; i++ { for i := 0; i < 2; i++ { i := i + 1; s += i }; s += i }; return s }' 7
+check_refuse_rc go_for_duplicate 61 'duplicate declaration' 'func main() int { for i := 0; i < 2; i++ { i := 5; i := 6; return i }; return 0 }' --mode go --emit-om2
+check_refuse_rc go_for_expired 61 'unknown identifier' 'func main() int { for i := 0; i < 2; i++ { i := 5; if i == 5 { break } }; return i }' --mode go --target a64linux
+check_refuse_rc go_for_expired_om2 61 'unknown identifier' 'func main() int { for i := 0; i < 2; i++ { }; return i }' --mode go --emit-om2
 
 # Go fixed-width arithmetic. Compare with the host Go toolchain when installed.
 check_go wrap_add 'func main() int { var a int32 = 2147483647; a = a + 1; if a == -2147483648 { return 11 }; return 22 }' 11
@@ -194,6 +227,94 @@ check_go shift_var 'func sh(n uint32) uint32 { var x uint32 = 1; return x << n }
 check_go shift_wide_count 'func sh(n uint64) uint32 { var x uint32 = 15; return x >> n }\nfunc main() int { return int(sh(4294967296)) }' 0
 check_go shift_below_width 'func main() int { var x uint32 = 1; var n uint32 = 31; if x << n == 2147483648 { return 11 }; return 22 }' 11
 check_go shift_wide_right 'func main() int { var x uint64 = 127; var n int32 = 65; return int(x >> n) }' 0
+check_go shift_inferred 'func main() int { x := 64; return 1 << x }' 0
+check_go shift_signed_right 'func main() int { x := 1; x -= 2; n := 64; return 8 + (x >> n) }' 7
+check_go shift_i32 'func main() int { var x int32 = -2; n := 32; return 8 + int(x >> n) }' 7
+check_go shift_i32_left 'func main() int { var x int32 = 1; n := 32; return int(x << n) }' 0
+check_go shift_int_width 'func main() int { var x int = 1; x = x << 32; if x == 0 { return 7 }; return 8 }' 8
+check_go shift_count_width 'func main() int { var n uint32 = 40; x := 1 << n; if x > 0 { return 7 }; return 8 }' 7
+check_go shift_signbit 'func main() int { x := 1; n := 63; if x << n < 0 { return 7 }; return 8 }' 7
+check_go shift_zero 'func main() int { x := 0; return 7 << x }' 7
+check_go shift_collision 'func u_gl64s(n int) int { return n + 1 }\nfunc main() int { n := 64; return u_gl64s(6) + (1 << n) }' 7
+check_go shift_typed_uint 'func main() int { n := 63; var x uint64 = 1 << n; if x > 0 { return 7 }; return 8 }' 7
+check_go shift_narrow 'func main() int { var n uint64 = 33; var x int32 = 1 << n; if x == 0 { return 7 }; return 8 }' 7
+check_go shift_context_left 'func main() int { n := 32; var x int32 = 0; if 1 << n == x { return 7 }; return 8 }' 7
+check_go shift_context_right 'func main() int { n := 31; var x int32 = -2147483648; if x == 1 << n { return 7 }; return 8 }' 7
+check_go shift_context_or 'func main() int { n := 33; var x int32 = 1; if x | (1 << n) == 1 { return 7 }; return 8 }' 7
+check_go shift_const_typed 'func main() int { var x uint64 = 1 << 63; if x > 0 { return 7 }; return 8 }' 7
+check_go shift_cast_count 'func main() int { x := (1 << uint(70)) >> uint(70); if x == 1 { return 7 }; return 8 }' 7
+check_go shift_const_name 'func main() int { const n = 1 << 63; var x uint64 = n; if x > 0 { return 7 }; return 8 }' 7
+check_go shift_const_scope 'func main() int { const n = 1 << 62; x := 1 << 31; if x > 0 { const n = 1 << 40; if n != 1099511627776 { return 8 } }; if n == 4611686018427387904 { return 7 }; return 9 }' 7
+check_go shift_runtime_count 'func main() int { y := uint64(63); x := 1 << y; if x < 0 { return 7 }; return 8 }' 7
+check_go shift_const_typed_count 'func main() int { const n uint = 63; var x uint64 = 1 << n; if x > 0 { return 7 }; return 8 }' 7
+check_go shift_const_operand 'func main() int { const x uint32 = 1; y := x << 31; y *= 2; if y == 0 { return 7 }; return 8 }' 7
+check_go shift_typed_dynamic 'func main() int { y := 32; x := int32(1) << y; if x == 0 { return 7 }; return 8 }' 7
+check_go const_reused 'func main() int { const k = -3; var a int8 = -2; var b int32 = 5; if a + k == -5 && b + k == 2 { return 7 }; return 8 }' 7
+check_refuse_rc go_named_overflow 61 'overflows int' 'func main() int { const n = 63; x := 1 << n; return x }' --mode go --emit-om2
+check_refuse_rc go_cast_overflow 61 'overflows int' 'func main() int { x := 1 << uint64(63); return x }' --mode go --emit-om2
+check_refuse_rc go_const_count_overflow 61 'overflows int' 'func main() int { const n uint32 = 63; x := 1 << n; return x }' --mode go --emit-om2
+check_refuse_rc go_width_overflow 61 'overflows' 'func main() int { x := int32(1) << 32; return int(x) }' --mode go --emit-om2
+check_refuse_rc go_typed_const_overflow 61 'overflows' 'func main() int { const x uint8 = 256; return int(x) }' --mode go --emit-om2
+check_refuse_rc go_unsigned_mismatch 61 'mismatched' 'func main() int { x := uint64(1); y := 1; if x == y {return 7}; return 8 }' --mode go --emit-om2
+check_refuse_rc go_const_mutation 61 'immutable' 'func main() int { const n = 3; n++; return n }' --mode go --emit-om2
+check_refuse_rc go_assign_sign 61 'overflows' 'func main() int { var x uint64 = -1; return int(x) }' --mode go --emit-om2
+check_refuse_rc go_assign_narrow 61 'overflows' 'func main() int { x := uint8(2); x = 256; return int(x) }' --mode go --emit-om2
+check_refuse_rc go_assign_mixed 61 'mismatched' 'func main() int { x := 1; var y uint64 = x; return int(y) }' --mode go --emit-om2
+check_refuse_rc go_arg_range 61 'overflows' 'func f(x uint8) int { return int(x) }\nfunc main() int { return f(256) }' --mode go --emit-om2
+check_refuse_rc go_arg_mixed 61 'mismatched' 'func f(x int32) int { return int(x) }\nfunc main() int { y := 1; return f(y) }' --mode go --emit-om2
+check_refuse_rc go_ret_range 61 'overflows' 'func f() int32 { return 1 << 31 }\nfunc main() int { return int(f()) }' --mode go --emit-om2
+check_refuse_rc go_ret_mixed 61 'mismatched' 'func f(x int) uint64 { return x }\nfunc main() int { return int(f(7)) }' --mode go --emit-om2
+check_refuse_rc go_shift_left_width 61 'overflows' 'func main() int { n := 1; var x uint8 = 256 >> n; return int(x) }' --mode go --emit-om2
+check_refuse_rc go_shift_left_sign 61 'overflows' 'func main() int { n := 1; var x uint8 = -1 << n; return int(x) }' --mode go --emit-om2
+check_refuse_rc go_shift_neg_const 61 'shift count' 'func main() int { x := 1; const n int32 = -1; return x << n }' --mode go --emit-om2
+check_refuse_rc go_shift_neg_cast 61 'shift count' 'func main() int { x := 1; return x >> int32(-1) }' --mode go --emit-om2
+check_go assign_cast 'func main() int { x := -1; var y uint64 = uint64(x); if y > 0 { return 7 }; return 8 }' 7
+check_go assign_neg_zero 'func main() int { var x uint64 = -0; if x == 0 { return 7 }; return 8 }' 7
+check_go assign_arg 'func f(x int8) int { return int(x) + 10 }\nfunc main() int { const c = -3; return f(c) }' 7
+check_go assign_ret 'func f(n int) uint64 { return 1 << n }\nfunc main() int { if f(63) >> 63 == 1 { return 7 }; return 8 }' 7
+check_go assign_shift 'func main() int { n := 1; var x uint8 = 128 >> n; if x == 64 { return 7 }; return 8 }' 7
+check_go assign_shift_signed 'func main() int { n := 1; var x int32 = -1 << n; if x == -2 { return 7 }; return 8 }' 7
+check_go shift_nested_return 'func main() int { n := 32; return ((1 << n) >> n) + 6 }' 7
+check_go shift_nested_cast 'func main() int { n := 40; if int32(((1 << n) + 1) >> n) == 0 { return 7 }; return 8 }' 7
+check_go shift_nested_arg 'func f(x uint8) int { return int(x) + 6 }\nfunc main() int { n := 8; return f((1 << n) | 1) }' 7
+check_go shift_nested_compare 'func main() int { n := 40; var x int32 = 0; if x == (1 << n) + 0 { return 7 }; return 8 }' 7
+check_go shift_nested_count 'func main() int { n := 32; var y int32 = 1 << (1 << n); if y == 0 { return 7 }; return 8 }' 7
+check_go shift_nested_neg 'func main() int { n := 8; var y int8 = -(1 << n); if y == 0 { return 7 }; return 8 }' 7
+check_go shift_nested_add 'func main() int { n := 1; var x int32 = (1 << n) + 2147483647; if x == -2147483647 { return 7 }; return 8 }' 7
+check_go const_typed_copy 'func main() int { const n int8 = -3; if false { x := n; if x > 0 { return 9 } }; y := n; if y == -3 { return 7 }; return 8 }' 7
+check_go status_wide 'func main() int { return (1 << 32) + 7 }' 7
+check_refuse_rc go_shift_runtime_const 61 '' 'func main() int { n := 3; const y = 1 << n; return y }' --mode go --emit-om2
+check_refuse_rc go_shift_comparison_range 61 'overflows' 'func main() int { n := 1; if 9223372036854775808 >> n == 1 { return 7 }; return 8 }' --mode go --emit-om2
+check_refuse_rc go_neg_typed_range 61 'overflows' 'func main() int { x := -int8(-128); return int(x) }' --mode go --emit-om2
+check_refuse_rc go_bool_cast 61 'bool' 'func main() int { x := int(true); return x }' --mode go --emit-om2
+check_refuse_rc go_bool_assign 61 'bool' 'func main() int { b := true; var x int = b; return x }' --mode go --emit-om2
+check_refuse_rc go_shift_cond 61 'bool' 'func main() int { n := 1; if 1 << n { return 7 }; return 8 }' --mode go --emit-om2
+check_go shift_cond_compare 'func main() int { n := 1; b := 1 << n == 2; if b { return 7 }; return 8 }' 7
+check_go shift_const_chain 'func main() int { x := (1 << 63) >> 63; if x == 1 { return 7 }; return 8 }' 7
+check_go shift_const_wide 'func main() int { x := (1 << 70) >> 70; if x == 1 { return 7 }; return 8 }' 7
+check_go shift_const_right 'func main() int { x := 9223372036854775808 >> 1; if x == 4611686018427387904 { return 7 }; return 8 }' 7
+check_go shift_const_sub 'func main() int { x := (1 << 63) - 1; if x == 9223372036854775807 { return 7 }; return 8 }' 7
+check_go shift_const_min 'func main() int { x := -(1 << 63); if x < 0 && x / -1 == x { return 7 }; return 8 }' 7
+check_go shift_const_max 'func main() int { var y uint64 = (1 << 64) - 1; y++; if y == 0 { return 7 }; return 8 }' 7
+check_go shift_const_cmp 'func main() int { if 1 << 63 > 0 { return 7 }; return 8 }' 7
+check_go shift_const_bits 'func main() int { x := ((1 << 63) | 1) >> 63; if x == 1 { return 7 }; return 8 }' 7
+check_go shift_const_div 'func main() int { x := (1 << 63) / 2; if x == 4611686018427387904 { return 7 }; return 8 }' 7
+check_go shift_const_rem 'func main() int { x := -((1 << 63) - 1) % 2; if x == -1 { return 7 }; return 8 }' 7
+check_go shift_unsigned_assign 'func main() int { n := 1; var x uint64 = 9223372036854775808 >> n; if x == 4611686018427387904 { return 7 }; return 8 }' 7
+check_go shift_unsigned_arg 'func f(x uint64) int { if x == 4611686018427387904 { return 7 }; return 8 }\nfunc main() int { n := 1; return f(9223372036854775808 >> n) }' 7
+check_go shift_skipped 'func main() int { k := -1; if k >= 0 && 1 << k == 0 { return 8 }; return 7 }' 7
+check_go infer_helper_names 'func u_gi64d(x int) int { return x + 1 }\nfunc main() int { u_hi64a := 12; return u_gi64d(u_hi64a / 2) }' 7
+check_go infer_i8_step 'func main() int { var x int8 = 127; x++; if x == -128 { return 7 }; return 8 }' 7
+check_go infer_i16_step 'func main() int { var x int16 = -32768; x--; if x == 32767 { return 7 }; return 8 }' 7
+check_refuse_rc go_neg_const_overflow 61 'overflows int' 'func main() int { x := -9223372036854775809; return x }' --mode go --emit-om2
+check_refuse_rc go_sum_overflow 61 'overflows int' 'func main() int { x := 9223372036854775807 + 1; return x }' --mode go --emit-om2
+check_refuse_rc go_left_overflow 61 'overflows int' 'func main() int { n := 1; x := 9223372036854775808 >> n; return x }' --mode go --emit-om2
+check_refuse_rc go_neg_shift_overflow 61 'overflows int' 'func main() int { x := (-1) << 64; return x }' --mode go --emit-om2
+check_refuse_rc go_infer_const_overflow 61 'overflows int' 'func main() int { x := 1 << 63; return x }' --mode go --emit-om2
+check_refuse_rc go_var_const_overflow 61 'overflows int' 'func main() int { var x = 9223372036854775808; return x }' --mode go --emit-om2
+check_refuse_rc go_for_const_overflow 61 'overflows int' 'func main() int { for x := 1 << 64; x > 0; x-- { return 1 }; return 0 }' --mode go --emit-om2
+check_go shift_signed_negative 'func main() int { n := 64; x := -3; return 8 + (x >> n) }' 7
+check_prog go_shift_negative_dynamic go 'func main() int { x := -1; return 1 << x }' 105
 check_refuse_rc go_neg_shift 61 '' 'func main() int { var x uint32 = 1; return int(x << -1) }' --mode go --target rv64
 check_prog go_negative_count_trap go 'func sh(n int32) uint32 { var x uint32 = 1; return x << n }\nfunc main() int { return int(sh(-1)) }' 105
 

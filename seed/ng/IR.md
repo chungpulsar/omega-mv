@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # ΩIR: the Omega next-generation intermediate representation
 
@@ -1077,9 +1077,10 @@ every fixture unit, every byte mutation and the generated binaries (full, over, 
 ngcheck refuses with a structural class (MAGIC, VERSION, TRUNCATED, TRAILING, UNKNOWN_OP, LIMIT,
 IO) ng must print the same class and offset with empty stdout, except where that refusal is a LIMIT of
 s12 that ng's reader no longer has (the input size and the globals count, no-caps arena): there ngcheck
-keeps its LIMIT and the gate row pins the verdict of this reader (the class of s11 and the offset) for ng
-(for example `M a-fib 31 1 23 28 13 42`: a globals count of 16777216; the reader resolves a global's type
-only for class 1, so it reads on to the first class byte outside s5, NONCANONICAL at that record). Otherwise
+keeps its LIMIT and the gate row pins the verdict of this reader (the class of s11 and the offset) for ng.
+In `M a-fib 31 1 23 28 24 37`, the globals count at 28 becomes 16777216. The reader checks each
+global's type before its class. The second record names type 256 (`00 01 00 00`) in a unit with
+no user types, so ng refuses it with REF at 37. Otherwise
 ng must give the bytes back exactly or, where ngcheck refuses, refuse with a class of s11 and empty stdout.
 In the tables a `gaddr` imm, and the imm of each pool op 111..116 (s7.13), is the global's handle (the writer subtracts 1, the reader adds 1); every other
 imm is the wire value.
@@ -1162,10 +1163,18 @@ per function:
    value (uses are judged by dominance, s6.2); it is the layout a back end emits, so the back
    branch falls through into the test and a pass of the loop takes one conditional branch.
 
-The gate runs every O/L fixture and every Q seed through `@ng opt`: ngcheck's whole ACCEPT line on
-the output, the text round trip, ngrun before and after equal, and a second run that finds nothing
-to move; each O/L line also pins the `@ng opt-count` row of its input (`o-shfl`: a kernel loop whose
-invariant `shfl` stays put).
+The gate runs every O/L fixture and every Q seed through `@ng opt`. It checks the whole ngcheck
+ACCEPT line on the output, its text round trip and execution before and after optimization.
+A second pass must find nothing left to move. Each O/L line pins its input's `@ng opt-count` row.
+
+Each O case also pins the exit code and stdout bytes. Each L case must exit 0 and produce the
+nonempty answer under `bench/kernels/want/` in both runs. The two clocks may differ. See the
+[case format](tests/ir/cases) for the precise stream checks.
+
+The `o-shfl` and `o-mma` cases check that the optimizer keeps convergent operations in their
+kernel loops. The interpreter executes the host entry. Physical GPU execution is NOT_RUN by
+this gate and requires a separate hardware test.
+
 Its mutants hoist a load past the loop's stores and checks past their guard (both refused
 by ngcheck: the hoisted op keeps an in-loop token, s6.4), merge preheader ops of different imm
 (a run differs) and let BCE delete a check one element past its proof (a run differs).

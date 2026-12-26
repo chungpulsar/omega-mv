@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-SRCL-1.3 -->
+<!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega Compiler Compatibility and Support Matrix
 
@@ -71,16 +71,43 @@ UNCOL does **not** claim full compliance with ISO C, CPython, `rustc`, Go, Zig, 
 
 ### Supported Constructs (Core Subset)
 
+Short-circuit conditions skip checked arithmetic on an unused branch. For example, with a signed C `int` at its maximum, `x > 0 || x + 1 == 0` returns true without evaluating the addition. A required operand still follows its normal overflow rules. This applies to signed addition, subtraction, multiplication and negation, and to checked natural addition and multiplication in the Lean subset.
+
+In the scalar C, Python, Rust, Go, Zig, JavaScript and Lean frontends, an identifier like `add` can name a function, parameter or local where the source language permits it. UNCOL gives it a distinct OM-2 name when necessary. A declared function takes precedence over a cast with the same spelling. Calling a scalar binding is rejected. Existing restrictions on unsafe operations still apply.
+
 - **All 8 external modes:** Scalar integer arithmetic (`+`, `-`, `*`, `/`, `%`, bitwise `&`, `|`, `^`, `~`, shifts), comparisons, boolean logic, `if`/`else` (and Python `elif`), `while` / `for` loops, nested lexical block scoping, local variable declarations, mutability checks, multi-function modules, direct recursion, forward calls (including C function prototypes), and mutual recursion.
 - **C (`--mode c`):** Fixed-width integer types (`unsigned char`, `signed char`, `short`, `int`, `long`, `int8_t`..`uint64_t`), `typedef` integer aliases, explicit casts with modulo wraparound for unsigned narrow types (`unsigned char` modulo 256), C11 truncating signed `/` and `%`, `const` local immutability, function prototypes (`int g(int x);`).
+  - Write octal integers with a leading zero (`077`). Hexadecimal (`0xff`) and the binary extension (`0b11`) are supported. C mode rejects underscores in numbers, `0o` prefixes and suffixes such as `u32`.
+  - A `u` or `U` can precede or follow `l`, `L`, `ll` or `LL`. Both letters in `ll` or `LL` must have the same case. Decimal integers without `u` or `U` must fit the signed 64-bit range. Use `18446744073709551615ULL` or `0xffffffffffffffff` for the largest unsigned value.
 - **Python (`--mode python`):** Signed integer arithmetic with true Python floor division (`//`) and floor modulo (`%`) satisfying `a == (a // b) * b + a % b` for `b != 0`, wide shifts (`<<`, `>>` including shift counts >= 64 and 128), chained comparisons (`a < b < c` evaluating each middle operand once with short-circuiting), true `not` precedence (lower than comparisons, higher than `and`/`or`), `range(...)` loops.
 - **JavaScript (`--mode js`):** IEEE-754 `f64` `Number` arithmetic (fractional division, `Infinity`, `NaN`, `-0.0`, `2^53` rounding), ECMAScript `ToInt32`/`ToUint32` + `count & 31` for `<<`, `>>`, `>>>`, `|`, `&`, `^`, `~`, strict `===`/`!==` distinguishing `Boolean` vs `Number`, loose `==`/`!=` numeric coercion, `let`/`const` block scoping with compile-time rejection of `const` reassignment and same-scope duplicate declarations.
 - **Rust (`--mode rust`):** `fn`/`pub fn`, `let` (immutable) vs `let mut` (mutable), legal `let` shadowing, explicit integer types and `as` casts, explicit `return`.
 - **CUDA (`--mode cuda`):** `__device__` scalar helpers plus parsed-AST `__global__` kernels (`vecadd`, `vecadd_un`, `vecsub`, `vecmul`, `vecrev`, 5-param `axpy`) with signed/unsigned index bounds and ordered integer casts.
 - **Lean 4 (`--mode lean`):** Pure integer `def` functions and equational `theorem` declarations (`rfl`, `simp`, `omega`) lowered to Evidentia `OMEV02` `.evp`.
-  - A direct comparison of an `Int` power to zero can use the sign of the base. This also applies to a previously defined two-argument `Int`, `Nat` function whose entire body raises the first parameter to the second. The compiler evaluates the base once and preserves the exponent, so an even power of a negative base is positive and `0 ^ 0` is one.
-  - A returned or stored power, or a comparison that needs its magnitude, still requires a bounded integer. For example, a direct test of `power 2 64 > 0` succeeds, while binding `power 2 64` to an `Int` first traps on overflow. Compile-time rejection of out-of-range constant powers still applies.
-  - The [native sign proof](../seed/uncol/proofs/int_power_sign.evp) covers the arithmetic identity over exact integers. The [language tests](../seed/uncol/test_lean_semantics.sh) check the compiler's handling of expressions, calls and scalar overflow.
+  - A direct comparison of an `Int` or `Nat` power with literal zero can use the sign of the base. Zero can be on either side, with an explicit type or an integer minus sign. This also works through a previously defined function whose entire body raises its first parameter (`Int` or `Nat`) to its second (`Nat`) and returns the base type.
+  - The compiler evaluates the base once and preserves the exponent. A negative base raised to an even power is positive, `0 ^ 0` is one, and natural subtraction in the exponent stops at zero. Thus `2 ^ 64 > 0` is true for natural numbers. An explicit `UInt64` power still wraps, so `(2 ^ 64 : UInt64) == 0` is also true.
+  - `Int` literals must fit the signed 64-bit range, including `-9223372036854775808`. The frontend reports an out-of-range literal at its source line. `Nat` and `UInt64` can use the full unsigned 64-bit range.
+  - `UInt32` and `UInt64` apply their width to bare integer operands before arithmetic. For example, `(-1 / 2 : UInt32)` gives `2147483647`. A shift uses the width of its left operand. Explicitly typed unsigned operands must have the same width.
+  - In `x % n` with an unsigned machine integer `x` and a `Nat` divisor `n`, the result has the type of `x`. The divisor retains its full range. For example, `(5 : UInt32) % (4294967297 : Nat)` gives `5`. A zero divisor also returns the dividend. This rule applies only to remainder.
+  - When a program needs the value of a `Nat` sum, product or power, the runtime traps if the value exceeds `18446744073709551615`. The same operations on `UInt64` wrap at 64 bits. A conversion from `Nat` to `Int` must fit before the host narrows the return value of `main` to an exit status.
+  - Subtraction in a `Nat` binding, function argument or return value stops at zero. A function's declared return type applies to the returned expression. Its conditions and local bindings keep their own types.
+  - With `n : Nat` and an `Int` result, `n - 3` can be negative. Writing `(n - 3 : Nat)` keeps the natural subtraction. A `Nat` stored or passed as an `Int` must fit in a signed 64-bit value. The compiler checks explicit literals and the runtime traps on an out-of-range conversion.
+  - The subset accepts `-n` in a signed expression. To negate an explicitly annotated natural number, convert it first with `-((3 : Nat) : Int)`. Direct negation of `(3 : Nat)` and signed values assigned to a `Nat` are rejected.
+  - A comparison of a `Nat` with an `Int` preserves both ranges. For example, every natural number exceeds `(-1 : Int)`, including `18446744073709551615`. Both operands are evaluated once. Division and remainder still reject a mix of typed `Int` and `Nat` operands.
+  - `Int32` and `Int64` interpret a literal at the declared width before arithmetic. For example, `(2147483648 / 2 : Int32)` is negative and `(18446744073709551615 : Int64)` is `-1`. The parser accepts magnitudes through `18446744073709551615`. Bare integer expressions can take their signed width from an annotation, binding, parameter, return type or the other operand of a comparison.
+  - Each multiplication in a fixed-width power wraps at the base width. For example, `(2 : Int32) ^ 31 < 0` and `(2 : Int64) ^ 64 == 0` both hold. A `Nat` exponent leaves the width unchanged. The existing `UInt64` base and `UInt64` exponent combination remains an extension of this frontend.
+  - The base and exponent still need to fit their scalar types. Returning or storing a power, comparing its magnitude, or comparing it with a computed zero such as `1 - 1` uses bounded arithmetic. Binding `power 2 64` to an `Int` first traps on overflow. Compile-time rejection of out-of-range signed constant powers still applies.
+  - Native proofs cover the power identities for [integers](../seed/uncol/proofs/int_power_sign.evp) and [natural numbers](../seed/uncol/proofs/nat_power_sign.evp), plus [mixed comparisons in both operand orders](../seed/uncol/proofs/nat_int_compare.evp). The [language tests](../seed/uncol/test_lean_semantics.sh) check the generated code, including evaluation order, type conversions and scalar overflow.
+
+### Go integers and loop bindings
+
+Go mode uses 64-bit `int` and `uint` for values and helper signatures. An untyped integer in a short declaration, an inferred variable or a loop initializer defaults to signed `int`. Explicit widths and unsigned operands keep their types. The compiler checks that constants fit when assigning variables, passing arguments and returning values. Use an explicit conversion between integer widths or signs. The standalone `func main() int` entry point still returns an `i32` status on WebAssembly.
+
+A three-clause loop has a separate body scope. In `for i := 0; i < 3; i++ { i := i + 1 }` the initializer inside the braces reads the header variable. The post statement increments that header variable. Neither binding escapes the loop.
+
+The left operand and its context determine the width of a runtime shift, including inside a larger expression. The count has its own type. With `n := 64`, `x := 1 << n` yields zero. The compiler rejects `x := 1 << 64` because the constant overflows the inferred `int`. Named constants and converted constant counts retain their compile-time values. Constant folding uses bounded integer storage. Division and remainder of constants require magnitudes that fit in 64 bits.
+
+The [Go reference tests](../seed/uncol/test_rv64_go_gaps.sh) compare supported programs against Go when it is installed. The [compiler checks](../seed/uncol/test_omega_201.sh) use fixed expected results and verify that rejected input leaves existing output files untouched.
 
 ### Explicitly Rejected / Unsupported Constructs (Fail-Closed)
 
@@ -98,6 +125,7 @@ UNCOL does **not** claim full compliance with ISO C, CPython, `rustc`, Go, Zig, 
 
 ## 4. Runtime and Compiler Limits
 
+- **Scalar IR capacity.** The RV64 and WebAssembly backends accept up to 480 virtual registers, 512 blocks and 4096 instructions per function. The unified compiler can reuse a temporary for repeated integer addition, subtraction, multiplication and bitwise operations within one expression. It keeps operand order and stops the search at calls, assignments and block boundaries. A program that still needs too many registers fails with error 14.
 - **UNCOL loop bounds:** In Omega 2.0.1, UNCOL emits `bound 9223372036854775807` (`INT64_MAX`) on finite `while` and `for` loops across native targets, `--target wasm`, and `--sem-id`, removing the v2.0.0 `1,000,000`-iteration implicit trap (`exit 104` / WASM `unreachable`). Classic explicit `ir\n` mode (`seed/omc/gate-ir.sh`) retains its strict `1,000,000` bound contract.
 - **Native OM-2 runtime safety traps (always enabled, cannot be disabled):**
   - `101`: integer divide or remainder by zero
@@ -107,26 +135,26 @@ UNCOL does **not** claim full compliance with ISO C, CPython, `rustc`, Go, Zig, 
   - `107`: invalid shift width (count `>=` bitwidth or negative)
   - `109`: failed `requires` or `ensures` contract
 - **Register pool limits:** OM-1 permits up to 16 live locals (`error 12` when exceeded). OM-2 spills cleanly beyond 16 locals, and Omega 2.0.1 fixes frameless leaf x86-64 `div`/`rem` and float-immediate paths so valid small functions no longer trigger `error 12`.
-- **Bounded RV64 IR target (`--target rv64`):** `32 KiB` emitted code window; the RV64 seed ladder (`seed0_rv64i`) is explicitly `PARTIAL_LADDER` (`R0..R2` only; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`).
+- **RV64 Linux limits**. The [source linker](../gpu/tile/OMGC.md#rv64-programs) uses a 32 KiB array arena. The [code emitter](../seed/rv64/rv64_lib.om) allows up to 262144 instruction words. Register, function, call and branch limits can stop a build earlier. The RV64 seed ladder remains `PARTIAL_LADDER` (R0 through R2, `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`).
 - **Compiler binary budget:** Each standalone host compiler binary must remain `< 16 MiB` (`16,777,216` bytes).
 
 ---
 
-## 5. 17 Target Names vs. Actually Tested Combinations
+## 5. Compiler targets and verification scope
 
-`omc --target` accepts **17 canonical target names** (plus aliases `xe`, `spv`, `amd-gfx942`). **Not every mode x target pair is valid or tested.** Targets that cannot preserve a construct fail closed with a source-located construct+target diagnostic.
+Omega 2.0.3 has **17 canonical target names** plus the aliases `xe`, `spv` and `amd-gfx942`. The source candidate adds [`gfx1201`](../gpu/amd/gfx1201/README.md) and its alias `amd-gfx1201`. See the [GPU roadmap](GPU-ROADMAP.md) for qualification plans. Targets that cannot preserve a construct fail closed with a source-located construct and target diagnostic.
 
 | # | Target Name (Aliases) | Output Artifact | Tested Input Modes | Verification Level (Generation vs. Execution) |
 | --- | --- | --- | --- | --- |
-| 1 | `a64linux` | Linux AArch64 static ELF64 | OM-1/OM-2/OMi, all 8 UNCOL modes, `--lang-spec`, 34 `--build-app` apps | **Native execution verified** on Linux AArch64 (DGX Spark & GitLab ARM64 CI) |
-| 2 | `x86linux` | Linux x86-64 / WSL 2 static ELF64 | OM-1/OM-2/OMi, all 8 UNCOL modes, `--lang-spec`, 34 `--build-app` apps | **Native execution verified** on Linux x86-64 GitLab CI + **emulated** via `qemu-x86_64` on Spark |
-| 3 | `a64macos` | Apple Silicon arm64 Mach-O (`LC_CODE_SIGNATURE`) | OM-1/OM-2/OMi, portable UNCOL & portable `--build-app` tools (Linux-syscall apps refused `rc=25`) | **Native Apple Silicon verified** on `Darwin 25.6.0 ARM64_T8112` (`codesign --verify OK`, `gate-macos-lib.sh` verified, exact self-host fixpoint `ad0395e1...`, `S1 == S2 == seed/out/omc-macos`, `GATE-MACOS-LIB PASS` 18/18) + Mach-O structure verified on Linux |
+| 1 | `a64linux` | Linux AArch64 static ELF64 | OM-1/OM-2/OMi, all 8 UNCOL modes, `--lang-spec`, [built-in apps](#built-in-applications) | Native Linux AArch64 compiler and selected host selftests on DGX Spark. Device execution requires a separate check. |
+| 2 | `x86linux` | Linux x86-64 / WSL 2 static ELF64 | OM-1/OM-2/OMi, all 8 UNCOL modes, `--lang-spec`, [built-in apps](#built-in-applications) | Native x86-64 in historical GitLab CI. The source candidate uses `qemu-x86_64` on Spark. Native x86-64 **Unverified** for this candidate (`NOT_RUN`). |
+| 3 | `a64macos` | Apple Silicon arm64 Mach-O (`LC_CODE_SIGNATURE`) | OM-1/OM-2/OMi, portable UNCOL and [built-in apps](#built-in-applications) | Native Apple Silicon self-host and host tests. Check signatures with `codesign --verify --strict` and run the 18 checks in [gate-macos-lib.sh](../seed/omc/gate-macos-lib.sh). |
 | 4 | `a64efi` | AArch64 PE32+ UEFI Application | OM-2 EFI programs (`aienux/` UEFI probes) | **Generation + PE32+ header audit** (`HOST_VERIFIED`) + optional QEMU (`EMULATOR_VERIFIED`); **physical silicon UEFI boot `NOT_RUN`** |
 | 5 | `x86efi` | x86-64 PE32+ UEFI Application | OM-2 EFI programs (`m2_efi_seed_check.om`) | **Generation + PE32+ header audit** (`HOST_VERIFIED`) + optional OVMF (`EMULATOR_VERIFIED`); **physical x86 UEFI boot `NOT_RUN`** |
 | 6 | `wasm` | WebAssembly binary (`.wasm`) | OM-2/IR + all 8 UNCOL modes (including recursion, wide loops, and JS `f64` via OSC IR v7) | **Generation + `WebAssembly.validate` + execution verified** via Node.js on Linux |
 | 7 | `stablehlo` | StableHLO / MLIR text | Acyclic OM-2/OIR/UNCOL integer & v7 float modules (recursion refused fail-closed) | **Generation + syntax/round-trip audit** (`HOST_VERIFIED`); external XLA hardware execution `NOT_RUN` |
 | 8 | `nki` | AWS Neuron Kernel Interface IR | Acyclic v1 integer OM-2/OIR modules (recursion and v7 float refused fail-closed) | **Generation audit only** (`HOST_VERIFIED`); Trainium/Inferentia silicon execution `NOT_RUN` |
-| 9 | `rv64` | RISC-V 64-bit ELF64 (32 KiB bounded) | Acyclic v1 integer OM-2/OIR modules (recursion and v7 float refused fail-closed) | **Generation + `rv64-sim` / `qemu-riscv64` execution** (`EMULATOR_VERIFIED`, `SIMULATOR_VERIFIED`); physical RV64 silicon `NOT_RUN` |
+| 9 | `rv64` | RISC-V 64-bit Linux ELF | [Scalar source](../seed/rv64/README.md#compiling-rv64-linux-programs) with recursion and fixed arrays. Public OSC1IR accepts v1 integers and a scalar v7 floating-point subset. Floating operations require F/D. | `rv64-sim` and `qemu-riscv64` execution (`EMULATOR_VERIFIED`, `SIMULATOR_VERIFIED`). Physical RV64 silicon `NOT_RUN`. |
 | 10 | `sm121` | NVIDIA Blackwell GB10 128-bit SASS / `--cubin` | Tile kernels, `--op`, CUDA `__global__` (`.cu`) | **Generation + `--disasm sm121` + `--inspect-cubin`** (`HOST_VERIFIED`); **live GB10 execution** ONLY when `--gb10` hardware gate is explicitly run |
 | 11 | `sm103` | NVIDIA Blackwell Ultra B300 SASS | Tile / `--op` kernels | **Generation audit only** (`HOST_VERIFIED`); physical B300 silicon `NOT_RUN` (`BLOCKED_HARDWARE`) |
 | 12 | `sm90` | NVIDIA Hopper SASS | Tile kernels | **Generation audit only** in 2.0.3 (`HOST_VERIFIED`); live H100/H200 rerun `NOT_RUN` in 2.0.3 |
@@ -135,25 +163,40 @@ UNCOL does **not** claim full compliance with ISO C, CPython, `rustc`, Go, Zig, 
 | 15 | `wgsl` | WebGPU Shading Language text | Tile / portable compute kernels | **Generation audit only** (`HOST_VERIFIED`); browser/GPU WebGPU execution `NOT_RUN` |
 | 16 | `gfx942` (`amd-gfx942`) | AMD CDNA3 ISA | Tile / AMD KFD kernels | **Generation audit only** in 2.0.3 (`HOST_VERIFIED`); physical MI300X/MI325X silicon `NOT_RUN` (`BLOCKED_HARDWARE`) |
 | 17 | `tile-a64` | AArch64 CPU Tile lowering | Tile kernels | **Generation + host audit** (`HOST_VERIFIED`) |
+| 18 | `gfx1201` (`amd-gfx1201`) | AMD RDNA 4 Wave32 HSACO v5 | ISA table, built-in `--op` or mixed kernel | Source candidate only. Host code generation and replay. Physical R9700 **Unverified** (`NOT_RUN`) |
 
-### Built-In Applications (`omc --build-app`)
+For the Radeon AI PRO R9700, see the [native gfx1201 compiler and device checks](../gpu/amd/gfx1201/README.md) and the [GPU roadmap](GPU-ROADMAP.md). Physical R9700 execution is **NOT_RUN**. The Linux `amd-rdna selftest` checks host behavior only.
 
-`omc --build-app list` exposes **34** embedded applications. Always pass `--target <host_arch>` (`a64linux`, `x86linux`, or `a64macos`) to match the executing host and record the actual target architecture in receipts:
-- **Linux `a64linux` and `x86linux`:** All 34 embedded apps compile cleanly. Host selftests (`--selftest`, `--audit`, `--host-only`) verify offline behavior without opening GPU devices.
-- **macOS `a64macos`:** Portable host tools (`ommp-morph`, `oxir-check`, `rv64-sim`, `bridge-shlib`, `bridge-native`, `bridge-toc`, `gpu-prof`, `gpu-omtrace`, `gpu-tilelab`, `gpu-dagsim`) compile to arm64 Mach-O; Linux-specific kernel/ioctl GPU launchers fail closed with `error 25`.
+### Built-in applications
+
+Run `omc --build-app list` to see the catalogue in your compiler. Pass `--target` explicitly, including on a Mac. For example, `omc --build-app gpu-prof --target a64macos --out gpu-prof` produces a Mach-O executable. An omitted target can produce a Linux ELF file on the same host.
+
+The 2.0.3 compiler embeds 34 apps. The source candidate adds `amd-rdna` for a total of 35. These counts describe the expected **executable generation** checks. Record the host and target in each receipt. Device access and hardware qualification require separate checks.
+
+| Target | 2.0.3 builds | Candidate builds | Expected candidate refusals |
+| --- | --- | --- | --- |
+| `a64linux` | 34 of 34 | 35 of 35 | None |
+| `x86linux` | 31 of 34 | 32 of 35 | `spark-vfio-boot`, `spark-vfio-compute` and `spark-vfio-probe` return 25. |
+| `a64macos` | 18 of 34 | 19 of 35 | `gpu-omtrace`, `gpu-tilelab` and `amd-rdna` return 2. The other 13 unsupported apps, including `diffusion-cpu`, return 25. |
+
+The Mac builds in 2.0.3 are `bridge-native`, `bridge-shlib`, `bridge-toc`, `gpu-dagsim`, `gpu-prof`, `libcublas-emit`, `libcublaslt-emit`, `libcuda-emit`, `libcudart-emit`, `omav-tool`, `ommp-morph`, `oxir-check`, `pjrt-x86-emit`, `rv64-sim`, `spark-iort-audit`, `spark-iort-patch`, `spirv-run` and `spirv-val`. The candidate also builds `multi-vendor-qual` on Apple Silicon. Use `--root` to check a synthetic Linux device tree. Both `gpu-omtrace` and `gpu-tilelab` require Linux process calls.
+
+The candidate's `gpu-dagsim eval FILE` runs the offline Omega scheduler. Use `--asof YYYY-MM-DD` to replay a calibration on a specific date. Otherwise the resolver uses the host clock. A refused schedule exits 1 and omits timing estimates. Invalid arguments or input files exit 2.
+
+[The M8 gate](../seed/omc/gate-uni-m8.sh) checks the exact catalogue, executable formats and refusal diagnostics from an empty directory. It checks that a refused build preserves any existing output and leaves a missing output absent. Run it on Linux AArch64 and Apple Silicon to exercise each host's native tests.
 
 ---
 
 ## 6. Measured Binary Sizes Per Build and Architecture
 
-**The ARM64 reference binary size is not universal.** Exact sizes depend on both target architecture (`a64linux` ELF64 vs `a64macos` Mach-O vs `x86linux` ELF64) and distribution packaging (`omega-mv` SRCL-1.3 monorepo vs SPDX-normalized standalone MIT `drakestapleton/omega-compiler`):
+Sizes depend on the target architecture and the exact build inputs. Both distributions now use MIT for their first-party code. The rows below retain each historical build’s original license. See the [current compiler measurements](../si/release/CURRENT.tsv) for this checkout.
 
 | Release & Distribution | `a64linux` (`omc`) | `a64macos` (`omc-macos`) | `x86linux` (`omc-x86_64`) |
 | --- | ---: | ---: | ---: |
 | `omega-mv` v2.0.0 (`0ed6a73bcb7e`, SRCL-1.3) | `7,285,292` B (`6.95 MiB`) | `7,480,096` B (`7.13 MiB`) | `8,507,035` B (`8.11 MiB`) |
 | `omega-compiler` v2.0.0 (standalone MIT, GitHub Release) | Per-release `SHA256SUMS.txt` | Per-release `SHA256SUMS.txt` | `8,505,195` B (`8.11 MiB`, SHA-256 `6ed2a2d2fc1ee9aa...`) |
 | `omega-mv` v2.0.2 (`cd4e8a353478`, SRCL-1.3) | `7,426,724` B (`7.08 MiB`) | `7,628,704` B (`7.28 MiB`) | `8,694,339` B (`8.29 MiB`) |
-| `omega-mv` v2.0.3 (`si/release/CURRENT.tsv`, SRCL-1.3) | `7,507,932` B (`7.16 MiB`) | `7,711,264` B (`7.35 MiB`) | `8,793,403` B (`8.39 MiB`) |
+| `omega-mv` v2.0.3 (`120c1ba22011`, SRCL-1.3) | `7,507,932` B (`7.16 MiB`) | `7,711,264` B (`7.35 MiB`) | `8,793,403` B (`8.39 MiB`) |
 | `omega-compiler` v2.0.3 (standalone MIT, GitHub Release) | Published in v2.0.3 `SHA256SUMS.txt` | Published in v2.0.3 `SHA256SUMS.txt` | Published in v2.0.3 `SHA256SUMS.txt` |
 
 Always verify the exact SHA-256 sidecar or release `SHA256SUMS.txt` shipped with the specific distribution you downloaded.

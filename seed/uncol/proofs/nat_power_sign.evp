@@ -1,0 +1,23 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+; Replay on top of int_power_sign.omev2. The zero and successor branches
+; express the compiler's unsigned projection without a signed conversion.
+def PS.ofNat (forall a Nat PS.Z)
+  (fun a Nat (Nat.rec@1 (fun _ Nat PS.Z) PS.Z.zero
+    (fun n Nat (fun _ PS.Z (PS.Z.pos n))) a))
+def PS.natUnit (forall a Nat Nat)
+  (fun a Nat (Nat.rec@1 (fun _ Nat Nat) Nat.zero
+    (fun _ Nat (fun _ Nat (Nat.succ Nat.zero))) a))
+def PS.natLaw (forall a Nat (forall e Nat Prop))
+  (fun a Nat (fun e Nat
+    (Eq@1 PS.Z (PS.sign (PS.pow (PS.ofNat a) e))
+      (PS.pow (PS.ofNat (PS.natUnit a)) e))))
+
+; This identity is for natural numbers, including zero to the power zero.
+; A fixed-width unsigned product may instead wrap to zero.
+theorem PS.natPowSign (forall a Nat (forall e Nat (PS.natLaw a e)))
+  by intro a intro e exact
+    (Nat.rec@0 (fun n Nat (PS.natLaw n e))
+      (PS.signPow PS.Z.zero e)
+      (fun n Nat (fun _ (PS.natLaw n e) (PS.signPow (PS.Z.pos n) e)))
+      a)

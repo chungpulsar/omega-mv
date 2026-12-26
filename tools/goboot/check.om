@@ -1,0 +1,221 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Linux regression driver for the generated scanner. Each input is pinned.
+note Positive expectations are SHA-256 of direct 6g yylex traces, with
+note numeric lexemes kept as spellings. The negative case checks stderr too.
+text ck_usage "usage: goboot-check SCANNER GO14_ROOT NEW_OUTPUT_DIR\n"
+text ck_test "/test/"
+text ck_arg "--detail"
+text ck_err ".err"
+text ck_out ".tokens"
+text ck_failed "goboot-check: failed "
+text ck_pass "PASS "
+text ck_io "input, output or scanner invocation\n"
+text ck_hash "input checksum\n"
+text ck_output "token bytes or diagnostics\n"
+text ck_file0 "helloworld.go"
+text ck_name0 "/helloworld"
+text ck_in0 "0957716c87876c8d9f259a02f3f56c3c56c1523bff9eb23155fd1730ead74fc6"
+text ck_gold0 "7bcc71b74fbb85d32aea913697338e95c6fb2d157d4735ed616fc33243702e87"
+text ck_file1 "utf.go"
+text ck_name1 "/utf"
+text ck_in1 "9195b0299fbe5c193c2c03c536dff233d33e4e6b675b9f3d2bde4f2e3a35627c"
+text ck_gold1 "a24dbc790f2bb4effb8a82131ab9e9d72fb4ced05fa58aab6953fa1eb0b78f97"
+text ck_file2 "bigalg.go"
+text ck_name2 "/bigalg"
+text ck_in2 "ef8c95aee8f8abeb3579b8471333b900a9eeab518d6b60effe03085a96febbf0"
+text ck_gold2 "e3c31e6ee13b653bb9c7f4525ce8b5c8b8e3664f6f62657122f1578fa6efd7d5"
+text ck_file3 "shift1.go"
+text ck_name3 "/shift1"
+text ck_in3 "da3bba09790ed6fc25373abbf09ca386e542c52a19b71b4baa6d6eafce6fe8c8"
+text ck_gold3 "6b2988054f2cb102b6d87095e9a0e22df82bad25e619675c713a16e070d2f3ff"
+text ck_file4 "chan/sieve1.go"
+text ck_name4 "/sieve1"
+text ck_in4 "ddb8aa947eabbc8f11f759ed90d43e8e170ba14744b95aab5e33fadb505c5371"
+text ck_gold4 "a86cc4ec8803f07600dcaa943b7bbf4be832fa6c40337f0d9a485bee1b0aab87"
+text ck_file5 "ken/chan.go"
+text ck_name5 "/chan"
+text ck_in5 "0ab99bc1fabb45fb8dcc16c998232828fd4b3b59cfba8d346a0cef742bc1983f"
+text ck_gold5 "93ff9de7fc9895d25a06b8dd7fa36c3eec617c6152fca319843d7a2e2ca9d6e6"
+text ck_file6 "char_lit1.go"
+text ck_name6 "/char_lit1"
+text ck_in6 "104348b94044c9bdd3ab3e427c674a18a33129112bd696c0898f0687164c80f7"
+text ck_gold6 "invalid Unicode code point in escape sequence: 0xd800"
+
+fn ck_fail reason view uchar * to void
+cb_err ck_failed
+cb_err reason
+exit 1
+end
+
+fn ck_digest wanted view uchar * to bool
+if ne len wanted 64
+ret false
+end
+for i ulong 64
+if ne get cb_shex i get wanted i
+ret false
+end
+end
+ret true
+end
+
+fn ck_open file1 view uchar * expected view uchar * to int
+if not cb_pa_arg 2
+ck_fail ck_io
+end
+cb_pa_tx ck_test
+cb_pa_tx file1
+fi = fopen cb_pa 0 get cb_n 3 524288 0
+if lt fi 0
+ck_fail ck_io
+end
+cb_sha_reset
+while true bound 9223372036854775807
+nr = read int fi cb_chunk1 0 65536
+if lt nr 0
+ck_fail ck_io
+end
+if eq nr 0
+break
+end
+cb_sha_push_chunk 0 ulong nr
+end
+cb_sha_finish
+if not ck_digest expected
+ck_fail ck_hash
+end
+if ne fseek int fi 0 0 0
+ck_fail ck_io
+end
+ret int fi
+end
+
+fn ck_path stem view uchar * ext view uchar * to void
+if not cb_pa_arg 3
+ck_fail ck_io
+end
+cb_pa_tx stem
+cb_pa_tx ext
+end
+
+fn ck_create stem view uchar * ext view uchar * to int
+ck_path stem ext
+fd = fopen cb_pa 0 get cb_n 3 524481 384
+if lt fd 0
+ck_fail ck_io
+end
+ret int fd
+end
+
+fn ck_run fi int stem view uchar * golden view uchar * bad bool to void
+fo = ck_create stem ck_out
+fe = ck_create stem ck_err
+cb_av_clr
+if not cb_pa_arg 1
+ck_fail ck_io
+end
+cb_av_push_pa
+cb_av_push_tx ck_arg
+rc = cb_spawn_fds fi fo fe false
+ck_path stem ck_err
+if bad
+if or ne rc 1 not cb_file_contains_pa golden
+ck_fail ck_output
+end
+else
+if or ne rc 0 ne cb_file_size_pa 0
+ck_fail ck_output
+end
+ck_path stem ck_out
+if not cb_sha_file_pa
+ck_fail ck_io
+end
+if not ck_digest golden
+ck_fail ck_output
+end
+end
+cb_out ck_pass
+cb_out stem
+cb_out cb_nl
+end
+
+note These byte fixtures exercise lookahead across EOF without relying on
+note the host shell's text encoding or adding more files to the input tree.
+text ck_ext ".go"
+text ck_before "/initial-bom"
+text ck_after "/middle-bom"
+text ck_short "/short-tail"
+text ck_quoted "/quoted-tail"
+text ck_badutf "illegal UTF-8 sequence"
+text ck_bomerr "BOM in middle of file"
+note Exact expected text for BOM + x without a final newline
+note TOKEN 279 1: 78
+note TOKEN 59 1
+text ck_x_eof "da5fa1617d4c4c67318d516a290ca6a461ccfd6a16eaf110d6a2306d5ea8126a"
+
+fn ck_bytes stem view uchar * to int
+ck_path stem ck_ext
+fd = fopen cb_pa 0 get cb_n 3 524482 384
+if lt fd 0
+ck_fail ck_io
+end
+if ne write int fd cb_wb 0 get cb_n 1 long get cb_n 1
+ck_fail ck_io
+end
+if ne fseek int fd 0 0 0
+ck_fail ck_io
+end
+ret int fd
+end
+
+fn ck_bom to void
+cb_wb_ch 239
+cb_wb_ch 187
+cb_wb_ch 191
+end
+
+fn ck_edges to void
+cb_wb_clr
+ck_bom
+cb_wb_ch 120
+ck_run ck_bytes ck_before ck_before ck_x_eof false
+cb_wb_clr
+cb_wb_ch 120
+ck_bom
+ck_run ck_bytes ck_after ck_after ck_bomerr true
+cb_wb_clr
+cb_wb_ch 47
+cb_wb_ch 47
+cb_wb_ch 239
+ck_run ck_bytes ck_short ck_short ck_badutf true
+cb_wb_clr
+cb_wb_ch 34
+cb_wb_ch 239
+cb_wb_ch 34
+ck_run ck_bytes ck_quoted ck_quoted ck_badutf true
+end
+
+fn main to int
+if ne argcnt 4
+cb_err ck_usage
+ret 2
+end
+for i ulong 3
+if not cb_pa_arg add i 1
+ck_fail ck_io
+end
+if eq get cb_n 3 0
+ck_fail ck_io
+end
+end
+ck_run ck_open ck_file0 ck_in0 ck_name0 ck_gold0 false
+ck_run ck_open ck_file1 ck_in1 ck_name1 ck_gold1 false
+ck_run ck_open ck_file2 ck_in2 ck_name2 ck_gold2 false
+ck_run ck_open ck_file3 ck_in3 ck_name3 ck_gold3 false
+ck_run ck_open ck_file4 ck_in4 ck_name4 ck_gold4 false
+ck_run ck_open ck_file5 ck_in5 ck_name5 ck_gold5 false
+ck_run ck_open ck_file6 ck_in6 ck_name6 ck_gold6 true
+ck_edges
+ret 0
+end

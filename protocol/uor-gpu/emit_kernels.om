@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: LicenseRef-SRCL-1.3
+note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note protocol/uor-gpu/emit_kernels.om: Pure seeded OM-2 single-source GPU kernel compiler,
 note QMD v5 emitter driver, real source/ML-BOM hashing, and local trust-anchor builder.

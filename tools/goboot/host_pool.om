@@ -1,0 +1,307 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Storage and symbol table for the Go 1.4 host compiler translator.
+note Zero is the null index. All published indexes survive pool growth.
+global hm ulong *
+global hb uchar *
+global hr ulong 64
+global hindex ulong 65536
+note hr: words, bytes, file symbol, line, current token, scan vector, cursor.
+const H_NAME ulong 1
+const H_NUM ulong 2
+const H_STRING ulong 3
+const H_CHAR ulong 4
+const H_FILE ulong 5
+const H_FIRST ulong 512
+text h_ops "== != <= >= && || << >> ++ -- -> += -= *= /= %= &= ^= |= <<=>>=...## "
+const H_EQ ulong 256
+const H_NE ulong 257
+const H_LE ulong 258
+const H_GE ulong 259
+const H_AND ulong 260
+const H_OR ulong 261
+const H_SHL ulong 262
+const H_SHR ulong 263
+const H_INC ulong 264
+const H_DEC ulong 265
+const H_ARROW ulong 266
+const H_ADDEQ ulong 267
+const H_SUBEQ ulong 268
+const H_MULEQ ulong 269
+const H_DIVEQ ulong 270
+const H_MODEQ ulong 271
+const H_ANDEQ ulong 272
+const H_XOREQ ulong 273
+const H_OREQ ulong 274
+const H_SHLEQ ulong 275
+const H_SHREQ ulong 276
+const H_ELL ulong 277
+const H_PASTE ulong 278
+text h_bad "goboot-host: "
+text h_sep ":"
+text h_near " near "
+text h_code " error "
+text h_empty "<end>"
+text h_space " "
+
+fn hnew n ulong to ulong
+p = get hr 0
+q = add p n
+if or lt q p gt q 576460752303423487
+exit 70
+end
+if gt q len hm
+z = enlarge hm add mul q 2 1024
+if ne z 0
+exit 70
+end
+end
+put hr 0 q
+ret p
+end
+
+fn hg p ulong i ulong to ulong
+ret get hm add p i
+end
+
+fn hs p ulong i ulong x ulong to void
+put hm add p i x
+end
+
+fn hinc p ulong i ulong to void
+hs p i add hg p i 1
+end
+
+fn hzero p ulong n ulong to void
+for i ulong n bound 9223372036854775807
+hs p i 0
+end
+end
+
+fn hvec to ulong
+v = hnew 3
+hzero v 3
+ret v
+end
+
+fn hn v ulong to ulong
+ret hg v 0
+end
+
+fn ha v ulong i ulong to ulong
+ret hg hg v 2 i
+end
+
+fn hat v ulong i ulong x ulong to void
+hs hg v 2 i x
+end
+
+fn hvmore v ulong more ulong to ulong
+used = hn v
+need = add used more
+if gt need hg v 1
+cap = add mul need 2 10
+dest = hnew cap
+src = hg v 2
+for i ulong used bound 9223372036854775807
+hs dest i hg src i
+end
+hs v 1 cap
+hs v 2 dest
+end
+hs v 0 need
+ret add hg v 2 used
+end
+
+fn hpush v ulong a ulong to void
+loc1 = hvmore v 1
+put hm loc1 a
+end
+
+fn hpop v ulong to ulong
+if eq hn v 0
+exit 71
+end
+i = sub hn v 1
+hs v 0 i
+ret ha v i
+end
+
+fn hbytes n ulong to ulong
+p = get hr 1
+q = add p n
+if or lt q p gt q 4611686018427383808
+exit 70
+end
+if gt q len hb
+z = enlarge hb add mul q 2 4096
+if ne z 0
+exit 70
+end
+end
+put hr 1 q
+ret p
+end
+
+fn hc i ulong to uchar
+ret get hb i
+end
+
+fn hbyte ch uchar to void
+i = hbytes 1
+put hb i ch
+end
+
+fn hbtxt s view uchar * to void
+p = hbytes len s
+for i ulong len s bound 9223372036854775807
+put hb add p i get s i
+end
+end
+
+fn hsame a ulong b ulong n ulong to bool
+for i ulong n bound 9223372036854775807
+if ne hc add a i hc add b i
+ret false
+end
+end
+ret true
+end
+
+note Each interned record holds start, length, kind, hash link, macro,
+note ordinary name, tag, external linkage, source, and private scratch.
+fn hintern pos ulong n ulong kind ulong to ulong
+k = kind
+for i ulong n bound 9223372036854775807
+k = and add mul k 131 ulong hc add pos i 65535
+end
+p = get hindex k
+while ne p 0 bound 9223372036854775807
+if and eq hg p 1 n eq hg p 2 kind
+if hsame pos hg p 0 n
+ret p
+end
+end
+p = hg p 3
+end
+r = hnew 12
+hzero r 12
+hs r 0 pos
+hs r 1 n
+hs r 2 kind
+hs r 3 get hindex k
+put hindex k r
+ret r
+end
+
+fn hword s view uchar * to ulong
+p = get hr 1
+hbtxt s
+ret hintern p len s H_NAME
+end
+
+fn hkind sym ulong to ulong
+if lt sym H_FIRST
+ret 0
+end
+ret hg sym 2
+end
+
+fn heq sym ulong s view uchar * to bool
+if lt sym H_FIRST
+ret false
+end
+if ne hg sym 1 len s
+ret false
+end
+p = hg sym 0
+for i ulong len s bound 9223372036854775807
+if ne hc add p i get s i
+ret false
+end
+end
+ret true
+end
+
+fn hchar sym ulong i ulong to uchar
+if ge i hg sym 1
+ret 0
+end
+ret hc add hg sym 0 i
+end
+
+fn hwrite sym ulong to void
+if eq sym 0
+cb_wb_tx h_empty
+ret
+end
+if lt sym 256
+cb_wb_ch uchar sym
+ret
+end
+if lt sym H_FIRST
+off = mul sub sym 256 3
+for i ulong 3
+c = get h_ops add off i
+if ne c 32
+cb_wb_ch c
+end
+end
+ret
+end
+p = hg sym 0
+for j ulong hg sym 1 bound 9223372036854775807
+cb_wb_ch hc add p j
+end
+end
+
+fn hdiag sym ulong to void
+if eq sym 0
+cb_err h_empty
+ret
+end
+if lt sym H_FIRST
+cb_wb_clr
+hwrite sym
+wr = write 2 cb_wb 0 get cb_n 1
+ret
+end
+wr = write 2 hb hg sym 0 hg sym 1
+end
+
+fn hfail code ulong to void
+cb_err h_bad
+hdiag get hr 2
+cb_err h_sep
+cb_wnum 2 get hr 3
+cb_err h_near
+hdiag get hr 4
+cb_err h_code
+cb_wnum 2 code
+cb_err cb_nl
+exit 3
+end
+
+fn hmark file1 ulong line1 ulong t ulong to void
+put hr 2 file1
+put hr 3 line1
+put hr 4 t
+end
+
+fn hinit to void
+s = hnew H_FIRST
+p = hbytes 1
+end
+
+fn houtput to int
+k = ulong 0
+n = get cb_n 1
+while lt k n bound 9223372036854775807
+r = write 1 cb_wb k sub n k
+if le r 0
+ret 74
+end
+k = add k ulong r
+end
+ret 0
+end

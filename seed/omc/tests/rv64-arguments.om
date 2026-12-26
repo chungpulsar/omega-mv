@@ -1,0 +1,47 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Verify argc, nested argument indexes, exact and short slices and no NUL.
+om2
+global cmd uchar 16
+
+fn take i ulong b edit uchar 8 to long
+  ret argread i b 2 3
+end
+
+fn total x long y long z long to long
+  ret add add x y z
+end
+
+fn main to int
+  if ne argcnt 4
+    ret 41
+  end
+  a = new uchar 8 uchar 35
+  n = take 1 a
+  if ne n 3
+    ret 42
+  end
+  if ne argread 2 a 2 3 -105
+    ret 43
+  end
+  if ne argread 3 a 8 0 0
+    ret 44
+  end
+  if ne argread 1 a 8 0 -105
+    ret 45
+  end
+  if ne argread sub ulong argcnt 2 cmd 1 15 4
+    ret 46
+  end
+  note Nested argument reads must preserve the enclosing call's arguments.
+  if ne total 20 argread 1 a 2 3 argread ulong argread 1 a 2 3 cmd 0 0 23
+    ret 49
+  end
+  if ne write 1 a 0 8 8
+    ret 47
+  end
+  if ne write 1 cmd 1 4 4
+    ret 48
+  end
+  ret 73
+end

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-SRCL-1.3
+# SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # seed/omc/gate-uni-m1.sh -- Fail-closed verification gate for Unified Rung-6 omc (Milestone 1).
 # Works on both Darwin (arm64) and Linux (aarch64) with zero Python/Perl scaffolding.
@@ -244,6 +244,27 @@ pass "1e om2 diag negative (rc=3, omc-diag code=3, empty stdout)"
 cmp -s "$TMP/p1_fmt1.om" "$TMP/p1_fmt2.om" \
   || fail "1f om2 fmt is not idempotent"
 pass "1f om2 fmt canonical output & idempotence"
+# 1g. Line zero is reserved for failures before parsing. Mapping an injected
+# target prefix must still preserve a real error on line 3.
+check_input_error() {
+  input_rc=0
+  input_path=$1
+  input_code=$2
+  input_line=$3
+  shift 3
+  "$@" <"$input_path" >"$TMP/input.out" 2>"$TMP/input.err" || input_rc=$?
+  [ "$input_rc" = "$input_code" ] && [ ! -s "$TMP/input.out" ] &&
+    [ "$(head -n 1 "$TMP/input.err")" = "omc: line $input_line: error $input_code" ] ||
+    fail "1g expected error $input_code on line $input_line with empty output, got rc=$input_rc $(head -n 1 "$TMP/input.err")"
+}
+check_input_error "$TMP" 1 0 "$OMC"
+check_input_error "$TMP/p1_om1.om" 26 0 env OMC_MEMORY_MAX=12x "$OMC"
+check_input_error "$TMP/p1_om1.om" 14 0 env OMC_MEMORY_MAX=1 "$OMC"
+grep -q '^omc-use 1 .* full=1 ' "$TMP/input.err" || fail "1g missing early arena refusal"
+check_input_error seed/omc/om2/s1/diag-unknown.om 3 3 "$OMC" --target x86linux
+grep -q '^omc-diag 1 code=3 .* line=3 ' "$TMP/input.err" || fail "1g mapped diagnostic"
+pass "1g line zero on input, environment and arena errors, line 3 with a target prefix"
+
 
 # ---------------------------------------------------------------------------
 # 2. .omi infix piped straight into $OMC via `omi\n` header and `--mode omi`

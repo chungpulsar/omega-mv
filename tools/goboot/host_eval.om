@@ -1,0 +1,294 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Straight-line expression lowering with continuations for short-circuit
+note operators, function calls and the conditional operator. Return values
+note that span call boundaries remain in slots belonging to the caller.
+const CEVAL_NODE ulong 1
+const CEVAL_UNARY ulong 2
+const CEVAL_LHS ulong 3
+const CEVAL_RHS ulong 4
+const CEVAL_TEST ulong 5
+const CEVAL_YES ulong 6
+const CEVAL_NO ulong 7
+const CEVAL_LOGIC ulong 8
+const CEVAL_LOGICEND ulong 9
+const CEVAL_CALL ulong 10
+const CEVAL_ARG ulong 11
+const CEVAL_VA ulong 12
+const CEVAL_VACOPY ulong 13
+const CEVAL_PROMOTE ulong 14
+
+fn ce_task tag ulong a ulong b ulong c ulong to void
+hlrecord get hr 42 tag a b c
+end
+
+fn ce_need n ulong addr ulong to void
+ce_task CEVAL_NODE n addr 0
+end
+
+fn ce_leaf n ulong addr ulong to ulong
+op1 = hxop n
+ty = hxty n
+a = hxat n
+if eq op1 HX_VAL
+ret cg_const vn_fit cg_kind ty a
+end
+if eq op1 HX_REAL
+ret cc_literal a
+end
+if eq op1 HX_STRING
+ret cg_const hg n 4
+end
+if eq op1 HX_VARIABLE
+ret cc_read cc_lvalue a ty addr
+end
+if eq op1 HX_ADDR
+ce_need a 1
+ret 0
+end
+if eq op1 HX_CALL
+ce_task CEVAL_CALL n 0 0
+ce_need a 0
+ret 0
+end
+if and ge op1 HX_VA_ARG le op1 HX_VA_END
+ce_task CEVAL_VA n 0 0
+ce_need a 0
+ret 0
+end
+if eq op1 HX_COND
+ce_task CEVAL_TEST n 0 0
+ce_need a 0
+ret 0
+end
+if or eq op1 H_AND eq op1 H_OR
+ce_task CEVAL_LOGIC n 0 0
+ce_need a 0
+ret 0
+end
+if or ge op1 HX_DEREF or eq op1 33 eq op1 126
+ce_task CEVAL_UNARY n addr 0
+ce_need a htruth or eq op1 HX_FIELD and ge op1 HX_POSTINC le op1 HX_PREDEC
+ret 0
+end
+ce_task CEVAL_LHS n 0 0
+ce_need a htruth eq hprec op1 2
+ret 0
+end
+
+fn ce_invoke n ulong fn1 ulong args ulong to ulong
+agg = hxisagg hxty n
+retp = ulong 0
+if agg
+retp = cg_addr cg_alloc htsize hxty n
+else
+retp = cg_addr cg_alloc 8
+end
+lab = cg_blockid
+cb_wb_tx cg_enter
+cg_u hg get hr 35 4
+cg_u lab
+cg_arg cg_addr args
+cg_operand retp
+cg_endline
+cb_wb_tx cg_ret
+cg_operand fn1
+cg_endline
+cg_close
+cg_label lab
+if agg
+ret retp
+end
+ret cg_slot hg retp 1
+end
+
+fn ce_arguments n ulong fn1 ulong to ulong
+args = hxbt n
+cnt = hn args
+base = cg_alloc mul add cnt 1 8
+if eq cnt 0
+ret ce_invoke n fn1 base
+end
+state1 = hnew 3
+hs state1 0 base
+hs state1 1 0
+hs state1 2 fn1
+ce_task CEVAL_ARG n state1 0
+ce_need ha args 0 0
+ret 0
+end
+
+fn ce_argument n ulong state1 ulong value1 ulong to ulong
+args = hxbt n
+base = hg state1 0
+j = hg state1 1
+ty = hxty ha args j
+v = value1
+if eq ty HT_F32
+v = cg_cv HT_F64 ty v
+end
+cg_set cg_slot add base mul j 8 v
+j = add j 1
+if eq j hn args
+ret ce_invoke n hg state1 2 base
+end
+hs state1 1 j
+ce_task CEVAL_ARG n state1 0
+ce_need ha args j 0
+ret 0
+end
+
+fn ce_va n ulong ap ulong to ulong
+op1 = hxop n
+if eq op1 HX_VA_START
+obj = get hr 35
+ty = hg obj 1
+cnt = div hn hg ty 5 2
+args = cg_slot 32
+cg_put ap HT_U64 cg_offset args mul cnt 8
+end
+if eq op1 HX_VA_ARG
+ptr1 = cg_get ap HT_U64
+value1 = cg_get ptr1 HT_U64
+cg_put ap HT_U64 cg_offset ptr1 8
+if or hxisagg hxty n hxisfloat hxty n
+ret value1
+end
+ret cg_cv hxty n HT_U64 value1
+end
+if eq op1 HX_VA_COPY
+ce_task CEVAL_VACOPY ap 0 0
+ce_need hxbt n 0
+ret 0
+end
+ret cg_const 0
+end
+
+fn ce_condition n ulong value1 ulong to void
+if cg_immediate value1
+if ne vn_cond cg_kind hxty hxat n cg_bits value1 0
+ce_task CEVAL_PROMOTE n hxty hxbt n 0
+ce_need hxbt n 0
+else
+ce_task CEVAL_PROMOTE n hxty hg n 4 0
+ce_need hg n 4 0
+end
+ret
+end
+other = cg_blockid
+slot = cg_temp
+cg_if value1 hxty hxat n false other
+ce_task CEVAL_YES n slot other
+ce_need hxbt n 0
+end
+
+fn ce_logic n ulong value1 ulong to ulong
+yes = eq hxop n H_OR
+ty = hxty hxat n
+if cg_immediate value1
+if eq ne vn_cond cg_kind ty cg_bits value1 0 yes
+ret cg_const htruth yes
+end
+ce_task CEVAL_LOGICEND n 0 0
+ce_need hxbt n 0
+ret 0
+end
+done1 = cg_blockid
+slot = cg_temp
+cg_set slot cg_const htruth yes
+cg_if value1 ty yes done1
+ce_task CEVAL_LOGICEND n slot done1
+ce_need hxbt n 0
+ret 0
+end
+
+fn ce_eval root ulong to ulong
+v = ulong 0
+stack1 = get hr 42
+ce_need root 0
+while gt hn stack1 0 bound 9223372036854775807
+j = sub hn stack1 4
+hs stack1 0 j
+p = add hg stack1 2 j
+tag = hg p 0
+a = hg p 1
+b = hg p 2
+c = hg p 3
+if ne tag CEVAL_VACOPY
+htset hg a 5
+end
+if eq tag CEVAL_PROMOTE
+v = cg_cv hxty a b v
+continue
+end
+if eq tag CEVAL_NODE
+v = ce_leaf a b
+continue
+end
+if eq tag CEVAL_UNARY
+v = cc_unary a v b
+continue
+end
+if eq tag CEVAL_LHS
+ce_task CEVAL_RHS a v 0
+ce_need hxbt a 0
+continue
+end
+if eq tag CEVAL_RHS
+v = cc_binary a b v
+continue
+end
+if eq tag CEVAL_TEST
+ce_condition a v
+continue
+end
+if eq tag CEVAL_YES
+cg_set b cg_cv hxty a hxty hxbt a v
+done1 = cg_blockid
+cg_goto done1
+cg_close
+cg_label c
+ce_task CEVAL_NO a b done1
+ce_need hg a 4 0
+continue
+end
+if eq tag CEVAL_NO
+cg_set b cg_cv hxty a hxty hg a 4 v
+cg_label c
+v = b
+continue
+end
+if eq tag CEVAL_LOGIC
+v = ce_logic a v
+continue
+end
+if eq tag CEVAL_LOGICEND
+v = cc_truth v hxty hxbt a false
+if ne b 0
+cg_set b v
+cg_label c
+v = b
+end
+continue
+end
+if eq tag CEVAL_CALL
+v = ce_arguments a v
+continue
+end
+if eq tag CEVAL_ARG
+v = ce_argument a b v
+continue
+end
+if eq tag CEVAL_VA
+v = ce_va a v
+continue
+end
+if eq tag CEVAL_VACOPY
+cg_put a HT_U64 cg_get v HT_U64
+v = cg_const 0
+continue
+end
+hterror 191
+end
+ret v
+end

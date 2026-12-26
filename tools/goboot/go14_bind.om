@@ -1,0 +1,345 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Bind the lexer interface for source files in the Go 1.4 bootstrap.
+note A scalar or pointer occupies one long cell. Character arrays are byte
+note values stored one per cell. Offsets specify this adapter, not host ABI.
+text ts_kw "syms"
+text ts_lit "LLITERAL"
+text ts_last "PreferToRightParen"
+text ts_op "OXXX"
+text ts_oplast "OANDNOT"
+text ts_ct "CTxxx"
+text ts_ctlast "CTSTR"
+text ts_ns "NSYMB"
+text ts_ma "MAXALIGN"
+text ts_lname "LNAME"
+text ts_to " to long\n"
+text ts_e "end\n"
+text ts_fn "fn lx_"
+text ts_ret "ret "
+text ts_alloc "lc_set "
+text ts_minus "-1"
+text ts_nl "\n"
+text ts_var "int int32 Rune vlong char uchar Loophack Sym Hist Strlit"
+text ts_u8 "uchar"
+text ts_i32 "int32"
+text ts_buf "lexbuf"
+text ts_size "sizeof"
+text ts_go_global "curio 8 pushedio 16 prevlineno 24 lineno 25 lexlineno 26 yyprev 27 yylast 28 loophack 29 importpkg 30 nosplit 31 nointerface 32 noescape 33 fieldtrack_enabled 34 ctxt 35 yylval 40"
+text ts_go_arrays "lexbuf 64 litbuf 576"
+text ts_go_field "bin 0 cp 1 peekc 2 peekc1 3 eofnl 4 last 5 nlsemi 6 i 0 sym 0 val 0 ctype 1 u 2 xval 0 sval 0 cval 0 fval 0 real 0 imag 2 ovf 0 lexical 0 v 0 next 1 name 0 link 1 hist 0"
+text ts_go_fixed "nil 0 Runeself 128 UTFmax 4 Runemax 1114111 Runeerror 65533"
+text ts_eof "EOF"
+text ts_if_kw "if eq lx_strcmp aa "
+text ts_kw_end " 0\nret "
+text ts_kw_begin "fn lx_ident aa long to long\n"
+text ts_if_r "if and ge rr "
+text ts_if_and " le rr "
+text ts_if_one "if eq rr "
+text ts_if_yes "\nret 1\nend\n"
+text ts_alphar "__isalphar"
+text ts_alphas "__isalphas"
+text ts_digitr "__isdigitr"
+text ts_afn "fn lx_isalpharune rr long to long\n"
+text ts_dfn "fn lx_isdigitrune rr long to long\n"
+text ts_close "ret 0\nend\n"
+text ts_data "fn lx_initdata to void\n"
+text ts_span "lx_bound "
+global ts_key ulong *
+global ts_val ulong *
+global ts_mode ulong *
+global ts_str ulong *
+global ts_data_byte uchar *
+global ts_state ulong 7
+note 0: symbol count, 1: end globals, 2: next cell. Modes: value 1,
+note named lvalue 2, array 3, member 4, EOF 5. Symbols are token indices.
+
+fn ts_at idx ulong lookupmode ulong to ulong
+ii = get ts_state 0
+while gt ii 0 bound 9223372036854775807
+member = eq get ts_mode ii 4
+if eq member eq lookupmode 4
+if ct_same idx get ts_key ii
+ret ii
+end
+end
+ii = sub ii 1
+end
+ret 0
+end
+
+fn ts_add idx ulong mode ulong value ulong to void
+j = add get ts_state 0 1
+put ts_state 0 j
+put ts_key j idx
+put ts_mode j mode
+put ts_val j value
+end
+
+fn ts_alloc_cells count ulong to ulong
+first = get ts_state 2
+put ts_state 2 add first count
+ret first
+end
+
+fn ts_match_span idx ulong spec view uchar * startp ulong stop ulong to bool
+n = sub stop startp
+if ne n get ct_len idx
+ret false
+end
+for k ulong n bound 4096
+if ne get cb_rb add get ct_off idx k get spec add startp k
+ret false
+end
+end
+ret true
+end
+
+fn ts_in idx ulong spec view uchar * to bool
+p = ulong 0
+while lt p len spec bound 4096
+a = p
+while lt p len spec bound 4096
+if eq get spec p 32
+break
+end
+p = add p 1
+end
+if ts_match_span idx spec a p
+ret true
+end
+p = add p 1
+end
+ret false
+end
+
+fn ts_bind spec view uchar * mode ulong to void
+p = ulong 0
+while lt p len spec bound 4096
+a = p
+while lt p len spec bound 4096
+if eq get spec p 32
+break
+end
+p = add p 1
+end
+b = p
+p = add p 1
+nn = ulong 0
+while lt p len spec bound 4096
+v = get spec p
+if eq v 32
+break
+end
+if not ct_digit v
+ct_error 20
+end
+nn = add mul nn 10 ulong sub v 48
+p = add p 1
+end
+j = get ct_ix 3
+while lt j get ct_ix 4 bound 9223372036854775807
+if ts_match_span j spec a b
+break
+end
+j = add j 1
+end
+if eq j get ct_ix 4
+ct_error 21
+end
+ts_add j mode nn
+p = add p 1
+end
+end
+
+fn ts_enum lowname view uchar * highname view uchar * seg ulong to void
+ct_set get ct_ix seg
+ct_set ct_find lowname get ct_ix add seg 1
+v = ulong 0
+while true bound 9223372036854775807
+idx = ct_pos
+ct_want CT_ID
+if ct_accept 61
+v = ct_uint ct_pos
+ct_want CT_NUMBER
+end
+ts_add idx 1 v
+if ct_eq idx highname
+break
+end
+ct_want 44
+v = add v 1
+end
+end
+
+fn ts_define name1 view uchar * to void
+ct_set get ct_ix 0
+idx = ct_find name1 get ct_ix 1
+ct_set add idx 1
+ct_want 61
+ts_add idx 1 ct_uint ct_pos
+end
+
+fn ts_init to void
+n = add get ct_ix 4 3
+z = enlarge ts_key n
+if ne z 0
+exit 70
+end
+z = enlarge ts_mode n
+if ne z 0
+exit 70
+end
+z = enlarge ts_val n
+if ne z 0
+exit 70
+end
+z = enlarge ts_str n
+if ne z 0
+exit 70
+end
+put ts_state 2 1100
+ts_enum ts_lit ts_last 1
+ts_enum ts_op ts_oplast 0
+ts_enum ts_ct ts_ctlast 0
+ts_define ts_ns
+ts_define ts_ma
+ct_set get ct_ix 3
+ts_add ct_find ts_eof get ct_ix 4 5 0
+ts_bind ts_go_global 2
+ts_bind ts_go_arrays 3
+ts_bind ts_go_field 4
+ts_bind ts_go_fixed 1
+put ts_state 1 get ts_state 0
+end
+
+fn ts_number idx ulong to ulong
+s = ts_at idx 1
+if ne get ts_mode s 1
+ct_set idx
+ct_error 22
+end
+ret get ts_val s
+end
+
+fn ts_string idx ulong to ulong
+if ne get ts_str idx 0
+ret get ts_str idx
+end
+count = get ct_len idx
+addr = ts_alloc_cells count
+put ts_str idx addr
+if gt get ts_state 2 len ts_data_byte
+z = enlarge ts_data_byte add get ts_state 2 4096
+if ne z 0
+exit 70
+end
+end
+p = add get ct_off idx 1
+e = add p sub count 2
+j = addr
+while lt p e bound 9223372036854775807
+c = get cb_rb p
+p = add p 1
+if eq c 92
+c = uchar ct_esc get cb_rb p
+p = add p 1
+end
+put ts_data_byte j c
+j = add j 1
+end
+ret addr
+end
+
+fn ts_keywords to void
+ct_set get ct_ix 3
+ct_set ct_find ts_kw get ct_ix 4
+ct_want CT_ID
+ct_want 91
+ct_want 93
+ct_want 61
+ct_want 123
+cb_wb_tx ts_kw_begin
+while ct_accept 123 bound 9223372036854775807
+idx = ct_pos
+ct_want CT_STRING
+ct_want 44
+tk = ct_pos
+ct_want CT_ID
+if not ct_eq tk ts_lname
+cb_wb_tx ts_if_kw
+cb_wb_num ts_string idx
+cb_wb_tx ts_kw_end
+cb_wb_num ts_number tk
+cb_wb_tx ts_nl
+cb_wb_tx ts_e
+end
+ct_want 44
+ct_want CT_ID
+ct_want 44
+ct_want CT_ID
+ct_want 125
+ct_want 44
+end
+ct_want 125
+cb_wb_tx ts_ret
+cb_wb_num ts_number ct_find ts_lname get ct_ix 4
+cb_wb_tx ts_nl
+cb_wb_tx ts_e
+end
+
+fn ts_ranges tab view uchar * pairs bool to void
+ct_set get ct_ix 2
+ct_set ct_find tab get ct_ix 3
+ct_want CT_ID
+ct_want 91
+ct_want 93
+ct_want 61
+ct_want 123
+while eq ct_kind CT_NUMBER bound 9223372036854775807
+lo = ct_uint ct_pop
+ct_want 44
+if pairs
+hi = ct_uint ct_pop
+ct_want 44
+cb_wb_tx ts_if_r
+cb_wb_num lo
+cb_wb_tx ts_if_and
+cb_wb_num hi
+else
+cb_wb_tx ts_if_one
+cb_wb_num lo
+end
+cb_wb_tx ts_if_yes
+end
+ct_want 125
+end
+
+fn ts_tables to void
+ts_keywords
+cb_wb_tx ts_afn
+ts_ranges ts_alphar true
+ts_ranges ts_alphas false
+cb_wb_tx ts_close
+cb_wb_tx ts_dfn
+ts_ranges ts_digitr true
+cb_wb_tx ts_close
+end
+
+fn ts_initdata to void
+cb_wb_tx ts_data
+cb_wb_tx ts_span
+cb_wb_num get ts_state 2
+cb_wb_tx ts_nl
+for i ulong len ts_data_byte bound 9223372036854775807
+b = get ts_data_byte i
+if ne b 0
+cb_wb_tx ts_alloc
+cb_wb_num i
+cb_wb_tx cb_sp
+cb_wb_num ulong b
+cb_wb_tx ts_nl
+end
+end
+cb_wb_tx ts_e
+end

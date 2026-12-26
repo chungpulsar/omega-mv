@@ -1,0 +1,184 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The input list is part of the translator. Verify the same bytes the
+note lexer consumes, before C line splicing, including transitive headers.
+note Symbols use slots 9, 10 and 11 for digest offset and notice bytes.
+text hs_usage "usage: host GO14_ROOT 6a|6c|6g|6l [--notices]\n"
+text hs_tools "6a 6c 6g 6l"
+text hs_only "--notices"
+text hs_missing "goboot-host: missing input "
+text hs_mismatch "goboot-host: input digest mismatch "
+text hs_unlisted "goboot-host: input outside source list "
+text hs_note "note "
+text hs_name "note Go 1.4 bootstrap source "
+text hs_origin "note Derived from the Go 1.4 bootstrap sources for linux/amd64.\nnote Notices and terms below apply to the corresponding upstream portions.\n"
+
+fn hs_error msg view uchar * file1 ulong to void
+cb_err msg
+hdiag file1
+cb_err cb_nl
+exit 1
+end
+
+fn hs_line p ulong to ulong
+q = p
+while lt q len hs_index bound 4096
+if eq get hs_index q 10
+ret q
+end
+q = add q 1
+end
+exit 80
+end
+
+fn hs_prefix to ulong
+n = get cb_n 0
+p = ulong 0
+while lt p n bound 9223372036854775807
+a = get cb_rb p
+if le a 32
+p = add p 1
+continue
+end
+if or ne a 47 ge add p 1 n
+break
+end
+b = get cb_rb add p 1
+if eq b 47
+while lt p n bound 9223372036854775807
+p = add p 1
+if eq get cb_rb sub p 1 10
+break
+end
+end
+continue
+end
+if ne b 42
+break
+end
+p = add p 2
+while lt add p 1 n bound 9223372036854775807
+if and eq get cb_rb p 42 eq get cb_rb add p 1 47
+p = add p 2
+break
+end
+p = add p 1
+end
+end
+ret p
+end
+
+fn hs_check file1 ulong to void
+k = hg file1 9
+if eq k 0
+hs_error hs_unlisted file1
+end
+cb_sha_rb 0 get cb_n 0
+for i ulong 64
+if ne get cb_shex i get hs_index add k i
+hs_error hs_mismatch file1
+end
+end
+n = get cb_n 0
+if ne get hs_index sub k 2 110
+n = hs_prefix
+end
+pos = hbytes n
+for i ulong n bound 9223372036854775807
+put hb add pos i get cb_rb i
+end
+hs file1 10 pos
+hs file1 11 n
+hpush get hr 44 file1
+end
+
+fn hs_record start1 ulong stop ulong to ulong
+if le sub stop start1 67
+exit 80
+end
+if or ne get hs_index add start1 1 32 ne get hs_index add start1 66 32
+exit 80
+end
+for i ulong 64
+if not cb_is_hex get hs_index add add start1 2 i
+exit 80
+end
+end
+p = get hr 1
+j = add start1 67
+while lt j stop bound 4096
+b = get hs_index j
+if or le b 32 eq b 92
+exit 80
+end
+hbyte b
+j = add j 1
+end
+file1 = hintern p sub get hr 1 p H_FILE
+if ne hg file1 9 0
+exit 80
+end
+hs file1 9 add start1 2
+ret file1
+end
+
+fn hs_list role uchar to ulong
+put hr 44 hvec
+files = hvec
+common1 = false
+p = ulong 0
+while lt p len hs_index bound 65536
+q = hs_line p
+r = get hs_index p
+if ne r 35
+file1 = hs_record p q
+if eq r 110
+hpath file1
+if not cb_read_pa
+hs_error hs_missing file1
+end
+hs_check file1
+end
+note Only this tool, shared units and headers can reach hrawsource.
+if not or eq role r or eq r 42 eq r 104
+hs file1 9 0
+end
+if and eq r 42 not common1
+note liblink/anames6.c comes from the pinned source enumerators.
+hpush files hfilename ht_an
+common1 = true
+end
+if or eq role r eq r 42
+hpush files file1
+end
+end
+p = add q 1
+end
+ret files
+end
+
+fn hs_notices to void
+cb_wb_tx hs_origin
+v = get hr 44
+for i ulong hn v bound 65536
+file1 = ha v i
+cb_wb_tx hs_name
+hwrite file1
+cb_wb_ch 10
+n = hg file1 11
+prefix = true
+for j ulong n bound 9223372036854775807
+c = hc add hg file1 10 j
+if prefix
+cb_wb_tx hs_note
+end
+if ne c 13
+cb_wb_ch c
+end
+prefix = eq c 10
+end
+if not prefix
+cb_wb_ch 10
+end
+end
+end
