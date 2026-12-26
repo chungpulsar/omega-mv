@@ -264,6 +264,31 @@ check_neg() {
   NEG_CNT=$((NEG_CNT + 1))
 }
 
+# Check the shipped compiler as well as the standalone frontend. Keep private
+# reproductions outside the repository and vary the expression and destination.
+for ty in u8 u16 i32 u64; do
+  for expr in 'x == 27' 'x != 27' 'x < 27' 'true'; do
+    printf 'pub fn main() -> %s { let x: u8 = 23; return %s; }\n' "$ty" "$expr" > "$TMP/typed.rs"
+    rc=0
+    "$OMC" --mode rust < "$TMP/typed.rs" > "$TMP/typed.out" 2> "$TMP/typed.err" || rc=$?
+    [ "$rc" = 61 ] && [ ! -s "$TMP/typed.out" ] && grep -q 'Rust return type mismatch' "$TMP/typed.err" \
+      || fail "Rust implicit bool to $ty accepted or wrong diagnostic for $expr"
+  done
+done
+for code in 'pub fn main() -> u8 { return 23; }' \
+            'pub fn main() -> bool { return 23 == 27; }' \
+            'pub fn main() -> u8 { return (23 == 27) as u8; }'; do
+  printf '%s\n' "$code" | "$OMC" --mode rust > "$TMP/typed.out" || fail "valid Rust return: $code"
+  [ -s "$TMP/typed.out" ] || fail "empty valid Rust output"
+done
+check_neg rs_bool_return 'const K: u8 = 23; pub fn main() -> u8 { return K == 27; }' 1
+check_neg rs_bool_tail 'const K: u8 = 23; pub fn main() -> u8 { K != 27 }' 1
+check_neg rs_bool_match 'const K: u8 = 23; pub fn main() -> u8 { return match K { 23 => true, _ => false }; }' 1
+for name in rs_bool_return rs_bool_tail rs_bool_match; do
+  grep -q 'Rust return type mismatch' "$TMP/neg_$name.err" || fail "wrong diagnostic for $name"
+done
+pass "Rust return type checks, implicit conversions refused and explicit casts accepted"
+
 check_neg "rs_ext_unsafe" "const K: u32 = 1;
 fn main() -> i32 {
     unsafe { 1 }
