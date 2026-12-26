@@ -171,11 +171,21 @@ global cx_bidx ulong 128
 global cx_match uchar 128
 global cx_has_meta uchar 128
 
-note Static path constants (Astra live store strictly read-only)
-text p_astra_root "/home/drakestapleton/work/omega-coder-20261211-SIDxkJhV/wsp-bind-64"
-text p_c5_frozen "/home/drakestapleton/work/omega-coder-20261211-SIDxkJhV/wsp-astra-63/frozen/A"
+global g_astra_root uchar 512
+global g_c5_frozen uchar 512
+global g_imm_root uchar 512
+global g_rlen ulong 4
+
+note Runtime-resolved path suffixes and env keys (Astra live store strictly read-only)
+text env_home "HOME="
+text env_astra "ASTRA_CORTEX_ROOT="
+text env_c5 "ASTRA_C5_FROZEN="
+text env_imm "OMEGA_IMMORTAL_ROOT="
+text def_home "/tmp"
+text rel_astra "/work/omega-coder-20261211-SIDxkJhV/wsp-bind-64"
+text rel_c5 "/work/omega-coder-20261211-SIDxkJhV/wsp-astra-63/frozen/A"
 text p_c5_sha "063aa2377d560295fb59226ab4373ede85e0ab01c269b3e893edd1c8705d6ed1"
-text p_imm_root "/home/drakestapleton/workspace/omega-immortal"
+text rel_imm "/workspace/omega-immortal"
 
 text p_s_lib "/cell/library"
 text p_s_lib_tip "/cell/library/tip"
@@ -602,6 +612,23 @@ fn tb_jstr_view s view uchar * to void
   tb_putb uchar 34
 end
 
+fn tb_jstr_root kind ulong to void
+  tb_putb uchar 34
+  n = get g_rlen kind
+  for i ulong n bound 512
+    if eq kind ulong 0
+      tb_jchar get g_astra_root i
+    else
+      if eq kind ulong 1
+        tb_jchar get g_c5_frozen i
+      else
+        tb_jchar get g_imm_root i
+      end
+    end
+  end
+  tb_putb uchar 34
+end
+
 fn get_buf_byte sel ulong off ulong to uchar
   if eq sel ulong 0
     ret get book_ids_buf off
@@ -897,6 +924,109 @@ fn path_app_view s view uchar * to void
   end
 end
 
+fn path_app_root kind ulong to void
+  n = get g_rlen kind
+  for i ulong n bound 512
+    if eq kind ulong 0
+      path_putb get g_astra_root i
+    else
+      if eq kind ulong 1
+        path_putb get g_c5_frozen i
+      else
+        path_putb get g_imm_root i
+      end
+    end
+  end
+end
+
+fn set_root_byte kind ulong idx ulong b uchar to void
+  if eq kind ulong 0
+    put g_astra_root idx b
+  else
+    if eq kind ulong 1
+      put g_c5_frozen idx b
+    else
+      put g_imm_root idx b
+    end
+  end
+end
+
+fn find_env_val key view uchar * dst edit uchar 512 to ulong
+  ebuf = new uchar 512 0
+  ec = envcnt
+  if le ec 0
+    ret ulong 0
+  end
+  plen = len key
+  for i ulong ulong ec bound 1024
+    r = envread i ebuf 0 512
+    if le r long plen
+      continue
+    end
+    ok = true
+    for j ulong plen bound 64
+      if ne get ebuf j get key j
+        ok = false
+        break
+      end
+    end
+    if ok
+      vlen = sub ulong r plen
+      if gt vlen ulong 512
+        vlen = ulong 512
+      end
+      for k ulong vlen bound 512
+        put dst k get ebuf add plen k
+      end
+      ret vlen
+    end
+  end
+  ret ulong 0
+end
+
+fn init_one_root kind ulong env_key view uchar * rel_sfx view uchar * hbuf view uchar 512 hlen ulong to void
+  vbuf = new uchar 512 0
+  vl = find_env_val env_key vbuf
+  if gt vl ulong 0
+    for i ulong vl bound 512
+      set_root_byte kind i get vbuf i
+    end
+    put g_rlen kind vl
+    ret
+  end
+  slen = len rel_sfx
+  tot = add hlen slen
+  if gt tot ulong 512
+    tot = ulong 512
+  end
+  for i ulong hlen bound 512
+    if lt i tot
+      set_root_byte kind i get hbuf i
+    end
+  end
+  for i ulong slen bound 512
+    p = add hlen i
+    if lt p tot
+      set_root_byte kind p get rel_sfx i
+    end
+  end
+  put g_rlen kind tot
+end
+
+fn init_roots to void
+  hbuf = new uchar 512 0
+  hlen = find_env_val env_home hbuf
+  if eq hlen ulong 0
+    hlen = len def_home
+    for i ulong hlen bound 64
+      put hbuf i get def_home i
+    end
+  end
+  init_one_root ulong 0 env_astra rel_astra hbuf hlen
+  init_one_root ulong 1 env_c5 rel_c5 hbuf hlen
+  init_one_root ulong 2 env_imm rel_imm hbuf hlen
+end
+
 fn path_app_sel sel ulong off ulong n ulong to void
   for i ulong n bound 4096
     path_putb get_buf_byte sel add off i
@@ -946,12 +1076,12 @@ fn has_traversal_path_arg n ulong to bool
 end
 
 fn arg_m_starts_astra n ulong to bool
-  rlen = len p_astra_root
+  rlen = get g_rlen ulong 0
   if lt n rlen
     ret false
   end
-  for i ulong rlen bound 256
-    if ne get arg_m i get p_astra_root i
+  for i ulong rlen bound 512
+    if ne get arg_m i get g_astra_root i
       ret false
     end
   end
@@ -2272,7 +2402,7 @@ note === Section 8: Astra Live Store Loaders (strictly O_RDONLY, refreshed per c
 
 fn load_tip_into path_sfx view uchar * to ulong
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view path_sfx
   k = read_small_file ulong 4 ulong 250
   if le k long 0
@@ -2292,7 +2422,7 @@ end
 
 fn load_cortex_git_head to ulong
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view p_s_lcx_head
   k = read_small_file ulong 5 ulong 240
   if le k long 0
@@ -2319,7 +2449,7 @@ fn load_cortex_git_head to ulong
         put tmp_tok i get git_buf add ulong 5 i
       end
       path_clear
-      path_app_view p_astra_root
+      path_app_root ulong 0
       path_app_view p_s_lcx_git
       for i ulong rlen bound 240
         path_putb get tmp_tok i
@@ -2434,7 +2564,7 @@ end
 
 fn read_append_book_buf is_tsv bool sfx view uchar * start_off ulong to long
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view sfx
   fd = fopen path_buf ulong 0 get st ST_PATH_LEN int 0 int 0
   if lt fd long 0
@@ -2491,7 +2621,7 @@ fn load_book_live to void
   append_book_file p_s_lib_ids p_s_lib_tsv
   append_book_file p_s_lsem_ids p_s_lsem_tsv
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view p_s_lib_att
   ka = read_small_file ulong 2 ATT_CAP
   if gt ka long 0
@@ -2627,7 +2757,7 @@ end
 
 fn scan_cxl_dir dir_sfx view uchar * ckpt_tag uchar to void
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view dir_sfx
   dcnt = list_dir_path
   copy_dir_to_dir2 dcnt
@@ -2642,7 +2772,7 @@ fn scan_cxl_dir dir_sfx view uchar * ckpt_tag uchar to void
       continue
     end
     path_clear
-    path_app_view p_astra_root
+    path_app_root ulong 0
     path_app_view dir_sfx
     path_app_view t_slash
     path_app_sel ulong 15 no nl
@@ -2744,7 +2874,7 @@ fn emit_cx_words idx ulong maxw ulong to void
   nbase = mul idx ulong 32
   tb_puts js_cx_wsamp
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view p_s_lib
   path_app_view t_slash
   path_app_sel ulong 9 nbase get cx_nlen idx
@@ -2851,14 +2981,14 @@ note === Section 10: Tool 1 -- cortex_status ===
 
 fn count_dir_files sfx view uchar * to ulong
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view sfx
   ret list_dir_path
 end
 
 fn count_lines_path sfx view uchar * to ulong
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view sfx
   k = read_small_file ulong 3 SCAN_CAP
   if le k long 0
@@ -2876,7 +3006,7 @@ end
 
 fn check_immortal_exists sfx view uchar * to bool
   path_clear
-  path_app_view p_imm_root
+  path_app_root ulong 2
   path_app_view sfx
   ret check_stat_path
 end
@@ -2905,7 +3035,7 @@ fn scan_immortal_evidence to void
   put st ST_OMUM_CNT ulong 0
   put st ST_OMIA_CNT ulong 0
   path_clear
-  path_app_view p_imm_root
+  path_app_root ulong 2
   path_app_view p_im_ev
   dcnt = list_dir_path
   tally_evidence_dir dcnt
@@ -2913,7 +3043,7 @@ fn scan_immortal_evidence to void
   for i ulong dcnt bound 256
     if eq get dir2_type i ulong 4
       path_clear
-      path_app_view p_imm_root
+      path_app_root ulong 2
       path_app_view p_im_ev
       path_app_view t_slash
       path_app_sel ulong 15 get dir2_off i get dir2_len i
@@ -3003,7 +3133,7 @@ fn status_emit_sem_man_imm to void
 
   man_lines = count_lines_path p_s_lib_sha
   path_clear
-  path_app_view p_c5_frozen
+  path_app_root ulong 1
   c5_ok = check_stat_path
   c5_sz = get st ST_STAT_SZ
   tb_puts js_st_man
@@ -3018,7 +3148,7 @@ fn status_emit_sem_man_imm to void
 
   scan_immortal_evidence
   tb_puts js_st_imm
-  tb_jstr_view p_imm_root
+  tb_jstr_root ulong 2
   tb_puts js_st_omcr
   tb_put_bool check_immortal_exists p_im_omcr_sp
   tb_puts js_st_kern
@@ -3045,7 +3175,7 @@ end
 fn tool_cortex_status to void
   tb_reset
   tb_puts js_st_hdr
-  tb_jstr_view p_astra_root
+  tb_jstr_root ulong 0
   status_emit_library
   status_emit_cxl_cortex
   status_emit_sem_man_imm
@@ -3588,7 +3718,7 @@ fn search_dir_live area view uchar * dir_sfx view uchar * allow_all bool qlen ul
     ret
   end
   path_clear
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view dir_sfx
   dcnt = list_dir_path
   copy_dir_to_dir2 dcnt
@@ -3608,7 +3738,7 @@ fn search_dir_live area view uchar * dir_sfx view uchar * allow_all bool qlen ul
       continue
     end
     path_clear
-    path_app_view p_astra_root
+    path_app_root ulong 0
     path_app_view dir_sfx
     path_app_view t_slash
     path_app_sel ulong 15 no nl
@@ -3750,12 +3880,12 @@ fn manifest_entry_safe po ulong pl ulong to bool
     end
   end
   if eq get scan_buf po uchar 47
-    rlen = len p_astra_root
+    rlen = get g_rlen ulong 0
     if le pl rlen
       ret false
     end
-    for i ulong rlen bound 256
-      if ne get scan_buf add po i get p_astra_root i
+    for i ulong rlen bound 512
+      if ne get scan_buf add po i get g_astra_root i
         ret false
       end
     end
@@ -3769,7 +3899,7 @@ end
 fn verify_build_manifest_path mlen ulong to bool
   path_clear
   if eq mlen ulong 0
-    path_app_view p_astra_root
+    path_app_root ulong 0
     path_app_view p_s_lib_sha
     ret true
   end
@@ -3785,7 +3915,7 @@ fn verify_build_manifest_path mlen ulong to bool
     end
     ret true
   end
-  path_app_view p_astra_root
+  path_app_root ulong 0
   path_app_view t_slash
   for i ulong mlen bound 1024
     path_putb get arg_m i
@@ -3826,7 +3956,7 @@ fn verify_one_manifest_line ls ulong ll ulong to void
     if eq get scan_buf po uchar 47
       path_app_sel ulong 3 po pl
     else
-      path_app_view p_astra_root
+      path_app_root ulong 0
       path_app_view t_slash
       path_app_sel ulong 3 po pl
     end
@@ -3858,7 +3988,7 @@ fn verify_c5_block ver_c5 ulong to bool
     ret true
   end
   path_clear
-  path_app_view p_c5_frozen
+  path_app_root ulong 1
   c5_ok = false
   c5_read = sha_file_path
   if c5_read
@@ -3867,7 +3997,7 @@ fn verify_c5_block ver_c5 ulong to bool
     end
   end
   tb_puts js_vm_c5
-  tb_jstr_view p_c5_frozen
+  tb_jstr_root ulong 1
   tb_puts js_vm_ver
   tb_put_bool c5_ok
   tb_puts js_vm_byt
@@ -4150,6 +4280,7 @@ fn dispatch_request to void
 end
 
 fn main to int
+  init_roots
   sha_init_k
   for req_step ulong 1000000
     rc = read_next_msg

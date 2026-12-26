@@ -125,7 +125,8 @@ text gpu_rsi "run_4h_rsi_gb10"
 text gpu_q36 "q36-serve"
 text tok_gpu_owner "GPU_CLAIM_OWNER=1"
 text tok_board_name "BOARD.md"
-text board_path "/Users/drakestapleton/handoffs/BOARD.md"
+text env_home_pfx "HOME="
+text board_rel "/handoffs/BOARD.md"
 text tok_pipe_claim "| CLAIM |"
 
 fn lower_c c uchar to uchar
@@ -678,8 +679,50 @@ fn bbuf_slice_has lo ulong hi ulong pat view uchar * to bool
   ret false
 end
 
+fn build_board_path bp edit uchar 512 to ulong
+  ebuf = new uchar 512 0
+  ec = envcnt
+  if le ec 0
+    ret ulong 0
+  end
+  plen = len env_home_pfx
+  for i ulong ulong ec bound 512
+    r = envread i ebuf 0 512
+    if le r long plen
+      continue
+    end
+    ok = true
+    for j ulong plen bound 16
+      if ne get ebuf j get env_home_pfx j
+        ok = false
+        break
+      end
+    end
+    if ok
+      hlen = sub ulong r plen
+      rlen = len board_rel
+      if gt add hlen rlen ulong 512
+        ret ulong 0
+      end
+      for k ulong hlen bound 512
+        put bp k get ebuf add plen k
+      end
+      for k ulong rlen bound 64
+        put bp add hlen k get board_rel k
+      end
+      ret add hlen rlen
+    end
+  end
+  ret ulong 0
+end
+
 fn board_has_active_claim to bool
-  fd = fopen board_path 0 len board_path 0 0
+  bp = new uchar 512 0
+  bplen = build_board_path bp
+  if eq bplen ulong 0
+    ret false
+  end
+  fd = fopen bp 0 bplen 0 0
   if lt fd 0
     ret false
   end

@@ -31,7 +31,7 @@ const TMP_CAP ulong 512
 const TOK_CAP ulong 256
 const ID_CAP ulong 128
 
-text t_def_home "/home/drakestapleton"
+text t_def_home "/tmp"
 text t_env_home "HOME="
 text t_env_beliefs "OMEGA_PULSE_BELIEFS="
 text t_env_hroot "OMEGA_HARNESS_ROOT="

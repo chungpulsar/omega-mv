@@ -74,6 +74,20 @@ text o_ok "ok"
 text o_err "error "
 text o_tooler "tool error"
 text o_silent "no reply"
+text knl "\n"
+text kinter "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32603,\"message\":\"Internal error: the reply could not be encoded\"}}\n"
+text t_comp "compile"
+text t_run "run"
+text t_expl "explain_error"
+text t_lookup "lookup"
+text dw_t_cortex "cortex_search"
+text dw_t_cstat "cortex_status"
+text dw_t_cadmit "cortex_admit"
+text dw_t_rstat "router_status"
+text liveentry "/current/omega-mcp"
+text livebin "/omega-mcp"
+text livebase "releases/"
+text livefail "omega-mcp: release switch failed"
 
 note ---- small writer helpers (ob is the reply writer) ----
 fn wt ob edit uchar * t view uchar * to void
@@ -103,13 +117,15 @@ js_wsb ob get t i
 end
 end
 
-note winstr: the instructions string, with the pin from build/pin.om
+note winstr: the instructions string, with the verified compiler sha256 and kmv
 fn winstr ob edit uchar * to void
 js_wsbeg ob
 wsp ob v_in1
 wsp ob kmv
 wsp ob v_in2
-wsp ob kpin
+for i ulong 64
+js_wsb ob get csha i
+end
 wsp ob v_in3
 wsp ob kmv
 wsp ob v_in4
@@ -180,9 +196,6 @@ if ne t jsnone
 js_wtok ob src js_type tape t js_off tape t
 end
 end
-
-text knl "\n"
-text kinter "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32603,\"message\":\"Internal error: the reply could not be encoded\"}}\n"
 
 note rsend: close the reply object and write it as one line to stdout
 fn rsend ob edit uchar 787472 to void
@@ -300,7 +313,11 @@ rerr ob ib tape jrinv e_jv
 ret 1
 end
 m = rmem ib tape 0 k_method
-if or eq m jsnone ne js_type tape m jsstr
+if eq m jsnone
+rerr ob ib tape jrinv e_mt
+ret 1
+end
+if ne js_type tape m jsstr
 rerr ob ib tape jrinv e_mt
 ret 1
 end
@@ -419,19 +436,15 @@ lg_t o_ok
 end
 
 note ---- tools/call ----
-text t_comp "compile"
-text t_run "run"
-text t_expl "explain_error"
-text t_lookup "lookup"
-text dw_t_cortex "cortex_search"
-text dw_t_cstat "cortex_status"
-text dw_t_cadmit "cortex_admit"
-text dw_t_rstat "router_status"
 
 fn docall ib view uchar 1572864 tape view uint 65536 ob edit uchar 787472 ds view uchar 393216 dt view uint 98304 to void
 p = get gv gpar
 nm = rmem ib tape p k_name
-if or eq nm jsnone ne js_type tape nm jsstr
+if eq nm jsnone
+rerr ob ib tape jrpar e_tname
+ret
+end
+if ne js_type tape nm jsstr
 rerr ob ib tape jrpar e_tname
 ret
 end
@@ -522,11 +535,9 @@ note ---- start-up and the read loop ----
 fn loadref ds edit uchar 393216 dt edit uint 98304 to bool
 n = pa_d f_ref
 f = fopen pa 0 n ofrd 0
-if lt f 0
-ret false
-end
-fd = int f
 got = ulong 0
+if ge f 0
+fd = int f
 while lt got 393216 bound 999999
 r = read fd ds got sub 393216 got
 if le r 0
@@ -537,6 +548,18 @@ end
 c = fclose fd
 if ge got 393216
 ret false
+end
+else
+if ne get gv gdatset 0
+ret false
+end
+got = len kref_def
+if ge got 393216
+ret false
+end
+for i ulong got bound 393216
+put ds i get kref_def i
+end
 end
 z = js_init dt 393216 64
 if lt z 0
@@ -562,10 +585,84 @@ end
 note Only the absolute current/omega-mcp entry point follows releases.
 note Readiness comes before the link check so an idle reader sees a promotion.
 note Never exec while a fragment, discarded line or pipelined message is buffered.
-text liveentry "/current/omega-mcp"
-text livebin "/omega-mcp"
-text livebase "releases/"
-text livefail "omega-mcp: release switch failed"
+note link_rel_off validates relative releases/<name> OR canonical-prefix absolute
+note <pa[0..off)>releases/<name>, rejecting traversal, leading '.', and nested '/'.
+note Returns offset of "releases/" in linkbuf (0 or off), or 4096 when refused.
+fn link_rel_off linkbuf view uchar 4096 z ulong off ulong to ulong
+lpre = ulong 0
+if eq get linkbuf 0 47
+if le z add off len livebase
+ret 4096
+end
+for i ulong off bound 4096
+if ne get linkbuf i get pa i
+ret 4096
+end
+end
+lpre = off
+else
+if le z len livebase
+ret 4096
+end
+end
+for i ulong len livebase bound 64
+if ne get linkbuf add lpre i get livebase i
+ret 4096
+end
+end
+noff = add lpre len livebase
+if eq get linkbuf noff 46
+ret 4096
+end
+for i ulong sub z noff bound 4096
+if eq get linkbuf add noff i 47
+ret 4096
+end
+end
+ret lpre
+end
+
+fn link_same_rel linkbuf view uchar 4096 lpre ulong rel_len ulong off ulong to bool
+if ne get gv gsxl add add off rel_len len livebin
+ret false
+end
+for i ulong rel_len bound 4096
+if ne get sx add off i get linkbuf add lpre i
+ret false
+end
+end
+ret true
+end
+
+fn entry_prefix_ok n ulong to ulong
+if le n len liveentry
+ret 4096
+end
+if ne get pa 0 47
+ret 4096
+end
+base = sub n len liveentry
+for i ulong len liveentry bound 64
+if ne get pa add base i get liveentry i
+ret 4096
+end
+end
+off = add base 1
+if le get gv gsxl add add off len livebase len livebin
+ret 4096
+end
+for i ulong off bound 4096
+if ne get sx i get pa i
+ret 4096
+end
+end
+for i ulong len livebase bound 64
+if ne get sx add off i get livebase i
+ret 4096
+end
+end
+ret off
+end
 
 fn followinput to bool
 if ne argcnt 1
@@ -575,30 +672,9 @@ n = argread 0 pa 0 4092
 if le n long len liveentry
 ret true
 end
-if ne get pa 0 47
+off = entry_prefix_ok ulong n
+if ge off 4096
 ret true
-end
-base = sub ulong n len liveentry
-for i ulong len liveentry
-if ne get pa add base i get liveentry i
-ret true
-end
-end
-note The running image and the managed link must have the same canonical prefix.
-off = add base 1
-size = get gv gsxl
-if le size add add off len livebase len livebin
-ret true
-end
-for i ulong off
-if ne get sx i get pa i
-ret true
-end
-end
-for i ulong len livebase
-if ne get sx add off i get livebase i
-ret true
-end
 end
 ready = new uchar 8 0
 put ready 4 1
@@ -614,39 +690,24 @@ ret true
 end
 linkbuf = new uchar 4096 0
 z = readlnk pa 0 sub ulong n len livebin linkbuf 0 4096
-if or le z long len livebase ge z 4096
+if le z long len livebase
 ret true
 end
-for i ulong len livebase
-if ne get linkbuf i get livebase i
+if ge z 4096
 ret true
 end
-end
-if eq get linkbuf len livebase 46
+lpre = link_rel_off linkbuf ulong z off
+if ge lpre 4096
 ret true
 end
-for i ulong sub ulong z len livebase
-if eq get linkbuf add i len livebase 47
+if link_same_rel linkbuf lpre sub ulong z lpre off
 ret true
-end
-end
-if eq size add add off ulong z len livebin
-same = true
-for i ulong ulong z
-if ne get sx add off i get linkbuf i
-same = false
-break
-end
-end
-if same
-ret true
-end
 end
 note exec preserves the PID and stdio. The new image rechecks its compiler and
 note loads its own reference before consuming the waiting request.
 pk_reset
 pk_beg
-for i ulong ulong n
+for i ulong ulong n bound 4096
 pk_b get pa i
 end
 pk_end
@@ -762,7 +823,9 @@ lg_line l_noiso
 end
 if eq get gv gnoiso 0
 lg_t l_ready
-lg_t kpin
+for i ulong 64
+lg_b get csha i
+end
 lg_end
 end
 put gv gran 0

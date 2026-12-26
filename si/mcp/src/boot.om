@@ -9,6 +9,7 @@ text k_dat "--data"
 text k_noiso "--test-only-no-isolation"
 text kdomc "/omc"
 text kddat "/data/"
+text k_auto "auto"
 
 note argeq: argument i equals t
 fn argeq i ulong t view uchar * to bool
@@ -66,23 +67,40 @@ z = fclose int f
 ret ok
 end
 
-note pinok: bsha equals the pinned digest
-fn pinok to bool
+note fill_csha: format bsha[0..32) as 64 lowercase hex chars in csha
+fn fill_csha to void
 for i ulong 32
 b = get bsha i
-if ne hexof ulong shr b 4 get kpin mul i 2
-ret false
+put csha mul i 2 hexof ulong shr b 4
+put csha add mul i 2 1 hexof ulong and b 15
 end
-if ne hexof ulong and b 15 get kpin add mul i 2 1
+end
+
+note pinok: csha equals the 64-hex pinned digest, or "auto" self-verifies an executable --omc
+fn pinok to bool
+if eq len kpin 64
+for i ulong 64
+if ne get csha i get kpin i
 ret false
 end
 end
 ret true
 end
+if eq len kpin len k_auto
+for i ulong len k_auto
+if ne get kpin i get k_auto i
+ret false
+end
+end
+ret eq faccess omcp 0 get gv gomcl 1 0
+end
+ret false
+end
 
 note boot: returns 0 ready, 2 bad arguments, 3 compiler missing or not the pin, 5 sandbox tools missing
 fn boot to int
 put gv gnoiso 0
+put gv gdatset 0
 n = readlnk kself 0 len kself sx 0 4095
 if le n 0
 ret 2
@@ -134,6 +152,7 @@ ret 2
 end
 put datp ulong r 47
 put gv gdatl add ulong r 1
+put gv gdatset 1
 i = add i 2
 continue
 end
@@ -142,6 +161,7 @@ end
 if not sha_file
 ret 3
 end
+fill_csha
 if not pinok
 ret 3
 end

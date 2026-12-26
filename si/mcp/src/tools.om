@@ -15,6 +15,95 @@ text e_astdin "Invalid params: arguments.stdin must be a string of at most 52428
 text e_atmo "Invalid params: arguments.timeout_ms must be an integer 1..30000"
 text e_aq "Invalid params: arguments.query must be a string of 1..200 bytes or a nonnegative integer"
 text e_aql "Invalid params: arguments.query must be a string of 1..64 bytes"
+text l_cer " compile="
+text l_res " run="
+text l_stop " stop="
+text l_ms " ms="
+text l_rmf " TEMPDIR-NOT-REMOVED"
+text c_line "line "
+text c_error "error "
+text j_ok "ok"
+text j_bb "binary_bytes"
+text j_sha "sha256"
+text j_line "line"
+text j_mean "meaning"
+text j_fix "fix"
+text j_cstd "compiler_stderr"
+text j_stop "stopped"
+text j_csha "compiler_sha256"
+text j_comp "compile"
+text j_exit "exit"
+text j_out "stdout"
+text j_outb "stdout_bytes"
+text j_outt "stdout_truncated"
+text j_err "stderr"
+text j_errb "stderr_bytes"
+text j_errt "stderr_truncated"
+text j_lims "limits"
+text j_iso "isolation"
+text j_kind "kind"
+text j_trap "trap"
+text j_exc "exit_code"
+text j_limit "limit"
+text j_sig "signal"
+text j_errno "errno"
+text j_cpu "cpu_seconds"
+text j_as "address_space_bytes"
+text j_fsz "file_size_bytes"
+text j_npr "processes"
+text j_note "note"
+text j_match "match"
+text j_res "results"
+text j_count "count"
+text j_summ "summary"
+text j_form "form"
+text j_ex "example"
+text j_expect "expect"
+text j_more "more"
+text j_errors "errors"
+text j_traps "traps"
+text j_words "words"
+text j_topics "topics"
+text j_exs "examples"
+text j_cerr "compile_error"
+text j_exst "exit_status"
+text v_normal "normal"
+text v_limit "limit"
+text v_signal "signal"
+text v_nost "not_started"
+text v_sbx "sandbox_error"
+text v_cput "cpu_time"
+text v_kill "killed"
+text v_fsz "file_size"
+text v_wall "wall_clock"
+text v_kw "keyword"
+text v_topic "topic"
+text v_search "search"
+text v_iso "bwrap+prlimit: no network, no host files, cleared environment, cpu/as/fsize/nproc limits, server wall clock"
+text v_noiso "OFF (--test-only-no-isolation): ran on the host with the server environment and no limits except the wall clock"
+text n_kill "SIGKILL: the hard cpu limit (11 s) or the kernel out-of-memory killer"
+text n_segv "SIGSEGV: often the 256 MiB address-space limit or a stack overflow"
+text n_trap "an explicit exit status 101..114 looks the same as this trap"
+text s_1 "the sandbox could not be set up (temporary files, pipes or fork failed)"
+text s_2 "bwrap did not report the sandbox pid; nothing ran"
+text s_3 "prlimit could not apply the resource limits; nothing ran"
+text s_4 "the sandbox argument list is too long"
+text s_5 "the compile wall clock (20 s) ran out"
+text s_6 "the sandbox ended without a status record"
+text s_7 "the compiler was stopped by signal "
+text s_8 "the compiler could not be started, errno "
+text s_9 "the compiler exited without a diagnostic, status "
+text s_10 "the compiled binary could not be read"
+text s_11 "sandbox teardown could not be confirmed after timeout"
+text q_error "error"
+text q_line "line"
+text q_trap "trap"
+text q_exit "exit"
+text m_unk "not recognised: give a compiler error code 1..30, an 'omc: line N: error K' line, 'trap T' (T 1..14) or a trap exit status 101..114"
+text m_noent "no entry at this pin for that code; compiler error codes are 1..30, trap codes 1..14"
+text k_exdir "examples/"
+text k_exom ".om"
+text m_nomat "no keyword or topic name or summary contains the query"
 
 note ---- argument validation ----
 note argkey: one member k of arguments for tool w; 0 or a message index for argerr
@@ -178,11 +267,6 @@ end
 end
 
 note ---- staging: compile and run in the sandbox ----
-text l_cer " compile="
-text l_res " run="
-text l_stop " stop="
-text l_ms " ms="
-text l_rmf " TEMPDIR-NOT-REMOVED"
 
 fn wfile t view uchar * a view uchar * to bool
 f = tnew t 384
@@ -236,9 +320,6 @@ ret jsnone
 end
 ret v
 end
-
-text c_line "line "
-text c_error "error "
 
 note cinterp: gcer 0 compiled, 1 refused with a diagnostic (gqk code, gqln line), 2 stopped (gstop why)
 fn cinterp to void
@@ -424,68 +505,6 @@ end
 end
 
 note ---- result builders ----
-text j_ok "ok"
-text j_bb "binary_bytes"
-text j_sha "sha256"
-text j_line "line"
-text j_mean "meaning"
-text j_fix "fix"
-text j_cstd "compiler_stderr"
-text j_stop "stopped"
-text j_csha "compiler_sha256"
-text j_comp "compile"
-text j_exit "exit"
-text j_out "stdout"
-text j_outb "stdout_bytes"
-text j_outt "stdout_truncated"
-text j_err "stderr"
-text j_errb "stderr_bytes"
-text j_errt "stderr_truncated"
-text j_lims "limits"
-text j_iso "isolation"
-text j_kind "kind"
-text j_trap "trap"
-text j_exc "exit_code"
-text j_limit "limit"
-text j_sig "signal"
-text j_errno "errno"
-text j_cpu "cpu_seconds"
-text j_as "address_space_bytes"
-text j_fsz "file_size_bytes"
-text j_npr "processes"
-text j_note "note"
-text j_match "match"
-text j_res "results"
-text j_count "count"
-text j_summ "summary"
-text j_form "form"
-text j_ex "example"
-text j_expect "expect"
-text j_more "more"
-text j_errors "errors"
-text j_traps "traps"
-text j_words "words"
-text j_topics "topics"
-text j_exs "examples"
-text j_cerr "compile_error"
-text j_exst "exit_status"
-text v_normal "normal"
-text v_limit "limit"
-text v_signal "signal"
-text v_nost "not_started"
-text v_sbx "sandbox_error"
-text v_cput "cpu_time"
-text v_kill "killed"
-text v_fsz "file_size"
-text v_wall "wall_clock"
-text v_kw "keyword"
-text v_topic "topic"
-text v_search "search"
-text v_iso "bwrap+prlimit: no network, no host files, cleared environment, cpu/as/fsize/nproc limits, server wall clock"
-text v_noiso "OFF (--test-only-no-isolation): ran on the host with the server environment and no limits except the wall clock"
-text n_kill "SIGKILL: the hard cpu limit (11 s) or the kernel out-of-memory killer"
-text n_segv "SIGSEGV: often the 256 MiB address-space limit or a stack overflow"
-text n_trap "an explicit exit status 101..114 looks the same as this trap"
 
 fn hexsha ob edit uchar * to void
 js_wsbeg ob
@@ -497,17 +516,13 @@ end
 js_wsend ob
 end
 
-text s_1 "the sandbox could not be set up (temporary files, pipes or fork failed)"
-text s_2 "bwrap did not report the sandbox pid; nothing ran"
-text s_3 "prlimit could not apply the resource limits; nothing ran"
-text s_4 "the sandbox argument list is too long"
-text s_5 "the compile wall clock (20 s) ran out"
-text s_6 "the sandbox ended without a status record"
-text s_7 "the compiler was stopped by signal "
-text s_8 "the compiler could not be started, errno "
-text s_9 "the compiler exited without a diagnostic, status "
-text s_10 "the compiled binary could not be read"
-text s_11 "sandbox teardown could not be confirmed after timeout"
+fn wcsha ob edit uchar * to void
+js_wsbeg ob
+for i ulong 64
+js_wsb ob get csha i
+end
+js_wsend ob
+end
 
 fn stopmsg ob edit uchar * to void
 s = get gv gstop
@@ -598,7 +613,8 @@ wt ob j_cstd
 w_cb ob cbcer get gv gcerc get gv gcern
 js_wobje ob
 end
-wkt ob j_csha kpin
+wt ob j_csha
+wcsha ob
 end
 
 fn wiso ob edit uchar * to void
@@ -707,12 +723,6 @@ js_wobje ob
 end
 
 note ---- explain_error ----
-text q_error "error"
-text q_line "line"
-text q_trap "trap"
-text q_exit "exit"
-text m_unk "not recognised: give a compiler error code 1..30, an 'omc: line N: error K' line, 'trap T' (T 1..14) or a trap exit status 101..114"
-text m_noent "no entry at this pin for that code; compiler error codes are 1..30, trap codes 1..14"
 
 fn lower c uchar to uchar
 if and ge c 65 le c 90
@@ -842,9 +852,6 @@ end
 ret x
 end
 
-text k_exdir "examples/"
-text k_exom ".om"
-
 note loadex: example source data/examples/<id>.om into cb[cbex..); the byte count, or jsnone
 fn loadex id view uchar 64 n ulong to ulong
 for i ulong n
@@ -953,7 +960,6 @@ wku ob j_exst add get gv gqc 100
 end
 
 note ---- lookup ----
-text m_nomat "no keyword or topic name or summary contains the query"
 
 note dsat: whether ds[p..) starts with q[0..gqln), case-insensitively
 fn dsat ds view uchar 393216 p ulong q view uchar 256 to bool
