@@ -612,6 +612,10 @@ fn c_set_tools_scope s view uchar * n ulong to bool
     put g_cfg_tools_scope ulong 0 TOOLS_SCOPE_MATH
     ret true
   end
+  if t_eq_slice s n t_s_omega len t_s_omega
+    put g_cfg_tools_scope ulong 0 TOOLS_SCOPE_OMEGA
+    ret true
+  end
   if t_eq_slice s n t_s_off len t_s_off
     put g_cfg_tools_scope ulong 0 TOOLS_SCOPE_OFF
     ret true
@@ -1595,6 +1599,18 @@ fn c_tools_append_math comma bool to bool
   ret c
 end
 
+fn c_tools_append_omega comma bool to bool
+  c = comma
+  c = c_tools_put_item t_tool_s_omlkp c
+  c = c_tools_put_item t_tool_s_omscf c
+  c = c_tools_put_item t_tool_s_omchk c
+  c = c_tools_put_item t_tool_s_read c
+  c = c_tools_put_item t_tool_s_edit c
+  c = c_tools_put_item t_tool_s_write c
+  c = c_tools_put_item t_tool_s_scan c
+  ret c
+end
+
 fn cli_build_tools_json to ulong
   if cli_model_omits_tools
     put g_tools_json_len ulong 0 ulong 0
@@ -1604,11 +1620,15 @@ fn cli_build_tools_json to ulong
   put g_tools_json_len ulong 0 ulong 0
   c_tools_put_byte uchar 91
   comma = false
-  if or eq sc TOOLS_SCOPE_ALL eq sc TOOLS_SCOPE_CODE
-    comma = c_tools_append_code comma
-  end
-  if or eq sc TOOLS_SCOPE_ALL eq sc TOOLS_SCOPE_MATH
-    comma = c_tools_append_math comma
+  if eq sc TOOLS_SCOPE_OMEGA
+    comma = c_tools_append_omega comma
+  else
+    if or eq sc TOOLS_SCOPE_ALL eq sc TOOLS_SCOPE_CODE
+      comma = c_tools_append_code comma
+    end
+    if or eq sc TOOLS_SCOPE_ALL eq sc TOOLS_SCOPE_MATH
+      comma = c_tools_append_math comma
+    end
   end
   c_tools_put_byte uchar 93
   tn = get g_tools_json_len ulong 0
@@ -1896,7 +1916,7 @@ fn cli_serialize_request to long
   tlen = cli_build_tools_json
   need_c = false
   has_role = gt get g_cfg_role_len ulong 0 ulong 0
-  has_primer = ne get g_cfg_omega_verify ulong 0 ulong 0
+  has_primer = or ne get g_cfg_omega_verify ulong 0 ulong 0 eq get g_cfg_tools_scope ulong 0 TOOLS_SCOPE_OMEGA
   if ne get g_cfg_math ulong 0 ulong 0
     c_ser_sys_msg t_sys_math has_role has_primer
     need_c = true
@@ -2453,13 +2473,74 @@ fn c_try_parse_one_json_tc idx ulong obj_s ulong obj_e ulong to bool
   ret true
 end
 
+fn c_ans_skip_ws p ulong n ulong to ulong
+  q = p
+  while lt q n bound 262144
+    c = get g_turn_ans q
+    if or eq c uchar 32 or eq c uchar 9 or eq c uchar 10 eq c uchar 13
+      q = add q ulong 1
+    else
+      break
+    end
+  end
+  ret q
+end
+
+fn c_ans_match_at p ulong n ulong pat view uchar * to bool
+  pl = len pat
+  if gt add p pl n
+    ret false
+  end
+  for i ulong pl bound 32
+    if ne get g_turn_ans add p i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn c_turn_try_extract_json_tc_from_ans to ulong
+  an = get g_turn_ans_len ulong 0
+  if lt an ulong 16
+    ret ulong 0
+  end
+  for i ulong an bound 262144
+    if eq get g_turn_ans i uchar 91
+      p = c_ans_skip_ws add i ulong 1 an
+      if and lt p an eq get g_turn_ans p uchar 123
+        q = c_ans_skip_ws add p ulong 1 an
+        if and lt q an eq get g_turn_ans q uchar 34
+          if c_ans_match_at add q ulong 1 an t_s_name
+            r = add q add ulong 1 len t_s_name
+            if and lt r an eq get g_turn_ans r uchar 34
+              rem_n = sub an i
+              if gt rem_n ulong 524280
+                rem_n = ulong 524280
+              end
+              for j ulong rem_n bound 262144
+                put g_turn_inline_tc j get g_turn_ans add i j
+              end
+              put g_turn_inline_tc_len ulong 0 rem_n
+              ret rem_n
+            end
+          end
+        end
+      end
+    end
+  end
+  ret ulong 0
+end
+
 fn c_turn_try_parse_inline_tc z ulong to void
   if gt get g_turn_tc_cnt ulong 0 ulong 0
     ret
   end
   il = get g_turn_inline_tc_len ulong 0
   if eq il ulong 0
-    ret
+    il = c_turn_try_extract_json_tc_from_ans
+    if eq il ulong 0
+      ret
+    end
   end
   lim = c_scan_set_inline_tc il
   p = json_skip_ws ulong 0 lim
@@ -2792,6 +2873,9 @@ fn c_tc_is_readonly name view uchar * nlen ulong args view uchar * alen ulong to
   if or t_eq_slice name nlen t_tn_webf len t_tn_webf t_eq_slice name nlen t_tn_webs len t_tn_webs
     ret true
   end
+  if t_eq_slice name nlen t_tn_omlkp len t_tn_omlkp
+    ret true
+  end
   if or t_eq_slice name nlen t_tn_lean len t_tn_lean t_eq_slice name nlen t_tn_pgate len t_tn_pgate
     ret true
   end
@@ -2858,6 +2942,9 @@ fn c_tc_is_edit name view uchar * nlen ulong args view uchar * alen ulong to boo
     ret true
   end
   if t_eq_slice name nlen t_tn_edit len t_tn_edit
+    ret true
+  end
+  if or t_eq_slice name nlen t_tn_omscf len t_tn_omscf t_eq_slice name nlen t_tn_omchk len t_tn_omchk
     ret true
   end
   if t_eq_slice name nlen t_tn_insp len t_tn_insp
@@ -3040,6 +3127,9 @@ fn c_tc_is_known_p2 name view uchar * nlen ulong to bool
     ret true
   end
   if or t_eq_slice name nlen t_tn_webf len t_tn_webf t_eq_slice name nlen t_tn_webs len t_tn_webs
+    ret true
+  end
+  if or t_eq_slice name nlen t_tn_omlkp len t_tn_omlkp or t_eq_slice name nlen t_tn_omscf len t_tn_omscf t_eq_slice name nlen t_tn_omchk len t_tn_omchk
     ret true
   end
   ret t_eq_slice name nlen t_tn_vomrc len t_tn_vomrc
@@ -4761,12 +4851,24 @@ fn c_finalize_session_default to void
   put g_cfg_session_len ulong 0 dn
 end
 
+fn cli_finalize_model_defaults to void
+  if c_eq_cfg_model t_m_deephat
+    if eq get g_cli_set_think ulong 0 ulong 0
+      put g_cfg_think ulong 0 ulong 0
+    end
+    if eq get g_cli_set_tools ulong 0 ulong 0
+      put g_cfg_tools_scope ulong 0 TOOLS_SCOPE_OMEGA
+    end
+  end
+end
+
 fn main to int
   pr_cp = new uchar 524288 0
   cli_init_defaults ulong 0
   if not cli_parse_args
     ret int 2
   end
+  cli_finalize_model_defaults
   c_finalize_session_default
   if not c_apply_cli_cwd
     ret int 2

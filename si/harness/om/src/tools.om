@@ -5208,6 +5208,233 @@ fn t_dispatch_omc lim ulong run_after bool to bool
   ret tool_omc_compile p_cp pn run_after
 end
 
+fn t_omlkp_match top view uchar * tlen ulong pat view uchar * to bool
+  ret t_eq_slice top tlen pat len pat
+end
+
+fn t_dispatch_omega_lookup lim ulong to bool
+  top = new uchar 64 0
+  tlen = ulong 0
+  tp = json_find_key ulong 0 lim t_ak_topic
+  if ge tp long 0
+    el = json_extract_str bitcast ulong tp lim
+    if gt el long 0
+      tlen = bitcast ulong el
+      if gt tlen ulong 64
+        tlen = ulong 64
+      end
+      for i ulong tlen bound 64
+        put top i get g_json_val i
+      end
+    end
+  end
+  t_res_reset ulong 1
+  if t_omlkp_match top tlen t_omtop_syn
+    t_res_text t_omref_syn
+    ret true
+  end
+  if or t_omlkp_match top tlen t_omtop_io t_omlkp_match top tlen t_omtop_prt
+    t_res_text t_omref_io
+    ret true
+  end
+  if or t_omlkp_match top tlen t_omtop_lp or t_omlkp_match top tlen t_omtop_arr t_omlkp_match top tlen t_omtop_str
+    t_res_text t_omref_lp
+    ret true
+  end
+  if or t_omlkp_match top tlen t_omtop_sec t_omlkp_match top tlen t_omtop_cry
+    t_res_text t_omref_sec
+    ret true
+  end
+  if or t_omlkp_match top tlen t_omtop_err t_omlkp_match top tlen t_omtop_trp
+    t_res_text t_omref_err
+    ret true
+  end
+  t_res_text t_omref_syn
+  t_res_text t_omref_io
+  t_res_text t_omref_lp
+  t_res_text t_omref_sec
+  t_res_text t_omref_err
+  ret true
+end
+
+fn t_copy_text_to_work s view uchar * to ulong
+  n = len s
+  for i ulong n bound 8192
+    put g_tool_work i get s i
+  end
+  put g_tool_work_len ulong 0 n
+  ret n
+end
+
+fn t_dispatch_omega_scaffold lim ulong to bool
+  p_cp = new uchar 4096 0
+  kd = new uchar 32 0
+  klen = ulong 0
+  pp = json_find_key ulong 0 lim t_ak_path
+  if lt pp long 0
+    ret t_res_set_err t_msg_missing_arg
+  end
+  if le json_extract_str bitcast ulong pp lim long 0
+    ret t_res_set_err t_msg_bad_path
+  end
+  pn = t_copy_json_val_to_wpath2
+  for i ulong pn bound 4096
+    put p_cp i get g_work_path2 i
+  end
+  kp = json_find_key ulong 0 lim t_ak_kind
+  if ge kp long 0
+    el = json_extract_str bitcast ulong kp lim
+    if gt el long 0
+      klen = bitcast ulong el
+      if gt klen ulong 32
+        klen = ulong 32
+      end
+      for j ulong klen bound 32
+        put kd j get g_json_val j
+      end
+    end
+  end
+  kind_id = ulong 0
+  if t_omlkp_match kd klen t_omk_sec
+    kind_id = ulong 1
+    wn = t_copy_text_to_work t_omscaf_sec
+  else
+    if t_omlkp_match kd klen t_omk_cli
+      kind_id = ulong 2
+      wn = t_copy_text_to_work t_omscaf_cli
+    else
+      wn = t_copy_text_to_work t_omscaf_math
+    end
+  end
+  if not tool_write_file p_cp pn
+    ret false
+  end
+  t_res_reset ulong 1
+  t_res_text t_omscf_hdr
+  if eq kind_id ulong 1
+    t_res_text t_omscaf_sec
+  else
+    if eq kind_id ulong 2
+      t_res_text t_omscaf_cli
+    else
+      t_res_text t_omscaf_math
+    end
+  end
+  ret true
+end
+
+fn t_omchk_line_has_kw ls ulong le_p ulong pat view uchar * to bool
+  p = ls
+  while and lt p le_p or eq get g_file_buf p uchar 32 eq get g_file_buf p uchar 9 bound 256
+    p = add p ulong 1
+  end
+  pl = len pat
+  if gt add p pl le_p
+    ret false
+  end
+  for i ulong pl bound 32
+    if ne get g_file_buf add p i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn t_omchk_line_contains ls ulong le_p ulong pat view uchar * to bool
+  pl = len pat
+  if gt pl sub le_p ls
+    ret false
+  end
+  lim = add sub sub le_p ls pl ulong 1
+  for i ulong lim bound 4096
+    ok = true
+    for j ulong pl bound 32
+      if ne get g_file_buf add add ls i j get pat j
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret true
+    end
+  end
+  ret false
+end
+
+fn t_omchk_prelint p_cp view uchar 4096 pn ulong to bool
+  if not tool_resolve_path p_cp pn
+    ret true
+  end
+  fl = os_read_file_g
+  if le fl long 0
+    ret true
+  end
+  flen = bitcast ulong fl
+  lno = ulong 1
+  ls = ulong 0
+  for i ulong add flen ulong 1 bound 262144
+    is_nl = false
+    if eq i flen
+      is_nl = true
+    else
+      if eq get g_file_buf i uchar 10
+        is_nl = true
+      end
+    end
+    if is_nl
+      if t_omchk_line_has_kw ls i t_omchk_pat_ret
+        t_res_reset ulong 0
+        t_res_text t_omchk_err_ret
+        t_res_ulong lno
+        t_res_text t_omchk_err_ret2
+        ret false
+      end
+      if and not t_omchk_line_has_kw ls i t_omchk_pat_fn t_omchk_line_contains ls i t_omchk_pat_vuc
+        t_res_reset ulong 0
+        t_res_text t_omchk_err_vuc
+        t_res_ulong lno
+        t_res_text t_omchk_err_vuc2
+        ret false
+      end
+      ls = add i ulong 1
+      lno = add lno ulong 1
+    end
+  end
+  ret true
+end
+
+fn t_dispatch_omega_check lim ulong to bool
+  p_cp = new uchar 4096 0
+  pp = json_find_key ulong 0 lim t_ak_path
+  if lt pp long 0
+    ret t_res_set_err t_msg_missing_arg
+  end
+  if le json_extract_str bitcast ulong pp lim long 0
+    ret t_res_set_err t_msg_bad_path
+  end
+  pn = t_copy_json_val_to_wpath2
+  for i ulong pn bound 4096
+    put p_cp i get g_work_path2 i
+  end
+  cp = json_find_key ulong 0 lim t_ak_code
+  if lt cp long 0
+    cp = json_find_key ulong 0 lim t_ak_content
+  end
+  if ge cp long 0
+    if lt json_extract_str bitcast ulong cp lim long 0
+      ret t_res_set_err t_msg_missing_arg
+    end
+    cn = t_copy_json_val_to_work
+    if not tool_write_file p_cp pn
+      ret false
+    end
+  end
+  if not t_omchk_prelint p_cp pn
+    ret false
+  end
+  ret tool_omc_compile p_cp pn true
+end
+
 fn t_dispatch_load_skill lim ulong to bool
   nm_cp = new uchar 128 0
   ok = new long 1 0
@@ -5312,6 +5539,18 @@ fn t_dispatch_core_p2 name view uchar * nlen ulong lim ulong to long
   end
   if t_eq_slice name nlen t_tn_webs len t_tn_webs
     okv = t_dispatch_web_search lim
+    ret long 1
+  end
+  if t_eq_slice name nlen t_tn_omlkp len t_tn_omlkp
+    okv = t_dispatch_omega_lookup lim
+    ret long 1
+  end
+  if t_eq_slice name nlen t_tn_omscf len t_tn_omscf
+    okv = t_dispatch_omega_scaffold lim
+    ret long 1
+  end
+  if t_eq_slice name nlen t_tn_omchk len t_tn_omchk
+    okv = t_dispatch_omega_check lim
     ret long 1
   end
   ret long 0

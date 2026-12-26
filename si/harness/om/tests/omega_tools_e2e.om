@@ -1,0 +1,410 @@
+note SPDX-License-Identifier: MIT
+note Pure OM-2 loopback E2E test for Omega coding tools (omega_lookup, omega_scaffold, omega_check_code, --tools omega, DeepHat defaults)
+
+text e2e_hdr_l1 "HTTP/1.1 200 OK"
+text e2e_hdr_l2 "Content-Type: text/event-stream"
+text e2e_hdr_l3 "Connection: close"
+text e2e_sse_t1 "data: {\"choices\":[{\"delta\":{\"content\":\"<tool_call>[{\\\"name\\\":\\\"omega_lookup\\\",\\\"arguments\\\":{\\\"topic\\\":\\\"security\\\"}}]</tool_call>\"}}]}\n\ndata: [DONE]\n\n"
+text e2e_sse_t2 "data: {\"choices\":[{\"delta\":{\"content\":\"<tool_call>[{\\\"name\\\":\\\"omega_scaffold\\\",\\\"arguments\\\":{\\\"path\\\":\\\"sec_demo.om\\\",\\\"kind\\\":\\\"security\\\"}}]</tool_call>\"}}]}\n\ndata: [DONE]\n\n"
+text e2e_sse_t3 "data: {\"choices\":[{\"delta\":{\"content\":\"<tool_call>[{\\\"name\\\":\\\"omega_check_code\\\",\\\"arguments\\\":{\\\"path\\\":\\\"sec_demo.om\\\"}}]</tool_call>\"}}]}\n\ndata: [DONE]\n\n"
+text e2e_sse_t4 "data: {\"choices\":[{\"delta\":{\"content\":\"<tool_call>[{\\\"name\\\":\\\"omega_check_code\\\",\\\"arguments\\\":{\\\"path\\\":\\\"bad.om\\\",\\\"code\\\":\\\"om2\\\\nfn main to int\\\\n  x = ulong 1 + 2\\\\n  ret 0\\\\nend\\\\n\\\"}}]</tool_call>\"}}]}\n\ndata: [DONE]\n\n"
+text e2e_sse_t5 "data: {\"choices\":[{\"delta\":{\"content\":\"```json\\n[{\\\"name\\\":\\\"omega_check_code\\\",\\\"arguments\\\":{\\\"path\\\":\\\"badret.om\\\",\\\"code\\\":\\\"om2\\\\nfn f to bool\\\\n  return false\\\\nend\\\\nfn main to int\\\\n  ret 0\\\\nend\\\\n\\\"}}]\\n```\"}}]}\n\ndata: [DONE]\n\n"
+text e2e_sse_t6 "data: {\"choices\":[{\"delta\":{\"content\":\"E2E_OMEGA_TOOLS_OK\"}}]}\n\ndata: [DONE]\n\n"
+
+text e2e_k_cl "Content-Length:"
+text e2e_k_cl_lo "content-length:"
+text e2e_chk_nothink "\"enable_thinking\":false"
+text e2e_chk_primer "[OM-2 ISA PRIMER]"
+text e2e_chk_t_lkp "\"omega_lookup\""
+text e2e_chk_t_scf "\"omega_scaffold\""
+text e2e_chk_t_chk "\"omega_check_code\""
+text e2e_chk_t_scn "\"omega_inspector_scan\""
+text e2e_chk_no_sh "\"run_shell\""
+text e2e_chk_sec_pat "[OM-2 SECURITY & CRYPTO PATTERNS]"
+text e2e_chk_cteq "fn ct_eq"
+text e2e_chk_scf_ok "SCAFFOLD_OK"
+text e2e_chk_ok_true "\\\"ok\\\":true"
+text e2e_chk_exit0 "\\\"exit_code\\\":0"
+text e2e_chk_out_ok "\\\"output\\\":\\\"OK\\\\n\\\""
+text e2e_chk_ok_false "\\\"ok\\\":false"
+text e2e_chk_err5 "\\\"error_code\\\":5"
+text e2e_chk_prelint "NEVER 'return'"
+text e2e_chk_final "E2E_OMEGA_TOOLS_OK"
+
+text e2e_cmd_pre "d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && cd \"$d\" && omega --no-tunnel --url http://127.0.0.1:"
+text e2e_hdr_json "HTTP/1.1 200 OK"
+text e2e_hdr_jct "Content-Type: application/json"
+text e2e_hdr_jcl "Content-Length: 11"
+text e2e_body_ok "{\"ok\":true}"
+text e2e_k_get "GET "
+text e2e_cmd_suf " -m deephat --yolo -p \"test\""
+
+text e2e_m_pass "OMEGA_TOOLS_E2E_PASS (6 turns verified)\n"
+text e2e_m_fail_t1 "FAIL_TURN1_REQ\n"
+text e2e_m_fail_t2 "FAIL_TURN2_LOOKUP\n"
+text e2e_m_fail_t3 "FAIL_TURN3_SCAFFOLD\n"
+text e2e_m_fail_t4 "FAIL_TURN4_CHECK_OK\n"
+text e2e_m_fail_t5 "FAIL_TURN5_CHECK_ERR5\n"
+text e2e_m_fail_t6 "FAIL_TURN6_PRELINT_FENCED\n"
+text e2e_m_fail_cli "FAIL_CLI_EXIT_OR_OUT\n"
+text e2e_m_fail_srv "FAIL_SERVER_EXIT\n"
+
+global g_e2e_req uchar 131072
+global g_e2e_req_len ulong 1
+
+fn e2e_has_in_req pat view uchar * to bool
+  n = get g_e2e_req_len ulong 0
+  m = len pat
+  if or eq m ulong 0 gt m n
+    ret false
+  end
+  lim = add sub n m ulong 1
+  for i ulong lim bound 131072
+    if eq get g_e2e_req i get pat ulong 0
+      ok = true
+      for j ulong m bound 256
+        if ne get g_e2e_req add i j get pat j
+          ok = false
+          break
+        end
+      end
+      if ok
+        ret true
+      end
+    end
+  end
+  ret false
+end
+
+fn e2e_has_in_shell pat view uchar * to bool
+  n = get g_shell_len ulong 0
+  m = len pat
+  if or eq m ulong 0 gt m n
+    ret false
+  end
+  lim = add sub n m ulong 1
+  for i ulong lim bound 65536
+    if eq get g_shell_buf i get pat ulong 0
+      ok = true
+      for j ulong m bound 256
+        if ne get g_shell_buf add i j get pat j
+          ok = false
+          break
+        end
+      end
+      if ok
+        ret true
+      end
+    end
+  end
+  ret false
+end
+
+fn e2e_find_hdr_end n ulong to long
+  if lt n ulong 4
+    ret long -1
+  end
+  lim = sub n ulong 3
+  for i ulong lim bound 131072
+    if eq get g_e2e_req i uchar 13
+      if eq get g_e2e_req add i ulong 1 uchar 10
+        if eq get g_e2e_req add i ulong 2 uchar 13
+          if eq get g_e2e_req add i ulong 3 uchar 10
+            ret long add i ulong 4
+          end
+        end
+      end
+    end
+  end
+  ret long -1
+end
+
+fn e2e_parse_cl hlen ulong to ulong
+  for i ulong hlen bound 8192
+    matched = false
+    if le add i len e2e_k_cl hlen
+      ok1 = true
+      for j ulong len e2e_k_cl bound 32
+        ca = get g_e2e_req add i j
+        cb = get e2e_k_cl j
+        cc = get e2e_k_cl_lo j
+        if and ne ca cb ne ca cc
+          ok1 = false
+          break
+        end
+      end
+      if ok1
+        matched = true
+      end
+    end
+    if matched
+      p = add i len e2e_k_cl
+      while and lt p hlen eq get g_e2e_req p uchar 32 bound 32
+        p = add p ulong 1
+      end
+      v = ulong 0
+      while lt p hlen bound 16
+        c = get g_e2e_req p
+        if and ge c uchar 48 le c uchar 57
+          v = add mul v ulong 10 ulong sub c uchar 48
+          p = add p ulong 1
+        else
+          break
+        end
+      end
+      ret v
+    end
+  end
+  ret ulong 0
+end
+
+fn e2e_read_full_req fd long to bool
+  tot = ulong 0
+  hlen = long -1
+  need = ulong 0
+  for step ulong 4096
+    if ge tot ulong 131000
+      break
+    end
+    k = os_tcp_recv_req fd ulong 0 ulong 4096
+    if le k long 0
+      break
+    end
+    uk = bitcast ulong k
+    for j ulong uk bound 4096
+      if lt tot ulong 131072
+        put g_e2e_req tot get g_http_req j
+        tot = add tot ulong 1
+      end
+    end
+    if lt hlen long 0
+      hlen = e2e_find_hdr_end tot
+      if ge hlen long 0
+        cl = e2e_parse_cl bitcast ulong hlen
+        need = add bitcast ulong hlen cl
+      end
+    end
+    if and ge hlen long 0 ge tot need
+      put g_e2e_req_len ulong 0 tot
+      ret true
+    end
+  end
+  put g_e2e_req_len ulong 0 tot
+  ret gt tot ulong 0
+end
+
+fn e2e_resp_put pos ulong s view uchar * to ulong
+  p = pos
+  for i ulong len s bound 2048
+    put g_http_resp p get s i
+    p = add p ulong 1
+  end
+  ret p
+end
+
+fn e2e_resp_crlf pos ulong to ulong
+  put g_http_resp pos uchar 13
+  put g_http_resp add pos ulong 1 uchar 10
+  ret add pos ulong 2
+end
+
+fn e2e_send_sse fd long body view uchar * to bool
+  pos = ulong 0
+  pos = e2e_resp_put pos e2e_hdr_l1
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_put pos e2e_hdr_l2
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_put pos e2e_hdr_l3
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_put pos body
+  put g_http_resp_len ulong 0 pos
+  ret ge os_tcp_send_resp fd ulong 0 pos long 0
+end
+
+fn e2e_send_health fd long to bool
+  pos = ulong 0
+  pos = e2e_resp_put pos e2e_hdr_json
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_put pos e2e_hdr_jct
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_put pos e2e_hdr_jcl
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_put pos e2e_hdr_l3
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_crlf pos
+  pos = e2e_resp_put pos e2e_body_ok
+  put g_http_resp_len ulong 0 pos
+  ret ge os_tcp_send_resp fd ulong 0 pos long 0
+end
+
+fn e2e_server_child lfd long to void
+  turn = ulong 0
+  for step ulong 14
+    if ge turn ulong 6
+      break
+    end
+    cfd = os_tcp_accept lfd ulong 15000
+    if lt cfd long 0
+      os_close lfd
+      exit int 10
+    end
+    if not e2e_read_full_req cfd
+      os_close cfd
+      os_close lfd
+      exit int 11
+    end
+    if e2e_has_in_req e2e_k_get
+      sh = e2e_send_health cfd
+      os_close cfd
+      continue
+    end
+    if eq turn ulong 0
+      rlen = get g_e2e_req_len ulong 0
+      if or gt rlen ulong 7500 not e2e_has_in_req e2e_chk_nothink
+        w = write 2 e2e_m_fail_t1 0 len e2e_m_fail_t1
+        os_close cfd
+        os_close lfd
+        exit int 21
+      end
+      if or not e2e_has_in_req e2e_chk_primer not e2e_has_in_req e2e_chk_t_lkp
+        w = write 2 e2e_m_fail_t1 0 len e2e_m_fail_t1
+        os_close cfd
+        os_close lfd
+        exit int 22
+      end
+      if or not e2e_has_in_req e2e_chk_t_scf not e2e_has_in_req e2e_chk_t_chk
+        w = write 2 e2e_m_fail_t1 0 len e2e_m_fail_t1
+        os_close cfd
+        os_close lfd
+        exit int 23
+      end
+      if or not e2e_has_in_req e2e_chk_t_scn e2e_has_in_req e2e_chk_no_sh
+        w = write 2 e2e_m_fail_t1 0 len e2e_m_fail_t1
+        os_close cfd
+        os_close lfd
+        exit int 24
+      end
+      s1 = e2e_send_sse cfd e2e_sse_t1
+    else
+      if eq turn ulong 1
+        if or not e2e_has_in_req e2e_chk_sec_pat not e2e_has_in_req e2e_chk_cteq
+          w = write 2 e2e_m_fail_t2 0 len e2e_m_fail_t2
+          os_close cfd
+          os_close lfd
+          exit int 25
+        end
+        s2 = e2e_send_sse cfd e2e_sse_t2
+      else
+        if eq turn ulong 2
+          if or not e2e_has_in_req e2e_chk_scf_ok not e2e_has_in_req e2e_chk_cteq
+            w = write 2 e2e_m_fail_t3 0 len e2e_m_fail_t3
+            os_close cfd
+            os_close lfd
+            exit int 26
+          end
+          s3 = e2e_send_sse cfd e2e_sse_t3
+        else
+          if eq turn ulong 3
+            if or not e2e_has_in_req e2e_chk_ok_true or not e2e_has_in_req e2e_chk_exit0 not e2e_has_in_req e2e_chk_out_ok
+              w = write 2 e2e_m_fail_t4 0 len e2e_m_fail_t4
+              os_close cfd
+              os_close lfd
+              exit int 27
+            end
+            s4 = e2e_send_sse cfd e2e_sse_t4
+          else
+            if eq turn ulong 4
+              if or not e2e_has_in_req e2e_chk_ok_false not e2e_has_in_req e2e_chk_err5
+                w = write 2 e2e_m_fail_t5 0 len e2e_m_fail_t5
+                os_close cfd
+                os_close lfd
+                exit int 28
+              end
+              s5 = e2e_send_sse cfd e2e_sse_t5
+            else
+              if not e2e_has_in_req e2e_chk_prelint
+                w = write 2 e2e_m_fail_t6 0 len e2e_m_fail_t6
+                os_close cfd
+                os_close lfd
+                exit int 29
+              end
+              s6 = e2e_send_sse cfd e2e_sse_t6
+            end
+          end
+        end
+      end
+    end
+    turn = add turn ulong 1
+    os_close cfd
+  end
+  os_close lfd
+  exit int 0
+end
+
+fn e2e_build_cmd port ulong to ulong
+  p = ulong 0
+  for i ulong len e2e_cmd_pre bound 256
+    put g_cmd_buf p get e2e_cmd_pre i
+    p = add p ulong 1
+  end
+  tmp = new uchar 16 0
+  dn = ulong 0
+  v = port
+  while gt v ulong 0 bound 16
+    put tmp dn uchar add rem v ulong 10 ulong 48
+    v = div v ulong 10
+    dn = add dn ulong 1
+  end
+  for j ulong dn bound 16
+    put g_cmd_buf p get tmp sub sub dn ulong 1 j
+    p = add p ulong 1
+  end
+  for k ulong len e2e_cmd_suf bound 256
+    put g_cmd_buf p get e2e_cmd_suf k
+    p = add p ulong 1
+  end
+  ret p
+end
+
+fn main to int
+  srv_ex = new long 1 -1
+  if not os_init
+    ret 1
+  end
+  lfd = os_tcp_listen ulong 0
+  if lt lfd long 0
+    ret 2
+  end
+  port = os_tcp_sockport lfd
+  if le port long 0
+    os_close lfd
+    ret 3
+  end
+  pid = os_fork
+  if lt pid long 0
+    os_close lfd
+    ret 4
+  end
+  if eq pid long 0
+    e2e_server_child lfd
+  end
+  os_close lfd
+  clen = e2e_build_cmd bitcast ulong port
+  n = os_run_shell_g clen ulong 16384 ulong 30000
+  wr = os_wait_pid_blocking pid srv_ex
+  if ne get srv_ex ulong 0 long 0
+    w = write 2 e2e_m_fail_srv 0 len e2e_m_fail_srv
+    ret 5
+  end
+  if or ne get g_shell_exit ulong 0 long 0 lt n long 0
+    w = write 2 e2e_m_fail_cli 0 len e2e_m_fail_cli
+    ret 6
+  end
+  if not e2e_has_in_shell e2e_chk_final
+    w = write 2 e2e_m_fail_cli 0 len e2e_m_fail_cli
+    ret 7
+  end
+  w = write 1 e2e_m_pass 0 len e2e_m_pass
+  ret 0
+end

@@ -103,6 +103,8 @@ global engCandIds uint 128
 global engDig uchar 32
 global engTokSeq uint 131072
 global engCurPos ulong 1
+global engKvCacheTok uint 32768
+global engKvCacheLen ulong 1
 
 fn engPrint s view uchar * to void
 r = write 1 s 0 len s
@@ -1725,7 +1727,6 @@ ret 0
 end
 
 fn engPrefillSeq ntok ulong to ulong
-engResetState
 mx = sub get engSpec MS_MAX_CTX 1
 n = ntok
 if gt n mx
@@ -1734,23 +1735,51 @@ end
 if gt n 32768
 n = ulong 32768
 end
-for i ulong n bound 32768
+if eq n 0
+ret 999999
+end
+startPos = ulong 0
+if eq get engSpec MS_N_GDN 0
+prevLen = get engKvCacheLen 0
+lim = prevLen
+if gt lim sub n 1
+lim = sub n 1
+end
+while lt startPos lim bound 32768
+if ne get engKvCacheTok startPos get engTokSeq startPos
+break
+end
+startPos = add startPos 1
+end
+end
+if eq startPos 0
+engResetState
+end
+i = startPos
+while lt i n bound 32768
 if not engLoadEmbed ulong get engTokSeq i
+put engKvCacheLen 0 i
 ret 999999
 end
 if not engSetPos i
+put engKvCacheLen 0 i
 ret 999999
 end
 if eq add i 1 n
 if not engReplayPre 0
+put engKvCacheLen 0 i
 ret 999999
 end
 else
 if not engReplayPre 1
+put engKvCacheLen 0 i
 ret 999999
 end
 end
+put engKvCacheTok i get engTokSeq i
+i = add i 1
 end
+put engKvCacheLen 0 n
 put engCurPos 0 n
 ret engReadBestFromCands
 end
