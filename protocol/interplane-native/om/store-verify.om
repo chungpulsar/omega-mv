@@ -95,7 +95,10 @@ text T_suchead "interplane-successor 1\n"
 text T_kpubsp "pub "
 text T_kreasp "reason "
 text T_vsuc "a SUCCESSOR record is not valid: record "
-text T_oproc "/home/drakestapleton/.local/bin/omega-proc"
+text T_oproc_env "OMEGA_PROC_BIN="
+text T_oproc_home "HOME="
+text T_oproc_suf "/.local/bin/omega-proc"
+text T_oproc_fb "/usr/local/bin/omega-proc"
 text T_vomrc "verify-omrc"
 text T_flpub "--pubkey"
 text T_flint "--intent"
@@ -864,10 +867,52 @@ put out32 iv get blob add 19 iv
 end
 ret true
 end
+fn s_env_val pfx view uchar * o edit uchar * to ulong
+ev = new uchar 4096 0
+ec = envcnt
+pl = len pfx
+if gt ec long 0
+for ie ulong ulong ec bound 512
+el = envread ie ev 0 4096
+if gt el long pl
+ok = true
+for j ulong pl bound 32
+if ne get ev j get pfx j
+ok = false
+break
+end
+end
+if ok
+vl = sub ulong el pl
+if gt vl 3800
+vl = ulong 3800
+end
+for k ulong vl bound 4096
+put o k get ev add pl k
+end
+ret vl
+end
+end
+end
+end
+ret 0
+end
+fn s_oproc_path o edit uchar * to ulong
+n = s_env_val T_oproc_env o
+if gt n 0
+ret n
+end
+hl = s_env_val T_oproc_home o
+if gt hl 0
+ret s_put T_oproc_suf o hl
+end
+ret s_put T_oproc_fb o 0
+end
 note s_vfy_omrc_begin: prepare omega-proc verify-omrc --pubkey <raw32> invocation
 fn s_vfy_omrc_begin p view uchar * pub view uchar * to bool
 raw = new uchar 32 0
 pb = new uchar 4200 0
+op = new uchar 4200 0
 if nope s_sshpub_raw32 pub raw
 ret false
 end
@@ -875,8 +920,9 @@ pn = s_tmpnew pb
 if nope s_wrfile part pb 0 pn raw
 ret false
 end
+on = s_oproc_path op
 s_pbegin
-s_parg T_oproc
+s_parg part op 0 on
 s_parg T_vomrc
 s_parg p
 s_parg T_flpub
@@ -1397,34 +1443,34 @@ if or lt pn 1 nope s_abisnm ulong pn
 s_vmn T_vsuc i
 ret false
 end
-oldl = s_pf kold
-if or lt oldl 1 gt oldl 64
+pn = s_pf kold
+if or lt pn 1 gt pn 64
 s_vmn T_vsuc i
 ret false
 end
-for iv ulong ulong oldl bound 64
+for iv ulong ulong pn bound 64
 put sb iv get ab iv
 end
-if nope s_isownv part sb 0 ulong oldl
+if nope s_isownv part sb 0 ulong pn
 s_vmn T_vsuc i
 ret false
 end
-newl = s_pf knew
-if or lt newl 1 gt newl 64
+pn = s_pf knew
+if or lt pn 1 gt pn 64
 s_vmn T_vsuc i
 ret false
 end
-for iv ulong ulong newl bound 64
+for iv ulong ulong pn bound 64
 put sb iv get ab iv
 put g_sucfp iv get ab iv
 end
-if or nope s_feq 4 part sb 0 ulong newl s_isownv part sb 0 ulong newl
+if or nope s_feq 4 part sb 0 ulong pn s_isownv part sb 0 ulong pn
 s_vmn T_vsuc i
 ret false
 end
-put g_sucfpl 0 ulong newl
-publ = s_pf T_kpubsp
-if ne publ 68
+put g_sucfpl 0 ulong pn
+pn = s_pf T_kpubsp
+if ne pn 68
 s_vmn T_vsuc i
 ret false
 end
@@ -1437,8 +1483,8 @@ for iv ulong 12 bound 12
 put g_suck iv get T_sshed iv
 end
 put kb add e1 68 10
-reasl = s_pf T_kreasp
-if lt reasl 1
+pn = s_pf T_kreasp
+if lt pn 1
 s_vmn T_vsuc i
 ret false
 end
@@ -1447,12 +1493,12 @@ if nope s_wrfile part pb 0 tp part kb 0 add e1 69
 s_vmn T_vsuc i
 ret false
 end
-fl = s_fp part pb 0 tp fp
-if ne fl long get g_sucfpl 0
+pn = s_fp part pb 0 tp fp
+if ne pn long get g_sucfpl 0
 s_vmn T_vsuc i
 ret false
 end
-for iv ulong ulong fl bound 64
+for iv ulong ulong pn bound 64
 if ne get fp iv get g_sucfp iv
 s_vmn T_vsuc i
 ret false

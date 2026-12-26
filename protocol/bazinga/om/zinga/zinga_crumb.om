@@ -51,7 +51,7 @@ text zb_m_pullu "OMZB01_PULL_UDP_OK epoch="
 text zb_m_pusht "OMZB01_PUSH_TCP_OK epoch="
 text zb_m_pullt "OMZB01_PULL_TCP_OK epoch="
 
-text zb_def_home "/home/drakestapleton"
+text zb_def_home "/tmp"
 text zb_env_home "HOME"
 text zb_env_bel "OMEGA_PULSE_BELIEFS"
 text zb_env_brd "OMEGA_PULSE_BOARD"
