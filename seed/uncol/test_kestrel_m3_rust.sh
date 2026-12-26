@@ -264,6 +264,52 @@ check_neg() {
   NEG_CNT=$((NEG_CNT + 1))
 }
 
+# Execute both conditional paths, including an unselected division by zero.
+for input in 0 3; do
+  printf 'pub fn main() -> u8 { let n: u8 = %s; let k: u8 = if n == 0 { 11 } else { 18 / n }; return k; }\n' "$input" |
+    "$OMC" --mode rust > "$TMP/arm" || fail "Rust conditional binding"
+  chmod +x "$TMP/arm"
+  rc=0
+  "$TMP/arm" || rc=$?
+  case "$input:$rc" in 0:11|3:6) ;; *) fail "Rust conditional result $input:$rc";; esac
+done
+for body in 'let n: u8 = if true { 7 } else { true }; return n;' \
+            'let n: u8 = if false { 7 }; return n;' \
+            'let a: [u8; 3] = [2,3,4]; return a[false];'; do
+  rc=0
+  printf 'pub fn main() -> u8 { %s }\n' "$body" | "$OMC" --mode rust > "$TMP/arm" 2>"$TMP/arm.err" || rc=$?
+  [ "$rc" = 61 ] && [ ! -s "$TMP/arm" ] || fail "Rust invalid binding or index $body"
+done
+# Compare both Rust parsers and the shipped compiler, including slots, arguments
+# and short-circuit operands. A constant declaration selects the extended parser.
+for prelude in '' 'const LIMIT: u8 = 4;'; do
+  for body in 'let v: u16 = false; return 0;' \
+              'let mut v: i32 = 0; v = 3 < 5; return 0;' \
+              'if 7 { return 1; } return 0;' \
+              'while 9 { return 1; } return 0;' \
+              'if true && 4 { return 1; } return 0;' \
+              'let n: u32 = 8; return n;' \
+              'let n: u8 = 8; return -n;' \
+              'let n: u8 = 8; let m: i8 = 1; return (m + n) as u8;' \
+              'return consume(2 != 3);'; do
+    printf '%s pub fn main() -> u8 { %s } fn consume(v: u8) -> u8 { return v; }\n' "$prelude" "$body" > "$TMP/typed.rs"
+    for compiler in "$TMP/uncol_cli" "$OMC"; do
+      rc=0
+      "$compiler" --mode rust < "$TMP/typed.rs" > "$TMP/typed.out" 2> "$TMP/typed.err" || rc=$?
+      [ "$rc" = 61 ] && [ ! -s "$TMP/typed.out" ] && grep -q 'line 1:' "$TMP/typed.err" \
+        || fail "Rust rejected-type control failed for $body"
+    done
+  done
+  for body in 'let n: u16 = 17; return n as u8;' \
+              'let flag: bool = 2 != 3; if flag { return 1; } return 0;' \
+              'let n: i32 = -2; return (-n) as u8;'; do
+    printf '%s pub fn main() -> u8 { %s }\n' "$prelude" "$body" > "$TMP/typed.rs"
+    for compiler in "$TMP/uncol_cli" "$OMC"; do
+      "$compiler" --mode rust < "$TMP/typed.rs" > "$TMP/typed.out" 2> "$TMP/typed.err" \
+        && [ -s "$TMP/typed.out" ] || fail "Rust valid-type control failed for $body"
+    done
+  done
+done
 # Check the shipped compiler as well as the standalone frontend. Keep private
 # reproductions outside the repository and vary the expression and destination.
 for ty in u8 u16 i32 u64; do

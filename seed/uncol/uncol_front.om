@@ -364,6 +364,7 @@ global uf_na uint *
 global uf_nb uint *
 global uf_nc uint *
 global uf_nty uchar *
+global uf_rs_context uchar *
 global uf_args uint *
 
 note uf_cfg: 0=cuda_emit_mode, 1=lean_emit_mode
@@ -432,6 +433,7 @@ global uf_blk_sp ulong 1
 note Per-function local variable symbol table (token index + type ID + lexical scope + mutability + shadow ID)
 global uf_var_tok uint 256
 global uf_var_ty uchar 256
+global uf_rs_infer uchar 256
 global uf_var_maybe uchar 256
 global uf_var_scope uchar 256
 global uf_var_mut uchar 256
@@ -873,6 +875,7 @@ global uf_rs_par_mut uchar 384
 global uf_rs_var_cnt ulong 1
 global uf_rs_var_tok uint 128
 global uf_rs_var_ty uchar 128
+global uf_rs_ext_infer uchar 128
 global uf_rs_var_mut uchar 128
 global uf_rs_var_len uint 128
 global uf_rs_var_dep uchar 128
@@ -1083,6 +1086,9 @@ note Specific fail-closed diagnostic detail strings
 text uf_ed_dup_decl "duplicate declaration in same scope"
 text uf_ed_zig_shadow "declaration shadows an active binding"
 text uf_ed_bool_op "invalid boolean operands for binary operator"
+text uf_ed_rs_int "Rust integer type mismatch: explicit cast required"
+text uf_ed_rs_cond "Rust condition must be bool"
+text uf_ed_rs_bind "Rust binding type mismatch: incompatible bool"
 text uf_ed_semi "expected semicolon after C statement"
 text uf_ed_unknown_var "unknown identifier"
 text uf_ed_go_range "untyped Go constant overflows int"
@@ -1559,6 +1565,11 @@ fn uf_ens_node u_need ulong to bool
     ret false
   end
   u_r = enlarge uf_nty u_nc
+  if lt u_r 0
+    uf_fail UF_ERR_CAP uf_cur_line
+    ret false
+  end
+  u_r = enlarge uf_rs_context u_nc
   if lt u_r 0
     uf_fail UF_ERR_CAP uf_cur_line
     ret false
@@ -4173,6 +4184,7 @@ fn uf_var_decl u_tok ulong u_ty ulong u_is_mut ulong u_forbid_dup bool to ulong
   end
   put uf_var_tok u_n uint u_tok
   put uf_var_ty u_n uchar u_ty
+  put uf_rs_infer u_n 0
   put uf_var_scope u_n uchar get uf_cur_scope 0
   put uf_var_mut u_n uchar u_is_mut
   put uf_go_const_node u_n uint 0
@@ -4252,6 +4264,7 @@ fn uf_mk_node u_k ulong u_a ulong u_b ulong u_c ulong to ulong
     put uf_nb u_id uint u_b
     put uf_nc u_id uint u_c
     put uf_nty u_id uchar UF_T_UNKNOWN
+    put uf_rs_context u_id 0
     put uf_st 12 add u_id 1
   end
   ret u_id
@@ -7363,6 +7376,77 @@ fn uf_go_assign_value u_n ulong u_ty ulong to ulong
   end
   ret u_n
 end
+fn uf_rs_ty_unsigned u_ty ulong to bool
+  ret or eq u_ty UF_T_UCHAR or eq u_ty UF_T_USHORT or eq u_ty UF_T_UINT eq u_ty UF_T_ULONG
+end
+
+fn uf_rs_mixed_int u_a ulong u_b ulong to bool
+  ret and ne u_a u_b and uf_is_int_ty u_a uf_is_int_ty u_b
+end
+note The lowering type of an unsuffixed literal can be wider than the
+note destination. Keep it contextual, including through an inferred local.
+fn uf_rs_check_ty u_e ulong to ulong
+  u_ty = uf_node_ty u_e
+  if not uf_is_int_ty u_ty
+    ret u_ty
+  end
+  if ne get uf_rs_context u_e 0
+    ret UF_T_UNKNOWN
+  end
+  u_k = ulong get uf_nkind u_e
+  if uf_lean_is_neg_lit u_e
+    ret UF_T_UNKNOWN
+  end
+  if eq u_k UF_N_IDENT
+    u_v = ulong get uf_nb u_e
+    if ne u_v 0
+      if ne get uf_rs_infer sub u_v 1 0
+        ret UF_T_UNKNOWN
+      end
+    end
+  end
+  if eq u_k UF_N_UNOP
+    if eq uf_node_ty ulong get uf_nb u_e UF_T_UNKNOWN
+      ret UF_T_UNKNOWN
+    end
+  end
+  ret u_ty
+end
+
+note Extended frontend uses slot 0 for locals and 1 for lowered temporaries.
+note A temporary may represent a signed literal before contextual conversion.
+fn uf_rs_stack_ty u_i ulong to ulong
+  u_t = ulong get uf_rs_vty u_i
+  if uf_is_int_ty u_t
+    u_k = ulong get uf_rs_vk u_i
+    if or eq u_k 1 eq u_k 3
+      ret UF_T_UNKNOWN
+    end
+    if eq u_k 0
+      if ne get uf_rs_ext_infer get uf_rs_vv2 u_i 0
+        ret UF_T_UNKNOWN
+      end
+    end
+  end
+  ret u_t
+end
+
+
+note Keep explicit casts distinct from implicit binding and assignment.
+fn uf_rs_bad_binding u_dst ulong u_src ulong to bool
+  if eq u_dst UF_T_UNKNOWN
+    ret false
+  end
+  if uf_rs_mixed_int u_dst u_src
+    uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_int
+    ret true
+  end
+  if or and eq u_dst UF_T_BOOL ne u_src UF_T_BOOL and eq u_src UF_T_BOOL ne u_dst UF_T_BOOL
+    uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_bind
+    ret true
+  end
+  ret false
+end
 
 note Check the source types before algebraic folds or numeric promotion can erase them.
 fn uf_bool_op_ok u_lg ulong u_op ulong u_lt ulong u_rt ulong to bool
@@ -7487,7 +7571,7 @@ fn uf_lean_cmp_mixed u_op ulong u_lhs ulong u_rhs ulong u_cmp ulong to ulong
   ret u_res
 end
 
-fn uf_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
+fn uf_build_binary_node u_op ulong u_lhs ulong u_rhs ulong to ulong
   if and eq get uf_st 3 UF_LANG_LEAN le u_op UF_OP_GE
     uf_lean_pair_lits u_lhs u_rhs u_op
     if not uf_ok
@@ -7526,6 +7610,12 @@ fn uf_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
     ret 0
   end
   u_lg = get uf_st 3
+  if and eq u_lg UF_LANG_RUST and ne u_op UF_OP_SHL ne u_op UF_OP_SHR
+    if uf_rs_mixed_int uf_rs_check_ty u_lhs uf_rs_check_ty u_rhs
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_int
+      ret 0
+    end
+  end
   if eq u_lg UF_LANG_JS
     ret uf_build_js_binop u_op u_lhs u_rhs
   end
@@ -7755,6 +7845,18 @@ fn uf_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
   ret u_nd
 end
 
+fn uf_build_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
+  if ne get uf_st 3 UF_LANG_RUST
+    ret uf_build_binary_node u_op u_lhs u_rhs
+  end
+  u_ctx = and eq uf_rs_check_ty u_lhs UF_T_UNKNOWN eq uf_rs_check_ty u_rhs UF_T_UNKNOWN
+  u_nd = uf_build_binary_node u_op u_lhs u_rhs
+  if and u_ctx uf_ok
+    put uf_rs_context u_nd 1
+  end
+  ret u_nd
+end
+
 fn uf_lean_promote_neg_pow u_rhs ulong to bool
   if ge u_rhs len uf_nkind
     ret false
@@ -7781,6 +7883,12 @@ end
 
 fn uf_e_reduce_unary u_op ulong u_a ulong u_rhs ulong to bool
   u_rt0 = uf_node_ty u_rhs
+  if and eq get uf_st 3 UF_LANG_RUST eq u_op UF_OP_NEG
+    if or eq u_rt0 UF_T_BOOL uf_rs_ty_unsigned u_rt0
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_int
+      ret false
+    end
+  end
   note Rust overloads ! on booleans and integers. Resolve after binding the operand.
   if and eq get uf_st 3 UF_LANG_RUST eq u_op UF_OP_LNOT
     if ne u_rt0 UF_T_BOOL
@@ -8199,6 +8307,11 @@ fn uf_cast_call_args u_fidx ulong u_astart ulong u_cnt ulong to void
         end
         put uf_args u_pos uint u_an
         u_at = uf_node_ty u_an
+      end
+      if eq get uf_st 3 UF_LANG_RUST
+        if uf_rs_bad_binding u_pty uf_rs_check_ty u_an
+          ret
+        end
       end
       if eq u_pty UF_T_PTR
         u_ai = add u_ai 1
@@ -12421,6 +12534,16 @@ fn uf_emit_step_blk u_slot ulong to void
   end
 end
 
+note A Rust predicate must already be bool before lowering to a branch.
+fn uf_rs_bad_cond u_t ulong to bool
+  if ne u_t UF_T_BOOL
+    uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_cond
+    ret true
+  end
+  ret false
+end
+
+
 fn uf_emit_assign_slot u_slot ulong u_vty ulong u_rhs ulong to void
   if eq get uf_st 3 UF_LANG_GO
     u_rhs = uf_go_assign_value u_rhs u_vty
@@ -12439,6 +12562,11 @@ fn uf_emit_assign_slot u_slot ulong u_vty ulong u_rhs ulong to void
     end
   end
   u_rt = uf_node_ty u_rhs
+  if eq get uf_st 3 UF_LANG_RUST
+    if uf_rs_bad_binding u_vty uf_rs_check_ty u_rhs
+      ret
+    end
+  end
   if or eq u_rt UF_T_VOID eq u_rt UF_T_RANGE
     uf_fail_cur UF_ERR_UNSUP
     ret
@@ -12527,12 +12655,12 @@ fn uf_rs_bad_ret u_dst ulong u_src ulong to bool
     uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_ret
     ret true
   end
-  ret false
+  ret uf_rs_bad_binding u_dst u_src
 end
 
 fn uf_emit_ret u_e ulong to void
   if eq get uf_st 3 UF_LANG_RUST
-    if uf_rs_bad_ret get uf_rs_decl_ret 0 uf_node_ty u_e
+    if uf_rs_bad_ret get uf_rs_decl_ret 0 uf_rs_check_ty u_e
       ret
     end
   end
@@ -12741,6 +12869,11 @@ fn uf_parse_cond to ulong
     u_ig2 = uf_take
   end
   u_ct = uf_node_ty u_c
+  if eq u_lang UF_LANG_RUST
+    if uf_rs_bad_cond u_ct
+      ret 0
+    end
+  end
   if or eq u_ct UF_T_VOID eq u_ct UF_T_RANGE
     uf_fail_cur UF_ERR_UNSUP
     ret 0
@@ -14190,6 +14323,9 @@ fn uf_rust_range u_var ulong u_st ulong u_en ulong u_cmp ulong to void
   if not uf_ok
     ret
   end
+  if and eq uf_rs_check_ty u_st UF_T_UNKNOWN eq uf_rs_check_ty u_en UF_T_UNKNOWN
+    put uf_rs_infer u_vs 1
+  end
   uf_os uf_s_while
   uf_emit_op_word u_cmp
   uf_osp
@@ -14885,6 +15021,73 @@ fn uf_go_declare_const u_v ulong u_ty ulong u_e ulong to bool
   ret true
 end
 
+fn uf_rs_init_arm u_id ulong u_ty ulong to void
+  if ne uf_peek UF_TK_LBRACE
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  uf_drop
+  u_e = uf_parse_expr
+  if not uf_ok
+    ret
+  end
+  if or ne uf_peek UF_TK_RBRACE uf_rs_bad_binding u_ty uf_rs_check_ty u_e
+    uf_fail_cur UF_ERR_SYNTAX
+    ret
+  end
+  if ne uf_node_ty u_e u_ty
+    u_e = uf_mk_cast_imp u_ty u_e 1
+  end
+  uf_hoist_casts u_e
+  if not uf_ok
+    ret
+  end
+  uf_emit_ut_hdr u_id
+  uf_emit_expr u_e
+  uf_onl
+  uf_drop
+end
+
+note Keep each expression inside its arm so only the selected arm executes.
+fn uf_rs_init_if u_ty ulong to ulong
+  uf_drop
+  u_c = uf_parse_cond
+  if not uf_ok
+    ret 0
+  end
+  u_id = uf_alloc_tmp uf_s_ut
+  uf_hoist_casts u_c
+  if not uf_ok
+    ret 0
+  end
+  uf_emit_ut_hdr u_id
+  uf_emit_type u_ty
+  uf_osp
+  uf_os uf_s_zero
+  uf_onl
+  uf_os uf_s_if
+  uf_emit_bool_expr u_c
+  uf_onl
+  uf_rs_init_arm u_id u_ty
+  if not uf_ok
+    ret 0
+  end
+  if not and eq uf_peek UF_TK_IDENT uf_tok_eq get uf_st 11 uf_rk_else
+    uf_fail_cur UF_ERR_SYNTAX
+    ret 0
+  end
+  uf_drop
+  uf_os uf_s_else
+  uf_rs_init_arm u_id u_ty
+  if not uf_ok
+    ret 0
+  end
+  uf_os uf_s_end
+  u_n = uf_mk_node UF_N_TMP u_id 0 0
+  uf_set_nty u_n u_ty
+  ret u_n
+end
+
 fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
   u_lg = get uf_st 3
   u_is_mut = ulong 1
@@ -14971,7 +15174,12 @@ fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
   end
   if or eq uf_peek UF_TK_ASSIGN eq uf_peek UF_TK_COLONEQ
     uf_drop
-    u_e = uf_parse_init u_v true and shr u_vf 1 3
+    u_e = ulong 0
+    if and eq u_lg UF_LANG_RUST and uf_is_int_ty u_vty and eq uf_peek UF_TK_IDENT uf_tok_eq get uf_st 11 uf_rk_if
+      u_e = uf_rs_init_if u_vty
+    else
+      u_e = uf_parse_init u_v true and shr u_vf 1 3
+    end
     if not uf_ok
       ret
     end
@@ -14981,10 +15189,18 @@ fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
         ret
       end
     end
+    u_inferred = eq u_vty UF_T_UNKNOWN
     if eq u_vty UF_T_UNKNOWN
       u_vty = uf_infer_binding u_e
     end
     u_sl = uf_var_decl u_v u_vty u_is_mut u_forbid_dup
+    if eq get uf_st 3 UF_LANG_RUST
+      if eq uf_rs_check_ty u_e UF_T_UNKNOWN
+        if u_inferred
+          put uf_rs_infer u_sl 1
+        end
+      end
+    end
     if eq u_sl 255
       ret
     end
@@ -23004,9 +23220,6 @@ fn uf_rs_ty_bits u_ty ulong to ulong
   ret 0
 end
 
-fn uf_rs_ty_unsigned u_ty ulong to bool
-  ret or eq u_ty UF_T_UCHAR or eq u_ty UF_T_USHORT or eq u_ty UF_T_UINT eq u_ty UF_T_ULONG
-end
 
 fn uf_rs_ty_signed u_ty ulong to bool
   ret or eq u_ty UF_T_BYTE or eq u_ty UF_T_SHORT or eq u_ty UF_T_INT eq u_ty UF_T_LONG
@@ -23089,6 +23302,7 @@ fn uf_rs_add_var u_tok ulong u_ty ulong u_mut ulong u_alen ulong to ulong
   end
   put uf_rs_var_tok u_c uint u_tok
   put uf_rs_var_ty u_c uchar u_ty
+  put uf_rs_ext_infer u_c 0
   put uf_rs_var_mut u_c uchar u_mut
   put uf_rs_var_len u_c uint u_alen
   put uf_rs_var_dep u_c uchar get uf_rs_st 5
@@ -24198,6 +24412,10 @@ fn uf_rs_cast_top u_dst ulong to void
   u_src = ulong get uf_rs_vty u_i
   u_v1 = get uf_rs_vv1 u_i
   u_v2 = get uf_rs_vv2 u_i
+  if and eq u_dst UF_T_BOOL ne u_src UF_T_BOOL
+    uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_bind
+    ret
+  end
   if eq u_src u_dst
     ret
   end
@@ -24332,6 +24550,14 @@ fn uf_rs_apply_op u_op ulong u_od ulong to void
     end
     u_i = sub u_vsp 1
     u_ty = ulong get uf_rs_vty u_i
+    if and ne ulong get uf_rs_vk u_i 3 uf_rs_ty_unsigned u_ty
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_int
+      ret
+    end
+    if eq u_ty UF_T_BOOL
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_bool_op
+      ret
+    end
     if and eq ulong get uf_rs_vk u_i 3 uf_rs_ty_unsigned u_ty
       u_ty = UF_T_LONG
       put uf_rs_vty u_i uchar u_ty
@@ -24408,6 +24634,9 @@ fn uf_rs_apply_op u_op ulong u_od ulong to void
       ret
     end
     u_i = sub u_vsp 1
+    if uf_rs_bad_cond ulong get uf_rs_vty u_i
+      ret
+    end
     uf_os uf_rk_ue
     uf_ou64 u_od
     uf_os uf_ro_assign
@@ -24426,6 +24655,21 @@ fn uf_rs_apply_op u_op ulong u_od ulong to void
   end
   u_ib = sub u_vsp 1
   u_ia = sub u_vsp 2
+  note Rust bool accepts bitwise and comparison operators with another bool.
+  if or eq ulong get uf_rs_vty u_ia UF_T_BOOL eq ulong get uf_rs_vty u_ib UF_T_BOOL
+    if or gt u_op 12 or ne ulong get uf_rs_vty u_ia UF_T_BOOL ne ulong get uf_rs_vty u_ib UF_T_BOOL
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_bool_op
+      ret
+    end
+  end
+  if and ne u_op 13 ne u_op 14
+    if and ne ulong get uf_rs_vk u_ia 3 ne ulong get uf_rs_vk u_ib 3
+      if uf_rs_mixed_int uf_rs_stack_ty u_ia uf_rs_stack_ty u_ib
+        uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_int
+        ret
+      end
+    end
+  end
   u_cty = uf_rs_coerc_pair u_ia u_ib
   u_rty = u_cty
   if and ge u_op 7 le u_op 12
@@ -24693,6 +24937,10 @@ fn uf_rs_emit_index to void
     ret
   end
   u_ii = sub u_vsp 1
+  if eq ulong get uf_rs_vty u_ii UF_T_BOOL
+    uf_fail_cur UF_ERR_UNSUP
+    ret
+  end
   u_bi = sub u_vsp 2
   u_bty = ulong get uf_rs_vty u_bi
   u_et = uf_rs_seq_elem u_bty
@@ -24864,6 +25112,9 @@ end
 fn uf_rs_emit_call_arg u_ai ulong u_pt ulong to void
   u_ak = ulong get uf_rs_vk u_ai
   u_at = ulong get uf_rs_vty u_ai
+  if uf_rs_bad_binding u_pt uf_rs_stack_ty u_ai
+    ret
+  end
   if uf_rs_is_struct u_pt
     if or ne u_ak 6 ne u_at u_pt
       uf_fail_cur UF_ERR_SYNTAX
@@ -25254,7 +25505,13 @@ fn uf_rs_expr_sc u_bop ulong u_bosp ulong to void
   else
     uf_rs_flush_ops 1 u_bosp
   end
+  if not uf_ok
+    ret
+  end
   u_li = sub get uf_rs_vsp 0 1
+  if uf_rs_bad_cond ulong get uf_rs_vty u_li
+    ret
+  end
   u_sc = uf_rs_new_tmp
   uf_os uf_rk_ue
   uf_ou64 u_sc
@@ -25650,7 +25907,7 @@ fn uf_rs_match_arm_body u_dst_tok ulong u_res_ty ulong u_is_ret bool u_is_let bo
     u_et = u_res_ty
   end
   if u_is_ret
-    if uf_rs_bad_ret u_res_ty u_et
+    if uf_rs_bad_ret u_res_ty uf_rs_stack_ty u_ei
       ret
     end
     uf_os uf_rs_s_ret
@@ -25658,6 +25915,9 @@ fn uf_rs_match_arm_body u_dst_tok ulong u_res_ty ulong u_is_ret bool u_is_let bo
     uf_onl
   else
     if u_is_let
+      if uf_rs_bad_binding u_res_ty uf_rs_stack_ty u_ei
+        ret
+      end
       uf_rs_ov u_dst_tok
       uf_os uf_ro_assign
       uf_rs_emit_vref u_ek u_et get uf_rs_vv1 u_ei get uf_rs_vv2 u_ei
@@ -26017,7 +26277,13 @@ fn uf_rs_let_expr u_nm ulong u_ann ulong u_mut ulong to void
       u_rt = u_ann
     end
   end
+  if uf_rs_bad_binding u_fty uf_rs_stack_ty u_ri
+    ret
+  end
   u_sl = uf_rs_add_var u_nm u_fty u_mut 0
+  if and eq u_ann UF_T_UNKNOWN eq uf_rs_stack_ty u_ri UF_T_UNKNOWN
+    put uf_rs_ext_infer u_sl 1
+  end
   if uf_rs_is_struct u_fty
     if eq u_rk 6
       u_nf = ulong get uf_rs_st_nf sub u_fty 128
@@ -26191,7 +26457,7 @@ fn uf_rs_parse_return u_fn_ret ulong to void
     if and eq u_rk 4 uf_rs_ty_flt u_fn_ret
       u_rt = u_fn_ret
     end
-    if uf_rs_bad_ret u_fn_ret u_rt
+    if uf_rs_bad_ret u_fn_ret uf_rs_stack_ty u_ri
       ret
     end
     uf_os uf_rs_s_ret
@@ -26431,6 +26697,9 @@ fn uf_rs_assign_var u_sl ulong u_vt ulong u_aop ulong to void
   u_vi = sub get uf_rs_vsp 0 1
   put uf_rs_vsp 0 u_vi
   u_vt2 = ulong get uf_rs_vty u_vi
+  if uf_rs_bad_binding u_vt uf_rs_stack_ty u_vi
+    ret
+  end
   if and eq ulong get uf_rs_vk u_vi 3 uf_rs_ty_int u_vt
     u_vt2 = u_vt
   end
@@ -26534,7 +26803,7 @@ fn uf_rs_parse_assign_or_expr u_fn_ret ulong to void
       if and eq ulong get uf_rs_vk u_ri 4 uf_rs_ty_flt u_fn_ret
         u_rt = u_fn_ret
       end
-      if uf_rs_bad_ret u_fn_ret u_rt
+      if uf_rs_bad_ret u_fn_ret uf_rs_stack_ty u_ri
         ret
       end
       uf_os uf_rs_s_ret
@@ -26645,6 +26914,9 @@ fn uf_rs_close_blk u_rt ulong to bool
         end
         u_ci = sub get uf_rs_vsp 0 1
         put uf_rs_vsp 0 u_ci
+        if uf_rs_bad_cond ulong get uf_rs_vty u_ci
+          ret true
+        end
         if ne uf_peek UF_TK_LBRACE
           uf_fail_cur UF_ERR_SYNTAX
           ret true
@@ -26737,6 +27009,9 @@ fn uf_rs_emit_fn_body u_fi ulong to void
         end
         u_ci = sub get uf_rs_vsp 0 1
         put uf_rs_vsp 0 u_ci
+        if uf_rs_bad_cond ulong get uf_rs_vty u_ci
+          ret
+        end
         if ne uf_peek UF_TK_LBRACE
           uf_fail_cur UF_ERR_SYNTAX
           ret
@@ -26759,6 +27034,9 @@ fn uf_rs_emit_fn_body u_fi ulong to void
         end
         u_ci = sub get uf_rs_vsp 0 1
         put uf_rs_vsp 0 u_ci
+        if uf_rs_bad_cond ulong get uf_rs_vty u_ci
+          ret
+        end
         if ne uf_peek UF_TK_LBRACE
           uf_fail_cur UF_ERR_SYNTAX
           ret
