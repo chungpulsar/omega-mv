@@ -170,6 +170,47 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
             }
             ConstValue::Scalar(Scalar::Ptr(ptr, _)) => {
                 let (prov, off) = ptr.prov_and_relative_offset();
+                if matches!(
+                    self.tcx.global_alloc(prov.alloc_id()),
+                    rustc_middle::mir::interpret::GlobalAlloc::TypeId { .. }
+                ) {
+                    self.cur_bb().const_int(slot, 8, off.bytes());
+                    return slot;
+                }
+                if let rustc_middle::mir::interpret::GlobalAlloc::Static(def_id) =
+                    self.tcx.global_alloc(prov.alloc_id())
+                {
+                    let is_tls = self
+                        .tcx
+                        .codegen_fn_attrs(def_id)
+                        .flags
+                        .contains(rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags::THREAD_LOCAL);
+                    if is_tls {
+                        let base = self.func.add_local(8, 8);
+                        if !def_id.is_local() && self.tcx.needs_thread_local_shim(def_id) {
+                            let shim_inst = rustc_middle::ty::Instance {
+                                def: rustc_middle::ty::InstanceKind::Shim(
+                                    rustc_middle::ty::ShimKind::ThreadLocal(def_id),
+                                ),
+                                args: rustc_middle::ty::GenericArgs::empty(),
+                            };
+                            let sym = self.alloc_cx.sym_for_instance(module, shim_inst);
+                            let ret_abi = crate::omir::OmirAbi::Direct { sz: 8, is_fp: 0, ext: 0 };
+                            self.cur_bb().call_direct(sym, base, &ret_abi, &[]);
+                        } else {
+                            let sym = self.alloc_cx.sym_for_static(module, def_id);
+                            self.cur_bb().tls_addr(base, sym);
+                        }
+                        if off.bytes() != 0 {
+                            let idx = self.func.add_local(8, 8);
+                            self.cur_bb().const_int(idx, 8, off.bytes());
+                            self.cur_bb().ptr_add(slot, base, idx, 1, 0);
+                        } else {
+                            self.cur_bb().copy_slot(slot, 0, base, 0, 8);
+                        }
+                        return slot;
+                    }
+                }
                 let sym = self.alloc_cx.sym_for_alloc_id(module, prov.alloc_id());
                 self.cur_bb().addr_sym(slot, sym, off.bytes() as i64);
             }
@@ -374,6 +415,10 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
             }
             return;
         }
+        if let (ty::Pat(a, _), ty::Pat(b, _)) = (src_ty.kind(), dst_ty.kind()) {
+            self.emit_unsize_coerce(module, dst_slot, dst_off, src_slot, src_off, a, b);
+            return;
+        }
         if let (Some(sp), Some(dp)) = (src_ty.builtin_deref(true), dst_ty.builtin_deref(true)) {
             self.cur_bb().copy_slot(dst_slot, dst_off, src_slot, src_off, 8);
             let (stail, dtail) = self.tcx.struct_lockstep_tails_for_codegen(sp, dp, self.typing_env);
@@ -389,6 +434,20 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
                     let m = self.func.add_local(8, 8);
                     self.cur_bb().const_int(m, 8, n);
                     self.cur_bb().copy_slot(dst_slot, dst_off + 8, m, 0, 8);
+                }
+                (ty::Dynamic(src_data, _), ty::Dynamic(dst_data, _)) => {
+                    let b_principal = dst_data.principal_def_id();
+                    if src_data.principal_def_id() == b_principal || b_principal.is_none() {
+                        self.cur_bb().copy_slot(dst_slot, dst_off + 8, src_slot, src_off + 8, 8);
+                    } else if let Some(entry_idx) = self.tcx.supertrait_vtable_slot((stail, dtail)) {
+                        let old_v = self.func.add_local(8, 8);
+                        let new_v = self.func.add_local(8, 8);
+                        self.cur_bb().copy_slot(old_v, 0, src_slot, src_off + 8, 8);
+                        self.cur_bb().load(new_v, old_v, (entry_idx * 8) as i64, 8);
+                        self.cur_bb().copy_slot(dst_slot, dst_off + 8, new_v, 0, 8);
+                    } else {
+                        self.cur_bb().copy_slot(dst_slot, dst_off + 8, src_slot, src_off + 8, 8);
+                    }
                 }
                 (_, ty::Dynamic(data, _)) => {
                     let principal = data

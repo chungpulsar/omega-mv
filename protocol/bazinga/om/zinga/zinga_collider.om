@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note zinga_collider.om: Native Pure-OM-2 Collider-in-Zinga (672-byte OMSC01 capsule seal/verify + deterministic Zenodo archival bundle).
 note 100% token-free, zero-WAN-HTTPS, deterministic Goldilocks GF(2^64 - 2^32 + 1) 10-stage collider chain.
 note Wire-compatible with ~/.local/bin/omega-inspector verify-capsule.

@@ -16,7 +16,7 @@
 #   Gate 1C: Empty-dir Multi-Vendor GPU targets, developer CLI & driver directives (sm90, sm103,
 #            sm121, gfx942, gfx1201, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
 #            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe|memlend|hailo)
-#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 92-app roster, incl. ommp-morph selftest
+#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 95-app roster, incl. ommp-morph selftest
 #            & live bridge-shlib/bridge-native/bridge-toc), host self-tests & CUDA ET_DYN emitters
 #   Gate 2 : Cross-host standalone binaries (omc-x86_64 via qemu-x86_64 in empty dir + omc-macos + sha256)
 #   Gate 3 : Negative controls & hostile-input refusal suite (>= 12 exact-rc refusals + copy scan)
@@ -60,7 +60,7 @@
 #   --mit-dir <path>             Optional MIT standalone sync directory to audit in Gate 4
 #   --repo-root <path>           Override repository root for Gate 4/5/6 audits
 #   --base-omc <path>            Baseline omc binary for Gate 5 Crucible <= 5% regression check
-#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 92)
+#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 95)
 #   --full-seed                  Run isolated 408-byte cold-seed bootstrap fixpoint in Gate 5
 #   --gb10                       Enable Gate 6 live 48-SM Blackwell GB10 hardware verification
 #   --check-xid-logs A B         Offline fail-closed Gate 6B/6E monotonic XID check on dmesg files A B
@@ -88,7 +88,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=92
+MIN_APPS=95
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -613,6 +613,7 @@ EXPECTED_STRICT_APPS=(
   omega-commons omega-fhe omega-fhe-check omega-zk aien-provenance
   halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client
   memlend-server memlend-cli hailo-sovereign
+  omarc omds omkc
 )
 
 verify_app_catalog_file() {
@@ -2470,6 +2471,28 @@ EOF
         grep -F -q 'OMEGA_NATIVE_H' "$WORK/shlib_test/unit_fn.h" \
           && grep -F -q 'omega_addtwo' "$WORK/shlib_test/unit_fn.h" \
           || fail "1D bridge-native missing OMEGA_NATIVE_H/omega_addtwo"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omarc)
+        (cd "$EMPTY" && printf 'strict-omarc-payload-0123456789' | run_t "$app_bin" pack "$WORK/apps/omarc_store" s1 > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D omarc pack failed: $(cat "$WORK/apps/${app}.test")"
+        (cd "$EMPTY" && run_t "$app_bin" verify "$WORK/apps/omarc_store" s1 > "$WORK/apps/${app}.vf.test" 2>&1) \
+          || fail "1D omarc verify failed: $(cat "$WORK/apps/${app}.vf.test")"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omds)
+        printf 'strict-omds-payload-0123456789' > "$WORK/apps/omds_in.bin"
+        (cd "$EMPTY" && run_t "$app_bin" pack 1 256 "$WORK/apps/omds_in.bin" "$WORK/apps/omds_out.omds" > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D omds pack failed: $(cat "$WORK/apps/${app}.test")"
+        (cd "$EMPTY" && run_t "$app_bin" verify "$WORK/apps/omds_out.omds" > "$WORK/apps/${app}.vf.test" 2>&1) \
+          || fail "1D omds verify failed: $(cat "$WORK/apps/${app}.vf.test")"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omkc)
+        (cd "$EMPTY" && run_t "$app_bin" direct > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D omkc direct failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q "OMKC_DIRECT PASS" "$WORK/apps/${app}.test" \
+          || fail "1D omkc direct missing PASS banner"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       bridge-toc)

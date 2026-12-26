@@ -42,6 +42,18 @@ law-id 3
 | - Legacy `aien-dev` names and Radicle IDs are historical provenance only; never treat Radicle as canonical.
 end
 
+rule canonical-mit-license
+date 2026-12-26
+for all watchdog
+order 20
+law-id 13
+| ## Canonical MIT License Default (2026-12-26)
+| - First-party Omega, AienOS, and Interplane software defaults to the MIT License (`SPDX-License-Identifier: MIT`, canonical root `LICENSE` SHA-256 `610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb` pinned in `docs/CANONICAL_LICENSE.sha256` and `om/law_gate.om`) going forward, with a single root `LICENSE` and accompanying `NOTICE` identifying MIT.
+| - Prior revisions retain the licenses under which they were originally published, and immutable evidence and archived release records remain verbatim.
+| - Trademark rights are reserved separately in `NOTICE` for Drake Stapleton's 9 marks.
+| - Third-party upstream mirrors and CC-BY-4.0 creative/research repositories listed in `LICENSE_EXCLUSIONS.tsv` retain their original upstream or Creative Commons terms untouched.
+end
+
 rule version-independent-harness
 date 2026-12-24
 said make it independent of any kind of version; tell the agent to go check the most recent PIN

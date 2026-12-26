@@ -1,6 +1,7 @@
 raw apps/rustc-codegen-omega/om/om_buf.om
 raw apps/rustc-codegen-omega/om/om_a64_enc.om
 raw apps/rustc-codegen-omega/om/om_lower_abi.om
+raw apps/rustc-codegen-omega/om/om_neon.om
 raw apps/rustc-codegen-omega/om/om_lower_ops.om
 raw apps/rustc-codegen-omega/om/om_obj.om
 raw apps/rustc-codegen-omega/om/om_main.om

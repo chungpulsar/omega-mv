@@ -1,7 +1,8 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note apps/omc-cc/cc_obj.om: Pure-OM-2 OMOBJ001 parser, AArch64 AAPCS64 wrapper/veneer
-note builder, and relocatable ELF64 ET_REL + Mach-O 64-bit MH_OBJECT .o emitters.
+note builder (with >6 param spill, data/rodata/bss, weak, indirect calls), and
+note relocatable ELF64 ET_REL + Mach-O 64-bit MH_OBJECT .o emitters.
 
 note Object state: [0]=code_start, [1]=code_end, [2]=nf, [3]=nc, [4]=ne, [5]=ni,
 note [6]=cb_off (code payload start in co_txt), [7]=nrel, [8]=txt_len
@@ -14,16 +15,15 @@ global co_call ulong *
 
 note Per export (stride 4): 0=fn_idx, 1=wrap_off, 2=wrap_sz, 3=bl_patch_off
 global co_exp ulong *
-note Per import (stride 4): 0=fn_idx, 1=ven_off, 2=sym_idx, 3=used
+note Per import (stride 4): 0=fn_idx, 1=ven_off, 2=sym_idx, 3=used (0=no,1=ext,2=synth)
 global co_imp ulong *
-note Per relocation (stride 2): 0=text_off, 1=imp_idx
+note Per text relocation (stride 4): 0=text_off, 1=rkind, 2=tkind(0=imp,1=str,2=glob,3=exp), 3=tidx
 global co_rel ulong *
 
 note Generated AArch64 .text buffer
 global co_txt uchar *
 
 note Per-param scratch for current wrapper/veneer (max 6 params):
-note co_pslot[j], co_pkind[j], co_pty[j], co_pgi[j], co_pfi[j], co_pwid[j]
 global co_pslot ulong 8
 global co_pkind ulong 8
 global co_pty ulong 8
@@ -31,23 +31,58 @@ global co_pgi ulong 8
 global co_pfi ulong 8
 global co_pwid ulong 8
 
-note ELF section layout tables (0..5)
-global co_sec_noff ulong 8
-global co_sec_off ulong 8
-global co_sec_sz ulong 8
+note Section & symbol index tables
+global co_sec_noff ulong 16
+global co_sec_off ulong 16
+global co_sec_sz ulong 16
 global co_sym_noff ulong *
+global co_str_sym ulong 1024
+global co_str_noff ulong 1024
+global co_dg_sym ulong 256
+global co_dg_noff ulong 256
+global co_exp_sym ulong 1024
+global co_exp_cf ulong 1024
+
+note Mach-O layout scratch: [0]=nsects,[1]=ms_text,[2]=ms_const,[3]=ms_data,[4]=ms_bss,
+note [5]=vm_text,[6]=vm_const,[7]=vm_data,[8]=vm_bss,[9]=vmsize,[10]=off_text,[11]=off_const,
+note [12]=off_data,[13]=filesize,[14]=trel_off,[15]=drel_off,[16]=sym_off,[17]=str_off,[18]=nsyms
+global co_mo ulong 24
 
 text co_t_magic "OMOBJ001"
 text co_e_badobj "invalid OMOBJ001 object from omc backend"
 text co_e_slots "function exceeds 6 AAPCS64 parameter slots in object emission"
 text co_e_reach "branch otgt exceeds AArch64 128 MiB reach"
 text co_s_text ".text"
+text co_s_ro ".rodata"
+text co_s_data ".data"
+text co_s_bss ".bss"
 text co_s_rela ".rela.text"
+text co_s_relad ".rela.data"
 text co_s_sym ".symtab"
 text co_s_str ".strtab"
 text co_s_stack ".note.GNU-stack"
 text co_m_sect "__text"
+text co_m_const "__const"
+text co_m_data "__data"
+text co_m_bss "__bss"
 text co_m_seg "__TEXT"
+text co_m_dseg "__DATA"
+text co_p_ro "_cc_ro_"
+text co_p_ga "_cc_ga_"
+text co_p_fn "_cc_fn_"
+text co_p_ic "_cc_icall"
+text co_p_ld8 "_cc_ld8"
+text co_p_ld16 "_cc_ld16"
+text co_p_ld32 "_cc_ld32"
+text co_p_ld64 "_cc_ld64"
+text co_p_st8 "_cc_st8"
+text co_p_st16 "_cc_st16"
+text co_p_st32 "_cc_st32"
+text co_p_st64 "_cc_st64"
+text co_p_anop "_cc_asm_nop"
+text co_p_ep2u "_cc_ep2u"
+text co_p_lstr "l_.str."
+text co_p_sfn "_cc_sfn_"
 
 fn co_r64 off ulong to ulong
   if gt add off 8 get cc_omobj_len 0
@@ -100,6 +135,30 @@ fn co_talign16 to void
   while ne and get co_st 8 15 0 bound 4
     co_tw32 3573751839
   end
+end
+
+fn co_add_rel off ulong rkind ulong tkind ulong tidx ulong to void
+  nr = get co_st 7
+  need = mul add nr 1 4
+  if gt need len co_rel
+    nc = mul len co_rel 2
+    if lt nc 1024
+      nc = ulong 1024
+    end
+    if lt nc need
+      nc = need
+    end
+    c_er = enlarge co_rel nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+  b = mul nr 4
+  put co_rel b off
+  put co_rel add b 1 rkind
+  put co_rel add b 2 tkind
+  put co_rel add b 3 tidx
+  put co_st 7 add nr 1
 end
 
 fn co_pw op ulong r ulong ix ulong to ulong
@@ -183,6 +242,80 @@ fn co_enc_fmov_f2g ty ulong rd ulong fs ulong to ulong
   ret or or 2657484800 shl fs 5 rd
 end
 
+fn co_fn_eq fidx ulong t view uchar * to bool
+  b = mul fidx 8
+  nl = get co_fn add b 6
+  if ne nl len t
+    ret false
+  end
+  noff = get co_fn add b 5
+  for i ulong nl bound 256
+    if ne get cc_omobj add noff i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn co_fn_starts fidx ulong t view uchar * to bool
+  b = mul fidx 8
+  nl = get co_fn add b 6
+  tn = len t
+  if lt nl tn
+    ret false
+  end
+  noff = get co_fn add b 5
+  for i ulong tn bound 256
+    if ne get cc_omobj add noff i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn co_fn_tail_u64 fidx ulong pfx_len ulong to ulong
+  b = mul fidx 8
+  noff = add get co_fn add b 5 pfx_len
+  nl = sub get co_fn add b 6 pfx_len
+  v = ulong 0
+  for i ulong nl bound 32
+    ch = ulong get cc_omobj add noff i
+    if and ge ch 48 le ch 57
+      v = add mul v 10 sub ch 48
+    end
+  end
+  ret v
+end
+
+fn co_fn_eq_tok fidx ulong c_tok ulong to bool
+  b = mul fidx 8
+  nl = get co_fn add b 6
+  if ne nl get cf_tl c_tok
+    ret false
+  end
+  noff = get co_fn add b 5
+  tp = get cf_tp c_tok
+  for i ulong nl bound 256
+    if ne get cc_omobj add noff i get cc_pp add tp i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn co_match_cf_fn fidx ulong to ulong
+  if co_fn_starts fidx co_p_sfn
+    ret co_fn_tail_u64 fidx 8
+  end
+  nf = get cf_fn_cnt 0
+  for i ulong nf bound 1024
+    if co_fn_eq_tok fidx get cf_fn_tok i
+      ret i
+    end
+  end
+  ret 1024
+end
+
 fn co_parse_omobj to void
   n = get cc_omobj_len 0
   if lt n 176
@@ -206,24 +339,12 @@ fn co_parse_omobj to void
   put co_st 1 endp
   put co_st 2 nf
   put co_st 3 nc
-  c_er = enlarge co_fn add mul nf 8 8
-  if lt c_er 0
-    trap 11
-  end
-  c_er = enlarge co_call add mul nc 4 4
-  if lt c_er 0
-    trap 11
-  end
-  c_er = enlarge co_exp add mul nf 4 4
-  if lt c_er 0
-    trap 11
-  end
-  c_er = enlarge co_imp add mul nf 4 4
-  if lt c_er 0
-    trap 11
-  end
-  c_er = enlarge co_rel add mul nc 2 8
-  if lt c_er 0
+  c_e1 = enlarge co_fn add mul nf 8 8
+  c_e2 = enlarge co_call add mul nc 4 4
+  c_e3 = enlarge co_exp add mul nf 4 4
+  c_e4 = enlarge co_imp add mul nf 4 4
+  c_e5 = enlarge co_rel add mul nc 8 64
+  if or or lt c_e1 0 lt c_e2 0 or lt c_e3 0 or lt c_e4 0 lt c_e5 0
     trap 11
   end
   p = endp
@@ -262,6 +383,9 @@ fn co_parse_omobj to void
     put co_fn add b 7 poff
     if eq fl 1
       put co_exp mul c_ne 4 i
+      if lt c_ne 1024
+        put co_exp_cf c_ne co_match_cf_fn i
+      end
       c_ne = add c_ne 1
     end
     if eq fl 2
@@ -289,7 +413,6 @@ fn co_parse_omobj to void
   put co_st 5 ni
 end
 
-note Compute AAPCS64 -> omc slot mapping for function fidx; returns total slot count
 fn co_map_params fidx ulong to ulong
   b = mul fidx 8
   np = get co_fn add b 3
@@ -343,22 +466,148 @@ fn co_find_imp fidx ulong to ulong
   ret ni
 end
 
-fn co_emit_wrapper ei ulong to void
-  co_talign16
-  fidx = get co_exp mul ei 4
-  b = mul fidx 8
-  rt = get co_fn add b 2
-  np = get co_fn add b 3
-  nsl = co_map_params fidx
-  wstart = get co_st 8
-  put co_exp add mul ei 4 1 wstart
-  note SUB SP, SP, #192; save x19..x30 and d8..d15
-  co_tw32 3506635775
-  co_emit_saves false
-  note ADR X16, tx (offset 0); STR X16, [SP, #16]
-  co_tw32 co_enc_adr get co_st 8 0 16
-  co_tw32 4177529840
-  note Integer params in reverse order so gi <= sl never clobbers source
+fn co_find_exp_for_cf cfi ulong to ulong
+  c_ne = get co_st 4
+  for ei ulong c_ne bound 1024
+    if eq get co_exp_cf ei cfi
+      ret ei
+    end
+  end
+  ret c_ne
+end
+
+fn co_find_imp_for_cf cfi ulong to ulong
+  ni = get co_st 5
+  c_tk = get cf_fn_tok cfi
+  for ii ulong ni bound 65536
+    fidx = get co_imp mul ii 4
+    if co_fn_eq_tok fidx c_tk
+      ret ii
+    end
+  end
+  ret ni
+end
+
+fn co_cf_ty_to_om ty ulong to ulong
+  if eq ty TY_BOOL
+    ret 1
+  end
+  if eq ty TY_U8
+    ret 2
+  end
+  if eq ty TY_U16
+    ret 3
+  end
+  if eq ty TY_U32
+    ret 4
+  end
+  if eq ty TY_U64
+    ret 5
+  end
+  if eq ty TY_I8
+    ret 6
+  end
+  if eq ty TY_I16
+    ret 7
+  end
+  if eq ty TY_I32
+    ret 8
+  end
+  if eq ty TY_I64
+    ret 9
+  end
+  if eq ty TY_F32
+    ret 10
+  end
+  if eq ty TY_F64
+    ret 11
+  end
+  ret 5
+end
+
+fn co_emit_spill_load c_is_macho bool c_sz ulong c_loff ulong to void
+  if not c_is_macho
+    co_tw32 or 4181722089 shl div c_loff 8 10
+    ret
+  end
+  if eq c_sz 1
+    co_tw32 or 960496617 shl c_loff 10
+    ret
+  end
+  if eq c_sz 2
+    co_tw32 or 2034238441 shl div c_loff 2 10
+    ret
+  end
+  if eq c_sz 4
+    co_tw32 or 3107980265 shl div c_loff 4 10
+    ret
+  end
+  co_tw32 or 4181722089 shl div c_loff 8 10
+end
+
+fn co_emit_spill_stores cfi ulong to void
+  rnp = get cf_fn_real_np cfi
+  c_is_macho = eq get cc_cfg 0 CC_TGT_MACHO
+  gi = ulong 0
+  fi = ulong 0
+  stk_off = ulong 0
+  for j ulong rnp bound 16
+    cty = get cf_fn_pty add mul cfi 16 j
+    omty = co_cf_ty_to_om cty
+    is_flt = or eq cty TY_F32 eq cty TY_F64
+    c_sz = cf_ty_size cty
+    c_al = cf_ty_align cty
+    if eq c_sz 0
+      c_sz = ulong 8
+    end
+    if ge j 5
+      soff = add 192 mul sub j 5 8
+      if is_flt
+        if lt fi 8
+          co_tw32 co_enc_fmov_f2g omty 9 fi
+        else
+          if c_is_macho
+            stk_off = cf_align_up stk_off c_al
+          end
+          co_emit_spill_load c_is_macho c_sz add 320 stk_off
+          if c_is_macho
+            stk_off = add stk_off c_sz
+          else
+            stk_off = add stk_off 8
+          end
+        end
+      else
+        if lt gi 8
+          co_tw32 co_enc_mov 9 gi
+        else
+          if c_is_macho
+            stk_off = cf_align_up stk_off c_al
+          end
+          co_emit_spill_load c_is_macho c_sz add 320 stk_off
+          if c_is_macho
+            stk_off = add stk_off c_sz
+          else
+            stk_off = add stk_off 8
+          end
+        end
+        if not cf_ty_is_ptr cty
+          ew = co_enc_ext omty 9
+          if ne ew 0
+            co_tw32 ew
+          end
+        end
+      end
+      co_tw32 or 4177527785 shl div soff 8 10
+    end
+    if is_flt
+      fi = add fi 1
+    else
+      gi = add gi 1
+    end
+  end
+end
+
+fn co_emit_wrap_args np ulong to void
   j = np
   while gt j 0 bound 8
     j = sub j 1
@@ -386,45 +635,220 @@ fn co_emit_wrapper ei ulong to void
       end
     end
   end
-  note Float params: FMOV W/X_slot, S/D_fi
   for k ulong np bound 6
     fi = get co_pfi k
     if ne fi 255
       co_tw32 co_enc_fmov_f2g get co_pty k get co_pslot k fi
     end
   end
+end
+
+fn co_emit_wrapper ei ulong to void
+  co_talign16
+  fidx = get co_exp mul ei 4
+  b = mul fidx 8
+  rt = get co_fn add b 2
+  np = get co_fn add b 3
+  nsl = co_map_params fidx
+  cfi = ulong 1024
+  if lt ei 1024
+    cfi = get co_exp_cf ei
+  end
+  is_sp = false
+  if lt cfi 1024
+    if ne get cf_fn_spill cfi 0
+      is_sp = true
+    end
+  end
+  wstart = get co_st 8
+  put co_exp add mul ei 4 1 wstart
+  if is_sp
+    note SUB SP, SP, #320; save regs; pack args 5..real_np-1 into [SP,#192..]
+    co_tw32 3506766847
+    co_emit_saves false
+    co_tw32 co_enc_adr get co_st 8 0 16
+    co_tw32 4177529840
+    co_emit_spill_stores cfi
+    co_emit_wrap_args 5
+    note ADD X5, SP, #192
+    co_tw32 2432893925
+    note ADD X7, SP, #0
+    co_tw32 2432697319
+    put co_exp add mul ei 4 3 get co_st 8
+    co_tw32 2483027968
+    if or eq rt 10 eq rt 11
+      co_tw32 co_enc_fmov_g2f rt 0 0
+    end
+    co_emit_saves true
+    note ADD SP, SP, #320; RET
+    co_tw32 2433025023
+    co_tw32 3596551104
+    put co_exp add mul ei 4 2 sub get co_st 8 wstart
+    ret
+  end
+  note SUB SP, SP, #192; save x19..x30 and d8..d15
+  co_tw32 3506635775
+  co_emit_saves false
+  co_tw32 co_enc_adr get co_st 8 0 16
+  co_tw32 4177529840
+  co_emit_wrap_args np
   note ADD X7, SP, #0
   co_tw32 2432697319
-  note BL body (patched once cb is known)
   put co_exp add mul ei 4 3 get co_st 8
   co_tw32 2483027968
-  note Float return: FMOV S0/D0, W0/X0
   if or eq rt 10 eq rt 11
     co_tw32 co_enc_fmov_g2f rt 0 0
   end
-  note B shared_ret (offset 8)
   co_tw32 co_enc_b get co_st 8 8 335544320
   put co_exp add mul ei 4 2 sub get co_st 8 wstart
+end
+
+fn co_try_synth_veneer ii ulong fidx ulong to bool
+  if co_fn_starts fidx co_p_ro
+    k = co_fn_tail_u64 fidx 7
+    co_add_rel get co_st 8 1 1 k
+    co_tw32 2415919104
+    co_add_rel get co_st 8 2 1 k
+    co_tw32 2432696320
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_starts fidx co_p_ga
+    g = co_fn_tail_u64 fidx 7
+    if ne get cdg_stat g 0
+      co_add_rel get co_st 8 1 2 g
+      co_tw32 2415919104
+      co_add_rel get co_st 8 2 2 g
+      co_tw32 2432696320
+    else
+      co_add_rel get co_st 8 3 2 g
+      co_tw32 2415919104
+      co_add_rel get co_st 8 4 2 g
+      co_tw32 4181721088
+    end
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_starts fidx co_p_fn
+    cfi = co_fn_tail_u64 fidx 7
+    ei = co_find_exp_for_cf cfi
+    if lt ei get co_st 4
+      if ne get cf_fn_stat cfi 0
+        co_add_rel get co_st 8 1 3 ei
+        co_tw32 2415919104
+        co_add_rel get co_st 8 2 3 ei
+        co_tw32 2432696320
+      else
+        co_add_rel get co_st 8 3 3 ei
+        co_tw32 2415919104
+        co_add_rel get co_st 8 4 3 ei
+        co_tw32 4181721088
+      end
+    else
+      im = co_find_imp_for_cf cfi
+      if lt im get co_st 5
+        put co_imp add mul im 4 3 1
+        co_add_rel get co_st 8 3 0 im
+        co_tw32 2415919104
+        co_add_rel get co_st 8 4 0 im
+        co_tw32 4181721088
+      else
+        cc_die co_e_badobj
+      end
+    end
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_starts fidx co_p_ic
+    na = co_fn_tail_u64 fidx 9
+    co_tw32 2847898599
+    co_tw32 co_enc_mov 16 0
+    for k ulong na bound 6
+      co_tw32 co_enc_mov k add k 1
+    end
+    co_tw32 3594453504
+    co_tw32 2831252455
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_ld8
+    co_tw32 960495616
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_ld16
+    co_tw32 2034237440
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_ld32
+    co_tw32 3107979264
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_ld64
+    co_tw32 4181721088
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_st8
+    co_tw32 956301313
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_st16
+    co_tw32 2030043137
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_st32
+    co_tw32 3103784961
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if co_fn_eq fidx co_p_st64
+    co_tw32 4177526785
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  if or co_fn_eq fidx co_p_anop co_fn_eq fidx co_p_ep2u
+    co_tw32 3596551104
+    put co_imp add mul ii 4 3 2
+    ret true
+  end
+  ret false
 end
 
 fn co_emit_veneer ii ulong to void
   co_talign16
   fidx = get co_imp mul ii 4
+  put co_imp add mul ii 4 1 get co_st 8
+  if co_try_synth_veneer ii fidx
+    ret
+  end
   b = mul fidx 8
   rt = get co_fn add b 2
   np = get co_fn add b 3
   nsl = co_map_params fidx
-  put co_imp add mul ii 4 1 get co_st 8
-  note STP X7, X30, [SP, #-16]!
   co_tw32 2847898599
-  note Float args first: FMOV S/D_fi, W/X_slot
   for k ulong np bound 6
     fi = get co_pfi k
     if ne fi 255
       co_tw32 co_enc_fmov_g2f get co_pty k fi get co_pslot k
     end
   end
-  note Integer args in forward order: gi <= sl never clobbers unread slots
   for j ulong np bound 6
     gi = get co_pgi j
     if ne gi 255
@@ -444,13 +868,8 @@ fn co_emit_veneer ii ulong to void
       end
     end
   end
-  note Record external call relocation site and emit BL 0
-  nr = get co_st 7
-  put co_rel mul nr 2 get co_st 8
-  put co_rel add mul nr 2 1 ii
-  put co_st 7 add nr 1
+  co_add_rel get co_st 8 0 0 ii
   co_tw32 2483027968
-  note Marshal return is_back into omc convention
   if or eq rt 10 eq rt 11
     co_tw32 co_enc_fmov_f2g rt 0 0
   else
@@ -461,7 +880,6 @@ fn co_emit_veneer ii ulong to void
       end
     end
   end
-  note LDP X7, X30, [SP], #16; RET
   co_tw32 2831252455
   co_tw32 3596551104
 end
@@ -469,21 +887,15 @@ end
 fn co_build_text to void
   put co_st 7 0
   put co_st 8 0
-  note Shared trap/return stub c_at offset 0:
-  note   +0: BRK #1 (fail-closed trap abort)
-  note   +4: NOP
-  note   +8: LDP x19..x30, d8..d15; ADD SP, SP, #192; RET
   co_tw32 3558866976
   co_tw32 3573751839
   co_emit_saves true
   co_tw32 2432893951
   co_tw32 3596551104
-  note Export wrappers
   c_ne = get co_st 4
   for ei ulong c_ne bound 65536
     co_emit_wrapper ei
   end
-  note Copy OMOBJ001 machine code payload c_at 16-byte aligned cb
   co_talign16
   cb = get co_st 8
   put co_st 6 cb
@@ -495,7 +907,6 @@ fn co_build_text to void
     put co_txt add cb i get cc_omobj add start i
   end
   put co_st 8 add cb clen
-  note Patch each export wrapper BL to its OMOBJ001 body address
   for ei ulong c_ne bound 65536
     fidx = get co_exp mul ei 4
     bloff = get co_exp add mul ei 4 3
@@ -503,7 +914,6 @@ fn co_build_text to void
     otgt = add cb sub faddr start
     co_tpatch32 bloff co_enc_b bloff otgt 2483027968
   end
-  note Mark used imports and emit veneers
   nc = get co_st 3
   ni = get co_st 5
   for c ulong nc bound 262144
@@ -520,7 +930,18 @@ fn co_build_text to void
       co_emit_veneer ii
     end
   end
-  note Patch every OMOBJ001 BL targeting an extern fn to branch to its veneer
+  ndr = get cdr_cnt 0
+  for dr ulong ndr bound 256
+    if eq get cdr_tkind dr 0
+      dcf = get cdr_tidx dr
+      if ge co_find_exp_for_cf dcf c_ne
+        dim = co_find_imp_for_cf dcf
+        if lt dim ni
+          put co_imp add mul dim 4 3 1
+        end
+      end
+    end
+  end
   for c ulong nc bound 262144
     dst = get co_call add mul c 4 2
     if eq get co_fn mul dst 8 2
@@ -551,133 +972,346 @@ fn co_obj_append_fnname fidx ulong pfx_us bool to ulong
   ret off
 end
 
-fn co_elf_sec idx ulong ty ulong fl ulong align ulong ent ulong slink ulong info ulong to void
+fn co_obj_append_tok c_tok ulong pfx_us bool to ulong
+  off = get cc_obj_len 0
+  if pfx_us
+    cc_obj_ch 95
+  end
+  tp = get cf_tp c_tok
+  tl = get cf_tl c_tok
+  cc_ens_obj add get cc_obj_len 0 add tl 1
+  p = get cc_obj_len 0
+  for i ulong tl bound 256
+    put cc_obj add p i get cc_pp add tp i
+  end
+  put cc_obj add p tl 0
+  put cc_obj_len 0 add p add tl 1
+  ret off
+end
+
+fn co_obj_append_lstr k ulong to ulong
+  off = get cc_obj_len 0
+  cc_obj_str co_p_lstr
+  d = new uchar 24 0
+  if eq k 0
+    cc_obj_ch 48
+  else
+    n = ulong 0
+    v = k
+    while gt v 0 bound 24
+      put d n uchar add 48 rem v 10
+      v = div v 10
+      n = add n 1
+    end
+    for i ulong n bound 24
+      cc_obj_ch get d sub sub n 1 i
+    end
+  end
+  cc_obj_ch 0
+  ret off
+end
+
+fn co_exp_is_weak ei ulong to bool
+  if lt ei 1024
+    cfi = get co_exp_cf ei
+    if lt cfi 1024
+      ret ne get cf_fn_weak cfi 0
+    end
+  end
+  ret false
+end
+
+fn co_exp_is_local ei ulong to bool
+  if lt ei 1024
+    cfi = get co_exp_cf ei
+    if lt cfi 1024
+      ret ne get cf_fn_stat cfi 0
+    end
+  end
+  ret false
+end
+
+fn co_rel_sym tkind ulong tidx ulong to ulong
+  if eq tkind 0
+    ret get co_imp add mul tidx 4 2
+  end
+  if eq tkind 1
+    ret get co_str_sym tidx
+  end
+  if eq tkind 2
+    ret get co_dg_sym tidx
+  end
+  ret get co_exp_sym tidx
+end
+
+fn co_drel_sym c_tk ulong c_ti ulong to ulong
+  if eq c_tk 0
+    ei = co_find_exp_for_cf c_ti
+    if lt ei get co_st 4
+      ret get co_exp_sym ei
+    end
+    ii = co_find_imp_for_cf c_ti
+    if lt ii get co_st 5
+      ret get co_imp add mul ii 4 2
+    end
+    ret 0
+  end
+  if eq c_tk 1
+    ret get co_dg_sym c_ti
+  end
+  ret get co_str_sym c_ti
+end
+
+fn co_elf_sec idx ulong ty ulong fl ulong align ulong ent ulong li ulong to void
   cc_obj_u32 get co_sec_noff idx
   cc_obj_u32 ty
   cc_obj_u64 fl
   cc_obj_u64 0
   cc_obj_u64 get co_sec_off idx
   cc_obj_u64 get co_sec_sz idx
-  cc_obj_u32 slink
-  cc_obj_u32 info
+  cc_obj_u32 shr li 32
+  cc_obj_u32 and li 4294967295
   cc_obj_u64 align
   cc_obj_u64 ent
+end
+
+fn co_copy_sec which ulong n ulong to void
+  cc_ens_obj add get cc_obj_len 0 n
+  p = get cc_obj_len 0
+  if eq which 0
+    for i ulong n bound 67108864
+      put cc_obj add p i get co_txt i
+    end
+  else
+    if eq which 1
+      for i ulong n bound 67108864
+        put cc_obj add p i get cd_ro i
+      end
+    else
+      for i ulong n bound 67108864
+        put cc_obj add p i get cd_da i
+      end
+    end
+  end
+  put cc_obj_len 0 add p n
+end
+
+fn co_elf_strtab to ulong
+  cc_obj_align 8
+  sb = get cc_obj_len 0
+  put co_sec_off 8 sb
+  cc_obj_ch 0
+  put co_sec_noff 1 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_text
+  cc_obj_ch 0
+  put co_sec_noff 2 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_ro
+  cc_obj_ch 0
+  put co_sec_noff 3 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_data
+  cc_obj_ch 0
+  put co_sec_noff 4 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_bss
+  cc_obj_ch 0
+  put co_sec_noff 5 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_rela
+  cc_obj_ch 0
+  put co_sec_noff 6 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_relad
+  cc_obj_ch 0
+  put co_sec_noff 7 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_sym
+  cc_obj_ch 0
+  put co_sec_noff 8 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_str
+  cc_obj_ch 0
+  put co_sec_noff 9 sub get cc_obj_len 0 sb
+  cc_obj_str co_s_stack
+  cc_obj_ch 0
+  nstr = get cd_str_cnt 0
+  for k ulong nstr bound 1024
+    so = co_obj_append_lstr k
+    put co_str_noff k sub so sb
+  end
+  ndg = get cdg_cnt 0
+  for g ulong ndg bound 256
+    so = co_obj_append_tok get cdg_tok g false
+    put co_dg_noff g sub so sb
+  end
+  c_ne = get co_st 4
+  for ei ulong c_ne bound 65536
+    so = co_obj_append_fnname get co_exp mul ei 4 false
+    put co_sym_noff ei sub so sb
+  end
+  ni = get co_st 5
+  for ii ulong ni bound 65536
+    if eq get co_imp add mul ii 4 3 1
+      so = co_obj_append_fnname get co_imp mul ii 4 false
+      put co_sym_noff add c_ne ii sub so sb
+    end
+  end
+  put co_sec_sz 8 sub get cc_obj_len 0 sb
+  ret sb
+end
+
+fn co_elf_put_sym noff ulong info ulong shndx ulong val ulong sz ulong to void
+  cc_obj_u32 noff
+  cc_obj_ch uchar info
+  cc_obj_ch 0
+  cc_obj_u16 shndx
+  cc_obj_u64 val
+  cc_obj_u64 sz
+end
+
+fn co_elf_symtab to ulong
+  cc_obj_align 8
+  put co_sec_off 7 get cc_obj_len 0
+  cc_obj_zero 24
+  co_elf_put_sym 0 3 1 0 0
+  co_elf_put_sym 0 3 2 0 0
+  co_elf_put_sym 0 3 3 0 0
+  co_elf_put_sym 0 3 4 0 0
+  sc = ulong 5
+  nstr = get cd_str_cnt 0
+  for k ulong nstr bound 1024
+    put co_str_sym k sc
+    co_elf_put_sym get co_str_noff k 1 2 get cd_str_off k get cd_str_len k
+    sc = add sc 1
+  end
+  ndg = get cdg_cnt 0
+  for g ulong ndg bound 256
+    if and ne get cdg_stat g 0 ne get cdg_sec g 3
+      put co_dg_sym g sc
+      co_elf_put_sym get co_dg_noff g 1 add get cdg_sec g 2 get cdg_off g get cdg_sz g
+      sc = add sc 1
+    end
+  end
+  c_ne = get co_st 4
+  for ei ulong c_ne bound 65536
+    if co_exp_is_local ei
+      put co_exp_sym ei sc
+      co_elf_put_sym get co_sym_noff ei 2 1 get co_exp add mul ei 4 1 get co_exp add mul ei 4 2
+      sc = add sc 1
+    end
+  end
+  first_glob = sc
+  for ei ulong c_ne bound 65536
+    if not co_exp_is_local ei
+      put co_exp_sym ei sc
+      inf = ulong 18
+      if co_exp_is_weak ei
+        inf = ulong 34
+      end
+      co_elf_put_sym get co_sym_noff ei inf 1 get co_exp add mul ei 4 1 get co_exp add mul ei 4 2
+      sc = add sc 1
+    end
+  end
+  for g ulong ndg bound 256
+    if and eq get cdg_stat g 0 ne get cdg_sec g 3
+      put co_dg_sym g sc
+      inf = ulong 17
+      if ne get cdg_weak g 0
+        inf = ulong 33
+      end
+      co_elf_put_sym get co_dg_noff g inf add get cdg_sec g 2 get cdg_off g get cdg_sz g
+      sc = add sc 1
+    end
+  end
+  ni = get co_st 5
+  for ii ulong ni bound 65536
+    if eq get co_imp add mul ii 4 3 1
+      put co_imp add mul ii 4 2 sc
+      co_elf_put_sym get co_sym_noff add c_ne ii 16 0 0 0
+      sc = add sc 1
+    end
+  end
+  for g ulong ndg bound 256
+    if and eq get cdg_sec g 3 ne get cdg_used g 0
+      put co_dg_sym g sc
+      co_elf_put_sym get co_dg_noff g 16 0 0 0
+      sc = add sc 1
+    end
+  end
+  put co_sec_sz 7 sub get cc_obj_len 0 get co_sec_off 7
+  ret first_glob
+end
+
+fn co_elf_rtype c_rk ulong to ulong
+  if eq c_rk 0
+    ret 283
+  end
+  if eq c_rk 1
+    ret 275
+  end
+  if eq c_rk 2
+    ret 277
+  end
+  if eq c_rk 3
+    ret 311
+  end
+  ret 312
 end
 
 fn co_emit_elf to void
   put cc_obj_len 0 0
   c_ne = get co_st 4
   ni = get co_st 5
-  nrel = get co_st 7
-  tlen = get co_st 8
-  c_er = enlarge co_sym_noff add add c_ne ni 4
+  c_er = enlarge co_sym_noff add add c_ne ni 8
   if lt c_er 0
     trap 11
   end
-  note Reserve 64-byte ELF64 header
   cc_obj_zero 64
-  note [1] .text (16-byte aligned)
   cc_obj_align 16
   put co_sec_off 1 get cc_obj_len 0
-  cc_ens_obj add get cc_obj_len 0 tlen
-  p = get cc_obj_len 0
-  for i ulong tlen bound 67108864
-    put cc_obj add p i get co_txt i
-  end
-  put cc_obj_len 0 add p tlen
-  put co_sec_sz 1 tlen
-  note [4] .strtab (holds section names and symbol names, reused as shstrtab per xidobj.om)
-  cc_obj_align 8
-  str_base = get cc_obj_len 0
-  put co_sec_off 4 str_base
-  cc_obj_ch 0
-  put co_sec_noff 1 sub get cc_obj_len 0 str_base
-  cc_obj_str co_s_text
-  cc_obj_ch 0
-  put co_sec_noff 2 sub get cc_obj_len 0 str_base
-  cc_obj_str co_s_rela
-  cc_obj_ch 0
-  put co_sec_noff 3 sub get cc_obj_len 0 str_base
-  cc_obj_str co_s_sym
-  cc_obj_ch 0
-  put co_sec_noff 4 sub get cc_obj_len 0 str_base
-  cc_obj_str co_s_str
-  cc_obj_ch 0
-  put co_sec_noff 5 sub get cc_obj_len 0 str_base
-  cc_obj_str co_s_stack
-  cc_obj_ch 0
-  for ei ulong c_ne bound 65536
-    so = co_obj_append_fnname get co_exp mul ei 4 false
-    put co_sym_noff ei sub so str_base
-  end
-  sym_cur = add 2 c_ne
-  for ii ulong ni bound 65536
-    if ne get co_imp add mul ii 4 3 0
-      so = co_obj_append_fnname get co_imp mul ii 4 false
-      put co_sym_noff add c_ne ii sub so str_base
-      put co_imp add mul ii 4 2 sym_cur
-      sym_cur = add sym_cur 1
-    end
-  end
-  put co_sec_sz 4 sub get cc_obj_len 0 str_base
-  note [3] .symtab
-  cc_obj_align 8
-  put co_sec_off 3 get cc_obj_len 0
-  note [0] STN_UNDEF
-  cc_obj_zero 24
-  note [1] .text section symbol (STB_LOCAL=0, STT_SECTION=3)
-  cc_obj_u32 0
-  cc_obj_ch 3
-  cc_obj_ch 0
-  cc_obj_u16 1
-  cc_obj_u64 0
-  cc_obj_u64 0
-  note [2..2+ne-1] global exported functions (STB_GLOBAL|STT_FUNC = 18)
-  for ei ulong c_ne bound 65536
-    cc_obj_u32 get co_sym_noff ei
-    cc_obj_ch 18
-    cc_obj_ch 0
-    cc_obj_u16 1
-    cc_obj_u64 get co_exp add mul ei 4 1
-    cc_obj_u64 get co_exp add mul ei 4 2
-  end
-  note [2+ne..] global undefined imported functions (STB_GLOBAL|STT_NOTYPE = 16)
-  for ii ulong ni bound 65536
-    if ne get co_imp add mul ii 4 3 0
-      cc_obj_u32 get co_sym_noff add c_ne ii
-      cc_obj_ch 16
-      cc_obj_ch 0
-      cc_obj_u16 0
-      cc_obj_u64 0
-      cc_obj_u64 0
-    end
-  end
-  put co_sec_sz 3 sub get cc_obj_len 0 get co_sec_off 3
-  note [2] .rela.text (R_AARCH64_CALL26 = 283)
+  co_copy_sec 0 get co_st 8
+  put co_sec_sz 1 get co_st 8
   cc_obj_align 8
   put co_sec_off 2 get cc_obj_len 0
+  co_copy_sec 1 get cd_ro_len 0
+  put co_sec_sz 2 get cd_ro_len 0
+  cc_obj_align 8
+  put co_sec_off 3 get cc_obj_len 0
+  co_copy_sec 2 get cd_da_len 0
+  put co_sec_sz 3 get cd_da_len 0
+  put co_sec_off 4 get cc_obj_len 0
+  put co_sec_sz 4 get cd_bss_sz 0
+  sb = co_elf_strtab
+  fglob = co_elf_symtab
+  cc_obj_align 8
+  put co_sec_off 5 get cc_obj_len 0
+  nrel = get co_st 7
   for r ulong nrel bound 262144
-    roff = get co_rel mul r 2
-    ii = get co_rel add mul r 2 1
-    sidx = get co_imp add mul ii 4 2
-    cc_obj_u64 roff
-    cc_obj_u64 or shl sidx 32 283
+    rb = mul r 4
+    sidx = co_rel_sym get co_rel add rb 2 get co_rel add rb 3
+    cc_obj_u64 get co_rel rb
+    cc_obj_u64 or shl sidx 32 co_elf_rtype get co_rel add rb 1
     cc_obj_u64 0
   end
-  put co_sec_sz 2 sub get cc_obj_len 0 get co_sec_off 2
-  note [5] .note.GNU-stack (non-executable stack)
-  put co_sec_off 5 get cc_obj_len 0
-  put co_sec_sz 5 0
-  note Section header table (6 sections)
+  put co_sec_sz 5 sub get cc_obj_len 0 get co_sec_off 5
+  cc_obj_align 8
+  put co_sec_off 6 get cc_obj_len 0
+  ndr = get cdr_cnt 0
+  for r ulong ndr bound 256
+    sidx = co_drel_sym get cdr_tkind r get cdr_tidx r
+    cc_obj_u64 get cdr_off r
+    cc_obj_u64 or shl sidx 32 257
+    cc_obj_u64 0
+  end
+  put co_sec_sz 6 sub get cc_obj_len 0 get co_sec_off 6
+  put co_sec_off 9 get cc_obj_len 0
+  put co_sec_sz 9 0
   cc_obj_align 8
   shoff = get cc_obj_len 0
   cc_obj_zero 64
-  co_elf_sec 1 1 6 16 0 0 0
-  co_elf_sec 2 4 64 8 24 3 1
-  co_elf_sec 3 2 0 8 24 4 2
-  co_elf_sec 4 3 0 1 0 0 0
-  co_elf_sec 5 1 0 1 0 0 0
-  note Patch ELF64 header c_at offset 0
+  co_elf_sec 1 1 6 16 0 0
+  co_elf_sec 2 1 2 8 0 0
+  co_elf_sec 3 1 3 8 0 0
+  co_elf_sec 4 8 3 8 0 0
+  co_elf_sec 5 4 64 8 24 or shl ulong 7 32 1
+  co_elf_sec 6 4 64 8 24 or shl ulong 7 32 3
+  co_elf_sec 7 2 0 8 24 or shl ulong 8 32 fglob
+  co_elf_sec 8 3 0 1 0 0
+  co_elf_sec 9 1 0 1 0 0
   put cc_obj 0 127
   put cc_obj 1 69
   put cc_obj 2 76
@@ -685,15 +1319,14 @@ fn co_emit_elf to void
   put cc_obj 4 2
   put cc_obj 5 1
   put cc_obj 6 1
-  note e_type = ET_REL (1), e_machine = EM_AARCH64 (183), e_version = 1
   put cc_obj 16 1
   put cc_obj 18 183
   cc_obj_patch32 20 1
   cc_obj_patch64 40 shoff
   put cc_obj 52 64
   put cc_obj 58 64
-  put cc_obj 60 6
-  put cc_obj 62 4
+  put cc_obj 60 10
+  put cc_obj 62 8
 end
 
 fn co_obj_str16 s view uchar * to void
@@ -707,154 +1340,413 @@ fn co_obj_str16 s view uchar * to void
   end
 end
 
+fn co_align8 v ulong to ulong
+  ret and add v 7 18446744073709551608
+end
+
+fn co_align16 v ulong to ulong
+  ret and add v 15 18446744073709551600
+end
+
+fn co_macho_dg_sect g ulong to ulong
+  s = get cdg_sec g
+  if eq s 0
+    ret get co_mo 2
+  end
+  if eq s 1
+    ret get co_mo 3
+  end
+  ret get co_mo 4
+end
+
+fn co_macho_dg_vm g ulong to ulong
+  s = get cdg_sec g
+  if eq s 0
+    ret add get co_mo 6 get cdg_off g
+  end
+  if eq s 1
+    ret add get co_mo 7 get cdg_off g
+  end
+  ret add get co_mo 8 get cdg_off g
+end
+
+fn co_macho_assign_syms to ulong
+  sc = ulong 0
+  nstr = get cd_str_cnt 0
+  for k ulong nstr bound 1024
+    put co_str_sym k sc
+    sc = add sc 1
+  end
+  ndg = get cdg_cnt 0
+  for g ulong ndg bound 256
+    if and ne get cdg_stat g 0 ne get cdg_sec g 3
+      put co_dg_sym g sc
+      sc = add sc 1
+    end
+  end
+  c_ne = get co_st 4
+  for ei ulong c_ne bound 65536
+    if co_exp_is_local ei
+      put co_exp_sym ei sc
+      sc = add sc 1
+    end
+  end
+  for ei ulong c_ne bound 65536
+    if not co_exp_is_local ei
+      put co_exp_sym ei sc
+      sc = add sc 1
+    end
+  end
+  for g ulong ndg bound 256
+    if and eq get cdg_stat g 0 ne get cdg_sec g 3
+      put co_dg_sym g sc
+      sc = add sc 1
+    end
+  end
+  ni = get co_st 5
+  for ii ulong ni bound 65536
+    if eq get co_imp add mul ii 4 3 1
+      put co_imp add mul ii 4 2 sc
+      sc = add sc 1
+    end
+  end
+  for g ulong ndg bound 256
+    if and eq get cdg_sec g 3 ne get cdg_used g 0
+      put co_dg_sym g sc
+      sc = add sc 1
+    end
+  end
+  ret sc
+end
+
+fn co_macho_layout to void
+  tlen = get co_st 8
+  rlen = get cd_ro_len 0
+  dlen = get cd_da_len 0
+  blen = get cd_bss_sz 0
+  has_t = or gt tlen 0 and eq rlen 0 and eq dlen 0 eq blen 0
+  ns = ulong 0
+  put co_mo 1 0
+  put co_mo 2 0
+  put co_mo 3 0
+  put co_mo 4 0
+  if has_t
+    ns = add ns 1
+    put co_mo 1 ns
+  end
+  if gt rlen 0
+    ns = add ns 1
+    put co_mo 2 ns
+  end
+  if gt dlen 0
+    ns = add ns 1
+    put co_mo 3 ns
+  end
+  if gt blen 0
+    ns = add ns 1
+    put co_mo 4 ns
+  end
+  put co_mo 0 ns
+  dstart = co_align16 add add 32 add 72 mul ns 80 48
+  vm = ulong 0
+  fo = dstart
+  put co_mo 5 vm
+  put co_mo 10 fo
+  if has_t
+    vm = co_align8 add vm tlen
+    fo = co_align8 add fo tlen
+  end
+  put co_mo 6 vm
+  put co_mo 11 fo
+  if gt rlen 0
+    vm = co_align8 add vm rlen
+    fo = co_align8 add fo rlen
+  end
+  put co_mo 7 vm
+  put co_mo 12 fo
+  if gt dlen 0
+    vm = co_align8 add vm dlen
+    fo = co_align8 add fo dlen
+  end
+  put co_mo 8 vm
+  put co_mo 13 sub fo dstart
+  if gt blen 0
+    vm = add vm blen
+  end
+  put co_mo 9 vm
+  trel_off = co_align8 fo
+  put co_mo 14 trel_off
+  drel_off = co_align8 add trel_off mul get co_st 7 8
+  put co_mo 15 drel_off
+  sym_off = co_align8 add drel_off mul get cdr_cnt 0 8
+  put co_mo 16 sym_off
+  nsyms = co_macho_assign_syms
+  put co_mo 18 nsyms
+  put co_mo 17 add sym_off mul nsyms 16
+end
+
+fn co_macho_sec_hdr kind ulong vm ulong sz ulong foff ulong reloff ulong nrel ulong to void
+  if eq kind 0
+    co_obj_str16 co_m_sect
+    co_obj_str16 co_m_seg
+  end
+  if eq kind 1
+    co_obj_str16 co_m_const
+    co_obj_str16 co_m_seg
+  end
+  if eq kind 2
+    co_obj_str16 co_m_data
+    co_obj_str16 co_m_dseg
+  end
+  if eq kind 3
+    co_obj_str16 co_m_bss
+    co_obj_str16 co_m_dseg
+  end
+  cc_obj_u64 vm
+  cc_obj_u64 sz
+  if eq kind 3
+    cc_obj_u32 0
+  else
+    cc_obj_u32 foff
+  end
+  if eq kind 0
+    cc_obj_u32 4
+  else
+    cc_obj_u32 3
+  end
+  if gt nrel 0
+    cc_obj_u32 reloff
+  else
+    cc_obj_u32 0
+  end
+  cc_obj_u32 nrel
+  if eq kind 0
+    cc_obj_u32 2147484672
+  else
+    if eq kind 3
+      cc_obj_u32 1
+    else
+      cc_obj_u32 0
+    end
+  end
+  cc_obj_u32 0
+  cc_obj_u32 0
+  cc_obj_u32 0
+end
+
+fn co_macho_rtype c_rk ulong to ulong
+  if eq c_rk 0
+    ret 754974720
+  end
+  if eq c_rk 1
+    ret 1023410176
+  end
+  if eq c_rk 2
+    ret 1275068416
+  end
+  if eq c_rk 3
+    ret 1560281088
+  end
+  ret 1811939328
+end
+
+fn co_macho_put_nl c_cur ulong noff ulong nty ulong nsect ulong ndesc ulong val ulong to void
+  cc_obj_patch32 c_cur noff
+  put cc_obj add c_cur 4 uchar nty
+  put cc_obj add c_cur 5 uchar nsect
+  put cc_obj add c_cur 6 uchar and ndesc 255
+  put cc_obj add c_cur 7 uchar and shr ndesc 8 255
+  cc_obj_patch64 add c_cur 8 val
+end
+
+fn co_macho_emit_strtab str_off ulong to void
+  cc_obj_zero 4
+  nstr = get cd_str_cnt 0
+  for k ulong nstr bound 1024
+    so = co_obj_append_lstr k
+    put co_str_noff k sub so str_off
+  end
+  ndg = get cdg_cnt 0
+  for g ulong ndg bound 256
+    so = co_obj_append_tok get cdg_tok g true
+    put co_dg_noff g sub so str_off
+  end
+  c_ne = get co_st 4
+  for ei ulong c_ne bound 65536
+    so = co_obj_append_fnname get co_exp mul ei 4 true
+    put co_sym_noff ei sub so str_off
+  end
+  ni = get co_st 5
+  for ii ulong ni bound 65536
+    if eq get co_imp add mul ii 4 3 1
+      so = co_obj_append_fnname get co_imp mul ii 4 true
+      put co_sym_noff add c_ne ii sub so str_off
+    end
+  end
+  cc_obj_align 8
+end
+
+fn co_macho_fill_syms sym_off ulong to void
+  cur = sym_off
+  nstr = get cd_str_cnt 0
+  for k ulong nstr bound 1024
+    co_macho_put_nl cur get co_str_noff k 14 get co_mo 2 0 add get co_mo 6 get cd_str_off k
+    cur = add cur 16
+  end
+  ndg = get cdg_cnt 0
+  for g ulong ndg bound 256
+    if and ne get cdg_stat g 0 ne get cdg_sec g 3
+      co_macho_put_nl cur get co_dg_noff g 14 co_macho_dg_sect g 0 co_macho_dg_vm g
+      cur = add cur 16
+    end
+  end
+  c_ne = get co_st 4
+  for ei ulong c_ne bound 65536
+    if co_exp_is_local ei
+      co_macho_put_nl cur get co_sym_noff ei 14 get co_mo 1 0 get co_exp add mul ei 4 1
+      cur = add cur 16
+    end
+  end
+  for ei ulong c_ne bound 65536
+    if not co_exp_is_local ei
+      nd = ulong 0
+      if co_exp_is_weak ei
+        nd = ulong 128
+      end
+      co_macho_put_nl cur get co_sym_noff ei 15 get co_mo 1 nd get co_exp add mul ei 4 1
+      cur = add cur 16
+    end
+  end
+  for g ulong ndg bound 256
+    if and eq get cdg_stat g 0 ne get cdg_sec g 3
+      nd = ulong 0
+      if ne get cdg_weak g 0
+        nd = ulong 128
+      end
+      co_macho_put_nl cur get co_dg_noff g 15 co_macho_dg_sect g nd co_macho_dg_vm g
+      cur = add cur 16
+    end
+  end
+  ni = get co_st 5
+  for ii ulong ni bound 65536
+    if eq get co_imp add mul ii 4 3 1
+      co_macho_put_nl cur get co_sym_noff add c_ne ii 1 0 0 0
+      cur = add cur 16
+    end
+  end
+  for g ulong ndg bound 256
+    if and eq get cdg_sec g 3 ne get cdg_used g 0
+      co_macho_put_nl cur get co_dg_noff g 1 0 0 0
+      cur = add cur 16
+    end
+  end
+end
+
 fn co_emit_macho to void
   put cc_obj_len 0 0
   c_ne = get co_st 4
   ni = get co_st 5
-  nrel = get co_st 7
-  tlen = get co_st 8
-  c_er = enlarge co_sym_noff add add c_ne ni 4
+  c_er = enlarge co_sym_noff add add c_ne ni 8
   if lt c_er 0
     trap 11
   end
-  note Count active imports
-  nimp_used = ulong 0
-  for ii ulong ni bound 65536
-    if ne get co_imp add mul ii 4 3 0
-      put co_imp add mul ii 4 2 add c_ne nimp_used
-      nimp_used = add nimp_used 1
-    end
-  end
-  nsyms = add c_ne nimp_used
-  note Layout:
-  note   0..32:   mach_header_64 (ncmds=3, sizeofcmds=200)
-  note   32..184: LC_SEGMENT_64 (72B) + 1 section_64 (80B) = 152B
-  note   184..208: LC_BUILD_VERSION (24B)
-  note   208..232: LC_SYMTAB (24B)
-  note   232..240: 8B alignment pad
-  note   240..:   __TEXT,__text (tlen bytes)
-  text_off = ulong 240
-  rel_off = and add add text_off tlen 7 18446744073709551608
-  rel_bytes = mul nrel 8
-  sym_off = and add add rel_off rel_bytes 7 18446744073709551608
-  sym_bytes = mul nsyms 16
-  str_off = add sym_off sym_bytes
-  note mach_header_64 (32B)
+  co_macho_layout
+  ns = get co_mo 0
+  seg_sz = add 72 mul ns 80
+  cmd_sz = add seg_sz 48
   cc_obj_u32 4277009103
   cc_obj_u32 16777228
   cc_obj_u32 0
   cc_obj_u32 1
   cc_obj_u32 3
-  cc_obj_u32 200
+  cc_obj_u32 cmd_sz
   cc_obj_u32 0
   cc_obj_u32 0
-  note LC_SEGMENT_64 (cmd=0x19=25, cmdsize=152)
   cc_obj_u32 25
-  cc_obj_u32 152
+  cc_obj_u32 seg_sz
   cc_obj_zero 16
   cc_obj_u64 0
-  cc_obj_u64 tlen
-  cc_obj_u64 text_off
-  cc_obj_u64 tlen
+  cc_obj_u64 get co_mo 9
+  cc_obj_u64 get co_mo 10
+  cc_obj_u64 get co_mo 13
   cc_obj_u32 7
   cc_obj_u32 7
-  cc_obj_u32 1
+  cc_obj_u32 ns
   cc_obj_u32 0
-  note section_64: __text / __TEXT (80B)
-  co_obj_str16 co_m_sect
-  co_obj_str16 co_m_seg
-  cc_obj_u64 0
-  cc_obj_u64 tlen
-  cc_obj_u32 text_off
-  cc_obj_u32 4
-  if gt nrel 0
-    cc_obj_u32 rel_off
-  else
-    cc_obj_u32 0
+  if ne get co_mo 1 0
+    co_macho_sec_hdr 0 get co_mo 5 get co_st 8 get co_mo 10 get co_mo 14 get co_st 7
   end
-  cc_obj_u32 nrel
-  cc_obj_u32 2147484672
-  cc_obj_u32 0
-  cc_obj_u32 0
-  cc_obj_u32 0
-  note LC_BUILD_VERSION (cmd=0x32=50, cmdsize=24): PLATFORM_MACOS=1, minos=13.0, sdk=14.0
+  if ne get co_mo 2 0
+    co_macho_sec_hdr 1 get co_mo 6 get cd_ro_len 0 get co_mo 11 0 0
+  end
+  if ne get co_mo 3 0
+    co_macho_sec_hdr 2 get co_mo 7 get cd_da_len 0 get co_mo 12 get co_mo 15 get cdr_cnt 0
+  end
+  if ne get co_mo 4 0
+    co_macho_sec_hdr 3 get co_mo 8 get cd_bss_sz 0 0 0 0
+  end
   cc_obj_u32 50
   cc_obj_u32 24
   cc_obj_u32 1
   cc_obj_u32 851968
   cc_obj_u32 917504
   cc_obj_u32 0
-  note LC_SYMTAB (cmd=2, cmdsize=24): strsize patched after building strtab
   cc_obj_u32 2
   cc_obj_u32 24
-  cc_obj_u32 sym_off
-  cc_obj_u32 nsyms
-  cc_obj_u32 str_off
+  cc_obj_u32 get co_mo 16
+  cc_obj_u32 get co_mo 18
+  cc_obj_u32 get co_mo 17
   strsz_patch = get cc_obj_len 0
   cc_obj_u32 0
-  note Pad to text_off (240) and copy __text
-  cc_obj_zero sub text_off get cc_obj_len 0
-  cc_ens_obj add get cc_obj_len 0 tlen
-  p = get cc_obj_len 0
-  for i ulong tlen bound 67108864
-    put cc_obj add p i get co_txt i
+  if ne get co_mo 1 0
+    cc_obj_zero sub get co_mo 10 get cc_obj_len 0
+    co_copy_sec 0 get co_st 8
   end
-  put cc_obj_len 0 add p tlen
-  note Pad to rel_off and emit Mach-O ARM64_RELOC_BRANCH26 entries
-  cc_obj_zero sub rel_off get cc_obj_len 0
+  if ne get co_mo 2 0
+    cc_obj_zero sub get co_mo 11 get cc_obj_len 0
+    co_copy_sec 1 get cd_ro_len 0
+  end
+  if ne get co_mo 3 0
+    cc_obj_zero sub get co_mo 12 get cc_obj_len 0
+    co_copy_sec 2 get cd_da_len 0
+  end
+  cc_obj_zero sub get co_mo 14 get cc_obj_len 0
+  nrel = get co_st 7
   for r ulong nrel bound 262144
-    roff = get co_rel mul r 2
-    ii = get co_rel add mul r 2 1
-    sidx = get co_imp add mul ii 4 2
-    note r_pcrel=1 (1<<24), r_length=2 (2<<25), r_extern=1 (1<<27), r_type=2 (2<<28) => 0x2d000000 = 754974720
-    cc_obj_u32 roff
-    cc_obj_u32 or 754974720 and sidx 16777215
+    rb = mul r 4
+    sidx = co_rel_sym get co_rel add rb 2 get co_rel add rb 3
+    cc_obj_u32 get co_rel rb
+    cc_obj_u32 or co_macho_rtype get co_rel add rb 1 and sidx 16777215
   end
-  note Reserve symtab c_at sym_off (filled after strtab gives exact n_strx offsets)
-  cc_obj_zero sub sym_off get cc_obj_len 0
-  cc_obj_zero sym_bytes
-  note Build strtab c_at str_off (leading 4 NUL bytes, every C symbol prefixed with "_")
-  cc_obj_zero 4
-  for ei ulong c_ne bound 65536
-    so = co_obj_append_fnname get co_exp mul ei 4 true
-    put co_sym_noff ei sub so str_off
+  cc_obj_zero sub get co_mo 15 get cc_obj_len 0
+  ndr = get cdr_cnt 0
+  for r ulong ndr bound 256
+    sidx = co_drel_sym get cdr_tkind r get cdr_tidx r
+    cc_obj_u32 get cdr_off r
+    cc_obj_u32 or 234881024 and sidx 16777215
   end
-  for ii ulong ni bound 65536
-    if ne get co_imp add mul ii 4 3 0
-      so = co_obj_append_fnname get co_imp mul ii 4 true
-      put co_sym_noff add c_ne ii sub so str_off
-    end
-  end
-  cc_obj_align 8
-  str_sz = sub get cc_obj_len 0 str_off
-  cc_obj_patch32 strsz_patch str_sz
-  note Fill nlist_64 entries c_at sym_off
-  cur = sym_off
-  for ei ulong c_ne bound 65536
-    cc_obj_patch32 cur get co_sym_noff ei
-    put cc_obj add cur 4 15
-    put cc_obj add cur 5 1
-    put cc_obj add cur 6 0
-    put cc_obj add cur 7 0
-    cc_obj_patch64 add cur 8 get co_exp add mul ei 4 1
-    cur = add cur 16
-  end
-  for ii ulong ni bound 65536
-    if ne get co_imp add mul ii 4 3 0
-      cc_obj_patch32 cur get co_sym_noff add c_ne ii
-      put cc_obj add cur 4 1
-      put cc_obj add cur 5 0
-      put cc_obj add cur 6 0
-      put cc_obj add cur 7 0
-      cc_obj_patch64 add cur 8 0
-      cur = add cur 16
-    end
-  end
+  cc_obj_zero sub get co_mo 16 get cc_obj_len 0
+  cc_obj_zero mul get co_mo 18 16
+  co_macho_emit_strtab get co_mo 17
+  cc_obj_patch32 strsz_patch sub get cc_obj_len 0 get co_mo 17
+  co_macho_fill_syms get co_mo 16
 end
 
 fn co_convert_omobj otgt ulong to void
   co_parse_omobj
   co_build_text
+  if eq otgt CC_TGT_MACHO
+    co_emit_macho
+  else
+    co_emit_elf
+  end
+end
+
+fn co_emit_data_only otgt ulong to void
+  put co_st 4 0
+  put co_st 5 0
+  put co_st 7 0
+  put co_st 8 0
   if eq otgt CC_TGT_MACHO
     co_emit_macho
   else

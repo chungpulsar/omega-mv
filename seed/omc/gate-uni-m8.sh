@@ -287,6 +287,9 @@ halo-exit-client 0 25
 memlend-server 0 25
 memlend-cli 0 0
 hailo-sovereign 0 25
+omarc 0 0
+omds 0 0
+omkc 0 0
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '

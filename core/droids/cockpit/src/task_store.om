@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note cockpit/src/task_store.om
 note 100% Pure Seeded OM-2 Append-Only OMDS01 Task Store & OMBTJ01 Undo Journal.
 note Shared unchanged across Darwin ARM64 (mac_control.om) and Linux AArch64 (hub_main.om).

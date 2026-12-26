@@ -596,6 +596,13 @@ fn main to int
     end
     ret 0
   end
+  if and eq c_act CC_ACT_OBJ ne get cc_cfg 12 0
+    co_emit_data_only get cc_cfg 0
+    if ne cd_write_buf_out false 420 0
+      cc_die cd_e_wr
+    end
+    ret 0
+  end
   put cc_cfg 7 1
   put cc_cfg 8 1
   ret rz_omc_main

@@ -686,7 +686,10 @@ fn uu_dispatch_om2 u_tgt ulong to int
     ret umx_run true
   end
   put ud_st 1 0
-  ud_push_cli_target
+  u_is_obj = and ge get ud_st 0 7 and eq get ud_in 0 111 and eq get ud_in 1 98 and eq get ud_in 2 106 and eq get ud_in 3 101 and eq get ud_in 4 99 and eq get ud_in 5 116 eq get ud_in 6 10
+  if not u_is_obj
+    ud_push_cli_target
+  end
   ud_out_push_in 0 get ud_st 0
   put ud_st 2 0
   put ud_st 3 1

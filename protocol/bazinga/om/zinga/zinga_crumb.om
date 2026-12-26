@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note zinga_crumb.om: Pure-OM-2 OMZB01 Ed25519-Signed Breadcrumb Frontier engine.
 note Deterministic streaming FNV-1a 64-bit, SHA-256, monotonic epoch_seq, and Ed25519 HOT_ROOT signatures.
 

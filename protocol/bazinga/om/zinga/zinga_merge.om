@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note zinga_merge.om: Consolidated cap-free T2 declaration-keyed 3-way merger (from C-0001/p2/bazinga.om).
 note Supports .om (fn <name>) and native .evp (theorem/def/opaque/inductive/recursive <name>) declarations.
 note Refuses forbidden axiom/postulate declarations fail-closed (rc=21).

@@ -102,6 +102,8 @@ global cf_fl_tok ulong 2048
 global cf_fl_ty ulong 2048
 global cf_fl_off ulong 2048
 global cf_fl_arr ulong 2048
+global cf_fl_fnret ulong 2048
+global cf_fl_fnnp ulong 2048
 
 note Typedef table (max 1024)
 global cf_td_cnt ulong 1
@@ -113,7 +115,7 @@ global cf_ec_cnt ulong 1
 global cf_ec_tok ulong 2048
 global cf_ec_val long 2048
 
-note Function table (max 1024, max 8 params recorded; >6 refused if defined/called)
+note Function table (max 1024, up to 16 params stride 16)
 global cf_fn_cnt ulong 1
 global cf_fn_tok ulong 1024
 global cf_fn_ret ulong 1024
@@ -124,8 +126,12 @@ global cf_fn_used ulong 1024
 global cf_fn_bs ulong 1024
 global cf_fn_be ulong 1024
 global cf_fn_bad ulong 1024
-global cf_fn_pty ulong 8192
-global cf_fn_ptok ulong 8192
+global cf_fn_pty ulong 16384
+global cf_fn_ptok ulong 16384
+
+note Parser attribute/qualifier flags
+global cf_last_const ulong 1
+global cf_last_weak ulong 1
 
 note Keyword texts
 text cf_kw_void "void"
@@ -171,6 +177,10 @@ text cf_kw_asm "asm"
 text cf_kw_asm2 "__asm"
 text cf_kw_asm3 "__asm__"
 text cf_kw_attr "__attribute__"
+text cf_kw_weak "weak"
+text cf_kw_weak2 "__weak__"
+text cf_kw_sassert "_Static_assert"
+text cf_kw_sassert2 "static_assert"
 text cf_kw_extc "C"
 text cf_kw_true "true"
 text cf_kw_false "false"
@@ -876,9 +886,167 @@ fn cf_skip_attrs to void
   while cf_tok_is get cf_pos 0 cf_kw_attr bound 16
     put cf_pos 0 add get cf_pos 0 1
     if eq cf_pk TK_LP
-      cf_skip_balanced TK_LP TK_RP
+      cf_expect TK_LP
+      c_dep = ulong 1
+      while and gt c_dep 0 ne cf_pk TK_EOF bound 1024
+        c_p = get cf_pos 0
+        c_k = get cf_tk c_p
+        if or cf_tok_is c_p cf_kw_weak cf_tok_is c_p cf_kw_weak2
+          put cf_last_weak 0 1
+        end
+        put cf_pos 0 add c_p 1
+        if eq c_k TK_LP
+          c_dep = add c_dep 1
+        else
+          if eq c_k TK_RP
+            c_dep = sub c_dep 1
+          end
+        end
+      end
     end
   end
+end
+
+fn cf_ce_primary to long
+  c_k = cf_pk
+  if or eq c_k TK_NUM eq c_k TK_CHR
+    c_v = long cf_parse_int_tok get cf_pos 0
+    put cf_pos 0 add get cf_pos 0 1
+    ret c_v
+  end
+  if eq c_k TK_ID
+    c_idx = get cf_pos 0
+    if cf_tok_is c_idx cf_kw_sizeof
+      put cf_pos 0 add c_idx 1
+      cf_expect TK_LP
+      c_ty = cf_parse_full_type
+      cf_expect TK_RP
+      ret long cf_ty_size c_ty
+    end
+    if cf_tok_is c_idx cf_kw_true
+      put cf_pos 0 add c_idx 1
+      ret 1
+    end
+    if or cf_tok_is c_idx cf_kw_false cf_tok_is c_idx cf_kw_null
+      put cf_pos 0 add c_idx 1
+      ret 0
+    end
+    c_ei = cf_ec_find c_idx
+    if lt c_ei 2048
+      put cf_pos 0 add c_idx 1
+      ret get cf_ec_val c_ei
+    end
+    cf_die_at cf_cur_ln cf_e_syn
+  end
+  if eq c_k TK_LP
+    put cf_pos 0 add get cf_pos 0 1
+    if cf_is_type_start get cf_pos 0
+      c_cty = cf_parse_full_type
+      cf_expect TK_RP
+      ret cf_ce_unary
+    end
+    c_v = cf_ce_bor
+    cf_expect TK_RP
+    ret c_v
+  end
+  cf_die_at cf_cur_ln cf_e_syn
+  ret 0
+end
+
+fn cf_ce_unary to long
+  if eq cf_pk TK_PLUS
+    put cf_pos 0 add get cf_pos 0 1
+    ret cf_ce_unary
+  end
+  if eq cf_pk TK_MINUS
+    put cf_pos 0 add get cf_pos 0 1
+    ret neg cf_ce_unary
+  end
+  if eq cf_pk TK_TILDE
+    put cf_pos 0 add get cf_pos 0 1
+    ret bitcast long not bitcast ulong cf_ce_unary
+  end
+  if eq cf_pk TK_BANG
+    put cf_pos 0 add get cf_pos 0 1
+    if eq cf_ce_unary 0
+      ret 1
+    end
+    ret 0
+  end
+  ret cf_ce_primary
+end
+
+fn cf_ce_mul to long
+  c_v = cf_ce_unary
+  while or or eq cf_pk TK_STAR eq cf_pk TK_SLASH eq cf_pk TK_PCT bound 64
+    c_op = cf_pk
+    put cf_pos 0 add get cf_pos 0 1
+    c_r = cf_ce_unary
+    if eq c_op TK_STAR
+      c_v = mul c_v c_r
+    else
+      if eq c_op TK_SLASH
+        if ne c_r 0
+          c_v = div c_v c_r
+        end
+      else
+        if ne c_r 0
+          c_v = rem c_v c_r
+        end
+      end
+    end
+  end
+  ret c_v
+end
+
+fn cf_ce_add to long
+  c_v = cf_ce_mul
+  while or eq cf_pk TK_PLUS eq cf_pk TK_MINUS bound 64
+    c_op = cf_pk
+    put cf_pos 0 add get cf_pos 0 1
+    c_r = cf_ce_mul
+    if eq c_op TK_PLUS
+      c_v = add c_v c_r
+    else
+      c_v = sub c_v c_r
+    end
+  end
+  ret c_v
+end
+
+fn cf_ce_shift to long
+  c_v = cf_ce_add
+  while or eq cf_pk TK_SHL eq cf_pk TK_SHR bound 64
+    c_op = cf_pk
+    put cf_pos 0 add get cf_pos 0 1
+    c_r = cf_ce_add
+    c_u = bitcast ulong c_v
+    if eq c_op TK_SHL
+      c_v = bitcast long shl c_u ulong c_r
+    else
+      c_v = bitcast long shr c_u ulong c_r
+    end
+  end
+  ret c_v
+end
+
+fn cf_ce_bor to long
+  c_v = cf_ce_shift
+  while or or eq cf_pk TK_AMP eq cf_pk TK_CARET eq cf_pk TK_PIPE bound 64
+    c_op = cf_pk
+    put cf_pos 0 add get cf_pos 0 1
+    c_r = cf_ce_shift
+    if eq c_op TK_AMP
+      c_v = bitcast long and bitcast ulong c_v bitcast ulong c_r
+    else
+      if eq c_op TK_CARET
+        c_v = bitcast long xor bitcast ulong c_v bitcast ulong c_r
+      else
+        c_v = bitcast long or bitcast ulong c_v bitcast ulong c_r
+      end
+    end
+  end
+  ret c_v
 end
 
 fn cf_parse_enum to ulong
@@ -894,17 +1062,7 @@ fn cf_parse_enum to ulong
       cf_expect TK_ID
       if eq cf_pk TK_EQ
         put cf_pos 0 add get cf_pos 0 1
-        c_neg = false
-        if eq cf_pk TK_MINUS
-          c_neg = true
-          put cf_pos 0 add get cf_pos 0 1
-        end
-        c_v = long cf_parse_int_tok get cf_pos 0
-        put cf_pos 0 add get cf_pos 0 1
-        if c_neg
-          c_v = neg c_v
-        end
-        c_next = c_v
+        c_next = cf_ce_bor
       end
       cf_ec_add c_etok c_next
       c_next = add c_next 1
@@ -944,7 +1102,40 @@ fn cf_is_type_start c_idx ulong to bool
   ret ne cf_td_find c_idx TY_NONE
 end
 
-fn cf_parse_struct to ulong
+fn cf_count_fnptr_params to ulong
+  if ne cf_pk TK_LP
+    ret 0
+  end
+  put cf_pos 0 add get cf_pos 0 1
+  if eq cf_pk TK_RP
+    put cf_pos 0 add get cf_pos 0 1
+    ret 0
+  end
+  if and cf_tok_is get cf_pos 0 cf_kw_void eq cf_pka 1 TK_RP
+    put cf_pos 0 add get cf_pos 0 2
+    ret 0
+  end
+  c_np = ulong 1
+  c_dep = ulong 1
+  while and gt c_dep 0 ne cf_pk TK_EOF bound 1024
+    c_k = cf_pk
+    put cf_pos 0 add get cf_pos 0 1
+    if eq c_k TK_LP
+      c_dep = add c_dep 1
+    else
+      if eq c_k TK_RP
+        c_dep = sub c_dep 1
+      else
+        if and eq c_k TK_COMMA eq c_dep 1
+          c_np = add c_np 1
+        end
+      end
+    end
+  end
+  ret c_np
+end
+
+fn cf_parse_record c_is_union bool to ulong
   put cf_pos 0 add get cf_pos 0 1
   c_tag = ulong 0
   if eq cf_pk TK_ID
@@ -962,7 +1153,45 @@ fn cf_parse_struct to ulong
   c_nf = ulong 0
   while and ne cf_pk TK_RB ne cf_pk TK_EOF bound 256
     c_fty = cf_parse_base_type
-    note Handle pointer stars and function-pointer field (*name)(...)
+    if and cf_ty_is_struct c_fty eq cf_pk TK_SEMI
+      note Anonymous nested struct/union: hoist its fields into parent record
+      c_isid = sub c_fty TY_STRUCT_BASE
+      c_al = cf_ty_align c_fty
+      c_sz = cf_ty_size c_fty
+      if gt c_al c_maxal
+        c_maxal = c_al
+      end
+      c_base_off = ulong 0
+      if not c_is_union
+        c_base_off = cf_align_up c_off c_al
+      end
+      c_if0 = get cf_st_f0 c_isid
+      c_inf = get cf_st_nf c_isid
+      for c_k ulong c_inf bound 256
+        c_fi = get cf_fl_cnt 0
+        if ge c_fi 2048
+          cf_die_at cf_cur_ln cf_e_cap
+        end
+        c_src = add c_if0 c_k
+        put cf_fl_tok c_fi get cf_fl_tok c_src
+        put cf_fl_ty c_fi get cf_fl_ty c_src
+        put cf_fl_off c_fi add c_base_off get cf_fl_off c_src
+        put cf_fl_arr c_fi get cf_fl_arr c_src
+        put cf_fl_fnret c_fi get cf_fl_fnret c_src
+        put cf_fl_fnnp c_fi get cf_fl_fnnp c_src
+        put cf_fl_cnt 0 add c_fi 1
+        c_nf = add c_nf 1
+      end
+      if c_is_union
+        if gt c_sz c_off
+          c_off = c_sz
+        end
+      else
+        c_off = add c_base_off c_sz
+      end
+      put cf_pos 0 add get cf_pos 0 1
+      continue
+    end
     while true bound 32
       c_ft = c_fty
       while eq cf_pk TK_STAR bound 4
@@ -977,8 +1206,10 @@ fn cf_parse_struct to ulong
       end
       c_ftok = ulong 0
       c_arr = ulong 1
+      c_fnret = TY_NONE
+      c_fnnp = ulong 0
       if and eq cf_pk TK_LP eq cf_pka 1 TK_STAR
-        note Function pointer field: T (*name)(...)
+        c_fnret = c_ft
         put cf_pos 0 add get cf_pos 0 2
         if eq cf_pk TK_ID
           c_ftok = get cf_pos 0
@@ -986,7 +1217,7 @@ fn cf_parse_struct to ulong
         end
         cf_expect TK_RP
         if eq cf_pk TK_LP
-          cf_skip_balanced TK_LP TK_RP
+          c_fnnp = cf_count_fnptr_params
         end
         c_ft = TY_OPAQUE
       else
@@ -994,19 +1225,12 @@ fn cf_parse_struct to ulong
         cf_expect TK_ID
         if eq cf_pk TK_LS
           put cf_pos 0 add get cf_pos 0 1
-          if eq cf_pk TK_NUM
-            c_arr = cf_parse_int_tok get cf_pos 0
-            put cf_pos 0 add get cf_pos 0 1
-          else
-            c_ei = cf_ec_find get cf_pos 0
-            if lt c_ei 2048
-              c_arr = ulong get cf_ec_val c_ei
-              put cf_pos 0 add get cf_pos 0 1
-            else
-              cf_die_at cf_cur_ln cf_e_syn
-            end
-          end
+          c_arr = ulong cf_ce_bor
           cf_expect TK_RS
+        end
+        if eq cf_pk TK_COLON
+          put cf_pos 0 add get cf_pos 0 1
+          c_bw = cf_ce_bor
         end
       end
       c_al = cf_ty_align c_ft
@@ -1014,18 +1238,30 @@ fn cf_parse_struct to ulong
       if gt c_al c_maxal
         c_maxal = c_al
       end
-      c_off = cf_align_up c_off c_al
+      c_foff = ulong 0
+      if not c_is_union
+        c_foff = cf_align_up c_off c_al
+      end
       c_fi = get cf_fl_cnt 0
       if ge c_fi 2048
         cf_die_at cf_cur_ln cf_e_cap
       end
       put cf_fl_tok c_fi c_ftok
       put cf_fl_ty c_fi c_ft
-      put cf_fl_off c_fi c_off
+      put cf_fl_off c_fi c_foff
       put cf_fl_arr c_fi c_arr
+      put cf_fl_fnret c_fi c_fnret
+      put cf_fl_fnnp c_fi c_fnnp
       put cf_fl_cnt 0 add c_fi 1
       c_nf = add c_nf 1
-      c_off = add c_off mul c_sz c_arr
+      c_msz = mul c_sz c_arr
+      if c_is_union
+        if gt c_msz c_off
+          c_off = c_msz
+        end
+      else
+        c_off = add c_foff c_msz
+      end
       if eq cf_pk TK_COMMA
         put cf_pos 0 add get cf_pos 0 1
       else
@@ -1043,9 +1279,6 @@ fn cf_parse_struct to ulong
   put cf_st_def c_sid 1
   ret add TY_STRUCT_BASE c_sid
 end
-
-note State bit for last parsed base type constness: cf_last_const[0] = 0|1
-global cf_last_const ulong 1
 
 fn cf_parse_base_type to ulong
   put cf_last_const 0 0
@@ -1134,7 +1367,7 @@ fn cf_parse_base_type to ulong
       break
     end
     if cf_tok_is c_i cf_kw_struct
-      c_got = cf_parse_struct
+      c_got = cf_parse_record false
       c_any = true
       break
     end
@@ -1144,7 +1377,9 @@ fn cf_parse_base_type to ulong
       break
     end
     if cf_tok_is c_i cf_kw_union
-      cf_die_unsup cf_cur_ln cf_e_union
+      c_got = cf_parse_record true
+      c_any = true
+      break
     end
     if not c_any
       c_td = cf_td_find c_i
@@ -1154,6 +1389,19 @@ fn cf_parse_base_type to ulong
         put cf_pos 0 add c_i 1
         break
       end
+    end
+    break
+  end
+  while eq cf_pk TK_ID bound 8
+    c_qi = get cf_pos 0
+    if cf_tok_is c_qi cf_kw_const
+      put cf_last_const 0 1
+      put cf_pos 0 add c_qi 1
+      continue
+    end
+    if or cf_tok_is c_qi cf_kw_volatile or cf_tok_is c_qi cf_kw_restrict or cf_tok_is c_qi cf_kw_restrict2 cf_tok_is c_qi cf_kw_restrict3
+      put cf_pos 0 add c_qi 1
+      continue
     end
     break
   end

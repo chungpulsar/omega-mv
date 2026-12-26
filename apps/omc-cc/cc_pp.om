@@ -80,6 +80,7 @@ text cp_kw_line "line"
 text cp_kw_defined "defined"
 
 text cp_pd_a64 "__aarch64__"
+text cp_pd_a64el "__AARCH64EL__"
 text cp_pd_arm64 "__arm64__"
 text cp_pd_lp64 "__LP64__"
 text cp_pd_stdc "__STDC__"
@@ -89,7 +90,18 @@ text cp_pd_linux "__linux__"
 text cp_pd_elf "__ELF__"
 text cp_pd_apple "__APPLE__"
 text cp_pd_mach "__MACH__"
+text cp_pd_bo "__BYTE_ORDER__"
+text cp_pd_bole "__ORDER_LITTLE_ENDIAN__"
+text cp_pd_bobe "__ORDER_BIG_ENDIAN__"
+text cp_pd_szp "__SIZEOF_POINTER__"
+text cp_pd_szl "__SIZEOF_LONG__"
+text cp_pd_szi "__SIZEOF_INT__"
+text cp_pd_szs "__SIZEOF_SIZE_T__"
 text cp_v_1 "1"
+text cp_v_4 "4"
+text cp_v_8 "8"
+text cp_v_le "1234"
+text cp_v_be "4321"
 text cp_v_c11 "201112"
 
 text cp_h_stdint "stdint.h"
@@ -101,8 +113,15 @@ text cp_h_string "string.h"
 text cp_h_stdio "stdio.h"
 text cp_h_math "math.h"
 text cp_h_assert "assert.h"
+text cp_h_stdalign "stdalign.h"
+text cp_h_wctype "wctype.h"
+text cp_h_ctype "ctype.h"
+text cp_h_inttypes "inttypes.h"
+text cp_h_errno "errno.h"
+text cp_h_stdarg "stdarg.h"
+text cp_h_tcond "TargetConditionals.h"
 
-text cp_b_stdint "typedef signed char int8_t;\ntypedef unsigned char uint8_t;\ntypedef short int16_t;\ntypedef unsigned short uint16_t;\ntypedef int int32_t;\ntypedef unsigned int uint32_t;\ntypedef long int64_t;\ntypedef unsigned long uint64_t;\ntypedef long intptr_t;\ntypedef unsigned long uintptr_t;\n#define INT8_MIN (-128)\n#define INT8_MAX 127\n#define UINT8_MAX 255\n#define INT16_MIN (-32768)\n#define INT16_MAX 32767\n#define UINT16_MAX 65535\n#define INT32_MIN (-2147483647-1)\n#define INT32_MAX 2147483647\n#define UINT32_MAX 4294967295u\n#define INT64_MAX 9223372036854775807\n#define UINT64_MAX 18446744073709551615u\n"
+text cp_b_stdint "typedef signed char int8_t;\ntypedef unsigned char uint8_t;\ntypedef short int16_t;\ntypedef unsigned short uint16_t;\ntypedef int int32_t;\ntypedef unsigned int uint32_t;\ntypedef long int64_t;\ntypedef unsigned long uint64_t;\ntypedef long intptr_t;\ntypedef unsigned long uintptr_t;\n#define INT8_MIN (-128)\n#define INT8_MAX 127\n#define UINT8_MAX 255\n#define INT16_MIN (-32768)\n#define INT16_MAX 32767\n#define UINT16_MAX 65535\n#define INT32_MIN (-2147483647-1)\n#define INT32_MAX 2147483647\n#define UINT32_MAX 4294967295u\n#define INT64_MAX 9223372036854775807\n#define UINT64_MAX 18446744073709551615u\n#define INT8_C(x) ((int8_t)(x))\n#define UINT8_C(x) ((uint8_t)(x))\n#define INT16_C(x) ((int16_t)(x))\n#define UINT16_C(x) ((uint16_t)(x))\n#define INT32_C(x) ((int32_t)(x))\n#define UINT32_C(x) ((uint32_t)(x))\n#define INT64_C(x) ((int64_t)(x))\n#define UINT64_C(x) ((uint64_t)(x))\n"
 text cp_b_stdbool "#define bool _Bool\n#define true 1\n#define false 0\n"
 text cp_b_stddef "typedef unsigned long size_t;\ntypedef long ptrdiff_t;\n#define NULL 0\n"
 text cp_b_stdlib "typedef unsigned long size_t;\n#define NULL 0\nextern void *malloc(size_t size);\nextern void *calloc(size_t nmemb, size_t size);\nextern void *realloc(void *ptr, size_t size);\nextern void free(void *ptr);\nextern void abort(void);\n"
@@ -111,6 +130,13 @@ text cp_b_string "typedef unsigned long size_t;\nextern void *memcpy(void *dst, 
 text cp_b_stdio "typedef unsigned long size_t;\n#define NULL 0\n"
 text cp_b_math "extern double sqrt(double x);\nextern double fabs(double x);\n"
 text cp_b_assert "#define assert(x) ((void)0)\n"
+text cp_b_stdalign "#define alignas _Alignas\n#define alignof _Alignof\n"
+text cp_b_wctype "typedef unsigned int wint_t;\nextern int iswspace(wint_t wc);\nextern int iswalnum(wint_t wc);\nextern int iswalpha(wint_t wc);\nextern int iswdigit(wint_t wc);\n"
+text cp_b_ctype "extern int isspace(int c);\nextern int isalnum(int c);\nextern int isalpha(int c);\nextern int isdigit(int c);\n"
+text cp_b_inttypes "#include <stdint.h>\n"
+text cp_b_errno "#define EINVAL 22\n#define ENOMEM 12\n"
+text cp_b_stdarg "typedef void *va_list;\n"
+text cp_b_tcond "#define TARGET_OS_MAC 1\n#define TARGET_OS_OSX 1\n#define TARGET_OS_IPHONE 0\n#define TARGET_OS_IOS 0\n#define TARGET_OS_TV 0\n#define TARGET_OS_WATCH 0\n#define TARGET_CPU_ARM64 1\n"
 
 
 fn cp_eq_fpool c_off ulong c_n ulong c_t view uchar * to bool
@@ -513,11 +539,19 @@ fn cp_init_predefs to void
   put cp_if_sp 0 0
   put cp_fplen 0 0
   cp_def_builtin cp_pd_a64 cp_v_1
+  cp_def_builtin cp_pd_a64el cp_v_1
   cp_def_builtin cp_pd_arm64 cp_v_1
   cp_def_builtin cp_pd_lp64 cp_v_1
   cp_def_builtin cp_pd_stdc cp_v_1
   cp_def_builtin cp_pd_stdc_v cp_v_c11
   cp_def_builtin cp_pd_omcc cp_v_1
+  cp_def_builtin cp_pd_bo cp_v_le
+  cp_def_builtin cp_pd_bole cp_v_le
+  cp_def_builtin cp_pd_bobe cp_v_be
+  cp_def_builtin cp_pd_szp cp_v_8
+  cp_def_builtin cp_pd_szl cp_v_8
+  cp_def_builtin cp_pd_szi cp_v_4
+  cp_def_builtin cp_pd_szs cp_v_8
   if eq get cc_cfg 0 CC_TGT_MACHO
     cp_def_builtin cp_pd_apple cp_v_1
     cp_def_builtin cp_pd_mach cp_v_1
@@ -1124,13 +1158,209 @@ fn cp_find_mparam c_mid ulong c_bo ulong c_bl ulong to ulong
   ret 8
 end
 
+fn cp_mac_find_mpool c_off ulong c_n ulong to ulong
+  c_cnt = get cp_m_cnt 0
+  for c_i ulong c_cnt bound 1024
+    if ne get cp_m_act c_i 0
+      if eq get cp_m_nlen c_i c_n
+        c_no = get cp_m_noff c_i
+        c_ok = true
+        for c_j ulong c_n bound 256
+          if ne get cp_mpool add c_no c_j get cp_mpool add c_off c_j
+            c_ok = false
+            break
+          end
+        end
+        if c_ok
+          ret c_i
+        end
+      end
+    end
+  end
+  ret 1024
+end
+
+fn cp_ebuf_mp_exp c_mo ulong c_ml ulong c_dep ulong to void
+  if ge c_dep 6
+    cp_ebuf_mp c_mo c_ml
+    ret
+  end
+  c_p = c_mo
+  c_me = add c_mo c_ml
+  while lt c_p c_me bound 1048576
+    c_ch = get cp_mpool c_p
+    if cp_is_id0 c_ch
+      c_s0 = c_p
+      while lt c_p c_me bound 256
+        if cp_is_id get cp_mpool c_p
+          c_p = add c_p 1
+        else
+          break
+        end
+      end
+      c_il = sub c_p c_s0
+      c_mi = cp_mac_find_mpool c_s0 c_il
+      c_did = false
+      if lt c_mi 1024
+        if and eq get cp_m_isfn c_mi 0 cp_m_busy_ok c_mi
+          cp_ebuf_mp_exp get cp_m_voff c_mi get cp_m_vlen c_mi add c_dep 1
+          c_did = true
+        end
+      end
+      if not c_did
+        cp_ebuf_mp c_s0 c_il
+      end
+      continue
+    end
+    cp_ebuf_ch c_ch
+    c_p = add c_p 1
+  end
+end
+
+fn cp_ebuf_arg_exp c_ao ulong c_al ulong c_raw bool to void
+  if c_raw
+    cp_ebuf_lb c_ao c_al
+    ret
+  end
+  note Pre-expand object-like macros inside macro argument (for CONCAT/STRINGIFY multi-level idioms)
+  c_p = c_ao
+  c_ae = add c_ao c_al
+  while lt c_p c_ae bound 1048576
+    c_ch = get cp_lbuf c_p
+    if cp_is_id0 c_ch
+      c_s0 = c_p
+      while lt c_p c_ae bound 256
+        if cp_is_id get cp_lbuf c_p
+          c_p = add c_p 1
+        else
+          break
+        end
+      end
+      c_il = sub c_p c_s0
+      c_mi = cp_mac_find_lbuf c_s0 c_il
+      c_did = false
+      if lt c_mi 1024
+        if and eq get cp_m_isfn c_mi 0 cp_m_busy_ok c_mi
+          cp_ebuf_mp_exp get cp_m_voff c_mi get cp_m_vlen c_mi 1
+          c_did = true
+        end
+      end
+      if not c_did
+        cp_ebuf_lb c_s0 c_il
+      end
+      continue
+    end
+    cp_ebuf_ch c_ch
+    c_p = add c_p 1
+  end
+end
+
+fn cp_next_is_paste c_p ulong c_ve ulong to bool
+  while lt c_p c_ve bound 256
+    if cp_is_sp get cp_mpool c_p
+      c_p = add c_p 1
+    else
+      break
+    end
+  end
+  if lt add c_p 1 c_ve
+    ret and eq get cp_mpool c_p 35 eq get cp_mpool add c_p 1 35
+  end
+  ret false
+end
+
+fn cp_ebuf_stringify c_pk ulong to void
+  cp_ebuf_ch 34
+  c_ao = get cp_arg_off c_pk
+  c_al = get cp_arg_len c_pk
+  for c_si ulong c_al bound 4096
+    c_sc = get cp_lbuf add c_ao c_si
+    if or eq c_sc 34 eq c_sc 92
+      cp_ebuf_ch 92
+    end
+    cp_ebuf_ch c_sc
+  end
+  cp_ebuf_ch 34
+end
+
+fn cp_trim_ebuf_sp to void
+  c_el = get cp_ebuf_len 0
+  while gt c_el 0 bound 256
+    if cp_is_sp get cp_ebuf sub c_el 1
+      c_el = sub c_el 1
+    else
+      break
+    end
+  end
+  put cp_ebuf_len 0 c_el
+end
+
 fn cp_expand_fn_body c_mid ulong to void
   c_vo = get cp_m_voff c_mid
   c_vl = get cp_m_vlen c_mid
   c_ve = add c_vo c_vl
   c_p = c_vo
+  c_after_paste = false
   while lt c_p c_ve bound 1048576
     c_ch = get cp_mpool c_p
+    if eq c_ch 35
+      c_is_paste = false
+      if lt add c_p 1 c_ve
+        if eq get cp_mpool add c_p 1 35
+          c_is_paste = true
+        end
+      end
+      if c_is_paste
+        note ## token pasting: trim trailing spaces in ebuf and skip spaces after ##
+        cp_trim_ebuf_sp
+        c_p = add c_p 2
+        while lt c_p c_ve bound 256
+          if cp_is_sp get cp_mpool c_p
+            c_p = add c_p 1
+          else
+            break
+          end
+        end
+        c_after_paste = true
+        continue
+      end
+      note # stringification of parameter
+      c_q = add c_p 1
+      while lt c_q c_ve bound 256
+        if cp_is_sp get cp_mpool c_q
+          c_q = add c_q 1
+        else
+          break
+        end
+      end
+      c_did_str = false
+      if lt c_q c_ve
+        if cp_is_id0 get cp_mpool c_q
+          c_s0 = c_q
+          while lt c_q c_ve bound 256
+            if cp_is_id get cp_mpool c_q
+              c_q = add c_q 1
+            else
+              break
+            end
+          end
+          c_pk = cp_find_mparam c_mid c_s0 sub c_q c_s0
+          if lt c_pk 8
+            cp_ebuf_stringify c_pk
+            c_p = c_q
+            c_after_paste = false
+            c_did_str = true
+          end
+        end
+      end
+      if c_did_str
+        continue
+      end
+      cp_ebuf_ch c_ch
+      c_p = add c_p 1
+      c_after_paste = false
+      continue
+    end
     if or eq c_ch 34 eq c_ch 39
       c_q = c_ch
       cp_ebuf_ch c_ch
@@ -1148,6 +1378,7 @@ fn cp_expand_fn_body c_mid ulong to void
           end
         end
       end
+      c_after_paste = false
       continue
     end
     if cp_is_id0 c_ch
@@ -1161,15 +1392,76 @@ fn cp_expand_fn_body c_mid ulong to void
       end
       c_pk = cp_find_mparam c_mid c_s0 sub c_p c_s0
       if lt c_pk 8
-        cp_ebuf_lb get cp_arg_off c_pk get cp_arg_len c_pk
+        c_raw = or c_after_paste cp_next_is_paste c_p c_ve
+        cp_ebuf_arg_exp get cp_arg_off c_pk get cp_arg_len c_pk c_raw
       else
         cp_ebuf_mp c_s0 sub c_p c_s0
       end
+      c_after_paste = false
       continue
     end
     cp_ebuf_ch c_ch
     c_p = add c_p 1
+    if not cp_is_sp c_ch
+      c_after_paste = false
+    end
   end
+end
+
+fn cp_set_arg c_na ulong c_as ulong c_ae ulong to void
+  while lt c_as c_ae bound 1024
+    if cp_is_sp get cp_lbuf c_as
+      c_as = add c_as 1
+    else
+      break
+    end
+  end
+  while gt c_ae c_as bound 1024
+    if cp_is_sp get cp_lbuf sub c_ae 1
+      c_ae = sub c_ae 1
+    else
+      break
+    end
+  end
+  put cp_arg_off c_na c_as
+  put cp_arg_len c_na sub c_ae c_as
+end
+
+fn cp_mac_is_self_ref c_mid ulong to bool
+  c_no = get cp_m_noff c_mid
+  c_nl = get cp_m_nlen c_mid
+  c_vo = get cp_m_voff c_mid
+  c_vl = get cp_m_vlen c_mid
+  c_ve = add c_vo c_vl
+  c_p = c_vo
+  while lt c_p c_ve bound 4096
+    c_ch = get cp_mpool c_p
+    if cp_is_id0 c_ch
+      c_s0 = c_p
+      while lt c_p c_ve bound 256
+        if cp_is_id get cp_mpool c_p
+          c_p = add c_p 1
+        else
+          break
+        end
+      end
+      if eq sub c_p c_s0 c_nl
+        c_ok = true
+        for c_j ulong c_nl bound 256
+          if ne get cp_mpool add c_no c_j get cp_mpool add c_s0 c_j
+            c_ok = false
+            break
+          end
+        end
+        if c_ok
+          ret true
+        end
+      end
+      continue
+    end
+    c_p = add c_p 1
+  end
+  ret false
 end
 
 fn cp_expand_pass c_keep_defined bool to bool
@@ -1232,6 +1524,9 @@ fn cp_expand_pass c_keep_defined bool to bool
       if cp_m_busy_ok c_mid
         if eq get cp_m_isfn c_mid 0
           cp_ebuf_mp get cp_m_voff c_mid get cp_m_vlen c_mid
+          if cp_mac_is_self_ref c_mid
+            put cp_m_busy c_mid 1
+          end
           c_chg = true
           continue
         end
@@ -1248,14 +1543,29 @@ fn cp_expand_pass c_keep_defined bool to bool
           c_ok = false
           while lt c_q c_n bound 1048576
             c_b = get cp_lbuf c_q
+            if or eq c_b 34 eq c_b 39
+              c_qt = c_b
+              c_q = add c_q 1
+              while lt c_q c_n bound 1048576
+                c_sb = get cp_lbuf c_q
+                c_q = add c_q 1
+                if and eq c_sb 92 lt c_q c_n
+                  c_q = add c_q 1
+                else
+                  if eq c_sb c_qt
+                    break
+                  end
+                end
+              end
+              continue
+            end
             if eq c_b 40
               c_dep = add c_dep 1
             else
               if eq c_b 41
                 if eq c_dep 0
                   if lt c_na 8
-                    put cp_arg_off c_na c_as
-                    put cp_arg_len c_na sub c_q c_as
+                    cp_set_arg c_na c_as c_q
                     if or gt c_na 0 gt sub c_q c_as 0
                       c_na = add c_na 1
                     end
@@ -1268,8 +1578,7 @@ fn cp_expand_pass c_keep_defined bool to bool
               else
                 if and eq c_b 44 eq c_dep 0
                   if lt c_na 8
-                    put cp_arg_off c_na c_as
-                    put cp_arg_len c_na sub c_q c_as
+                    cp_set_arg c_na c_as c_q
                     c_na = add c_na 1
                   end
                   c_as = add c_q 1
@@ -1307,6 +1616,10 @@ fn cp_expand_lbuf c_keep_defined bool to void
     if not c_chg
       break
     end
+  end
+  c_mc = get cp_m_cnt 0
+  for c_m ulong c_mc bound 1024
+    put cp_m_busy c_m 0
   end
 end
 
@@ -1429,89 +1742,102 @@ fn cp_try_builtin_hdr c_off ulong c_n ulong to ulong
   if cp_eq_fpool c_off c_n cp_h_assert
     ret 9
   end
+  if cp_eq_fpool c_off c_n cp_h_stdalign
+    ret 10
+  end
+  if cp_eq_fpool c_off c_n cp_h_wctype
+    ret 11
+  end
+  if cp_eq_fpool c_off c_n cp_h_ctype
+    ret 12
+  end
+  if cp_eq_fpool c_off c_n cp_h_inttypes
+    ret 13
+  end
+  if cp_eq_fpool c_off c_n cp_h_errno
+    ret 14
+  end
+  if cp_eq_fpool c_off c_n cp_h_stdarg
+    ret 15
+  end
+  if cp_eq_fpool c_off c_n cp_h_tcond
+    ret 16
+  end
   ret 0
+end
+
+fn cp_load_builtin_str c_s view uchar * to void
+  c_n = len c_s
+  cc_ens_src c_n
+  for c_i ulong c_n bound 4096
+    put cc_src c_i get c_s c_i
+  end
+  put cc_src_len 0 c_n
 end
 
 fn cp_load_builtin_to_src c_bid ulong to void
   put cc_src_len 0 0
   if eq c_bid 1
-    c_n = len cp_b_stdint
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_stdint c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_stdint
     ret
   end
   if eq c_bid 2
-    c_n = len cp_b_stdbool
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_stdbool c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_stdbool
     ret
   end
   if eq c_bid 3
-    c_n = len cp_b_stddef
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_stddef c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_stddef
     ret
   end
   if eq c_bid 4
-    c_n = len cp_b_stdlib
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_stdlib c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_stdlib
     ret
   end
   if eq c_bid 5
-    c_n = len cp_b_limits
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_limits c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_limits
     ret
   end
   if eq c_bid 6
-    c_n = len cp_b_string
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_string c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_string
     ret
   end
   if eq c_bid 7
-    c_n = len cp_b_stdio
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_stdio c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_stdio
     ret
   end
   if eq c_bid 8
-    c_n = len cp_b_math
-    cc_ens_src c_n
-    for c_i ulong c_n bound 4096
-      put cc_src c_i get cp_b_math c_i
-    end
-    put cc_src_len 0 c_n
+    cp_load_builtin_str cp_b_math
     ret
   end
-  c_n = len cp_b_assert
-  cc_ens_src c_n
-  for c_i ulong c_n bound 4096
-    put cc_src c_i get cp_b_assert c_i
+  if eq c_bid 9
+    cp_load_builtin_str cp_b_assert
+    ret
   end
-  put cc_src_len 0 c_n
+  if eq c_bid 10
+    cp_load_builtin_str cp_b_stdalign
+    ret
+  end
+  if eq c_bid 11
+    cp_load_builtin_str cp_b_wctype
+    ret
+  end
+  if eq c_bid 12
+    cp_load_builtin_str cp_b_ctype
+    ret
+  end
+  if eq c_bid 13
+    cp_load_builtin_str cp_b_inttypes
+    ret
+  end
+  if eq c_bid 14
+    cp_load_builtin_str cp_b_errno
+    ret
+  end
+  if eq c_bid 15
+    cp_load_builtin_str cp_b_stdarg
+    ret
+  end
+  cp_load_builtin_str cp_b_tcond
 end
 
 fn cp_try_join_cur c_off ulong c_n ulong to ulong
@@ -1786,6 +2112,40 @@ fn cp_handle_directive c_p ulong c_le ulong to void
   end
 end
 
+fn cp_lbuf_paren_open to bool
+  c_n = get cp_lbuf_len 0
+  c_dep = long 0
+  c_p = ulong 0
+  while lt c_p c_n bound 1048576
+    c_ch = get cp_lbuf c_p
+    if or eq c_ch 34 eq c_ch 39
+      c_q = c_ch
+      c_p = add c_p 1
+      while lt c_p c_n bound 1048576
+        c_b = get cp_lbuf c_p
+        c_p = add c_p 1
+        if and eq c_b 92 lt c_p c_n
+          c_p = add c_p 1
+        else
+          if eq c_b c_q
+            break
+          end
+        end
+      end
+      continue
+    end
+    if eq c_ch 40
+      c_dep = add c_dep 1
+    else
+      if eq c_ch 41
+        c_dep = sub c_dep 1
+      end
+    end
+    c_p = add c_p 1
+  end
+  ret gt c_dep 0
+end
+
 fn cp_proc_buf c_off ulong c_n ulong to void
   c_end = add c_off c_n
   c_p = c_off
@@ -1813,15 +2173,45 @@ fn cp_proc_buf c_off ulong c_n ulong to void
           put cp_lbuf c_i get cp_fpool add c_ls c_i
         end
         put cp_lbuf_len 0 c_ln
+        c_xnl = ulong 0
+        while and cp_lbuf_paren_open lt c_p c_end bound 64
+          c_nq = c_p
+          while and lt c_nq c_end cp_is_sp cp_fp_ch c_nq c_end bound 256
+            c_nq = add c_nq 1
+          end
+          if eq cp_fp_ch c_nq c_end 35
+            break
+          end
+          c_nls = c_p
+          while and lt c_p c_end ne cp_fp_ch c_p c_end 10 bound 1048576
+            c_p = add c_p 1
+          end
+          c_nle = c_p
+          if lt c_p c_end
+            c_p = add c_p 1
+          end
+          c_nln = sub c_nle c_nls
+          c_cur = get cp_lbuf_len 0
+          cp_ens_lbuf add add c_cur 1 c_nln
+          put cp_lbuf c_cur 32
+          for c_ci ulong c_nln bound 1048576
+            put cp_lbuf add add c_cur 1 c_ci get cp_fpool add c_nls c_ci
+          end
+          put cp_lbuf_len 0 add add c_cur 1 c_nln
+          c_xnl = add c_xnl 1
+        end
         cp_expand_lbuf false
         c_en = get cp_lbuf_len 0
         c_op = get cc_pp_len 0
-        cc_ens_pp add c_op add c_en 1
+        cc_ens_pp add c_op add add c_en 1 c_xnl
         for c_j ulong c_en bound 1048576
           put cc_pp add c_op c_j get cp_lbuf c_j
         end
         put cc_pp add c_op c_en 10
-        put cc_pp_len 0 add c_op add c_en 1
+        for c_xi ulong c_xnl bound 64
+          put cc_pp add add c_op add c_en 1 c_xi 10
+        end
+        put cc_pp_len 0 add c_op add add c_en 1 c_xnl
       else
         cc_pp_ch 10
       end

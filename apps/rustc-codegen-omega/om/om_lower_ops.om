@@ -1062,6 +1062,29 @@ fn oo_lower_one_op to void
     a6_brk
     ret
   end
+  if eq c_op 70
+    oo_op_neon_bin
+    ret
+  end
+  if eq c_op 71
+    oo_op_neon_tern
+    ret
+  end
+  if eq c_op 72
+    c_dst = oc_r32
+    c_sym = oc_r32
+    a6_tls_addr 9 c_sym
+    ol_store_slot 9 c_dst 0 8
+    ret
+  end
+  if eq c_op 73
+    oo_op_svc0
+    ret
+  end
+  if eq c_op 74
+    oo_op_crc32
+    ret
+  end
   oc_die oo_e_op
 end
 
@@ -1086,9 +1109,17 @@ fn oo_lower_one_fn to void
     if gt c_al 16
       c_al = ulong 16
     end
+    c_asz = c_sz
+    c_aal = c_al
+    if gt c_asz 0
+      c_asz = oc_align_up c_asz 8
+      if lt c_aal 8
+        c_aal = ulong 8
+      end
+    end
     put ol_loc_sz c_i c_sz
-    put ol_loc_al c_i c_al
-    c_cur = oc_align_up add c_cur c_sz c_al
+    put ol_loc_al c_i c_aal
+    c_cur = oc_align_up add c_cur c_asz c_aal
     put ol_loc_off c_i c_cur
   end
   put ol_fst 3 oc_align_up c_cur 16

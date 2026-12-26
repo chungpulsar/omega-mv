@@ -628,6 +628,239 @@ pub fn lower_intrinsic<'tcx>(
             }
             return true;
         }
+        "catch_unwind" | "try" => {
+            let try_fn = cx.eval_operand(module, &args[0].node);
+            let data_ptr = cx.eval_operand(module, &args[1].node);
+            let d8 = OmirAbi::Direct { sz: 8, is_fp: 0, ext: 0 };
+            cx.cur_bb().call_indirect(try_fn, 0, &OmirAbi::Ignore, &[(data_ptr, d8)]);
+            let dst_p = cx.lower_place(module, dest);
+            let z = cx.func.add_local(4, 4);
+            cx.cur_bb().const_int(z, 4, 0);
+            cx.cur_bb().store(dst_p.ptr_slot, 0, z, 4);
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "volatile_load" | "unaligned_volatile_load" => {
+            let ptr = cx.eval_operand(module, &args[0].node);
+            let dst_p = cx.lower_place(module, dest);
+            let dsz = dst_p.layout.size.bytes() as u32;
+            if dsz > 0 {
+                let out_s = cx.func.add_local(dsz, (dst_p.layout.align.bytes() as u32).max(1).min(16));
+                cx.cur_bb().load(out_s, ptr, 0, dsz);
+                cx.cur_bb().store(dst_p.ptr_slot, 0, out_s, dsz);
+            }
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "volatile_store" | "unaligned_volatile_store" | "nontemporal_store" => {
+            let ptr = cx.eval_operand(module, &args[0].node);
+            let val = cx.eval_operand(module, &args[1].node);
+            let vty = cx.monomorphize(args[1].node.ty(cx.body, tcx));
+            let vsz = cx.layout_of(vty).size.bytes() as u32;
+            if vsz > 0 {
+                cx.cur_bb().store(ptr, 0, val, vsz);
+            }
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "volatile_copy_memory" | "volatile_copy_nonoverlapping_memory" => {
+            let dst_ptr = cx.eval_operand(module, &args[0].node);
+            let src_ptr = cx.eval_operand(module, &args[1].node);
+            let count = cx.eval_operand(module, &args[2].node);
+            let ety = gen_args.type_at(0);
+            let esz = cx.layout_of(ety).size.bytes();
+            if esz > 0 {
+                let bytes = cx.func.add_local(8, 8);
+                let esz_s = cx.func.add_local(8, 8);
+                cx.cur_bb().const_int(esz_s, 8, esz);
+                cx.cur_bb().int_bin(22, bytes, count, esz_s, 8, 0);
+                let sym = module.intern_sym("memmove", SK_EXTERN, SL_GLOBAL);
+                let d8 = OmirAbi::Direct { sz: 8, is_fp: 0, ext: 0 };
+                cx.cur_bb().call_direct(sym, 0, &d8, &[(dst_ptr, d8.clone()), (src_ptr, d8.clone()), (bytes, d8.clone())]);
+            }
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "volatile_set_memory" => {
+            let dst_ptr = cx.eval_operand(module, &args[0].node);
+            let val = cx.eval_operand(module, &args[1].node);
+            let count = cx.eval_operand(module, &args[2].node);
+            let ety = gen_args.type_at(0);
+            let esz = cx.layout_of(ety).size.bytes();
+            if esz > 0 {
+                let bytes = cx.func.add_local(8, 8);
+                let esz_s = cx.func.add_local(8, 8);
+                cx.cur_bb().const_int(esz_s, 8, esz);
+                cx.cur_bb().int_bin(22, bytes, count, esz_s, 8, 0);
+                cx.cur_bb().memset(dst_ptr, val, bytes);
+            }
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "is_val_statically_known" => {
+            let dst_p = cx.lower_place(module, dest);
+            let z = cx.func.add_local(1, 1);
+            cx.cur_bb().const_int(z, 1, 0);
+            cx.cur_bb().store(dst_p.ptr_slot, 0, z, 1);
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "typed_swap_nonoverlapping" => {
+            let p1 = cx.eval_operand(module, &args[0].node);
+            let p2 = cx.eval_operand(module, &args[1].node);
+            let ety = gen_args.type_at(0);
+            let ly = cx.layout_of(ety);
+            let sz = ly.size.bytes() as u32;
+            if sz > 0 {
+                let al = (ly.align.bytes() as u32).max(1).min(16);
+                let t1 = cx.func.add_local(sz, al);
+                let t2 = cx.func.add_local(sz, al);
+                cx.cur_bb().load(t1, p1, 0, sz);
+                cx.cur_bb().load(t2, p2, 0, sz);
+                cx.cur_bb().store(p1, 0, t2, sz);
+                cx.cur_bb().store(p2, 0, t1, sz);
+            }
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "fadd_fast" | "fsub_fast" | "fmul_fast" | "fdiv_fast" | "frem_fast"
+        | "fadd_algebraic" | "fsub_algebraic" | "fmul_algebraic" | "fdiv_algebraic" | "frem_algebraic" => {
+            let lhs = cx.eval_operand(module, &args[0].node);
+            let rhs = cx.eval_operand(module, &args[1].node);
+            let dst_p = cx.lower_place(module, dest);
+            let w = dst_p.layout.size.bytes() as u8;
+            let out_s = cx.func.add_local(w as u32, w as u32);
+            if name.starts_with("frem_") {
+                let sym = module.intern_sym(if w == 8 { "fmod" } else { "fmodf" }, SK_EXTERN, SL_GLOBAL);
+                let df = OmirAbi::Direct { sz: w, is_fp: 1, ext: 0 };
+                cx.cur_bb().call_direct(sym, out_s, &df, &[(lhs, df.clone()), (rhs, df.clone())]);
+            } else {
+                let op = if name.starts_with("fadd_") { 40 }
+                    else if name.starts_with("fsub_") { 41 }
+                    else if name.starts_with("fmul_") { 42 }
+                    else { 43 };
+                cx.cur_bb().fbin(op, out_s, lhs, rhs, w);
+            }
+            cx.cur_bb().store(dst_p.ptr_slot, 0, out_s, w as u32);
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "floorf32" | "floorf64" | "ceilf32" | "ceilf64" | "truncf32" | "truncf64"
+        | "roundf32" | "roundf64" | "round_ties_even_f32" | "round_ties_even_f64"
+        | "sinf32" | "sinf64" | "cosf32" | "cosf64" | "expf32" | "expf64"
+        | "exp2f32" | "exp2f64" | "logf32" | "logf64" | "log2f32" | "log2f64"
+        | "log10f32" | "log10f64" => {
+            let src = cx.eval_operand(module, &args[0].node);
+            let dst_p = cx.lower_place(module, dest);
+            let w = dst_p.layout.size.bytes() as u8;
+            let cfn = match name {
+                "floorf32" => "floorf", "floorf64" => "floor",
+                "ceilf32" => "ceilf", "ceilf64" => "ceil",
+                "truncf32" => "truncf", "truncf64" => "trunc",
+                "roundf32" => "roundf", "roundf64" => "round",
+                "round_ties_even_f32" => "rintf", "round_ties_even_f64" => "rint",
+                "sinf32" => "sinf", "sinf64" => "sin",
+                "cosf32" => "cosf", "cosf64" => "cos",
+                "expf32" => "expf", "expf64" => "exp",
+                "exp2f32" => "exp2f", "exp2f64" => "exp2",
+                "logf32" => "logf", "logf64" => "log",
+                "log2f32" => "log2f", "log2f64" => "log2",
+                "log10f32" => "log10f", _ => "log10",
+            };
+            let sym = module.intern_sym(cfn, SK_EXTERN, SL_GLOBAL);
+            let df = OmirAbi::Direct { sz: w, is_fp: 1, ext: 0 };
+            let out_s = cx.func.add_local(w as u32, w as u32);
+            cx.cur_bb().call_direct(sym, out_s, &df, &[(src, df.clone())]);
+            cx.cur_bb().store(dst_p.ptr_slot, 0, out_s, w as u32);
+            if let Some(t) = target {
+                let b = cx.bb_map[&t];
+                cx.cur_bb().br(b);
+            }
+            return true;
+        }
+        "copysignf32" | "copysignf64" | "powf32" | "powf64"
+        | "minnumf32" | "minnumf64" | "maxnumf32" | "maxnumf64"
+        | "minimumf32" | "minimumf64" | "maximumf32" | "maximumf64"
+        | "minimum_number_nsz_f32" | "minimum_number_nsz_f64"
+        | "maximum_number_nsz_f32" | "maximum_number_nsz_f64" => {
+            let a = cx.eval_operand(module, &args[0].node);
+            let b = cx.eval_operand(module, &args[1].node);
+            let dst_p = cx.lower_place(module, dest);
+            let w = dst_p.layout.size.bytes() as u8;
+            let cfn = if name.starts_with("copysign") { if w == 8 { "copysign" } else { "copysignf" } }
+                else if name.starts_with("pow") { if w == 8 { "pow" } else { "powf" } }
+                else if name.starts_with("min") { if w == 8 { "fmin" } else { "fminf" } }
+                else { if w == 8 { "fmax" } else { "fmaxf" } };
+            let sym = module.intern_sym(cfn, SK_EXTERN, SL_GLOBAL);
+            let df = OmirAbi::Direct { sz: w, is_fp: 1, ext: 0 };
+            let out_s = cx.func.add_local(w as u32, w as u32);
+            cx.cur_bb().call_direct(sym, out_s, &df, &[(a, df.clone()), (b, df.clone())]);
+            cx.cur_bb().store(dst_p.ptr_slot, 0, out_s, w as u32);
+            if let Some(t) = target {
+                let bb = cx.bb_map[&t];
+                cx.cur_bb().br(bb);
+            }
+            return true;
+        }
+        "fmaf32" | "fmaf64" | "fmuladdf32" | "fmuladdf64" => {
+            let a = cx.eval_operand(module, &args[0].node);
+            let b = cx.eval_operand(module, &args[1].node);
+            let c = cx.eval_operand(module, &args[2].node);
+            let dst_p = cx.lower_place(module, dest);
+            let w = dst_p.layout.size.bytes() as u8;
+            let sym = module.intern_sym(if w == 8 { "fma" } else { "fmaf" }, SK_EXTERN, SL_GLOBAL);
+            let df = OmirAbi::Direct { sz: w, is_fp: 1, ext: 0 };
+            let out_s = cx.func.add_local(w as u32, w as u32);
+            cx.cur_bb().call_direct(sym, out_s, &df, &[(a, df.clone()), (b, df.clone()), (c, df.clone())]);
+            cx.cur_bb().store(dst_p.ptr_slot, 0, out_s, w as u32);
+            if let Some(t) = target {
+                let bb = cx.bb_map[&t];
+                cx.cur_bb().br(bb);
+            }
+            return true;
+        }
+        "powif32" | "powif64" => {
+            let a = cx.eval_operand(module, &args[0].node);
+            let exp_i = cx.eval_operand(module, &args[1].node);
+            let dst_p = cx.lower_place(module, dest);
+            let w = dst_p.layout.size.bytes() as u8;
+            let exp_f = cx.func.add_local(w as u32, w as u32);
+            cx.cur_bb().cast_i2f(exp_f, exp_i, 4, 1, w);
+            let sym = module.intern_sym(if w == 8 { "pow" } else { "powf" }, SK_EXTERN, SL_GLOBAL);
+            let df = OmirAbi::Direct { sz: w, is_fp: 1, ext: 0 };
+            let out_s = cx.func.add_local(w as u32, w as u32);
+            cx.cur_bb().call_direct(sym, out_s, &df, &[(a, df.clone()), (exp_f, df.clone())]);
+            cx.cur_bb().store(dst_p.ptr_slot, 0, out_s, w as u32);
+            if let Some(t) = target {
+                let bb = cx.bb_map[&t];
+                cx.cur_bb().br(bb);
+            }
+            return true;
+        }
         _ if name.starts_with("simd_") => {
             return crate::simd::lower_simd_intrinsic(cx, module, name, gen_args, args, dest, target);
         }

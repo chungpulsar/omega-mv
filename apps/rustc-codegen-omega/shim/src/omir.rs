@@ -12,6 +12,7 @@ pub const FMT_MACHO: u8 = 1;
 pub const SK_EXTERN: u8 = 0;
 pub const SK_FUNC: u8 = 1;
 pub const SK_DATA: u8 = 2;
+pub const SK_TLS: u8 = 3;
 
 pub const SL_LOCAL: u8 = 0;
 pub const SL_GLOBAL: u8 = 1;
@@ -21,6 +22,8 @@ pub const SEC_RODATA: u8 = 0;
 pub const SEC_RELRO: u8 = 1;
 pub const SEC_DATA: u8 = 2;
 pub const SEC_BSS: u8 = 3;
+pub const SEC_TDATA: u8 = 4;
+pub const SEC_TBSS: u8 = 5;
 
 #[derive(Clone, Debug)]
 pub enum OmirAbi {
@@ -212,6 +215,23 @@ impl OmirBlock {
     }
     pub fn ret(&mut self) { self.n_ops += 1; self.u8(65); }
     pub fn trap(&mut self) { self.n_ops += 1; self.u8(66); }
+    pub fn neon_bin(&mut self, dst: u32, lhs: u32, rhs: u32, sub: u8, shape: u8) {
+        self.n_ops += 1; self.u8(70); self.u32(dst); self.u32(lhs); self.u32(rhs); self.u8(sub); self.u8(shape);
+    }
+    pub fn neon_tern(&mut self, dst: u32, a: u32, b: u32, c: u32, sub: u8, shape: u8) {
+        self.n_ops += 1; self.u8(71); self.u32(dst); self.u32(a); self.u32(b); self.u32(c); self.u8(sub); self.u8(shape);
+    }
+    pub fn tls_addr(&mut self, dst: u32, sym: u32) {
+        self.n_ops += 1; self.u8(72); self.u32(dst); self.u32(sym);
+    }
+    pub fn svc0(&mut self, nr: u32, mask: u8, ins: [u32; 6], has_out: u8, out: u32, noreturn: u8) {
+        self.n_ops += 1; self.u8(73); self.u32(nr); self.u8(mask);
+        for s in ins { self.u32(s); }
+        self.u8(has_out); self.u32(out); self.u8(noreturn);
+    }
+    pub fn crc32(&mut self, dst: u32, crc: u32, val: u32, sub: u8) {
+        self.n_ops += 1; self.u8(74); self.u32(dst); self.u32(crc); self.u32(val); self.u8(sub);
+    }
 }
 
 pub struct OmirFunc {

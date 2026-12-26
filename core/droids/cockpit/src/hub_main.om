@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 om2
 note cockpit/src/hub_main.om
 note 100% Pure Seeded OM-2 Linux AArch64 OS, Socket, File, Subprocess (closed stdin) & OMCG01 Guardrail Shim.

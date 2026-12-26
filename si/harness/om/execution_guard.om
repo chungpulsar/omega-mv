@@ -26,6 +26,7 @@ text resp_deny_keep "{\"decision\":\"deny\",\"reason\":\"HARNESS LOCK BLOCK: Nev
 text resp_deny_py "{\"decision\":\"deny\",\"reason\":\"PURE-OMEGA GUARD (Rule #11): Blocked creating new Python/C file in first-party workspace. Use Pure Seeded Omega (.om via seed/out/omc).\"}\n"
 text resp_deny_gpu "{\"decision\":\"deny\",\"reason\":\"GPU BOARD LOCK BLOCK: Active un-released CLAIM on ~/handoffs/BOARD.md.\"}\n"
 text resp_deny_uefi "{\"decision\":\"deny\",\"reason\":\"UEFI/FLASH GUARDDOG HARD BLOCK: Only Drake may touch UEFI/efivars/SPI/MTD flash on the console.\"}\n"
+text resp_deny_aegis "{\"decision\":\"deny\",\"reason\":\"AEGIS STATE GUARD HARD BLOCK: Destructive command on interplane-rollout, interplane-store-owner, or aegis-rejections is blocked.\"}\n"
 text resp_deny_agy "{\"decision\":\"deny\",\"reason\":\"AGY 4X QUOTA GUARD BLOCK: Blocked agy --agent or custom-agent path write (#1890).\"}\n"
 text resp_ow_pre "{\"decision\":\"allow\",\"overwrite\":{\"CommandLine\":\"timeout --kill-after=10s 120s bash -c '"
 text resp_ow_suf "'\"}}"
@@ -51,6 +52,17 @@ text tok_mkdir "mkdir"
 text tok_install "install"
 text tok_ln "ln"
 text tok_dd "dd"
+
+note AEGIS/Interplane state protection tokens
+text tok_rmdir "rmdir"
+text tok_unlink "unlink"
+text tok_shred "shred"
+text tok_find "find"
+text tok_dash_del "-delete"
+text tok_ddash_del "--delete"
+text tok_aegis_rollout "interplane-rollout"
+text tok_aegis_store "interplane-store-owner"
+text tok_aegis_rej "aegis-rejections"
 
 note UEFI/Flash guard tokens
 text u_efibootmgr "efibootmgr"
@@ -565,6 +577,41 @@ fn cbuf_has_keep_write clen ulong to bool
   ret cbuf_has_write_op clen
 end
 
+fn cbuf_has_aegis_state_path clen ulong to bool
+  if or cbuf_has_sub_ci clen tok_aegis_rollout or cbuf_has_sub_ci clen tok_aegis_store cbuf_has_sub_ci clen tok_aegis_rej
+    ret true
+  end
+  ret false
+end
+
+fn cbuf_has_delete_op clen ulong to bool
+  if or cbuf_has_word_ci clen tok_rm or cbuf_has_word_ci clen tok_rmdir cbuf_has_word_ci clen tok_mv
+    ret true
+  end
+  if or cbuf_has_word_ci clen tok_unlink cbuf_has_word_ci clen tok_shred
+    ret true
+  end
+  if and cbuf_has_word_ci clen tok_find cbuf_has_word_ci clen tok_dash_del
+    ret true
+  end
+  if cbuf_has_word_ci clen tok_ddash_del
+    ret true
+  end
+  ret false
+end
+
+fn cbuf_has_aegis_state_destroy clen ulong to bool
+  if not cbuf_has_aegis_state_path clen
+    ret false
+  end
+  ret cbuf_has_delete_op clen
+end
+
+fn emit_resp msg view uchar * to int
+  w = write 1 msg 0 len msg
+  ret 0
+end
+
 fn cbuf_has_ssh_pkill_f clen ulong to bool
   if not cbuf_has_word clen tok_ssh
     ret false
@@ -872,6 +919,10 @@ fn main to int
   if cbuf_has_uefi_cmd clen
     wu2 = write 1 resp_deny_uefi 0 len resp_deny_uefi
     ret 0
+  end
+
+  if cbuf_has_aegis_state_destroy clen
+    ret emit_resp resp_deny_aegis
   end
 
   if cbuf_has_agy_block_cmd clen

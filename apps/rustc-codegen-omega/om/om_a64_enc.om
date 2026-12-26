@@ -465,3 +465,20 @@ fn a6_bl_sym c_sym ulong to void
   oc_add_trel c_p c_sym OC_RK_CALL26
   a6_emit 2483027968
 end
+
+note Emit ELF64 AArch64 Initial-Exec TLS symbol address into Xd
+fn a6_tls_addr c_rd ulong c_sym ulong to void
+  if ge c_sym get oc_st 1
+    oc_die oc_e_sym
+  end
+  if eq get oc_sym_kind c_sym OC_SK_EXTERN
+    put oc_sym_kind c_sym OC_SK_EXTERN_TLS
+  end
+  c_p = get oc_st 6
+  oc_add_trel c_p c_sym OC_RK_TLSIE_PAGE21
+  a6_emit 2415919119
+  oc_add_trel add c_p 4 c_sym OC_RK_TLSIE_LO12
+  a6_emit 4181721583
+  a6_emit or 3577466944 c_rd
+  a6_add 1 c_rd c_rd 15
+end

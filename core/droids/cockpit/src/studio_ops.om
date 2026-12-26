@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note cockpit/src/studio_ops.om
 note 100% Pure Seeded OM-2 Everyday Driver Backend Operations for Omega Studio Cockpit.
 note Handles: models, config, agent run/resume/trace/cancel, fleet proxy/actions,

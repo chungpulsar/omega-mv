@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note cockpit/src/hub_http.om
 note 100% Pure Seeded OM-2 Cockpit HTTP/1.1 Server, SSE /api/v1/stream, JSON Validator,
 note Static UI Server, Negative Controls (403 traversal, 400 malformed JSON, 403 OMCG01), & Main.

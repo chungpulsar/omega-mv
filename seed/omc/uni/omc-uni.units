@@ -423,6 +423,17 @@ source:uapp_u_hl_zk protocol/halo/src/halo_zk_blind.om
 source:uapp_u_hl_pq protocol/halo/src/halo_pq_crypto.om
 source:uapp_u_hl_esrv protocol/halo/src/halo_exit_server.om
 source:uapp_u_hl_ecli protocol/halo/src/exit_client_linux.om
+raw om/tls/sha2.om
+raw core/archive/omarc_lib.om
+raw core/archive/omds_lib.om
+raw core/archive/omkc_lib.om
+raw seed/omc/uni/uni_archive.om
+source:uapp_u_ar_omarc_lib core/archive/omarc_lib.om
+source:uapp_u_ar_omarc_app core/archive/omarc_app.om
+source:uapp_u_ar_omds_lib core/archive/omds_lib.om
+source:uapp_u_ar_omds_app core/archive/omds_app.om
+source:uapp_u_ar_omkc_lib core/archive/omkc_lib.om
+source:uapp_u_ar_omkc_app core/archive/omkc_app.om
 raw seed/omc/uni/uni_apps.om
 source:osf_lib seed/omc/uni/soft_fma.om
 raw seed/omc/uni/soft_route.om

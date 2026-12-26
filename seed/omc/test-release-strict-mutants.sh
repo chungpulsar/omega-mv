@@ -903,6 +903,9 @@ Embedded applications:
   memlend-server       memory server
   memlend-cli          memory client
   hailo-sovereign      Hailo bridge
+  omarc                archive
+  omds                 dataset
+  omkc                 crystal
   extra-bogus-app      unexpected app
 EOF
 run_mutant "M28_extra_unknown_app_in_catalog" "1D --build-app list contains unexpected extra app: extra-bogus-app" \

@@ -43,6 +43,16 @@ fn oo_obj_bytes_data to void
   put oc_st 14 add c_p c_n
 end
 
+fn oo_obj_bytes_tdata to void
+  c_n = get oc_st 16
+  c_p = get oc_st 14
+  oc_ens_obj add c_p c_n
+  for c_i ulong c_n bound 134217728
+    put oc_obj add c_p c_i get oc_tdata c_i
+  end
+  put oc_st 14 add c_p c_n
+end
+
 fn oo_obj_pad16_str c_s view uchar * to void
   c_n = len c_s
   if gt c_n 16
@@ -75,6 +85,12 @@ fn oo_elf_rel_type c_rk ulong to ulong
   if eq c_rk OC_RK_GOT_PAGEOFF12
     ret 312
   end
+  if eq c_rk OC_RK_TLSIE_PAGE21
+    ret 541
+  end
+  if eq c_rk OC_RK_TLSIE_LO12
+    ret 542
+  end
   ret 257
 end
 
@@ -89,6 +105,162 @@ fn oo_elf_shdr c_name ulong c_ty ulong c_fl ulong c_off ulong c_sz ulong c_lnk u
   oc_obj_u32 c_inf
   oc_obj_u64 and c_ales 65535
   oc_obj_u64 shr c_ales 16
+end
+
+fn oo_elf_emit_strtab c_nsym ulong to ulong
+  c_off_strtab = get oc_st 14
+  oc_obj_ch 0
+  for c_i ulong c_nsym bound 262144
+    put oo_sym_strx c_i sub get oc_st 14 c_off_strtab
+    c_no = get oc_sym_noff c_i
+    c_nl = get oc_sym_nlen c_i
+    c_p = get oc_st 14
+    oc_ens_obj add add c_p c_nl 1
+    for c_j ulong c_nl bound 65536
+      put oc_obj add c_p c_j get oc_sym_namepool add c_no c_j
+    end
+    put oc_obj add c_p c_nl 0
+    put oc_st 14 add add c_p c_nl 1
+  end
+  ret sub get oc_st 14 c_off_strtab
+end
+
+fn oo_elf_emit_symtab c_nsym ulong to ulong
+  c_eidx = ulong 1
+  for c_i ulong c_nsym bound 262144
+    c_k1 = get oc_sym_kind c_i
+    c_l1 = get oc_sym_link c_i
+    if and and ne c_k1 OC_SK_EXTERN ne c_k1 OC_SK_EXTERN_TLS eq c_l1 OC_SL_LOCAL
+      put oc_sym_elfidx c_i c_eidx
+      c_eidx = add c_eidx 1
+    end
+  end
+  c_first_glob = c_eidx
+  for c_i ulong c_nsym bound 262144
+    c_k2 = get oc_sym_kind c_i
+    c_l2 = get oc_sym_link c_i
+    if or or eq c_k2 OC_SK_EXTERN eq c_k2 OC_SK_EXTERN_TLS ne c_l2 OC_SL_LOCAL
+      put oc_sym_elfidx c_i c_eidx
+      c_eidx = add c_eidx 1
+    end
+  end
+  oc_obj_zero 24
+  for c_pass ulong 2 bound 2
+    for c_i ulong c_nsym bound 262144
+      c_sk = get oc_sym_kind c_i
+      c_sl = get oc_sym_link c_i
+      c_is_loc = and and ne c_sk OC_SK_EXTERN ne c_sk OC_SK_EXTERN_TLS eq c_sl OC_SL_LOCAL
+      c_emit = false
+      if and eq c_pass 0 c_is_loc
+        c_emit = true
+      end
+      if and eq c_pass 1 not c_is_loc
+        c_emit = true
+      end
+      if c_emit
+        c_bind = ulong 0
+        if not c_is_loc
+          if and and ne c_sk OC_SK_EXTERN ne c_sk OC_SK_EXTERN_TLS eq c_sl OC_SL_WEAK
+            c_bind = ulong 2
+          else
+            c_bind = ulong 1
+          end
+        end
+        c_st = ulong 0
+        c_shndx = ulong 0
+        c_val = ulong 0
+        c_ssz = ulong 0
+        if eq c_sk OC_SK_FUNC
+          c_st = ulong 2
+          c_shndx = ulong 1
+          c_val = get oc_sym_off c_i
+          c_ssz = get oc_sym_sz c_i
+        end
+        if eq c_sk OC_SK_DATA
+          c_st = ulong 1
+          c_shndx = add 2 get oc_sym_sec c_i
+          c_val = get oc_sym_off c_i
+          c_ssz = get oc_sym_sz c_i
+        end
+        if eq c_sk OC_SK_EXTERN_TLS
+          c_st = ulong 6
+        end
+        if eq c_sk OC_SK_TLS
+          c_st = ulong 6
+          if eq get oc_sym_sec c_i OC_SEC_TDATA
+            c_shndx = ulong 13
+          else
+            c_shndx = ulong 14
+          end
+          c_val = get oc_sym_off c_i
+          c_ssz = get oc_sym_sz c_i
+        end
+        oc_obj_u32 get oo_sym_strx c_i
+        oc_obj_ch uchar or shl c_bind 4 c_st
+        oc_obj_ch 0
+        oc_obj_u16 c_shndx
+        oc_obj_u64 c_val
+        oc_obj_u64 c_ssz
+      end
+    end
+  end
+  ret c_first_glob
+end
+
+fn oo_elf_emit_rela_text to void
+  c_ntrel = get oc_st 11
+  for c_i ulong c_ntrel bound 2097152
+    c_b = mul c_i 3
+    c_roff = get oc_trel c_b
+    c_rsym = get oc_trel add c_b 1
+    c_rrk = get oc_trel add c_b 2
+    c_ei = get oc_sym_elfidx c_rsym
+    oc_obj_u64 c_roff
+    oc_obj_u64 or shl c_ei 32 oo_elf_rel_type c_rrk
+    oc_obj_u64 0
+  end
+end
+
+fn oo_elf_emit_rela_relro to void
+  c_nrrel = get oc_st 12
+  for c_i ulong c_nrrel bound 2097152
+    c_b = mul c_i 3
+    c_roff = get oc_rrel c_b
+    c_rsym = get oc_rrel add c_b 1
+    c_radd = get oc_rrel add c_b 2
+    c_ei = get oc_sym_elfidx c_rsym
+    oc_obj_u64 c_roff
+    oc_obj_u64 or shl c_ei 32 257
+    oc_obj_u64 c_radd
+  end
+end
+
+fn oo_elf_emit_rela_data to void
+  c_ndrel = get oc_st 13
+  for c_i ulong c_ndrel bound 2097152
+    c_b = mul c_i 3
+    c_roff = get oc_drel c_b
+    c_rsym = get oc_drel add c_b 1
+    c_radd = get oc_drel add c_b 2
+    c_ei = get oc_sym_elfidx c_rsym
+    oc_obj_u64 c_roff
+    oc_obj_u64 or shl c_ei 32 257
+    oc_obj_u64 c_radd
+  end
+end
+
+fn oo_elf_emit_rela_tdata to void
+  c_ntdrel = get oc_st 18
+  for c_i ulong c_ntdrel bound 2097152
+    c_b = mul c_i 3
+    c_roff = get oc_tdrel c_b
+    c_rsym = get oc_tdrel add c_b 1
+    c_radd = get oc_tdrel add c_b 2
+    c_ei = get oc_sym_elfidx c_rsym
+    oc_obj_u64 c_roff
+    oc_obj_u64 or shl c_ei 32 257
+    oc_obj_u64 c_radd
+  end
 end
 
 fn oo_emit_elf to void
@@ -121,7 +293,7 @@ fn oo_emit_elf to void
   oc_obj_u16 0
   oc_obj_u16 0
   oc_obj_u16 64
-  oc_obj_u16 13
+  oc_obj_u16 16
   oc_obj_u16 11
   note Section 1: .text
   oc_obj_align 16
@@ -146,137 +318,42 @@ fn oo_emit_elf to void
   note Section 5: .bss (SHT_NOBITS, takes 0 bytes in file)
   c_off_bss = get oc_st 14
   c_sz_bss = get oc_st 10
-  note Build .strtab first so we know each symbol's st_name offset
+  note Section 13: .tdata
+  oc_obj_align 16
+  c_off_tdata = get oc_st 14
+  oo_obj_bytes_tdata
+  c_sz_tdata = get oc_st 16
+  note Section 14: .tbss (SHT_NOBITS)
+  c_off_tbss = get oc_st 14
+  c_sz_tbss = get oc_st 17
+  note Section 10: .strtab
   c_off_strtab = get oc_st 14
-  oc_obj_ch 0
-  for c_i ulong c_nsym bound 262144
-    put oo_sym_strx c_i sub get oc_st 14 c_off_strtab
-    c_no = get oc_sym_noff c_i
-    c_nl = get oc_sym_nlen c_i
-    c_p = get oc_st 14
-    oc_ens_obj add add c_p c_nl 1
-    for c_j ulong c_nl bound 65536
-      put oc_obj add c_p c_j get oc_sym_namepool add c_no c_j
-    end
-    put oc_obj add c_p c_nl 0
-    put oc_st 14 add add c_p c_nl 1
-  end
-  c_sz_strtab = sub get oc_st 14 c_off_strtab
-  note Assign ELF symbol indices: 0=UNDEF, then all STB_LOCAL, then STB_GLOBAL/STB_WEAK
-  c_eidx = ulong 1
-  for c_i ulong c_nsym bound 262144
-    c_k1 = get oc_sym_kind c_i
-    c_l1 = get oc_sym_link c_i
-    if and ne c_k1 OC_SK_EXTERN eq c_l1 OC_SL_LOCAL
-      put oc_sym_elfidx c_i c_eidx
-      c_eidx = add c_eidx 1
-    end
-  end
-  c_first_glob = c_eidx
-  for c_i ulong c_nsym bound 262144
-    c_k2 = get oc_sym_kind c_i
-    c_l2 = get oc_sym_link c_i
-    if or eq c_k2 OC_SK_EXTERN ne c_l2 OC_SL_LOCAL
-      put oc_sym_elfidx c_i c_eidx
-      c_eidx = add c_eidx 1
-    end
-  end
+  c_sz_strtab = oo_elf_emit_strtab c_nsym
   note Section 9: .symtab (24B per entry)
   oc_obj_align 8
   c_off_symtab = get oc_st 14
-  oc_obj_zero 24
-  for c_pass ulong 2 bound 2
-    for c_i ulong c_nsym bound 262144
-      c_sk = get oc_sym_kind c_i
-      c_sl = get oc_sym_link c_i
-      c_is_loc = and ne c_sk OC_SK_EXTERN eq c_sl OC_SL_LOCAL
-      c_emit = false
-      if and eq c_pass 0 c_is_loc
-        c_emit = true
-      end
-      if and eq c_pass 1 not c_is_loc
-        c_emit = true
-      end
-      if c_emit
-        c_bind = ulong 0
-        if not c_is_loc
-          if and ne c_sk OC_SK_EXTERN eq c_sl OC_SL_WEAK
-            c_bind = ulong 2
-          else
-            c_bind = ulong 1
-          end
-        end
-        c_st = ulong 0
-        c_shndx = ulong 0
-        c_val = ulong 0
-        c_ssz = ulong 0
-        if eq c_sk OC_SK_FUNC
-          c_st = ulong 2
-          c_shndx = ulong 1
-          c_val = get oc_sym_off c_i
-          c_ssz = get oc_sym_sz c_i
-        end
-        if eq c_sk OC_SK_DATA
-          c_st = ulong 1
-          c_shndx = add 2 get oc_sym_sec c_i
-          c_val = get oc_sym_off c_i
-          c_ssz = get oc_sym_sz c_i
-        end
-        oc_obj_u32 get oo_sym_strx c_i
-        oc_obj_ch uchar or shl c_bind 4 c_st
-        oc_obj_ch 0
-        oc_obj_u16 c_shndx
-        oc_obj_u64 c_val
-        oc_obj_u64 c_ssz
-      end
-    end
-  end
+  c_first_glob = oo_elf_emit_symtab c_nsym
   c_sz_symtab = sub get oc_st 14 c_off_symtab
   note Section 6: .rela.text
   oc_obj_align 8
   c_off_rtxt = get oc_st 14
-  c_ntrel = get oc_st 11
-  for c_i ulong c_ntrel bound 2097152
-    c_b = mul c_i 3
-    c_roff = get oc_trel c_b
-    c_rsym = get oc_trel add c_b 1
-    c_rrk = get oc_trel add c_b 2
-    c_ei = get oc_sym_elfidx c_rsym
-    oc_obj_u64 c_roff
-    oc_obj_u64 or shl c_ei 32 oo_elf_rel_type c_rrk
-    oc_obj_u64 0
-  end
+  oo_elf_emit_rela_text
   c_sz_rtxt = sub get oc_st 14 c_off_rtxt
   note Section 7: .rela.data.rel.ro
   oc_obj_align 8
   c_off_rrelro = get oc_st 14
-  c_nrrel = get oc_st 12
-  for c_i ulong c_nrrel bound 2097152
-    c_b = mul c_i 3
-    c_roff = get oc_rrel c_b
-    c_rsym = get oc_rrel add c_b 1
-    c_radd = get oc_rrel add c_b 2
-    c_ei = get oc_sym_elfidx c_rsym
-    oc_obj_u64 c_roff
-    oc_obj_u64 or shl c_ei 32 257
-    oc_obj_u64 c_radd
-  end
+  oo_elf_emit_rela_relro
   c_sz_rrelro = sub get oc_st 14 c_off_rrelro
   note Section 8: .rela.data
   oc_obj_align 8
   c_off_rdata = get oc_st 14
-  c_ndrel = get oc_st 13
-  for c_i ulong c_ndrel bound 2097152
-    c_b = mul c_i 3
-    c_roff = get oc_drel c_b
-    c_rsym = get oc_drel add c_b 1
-    c_radd = get oc_drel add c_b 2
-    c_ei = get oc_sym_elfidx c_rsym
-    oc_obj_u64 c_roff
-    oc_obj_u64 or shl c_ei 32 257
-    oc_obj_u64 c_radd
-  end
+  oo_elf_emit_rela_data
   c_sz_rdata = sub get oc_st 14 c_off_rdata
+  note Section 15: .rela.tdata
+  oc_obj_align 8
+  c_off_rtdata = get oc_st 14
+  oo_elf_emit_rela_tdata
+  c_sz_rtdata = sub get oc_st 14 c_off_rtdata
   note Section 11: .shstrtab
   c_off_shstr = get oc_st 14
   oc_obj_ch 0
@@ -316,8 +393,17 @@ fn oo_emit_elf to void
   put oo_shstr_off 12 sub get oc_st 14 c_off_shstr
   oc_obj_str oo_sh_gnustk
   oc_obj_ch 0
+  put oo_shstr_off 13 sub get oc_st 14 c_off_shstr
+  oc_obj_str oo_sh_tdata
+  oc_obj_ch 0
+  put oo_shstr_off 14 sub get oc_st 14 c_off_shstr
+  oc_obj_str oo_sh_tbss
+  oc_obj_ch 0
+  put oo_shstr_off 15 sub get oc_st 14 c_off_shstr
+  oc_obj_str oo_sh_rtdata
+  oc_obj_ch 0
   c_sz_shstr = sub get oc_st 14 c_off_shstr
-  note Section headers (13 entries * 64B)
+  note Section headers (16 entries * 64B)
   oc_obj_align 8
   c_shoff = get oc_st 14
   oc_obj_patch64 40 c_shoff
@@ -334,6 +420,9 @@ fn oo_emit_elf to void
   oo_elf_shdr get oo_shstr_off 10 3 0 c_off_strtab c_sz_strtab 0 0 1
   oo_elf_shdr get oo_shstr_off 11 3 0 c_off_shstr c_sz_shstr 0 0 1
   oo_elf_shdr get oo_shstr_off 12 1 0 c_shoff 0 0 0 1
+  oo_elf_shdr get oo_shstr_off 13 1 1027 c_off_tdata c_sz_tdata 0 0 16
+  oo_elf_shdr get oo_shstr_off 14 8 1027 c_off_tbss c_sz_tbss 0 0 16
+  oo_elf_shdr get oo_shstr_off 15 4 64 c_off_rtdata c_sz_rtdata 9 13 1572872
 end
 
 fn oo_macho_rinfo c_sym ulong c_rk ulong to ulong

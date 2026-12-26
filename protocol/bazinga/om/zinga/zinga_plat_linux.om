@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note zinga_plat_linux.om: Linux AArch64 platform layer (growable enlarge arenas + Linux syscalls).
 
 global zg_buf uchar *

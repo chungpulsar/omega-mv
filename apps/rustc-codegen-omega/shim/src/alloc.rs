@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use rustc_ast::expand::allocator::{
     AllocatorMethod, AllocatorTy, NO_ALLOC_SHIM_IS_UNSTABLE, default_fn_name, global_fn_name,
 };
+use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir::interpret::{AllocId, ConstAllocation, GlobalAlloc};
 use rustc_middle::ty::{Instance, TyCtxt};
@@ -15,7 +16,7 @@ use rustc_symbol_mangling::mangle_internal_symbol;
 
 use crate::omir::{
     OmirAbi, OmirBlock, OmirData, OmirDataReloc, OmirFunc, OmirModule, SEC_BSS, SEC_DATA,
-    SEC_RELRO, SEC_RODATA, SK_DATA, SK_EXTERN, SK_FUNC, SL_GLOBAL, SL_LOCAL,
+    SEC_RELRO, SEC_RODATA, SEC_TBSS, SEC_TDATA, SK_DATA, SK_EXTERN, SK_FUNC, SK_TLS, SL_GLOBAL, SL_LOCAL,
 };
 
 pub struct AllocCx<'tcx> {
@@ -56,7 +57,7 @@ impl<'tcx> AllocCx<'tcx> {
         let size = inner.len() as u32;
         let align = (inner.align.bytes() as u32).max(1).min(16);
         let raw = inner.inspect_with_uninit_and_ptr_outside_interpreter(0..inner.len()).to_vec();
-        let has_relocs = !inner.provenance().ptrs().is_empty();
+        let has_relocs = inner.provenance().ptrs().iter().any(|&(_, p)| !matches!(self.tcx.global_alloc(p.alloc_id()), GlobalAlloc::TypeId { .. }));
         let is_mut = inner.mutability.is_mut();
         let all_zero = !has_relocs && raw.iter().all(|&b| b == 0);
 
@@ -79,6 +80,9 @@ impl<'tcx> AllocCx<'tcx> {
 
         let mut relocs = Vec::new();
         for &(offset, prov) in inner.provenance().ptrs().iter() {
+            if matches!(self.tcx.global_alloc(prov.alloc_id()), GlobalAlloc::TypeId { .. }) {
+                continue;
+            }
             let off = offset.bytes() as usize;
             let addend = if off + 8 <= raw.len() {
                 i64::from_le_bytes(raw[off..off + 8].try_into().unwrap())
@@ -132,7 +136,7 @@ impl<'tcx> AllocCx<'tcx> {
                 let size = inner.len() as u32;
                 let align = (inner.align.bytes() as u32).max(1).min(16);
                 let raw = inner.inspect_with_uninit_and_ptr_outside_interpreter(0..inner.len()).to_vec();
-                let has_relocs = !inner.provenance().ptrs().is_empty();
+                let has_relocs = inner.provenance().ptrs().iter().any(|&(_, p)| !matches!(self.tcx.global_alloc(p.alloc_id()), GlobalAlloc::TypeId { .. }));
                 let is_mut = inner.mutability.is_mut();
                 let all_zero = !has_relocs && raw.iter().all(|&b| b == 0);
                 let section = if is_mut {
@@ -144,6 +148,9 @@ impl<'tcx> AllocCx<'tcx> {
                 };
                 let mut relocs = Vec::new();
                 for &(offset, prov) in inner.provenance().ptrs().iter() {
+                    if matches!(self.tcx.global_alloc(prov.alloc_id()), GlobalAlloc::TypeId { .. }) {
+                        continue;
+                    }
                     let off = offset.bytes() as usize;
                     let addend = if off + 8 <= raw.len() {
                         i64::from_le_bytes(raw[off..off + 8].try_into().unwrap())
@@ -196,7 +203,32 @@ impl<'tcx> AllocCx<'tcx> {
         let inst = Instance::mono(self.tcx, def_id);
         let name = self.tcx.symbol_name(inst).name.to_string();
         let alloc = self.tcx.eval_static_initializer(def_id).expect("eval_static_initializer");
-        let _ = self.emit_const_alloc(module, alloc, Some((&name, link)));
+        let is_tls = self.tcx.codegen_fn_attrs(def_id).flags.contains(CodegenFnAttrFlags::THREAD_LOCAL);
+        if is_tls {
+            let inner = alloc.inner();
+            let size = inner.len() as u32;
+            let align = (inner.align.bytes() as u32).max(1).min(16);
+            let raw = inner.inspect_with_uninit_and_ptr_outside_interpreter(0..inner.len()).to_vec();
+            let has_relocs = inner.provenance().ptrs().iter().any(|&(_, p)| !matches!(self.tcx.global_alloc(p.alloc_id()), GlobalAlloc::TypeId { .. }));
+            let all_zero = !has_relocs && raw.iter().all(|&b| b == 0);
+            let section = if all_zero { SEC_TBSS } else { SEC_TDATA };
+            let sym_id = module.intern_sym(&name, SK_TLS, link);
+            let mut relocs = Vec::new();
+            for &(offset, prov) in inner.provenance().ptrs().iter() {
+                let off = offset.bytes() as usize;
+                let addend = if off + 8 <= raw.len() {
+                    i64::from_le_bytes(raw[off..off + 8].try_into().unwrap())
+                } else {
+                    0
+                };
+                let target_sym = self.sym_for_alloc_id(module, prov.alloc_id());
+                relocs.push(OmirDataReloc { offset: off as u32, sym_id: target_sym, addend });
+            }
+            let bytes = if section == SEC_TBSS { Vec::new() } else { raw };
+            module.datas.push(OmirData { sym_id, section, align, size, bytes, relocs });
+        } else {
+            let _ = self.emit_const_alloc(module, alloc, Some((&name, link)));
+        }
     }
 }
 

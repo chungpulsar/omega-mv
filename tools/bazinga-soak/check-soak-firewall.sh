@@ -3,11 +3,20 @@
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-base=2269698eecdb0e57af9d98a0f947e02d50238573
+prior=2269698eecdb0e57af9d98a0f947e02d50238573
+base=e32373a436843033015f7bde0e21c25044ee0b38
 git merge-base --is-ancestor "$base" HEAD
 set -- si/release/CURRENT.tsv 'seed/out/omc*' si/release-2.0.4
 # Check history as well as the index, so a later revert cannot hide a leak.
-changed=$(git log -1 --format=%H --full-history "$base..HEAD" -- "$@")
+# Before the canonical MIT merge, every soak commit must still match the
+# original base. After it, including the merge itself, require main verbatim.
+history=$(git rev-list "$base..HEAD")
+changed=
+for rev in $history; do
+    expected=$prior
+    if git merge-base --is-ancestor "$base" "$rev"; then expected=$base; fi
+    if ! git diff --quiet "$expected" "$rev" -- "$@"; then changed=$rev; break; fi
+done
 if [ -n "$changed" ] || ! git diff --cached --quiet "$base" -- "$@"; then
     echo "FIREWALL FAIL protected commit or index $changed" >&2
     exit 1
@@ -21,7 +30,7 @@ for path in si/release/CURRENT.tsv seed/out/omc seed/out/omc-macos seed/out/omc-
 done
 [ -z "$(git ls-files --others -- "$@")" ] || { echo "FIREWALL FAIL extra release files" >&2; exit 1; }
 git diff --quiet "$base" -- "$@" || { echo "FIREWALL FAIL missing or modified release files" >&2; exit 1; }
-[ ! -e si/release-2.0.4 ] || exit 1
+[ -f si/release-2.0.4/SHA256SUMS.txt ] || exit 1
 
 umask 077
 mkdir -p build/bazinga-soak

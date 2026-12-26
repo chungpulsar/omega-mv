@@ -170,6 +170,9 @@ fn ug_compat_cli to bool
 end
 
 fn main to int
+  if uarc_is_archive_cli
+    ret uarc_run
+  end
   if ug_compat_cli
     ret og_main
   end

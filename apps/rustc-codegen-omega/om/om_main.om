@@ -133,7 +133,7 @@ fn om_load_datas c_ndata ulong to void
     c_sz = oc_r32
     c_blen = oc_r32
     c_nrel = oc_r32
-    if gt c_sec OC_SEC_BSS
+    if gt c_sec OC_SEC_TBSS
       oc_die oc_e_sec
     end
     put oc_sym_sec c_sym c_sec
@@ -194,6 +194,29 @@ fn om_load_datas c_ndata ulong to void
       end
       put oc_st 10 add c_base c_sz
     end
+    if eq c_sec OC_SEC_TDATA
+      c_base = oc_align_up get oc_st 16 c_al
+      oc_ens_tdata add c_base c_sz
+      for c_p ulong sub c_base get oc_st 16 bound 16
+        put oc_tdata add get oc_st 16 c_p 0
+      end
+      for c_k ulong c_blen bound 134217728
+        put oc_tdata add c_base c_k uchar oc_r8
+      end
+      if lt c_blen c_sz
+        for c_k ulong sub c_sz c_blen bound 134217728
+          put oc_tdata add add c_base c_blen c_k 0
+        end
+      end
+      put oc_st 16 add c_base c_sz
+    end
+    if eq c_sec OC_SEC_TBSS
+      c_base = oc_align_up get oc_st 17 c_al
+      for c_k ulong c_blen bound 134217728
+        c_skip = oc_r8
+      end
+      put oc_st 17 add c_base c_sz
+    end
     put oc_sym_off c_sym c_base
     for c_r ulong c_nrel bound 262144
       c_roff = oc_r32
@@ -211,7 +234,11 @@ fn om_load_datas c_ndata ulong to void
         if eq c_sec OC_SEC_DATA
           oc_add_drel add c_base c_roff c_tsym c_radd
         else
-          oc_die om_e_drel
+          if eq c_sec OC_SEC_TDATA
+            oc_add_tdrel add c_base c_roff c_tsym c_radd
+          else
+            oc_die om_e_drel
+          end
         end
       end
     end

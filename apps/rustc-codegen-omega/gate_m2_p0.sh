@@ -231,6 +231,7 @@ build_mut_om() {
 raw $mdir/om_buf.om
 raw $mdir/om_a64_enc.om
 raw $mdir/om_lower_abi.om
+raw $mdir/om_neon.om
 raw $mdir/om_lower_ops.om
 raw $mdir/om_obj.om
 raw $mdir/om_main.om

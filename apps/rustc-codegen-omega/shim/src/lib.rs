@@ -48,7 +48,7 @@ use rustc_target::spec::Arch;
 use crate::alloc::{AllocCx, build_allocator_module};
 use crate::mir_lower::lower_instance_to_omir;
 use crate::omir::{
-    FMT_ELF, FMT_MACHO, OmirAbi, OmirBlock, OmirFunc, OmirModule, SK_DATA, SK_EXTERN, SK_FUNC,
+    FMT_ELF, FMT_MACHO, OmirAbi, OmirBlock, OmirFunc, OmirModule, SK_DATA, SK_TLS, SK_EXTERN, SK_FUNC,
     SL_GLOBAL, SL_LOCAL, SL_WEAK,
 };
 
@@ -204,7 +204,11 @@ impl CodegenBackend for OmegaCodegenBackend {
                     MonoItem::Static(def_id) => {
                         let inst = rustc_middle::ty::Instance::mono(tcx, def_id);
                         let name = tcx.symbol_name(inst).name;
-                        module.intern_sym(name, SK_DATA, link);
+                        let is_tls = tcx
+                            .codegen_fn_attrs(def_id)
+                            .flags
+                            .contains(rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags::THREAD_LOCAL);
+                        module.intern_sym(name, if is_tls { SK_TLS } else { SK_DATA }, link);
                     }
                     MonoItem::GlobalAsm(_) => {
                         tcx.dcx().fatal("omega-cg: global_asm! is not supported in M2-P0 (fail-closed)");

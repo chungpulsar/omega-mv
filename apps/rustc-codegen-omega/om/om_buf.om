@@ -10,6 +10,8 @@ note Symbol kinds & linkages
 const OC_SK_EXTERN ulong 0
 const OC_SK_FUNC ulong 1
 const OC_SK_DATA ulong 2
+const OC_SK_TLS ulong 3
+const OC_SK_EXTERN_TLS ulong 4
 
 const OC_SL_LOCAL ulong 0
 const OC_SL_GLOBAL ulong 1
@@ -20,6 +22,8 @@ const OC_SEC_RODATA ulong 0
 const OC_SEC_RELRO ulong 1
 const OC_SEC_DATA ulong 2
 const OC_SEC_BSS ulong 3
+const OC_SEC_TDATA ulong 4
+const OC_SEC_TBSS ulong 5
 
 note Relocation kinds (internal normalized enum)
 const OC_RK_CALL26 ulong 1
@@ -28,6 +32,8 @@ const OC_RK_PAGEOFF12 ulong 3
 const OC_RK_GOT_PAGE21 ulong 4
 const OC_RK_GOT_PAGEOFF12 ulong 5
 const OC_RK_ABS64 ulong 6
+const OC_RK_TLSIE_PAGE21 ulong 7
+const OC_RK_TLSIE_LO12 ulong 8
 
 note Global state: [0]=target_fmt, [1]=n_syms, [2]=n_datas, [3]=n_funcs, [4]=in_pos,
 note [5]=in_len, [6]=txt_len, [7]=ro_len, [8]=relro_len, [9]=data_len, [10]=bss_len,
@@ -43,6 +49,7 @@ global oc_txt uchar *
 global oc_ro uchar *
 global oc_relro uchar *
 global oc_data uchar *
+global oc_tdata uchar *
 
 note Symbol table (dynamic parallel arrays)
 global oc_sym_kind ulong *
@@ -62,6 +69,7 @@ note Relocations for .data.rel.ro (stride 3: off, sym_id, addend_bits)
 global oc_rrel ulong *
 note Relocations for .data (stride 3: off, sym_id, addend_bits)
 global oc_drel ulong *
+global oc_tdrel ulong *
 
 note Scratch I/O and paths
 global oc_io uchar 65536
@@ -131,6 +139,9 @@ text oo_sh_symtab ".symtab"
 text oo_sh_strtab ".strtab"
 text oo_sh_shstr ".shstrtab"
 text oo_sh_gnustk ".note.GNU-stack"
+text oo_sh_tdata ".tdata"
+text oo_sh_tbss ".tbss"
+text oo_sh_rtdata ".rela.tdata"
 
 text oo_ms_text "__text"
 text oo_ms_const "__const"
@@ -474,4 +485,45 @@ fn oc_obj_align c_a ulong to void
   if ne c_r 0
     oc_obj_zero sub c_a c_r
   end
+end
+
+fn oc_ens_tdata c_need ulong to void
+  c_c = len oc_tdata
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 4096
+    c_nc = ulong 4096
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_tdata c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_add_tdrel c_off ulong c_sym ulong c_add ulong to void
+  c_n = get oc_st 18
+  c_need = mul add c_n 1 3
+  if gt c_need len oc_tdrel
+    c_nc = mul len oc_tdrel 2
+    if lt c_nc 192
+      c_nc = ulong 192
+    end
+    if lt c_nc c_need
+      c_nc = c_need
+    end
+    c_er = enlarge oc_tdrel c_nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+  c_b = mul c_n 3
+  put oc_tdrel c_b c_off
+  put oc_tdrel add c_b 1 c_sym
+  put oc_tdrel add c_b 2 c_add
+  put oc_st 18 add c_n 1
 end

@@ -84,4 +84,96 @@ printf 'text bad "OMZZ01"\n' > "$TDIR/unreg.om"
 RC=0; "$TDIR/magic_registry_check" "$REG" "$TDIR/unreg.om" >/dev/null || RC=$?
 [ "$RC" -eq 3 ] || fail "MRC neg unregistered expected rc=3 got $RC"
 echo "PASS: magic_registry_check.om rows=98 pos=1/1 neg=2/2"
+
+echo "=== [MIT] law_gate.om + check-license.sh canonical MIT pin positive + negative controls ==="
+{ printf 'om2\n'; cat "$REPO_ROOT/seed/ng/sha256.om" "$REPO_ROOT/si/harness/om/law_gate.om"; } > "$TDIR/law_gate.unit.om"
+"$OMC" < "$TDIR/law_gate.unit.om" > "$TDIR/omega-law-gate"
+chmod +x "$TDIR/omega-law-gate"
+
+"$TDIR/omega-law-gate" self-test | grep -q "^LAW_GATE_SELFTEST_PASS" || fail "law_gate self-test failed"
+"$TDIR/omega-law-gate" check-rules "$REPO_ROOT/si/harness/rules/rules.txt" \
+  | grep -q "^LAW_GATE_PASS check=rules$" || fail "law_gate check-rules failed"
+
+mkdir -p "$TDIR/mit_id" "$TDIR/mit_grant"
+cat > "$TDIR/mit_id/LICENSE" <<'EOF'
+MIT License
+
+Copyright (c) 2026 Drake Stapleton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+EOF
+printf 'License identifier: MIT\n' > "$TDIR/mit_id/NOTICE"
+cp "$TDIR/mit_id/LICENSE" "$TDIR/mit_grant/LICENSE"
+printf 'Drake Stapleton licenses the first-party software and its accompanying\ndocumentation in this revision under the MIT License in LICENSE.\n' > "$TDIR/mit_grant/NOTICE"
+
+"$TDIR/omega-law-gate" check-license "$TDIR/mit_id" \
+  | grep -q "^LAW_GATE_PASS check=license$" || fail "law_gate MIT identifier pos failed"
+"$TDIR/omega-law-gate" check-license "$TDIR/mit_grant" \
+  | grep -q "^LAW_GATE_PASS check=license$" || fail "law_gate MIT two-line grant pos failed"
+sh "$REPO_ROOT/si/harness/scripts/check-license.sh" "$TDIR/mit_id" "$TDIR/mit_grant" \
+  | grep -q "^LICENSE PASS $TDIR/mit_grant (" || fail "check-license.sh MIT pos failed"
+
+# Negative control 1: tampered/SRCL LICENSE rejected by both gates
+mkdir -p "$TDIR/bad_lic"
+printf 'Sovereign Resource Commons License 1.3 (LicenseRef-SRCL-1.3)\n' > "$TDIR/bad_lic/LICENSE"
+cp "$TDIR/mit_id/NOTICE" "$TDIR/bad_lic/NOTICE"
+RC=0; "$TDIR/omega-law-gate" check-license "$TDIR/bad_lic" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 11 ] || fail "NEG law_gate SRCL LICENSE expected rc=11 got $RC"
+RC=0; sh "$REPO_ROOT/si/harness/scripts/check-license.sh" "$TDIR/bad_lic" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 1 ] || fail "NEG check-license.sh SRCL LICENSE expected rc=1 got $RC"
+
+# Negative control 2: conflicting LICENSE.md rejected by both gates
+mkdir -p "$TDIR/bad_md"
+cp "$TDIR/mit_id/LICENSE" "$TDIR/bad_md/LICENSE"
+cp "$TDIR/mit_id/NOTICE" "$TDIR/bad_md/NOTICE"
+printf 'conflict\n' > "$TDIR/bad_md/LICENSE.md"
+RC=0; "$TDIR/omega-law-gate" check-license "$TDIR/bad_md" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 11 ] || fail "NEG law_gate LICENSE.md expected rc=11 got $RC"
+RC=0; sh "$REPO_ROOT/si/harness/scripts/check-license.sh" "$TDIR/bad_md" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 1 ] || fail "NEG check-license.sh LICENSE.md expected rc=1 got $RC"
+
+# Negative control 3: SRCL NOTICE rejected by both gates
+mkdir -p "$TDIR/bad_notice_srcl"
+cp "$TDIR/mit_id/LICENSE" "$TDIR/bad_notice_srcl/LICENSE"
+printf 'License identifier: LicenseRef-SRCL-1.3\n' > "$TDIR/bad_notice_srcl/NOTICE"
+RC=0; "$TDIR/omega-law-gate" check-license "$TDIR/bad_notice_srcl" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 11 ] || fail "NEG law_gate SRCL NOTICE expected rc=11 got $RC"
+RC=0; sh "$REPO_ROOT/si/harness/scripts/check-license.sh" "$TDIR/bad_notice_srcl" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 1 ] || fail "NEG check-license.sh SRCL NOTICE expected rc=1 got $RC"
+
+# Negative control 4: duplicate MIT declaration in NOTICE rejected by both gates
+mkdir -p "$TDIR/bad_notice_dup"
+cp "$TDIR/mit_id/LICENSE" "$TDIR/bad_notice_dup/LICENSE"
+printf 'License identifier: MIT\nLicense identifier: MIT\n' > "$TDIR/bad_notice_dup/NOTICE"
+RC=0; "$TDIR/omega-law-gate" check-license "$TDIR/bad_notice_dup" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 11 ] || fail "NEG law_gate dup NOTICE expected rc=11 got $RC"
+RC=0; sh "$REPO_ROOT/si/harness/scripts/check-license.sh" "$TDIR/bad_notice_dup" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 1 ] || fail "NEG check-license.sh dup NOTICE expected rc=1 got $RC"
+
+# Negative control 5: NOTICE missing any MIT declaration rejected by both gates
+mkdir -p "$TDIR/bad_notice_missing"
+cp "$TDIR/mit_id/LICENSE" "$TDIR/bad_notice_missing/LICENSE"
+printf 'Copyright (c) 2026 Drake Stapleton\n' > "$TDIR/bad_notice_missing/NOTICE"
+RC=0; "$TDIR/omega-law-gate" check-license "$TDIR/bad_notice_missing" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 11 ] || fail "NEG law_gate missing-MIT NOTICE expected rc=11 got $RC"
+RC=0; sh "$REPO_ROOT/si/harness/scripts/check-license.sh" "$TDIR/bad_notice_missing" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 1 ] || fail "NEG check-license.sh missing-MIT NOTICE expected rc=1 got $RC"
+
+echo "PASS: law_gate.om + check-license.sh MIT pin pos=2/2 neg=5/5"
 echo "V15_HARNESS_TOOLS_GATE PASS"

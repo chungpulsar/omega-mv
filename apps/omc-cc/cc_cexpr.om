@@ -16,14 +16,15 @@ global cg_st ulong 16
 note L-value result scratch
 global cg_lv ulong 8
 
-note Call argument scratch (max 8 args per call, nested up to 8 deep = 64 slots)
-global cg_ca_ref ulong 64
-global cg_ca_ty ulong 64
+note Call argument scratch (max 16 args per call, nested up to 8 deep = 128 slots)
+global cg_ca_ref ulong 128
+global cg_ca_ty ulong 128
 global cg_ca_sp ulong 1
 
 text cg_s_obj_hdr "object\nom2\n"
 text cg_s_om2_hdr "om2\n"
 text cg_s_mac_hdr "target a64macos\nom2\n"
+text cg_s_obj_exts "extern fn _cc_ld8 a ulong to ulong\nextern fn _cc_ld16 a ulong to ulong\nextern fn _cc_ld32 a ulong to ulong\nextern fn _cc_ld64 a ulong to ulong\nextern fn _cc_st8 a ulong v ulong to void\nextern fn _cc_st16 a ulong v ulong to void\nextern fn _cc_st32 a ulong v ulong to void\nextern fn _cc_st64 a ulong v ulong to void\nextern fn _cc_ep2u p edit uchar * to ulong\nextern fn _cc_asm_nop to void\nextern fn _cc_icall0 fp ulong to ulong\nextern fn _cc_icall1 fp ulong a0 ulong to ulong\nextern fn _cc_icall2 fp ulong a0 ulong a1 ulong to ulong\nextern fn _cc_icall3 fp ulong a0 ulong a1 ulong a2 ulong to ulong\nextern fn _cc_icall4 fp ulong a0 ulong a1 ulong a2 ulong a3 ulong to ulong\nextern fn _cc_icall5 fp ulong a0 ulong a1 ulong a2 ulong a3 ulong a4 ulong to ulong\n"
 text cg_s_helpers "fn _cc_ru16 p view uchar 16777216 o ulong to ushort\n  b0 = ulong get p o\n  b1 = ulong get p add o 1\n  ret ushort or b0 shl b1 8\nend\nfn _cc_ru32 p view uchar 16777216 o ulong to uint\n  b0 = ulong get p o\n  b1 = ulong get p add o 1\n  b2 = ulong get p add o 2\n  b3 = ulong get p add o 3\n  ret uint or or b0 shl b1 8 or shl b2 16 shl b3 24\nend\nfn _cc_ru64 p view uchar 16777216 o ulong to ulong\n  lo = ulong _cc_ru32 p o\n  hi = ulong _cc_ru32 p add o 4\n  ret or lo shl hi 32\nend\nfn _cc_wu16 p edit uchar 16777216 o ulong v ushort to void\n  u = ulong v\n  put p o uchar and u 255\n  put p add o 1 uchar and shr u 8 255\n  ret\nend\nfn _cc_wu32 p edit uchar 16777216 o ulong v uint to void\n  u = ulong v\n  put p o uchar and u 255\n  put p add o 1 uchar and shr u 8 255\n  put p add o 2 uchar and shr u 16 255\n  put p add o 3 uchar and shr u 24 255\n  ret\nend\nfn _cc_wu64 p edit uchar 16777216 o ulong v ulong to void\n  _cc_wu32 p o uint and v 4294967295\n  _cc_wu32 p add o 4 uint and shr v 32 4294967295\n  ret\nend\n"
 
 text cg_s_fn "fn "
@@ -84,6 +85,23 @@ text cg_s_ru64 "_cc_ru64 "
 text cg_s_wu16 "_cc_wu16 "
 text cg_s_wu32 "_cc_wu32 "
 text cg_s_wu64 "_cc_wu64 "
+text cg_s_ld8 "_cc_ld8 "
+text cg_s_ld16 "_cc_ld16 "
+text cg_s_ld32 "_cc_ld32 "
+text cg_s_ld64 "_cc_ld64 "
+text cg_s_st8 "_cc_st8 "
+text cg_s_st16 "_cc_st16 "
+text cg_s_st32 "_cc_st32 "
+text cg_s_st64 "_cc_st64 "
+text cg_s_ep2u "_cc_ep2u "
+text cg_s_anop "_cc_asm_nop\n"
+text cg_s_icall "_cc_icall"
+text cg_s_ro "_cc_ro_"
+text cg_s_ga "_cc_ga_"
+text cg_s_fna "_cc_fn_"
+text cg_s_sfn "_cc_sfn_"
+text cg_s_sp_param " _v_sp view ulong 16"
+text cg_s_vsp "_v_sp"
 text cg_s_t "_t"
 text cg_s_v "_v"
 text cg_s_f "_f"
@@ -140,7 +158,7 @@ fn cg_emit_scalar_ty c_ty ulong to void
     cc_om_str cg_s_uint
     ret
   end
-  if or eq c_ty TY_U64 cf_ty_is_small_struct c_ty
+  if or or eq c_ty TY_U64 cf_ty_is_small_struct c_ty cf_ty_is_ptr c_ty
     cc_om_str cg_s_ulong
     ret
   end
@@ -173,6 +191,10 @@ end
 
 fn cg_emit_param_ty c_ty ulong to void
   if cf_ty_is_ptr c_ty
+    if eq get cg_st 5 0
+      cc_om_str cg_s_ulong
+      ret
+    end
     if cf_ty_is_const_ptr c_ty
       cc_om_str cg_s_view
     else
@@ -219,11 +241,8 @@ fn cg_ty_supported_abi c_ty ulong c_allow_void bool to bool
   if cf_ty_is_small_struct c_ty
     ret true
   end
-  if and cf_ty_is_ptr c_ty ne c_ty TY_OPAQUE
-    c_base = cf_ty_deref c_ty
-    if or or and ge c_base TY_BOOL le c_base TY_F64 cf_ty_is_struct c_base eq c_base TY_VOID
-      ret true
-    end
+  if cf_ty_is_ptr c_ty
+    ret true
   end
   ret false
 end
@@ -266,6 +285,9 @@ fn cg_scope_pop to void
 end
 
 fn cg_common_ty c_t1 ulong c_t2 ulong to ulong
+  if or cf_ty_is_ptr c_t1 cf_ty_is_ptr c_t2
+    ret TY_U64
+  end
   if or eq c_t1 TY_F64 eq c_t2 TY_F64
     ret TY_F64
   end
@@ -289,6 +311,18 @@ fn cg_cast c_ref ulong c_from ulong c_to ulong to ulong
     ret c_ref
   end
   if and cf_ty_is_small_struct c_from cf_ty_is_small_struct c_to
+    ret c_ref
+  end
+  if and or cf_ty_is_ptr c_from eq c_from TY_U64 or cf_ty_is_ptr c_to eq c_to TY_U64
+    ret c_ref
+  end
+  if cf_ty_is_ptr c_from
+    c_from = TY_U64
+  end
+  if cf_ty_is_ptr c_to
+    c_to = TY_U64
+  end
+  if eq c_from c_to
     ret c_ref
   end
   if eq c_to TY_BOOL
@@ -461,7 +495,129 @@ fn cg_cast c_ref ulong c_from ulong c_to ulong to ulong
   ret c_r
 end
 
+fn cg_mem_addr c_ptr ulong c_off ulong to ulong
+  c_a = cg_new_tmp
+  cg_emit_ref c_a
+  cc_om_str cg_s_eq
+  cc_om_str cg_s_add
+  cg_emit_ref c_ptr
+  cc_om_ch 32
+  cg_emit_ref c_off
+  cc_om_ch 10
+  ret c_a
+end
+
+fn cg_mem_read_raw c_ptr ulong c_off ulong c_fty ulong to ulong
+  c_addr = cg_mem_addr c_ptr c_off
+  c_ld = cg_new_tmp
+  cg_emit_ref c_ld
+  cc_om_str cg_s_eq
+  c_sz = cf_ty_size c_fty
+  if eq c_sz 1
+    cc_om_str cg_s_ld8
+  else
+    if eq c_sz 2
+      cc_om_str cg_s_ld16
+    else
+      if eq c_sz 4
+        cc_om_str cg_s_ld32
+      else
+        if eq c_sz 8
+          cc_om_str cg_s_ld64
+        else
+          cf_die_unsup cf_cur_ln cg_e_bigst
+        end
+      end
+    end
+  end
+  cg_emit_ref c_addr
+  cc_om_ch 10
+  if or or eq c_fty TY_U64 cf_ty_is_ptr c_fty cf_ty_is_small_struct c_fty
+    ret c_ld
+  end
+  if eq c_fty TY_F32
+    c_u32 = cg_cast c_ld TY_U64 TY_U32
+    c_f = cg_new_tmp
+    cg_emit_ref c_f
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_f32
+    cc_om_ch 32
+    cg_emit_ref c_u32
+    cc_om_ch 10
+    ret c_f
+  end
+  if eq c_fty TY_F64
+    c_f = cg_new_tmp
+    cg_emit_ref c_f
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_f64
+    cc_om_ch 32
+    cg_emit_ref c_ld
+    cc_om_ch 10
+    ret c_f
+  end
+  ret cg_cast c_ld TY_U64 c_fty
+end
+
+fn cg_mem_write_raw c_ptr ulong c_off ulong c_fty ulong c_val ulong to void
+  c_addr = cg_mem_addr c_ptr c_off
+  c_u = c_val
+  if eq c_fty TY_F32
+    c_u32 = cg_new_tmp
+    cg_emit_ref c_u32
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_bc
+    cc_om_str cg_s_uint
+    cc_om_ch 32
+    cg_emit_ref c_val
+    cc_om_ch 10
+    c_u = cg_cast c_u32 TY_U32 TY_U64
+  else
+    if eq c_fty TY_F64
+      c_u = cg_new_tmp
+      cg_emit_ref c_u
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_bc
+      cc_om_str cg_s_ulong
+      cc_om_ch 32
+      cg_emit_ref c_val
+      cc_om_ch 10
+    else
+      if and not cf_ty_is_ptr c_fty not cf_ty_is_small_struct c_fty
+        c_u = cg_cast c_val c_fty TY_U64
+      end
+    end
+  end
+  c_sz = cf_ty_size c_fty
+  if eq c_sz 1
+    cc_om_str cg_s_st8
+  else
+    if eq c_sz 2
+      cc_om_str cg_s_st16
+    else
+      if eq c_sz 4
+        cc_om_str cg_s_st32
+      else
+        if eq c_sz 8
+          cc_om_str cg_s_st64
+        else
+          cf_die_unsup cf_cur_ln cg_e_bigst
+        end
+      end
+    end
+  end
+  cg_emit_ref c_addr
+  cc_om_ch 32
+  cg_emit_ref c_u
+  cc_om_ch 10
+end
+
 fn cg_mem_read c_ptr ulong c_off ulong c_fty ulong to ulong
+  if eq get cg_st 5 0
+    ret cg_mem_read_raw c_ptr c_off c_fty
+  end
   c_t = cg_new_tmp
   cg_emit_ref c_t
   cc_om_str cg_s_eq
@@ -617,6 +773,10 @@ fn cg_mem_read c_ptr ulong c_off ulong c_fty ulong to ulong
 end
 
 fn cg_mem_write c_ptr ulong c_off ulong c_fty ulong c_val ulong to void
+  if eq get cg_st 5 0
+    cg_mem_write_raw c_ptr c_off c_fty c_val
+    ret
+  end
   if eq c_fty TY_BOOL
     c_u = cg_cast c_val TY_BOOL TY_U8
     cc_om_str cg_s_put

@@ -1,3 +1,4 @@
+note SPDX-License-Identifier: MIT
 note zinga_derive.om: Deterministic OMEV02 .evp manifest generator (derive-evp-manifest),
 note retired derive-lakefile fail-closed stub (rc=64), and standalone verify-proofs execve hook.
 note Scans <proofs_dir> for regular *.evp modules via zp_scan_evp_dir (sorted canonically),

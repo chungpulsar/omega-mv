@@ -183,9 +183,19 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
                 }
             }
             Rvalue::ThreadLocalRef(def_id) => {
-                let sym = self.alloc_cx.sym_for_static(module, *def_id);
                 let tmp = self.func.add_local(8, 8);
-                self.cur_bb().addr_sym(tmp, sym, 0);
+                if !def_id.is_local() && self.tcx.needs_thread_local_shim(*def_id) {
+                    let shim_inst = Instance {
+                        def: InstanceKind::Shim(ShimKind::ThreadLocal(*def_id)),
+                        args: ty::GenericArgs::empty(),
+                    };
+                    let sym = self.alloc_cx.sym_for_instance(module, shim_inst);
+                    let ret_abi = OmirAbi::Direct { sz: 8, is_fp: 0, ext: 0 };
+                    self.cur_bb().call_direct(sym, tmp, &ret_abi, &[]);
+                } else {
+                    let sym = self.alloc_cx.sym_for_static(module, *def_id);
+                    self.cur_bb().tls_addr(tmp, sym);
+                }
                 self.cur_bb().store(dst_p.ptr_slot, 0, tmp, 8);
             }
             Rvalue::Discriminant(place) => {
@@ -497,6 +507,20 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
         kind: &mir::AggregateKind<'tcx>,
         fields: &rustc_index::IndexSlice<FieldIdx, mir::Operand<'tcx>>,
     ) {
+        if matches!(kind, mir::AggregateKind::RawPtr(_, _)) {
+            let dsz = dst_p.layout.size.bytes() as u32;
+            if let Some(data_op) = fields.get(FieldIdx::from_usize(0)) {
+                let s = self.eval_operand(module, data_op);
+                self.cur_bb().store(dst_p.ptr_slot, 0, s, 8);
+            }
+            if dsz == 16 {
+                if let Some(meta_op) = fields.get(FieldIdx::from_usize(1)) {
+                    let m = self.eval_operand(module, meta_op);
+                    self.cur_bb().store(dst_p.ptr_slot, 8, m, 8);
+                }
+            }
+            return;
+        }
         let lcx = LayoutCx::new(self.tcx, self.typing_env);
         let (target_ly, variant_opt, active_field) = match kind {
             mir::AggregateKind::Adt(_, vidx, _, _, af) => {
@@ -699,6 +723,15 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
             for stmt in &bb_data.statements {
                 if let StatementKind::Assign(assign) = &stmt.kind {
                     *assign_count.entry(assign.0.local).or_insert(0) += 1;
+                    match &assign.1 {
+                        Rvalue::Ref(_, _, p)
+                        | Rvalue::RawPtr(_, p)
+                        | Rvalue::Reborrow(_, _, p)
+                        | Rvalue::CopyForDeref(p) => {
+                            *assign_count.entry(p.local).or_insert(0) += 2;
+                        }
+                        _ => {}
+                    }
                 }
             }
             if let TerminatorKind::Call { destination, .. } = &bb_data.terminator.kind {
@@ -903,6 +936,26 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
                 }
                 TerminatorKind::Drop { place, target, .. } => {
                     let pa = self.lower_place(module, *place);
+                    if matches!(pa.layout.ty.kind(), ty::Dynamic(..)) {
+                        let b_done = self.bb_map[target];
+                        if let Some(vt) = pa.meta_slot {
+                            let drop_fn = self.func.add_local(8, 8);
+                            let zero = self.func.add_local(8, 8);
+                            let nz = self.func.add_local(1, 1);
+                            self.cur_bb().load(drop_fn, vt, 0, 8);
+                            self.cur_bb().const_int(zero, 8, 0);
+                            self.cur_bb().cmp(nz, drop_fn, zero, 1, 8, 0);
+                            let b_call = self.func.add_block();
+                            self.cur_bb().br_cond(nz, b_call, b_done);
+                            self.cur_bb_idx = b_call;
+                            let d8 = OmirAbi::Direct { sz: 8, is_fp: 0, ext: 0 };
+                            self.cur_bb().call_indirect(drop_fn, 0, &OmirAbi::Ignore, &[(pa.ptr_slot, d8)]);
+                            self.cur_bb().br(b_done);
+                        } else {
+                            self.cur_bb().br(b_done);
+                        }
+                        continue;
+                    }
                     let drop_inst = Instance::resolve_drop_glue(self.tcx, pa.layout.ty);
                     if !matches!(drop_inst.def, InstanceKind::Shim(ShimKind::DropGlue(_, None))) {
                         let fn_abi = self
@@ -931,11 +984,61 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
                 TerminatorKind::TailCall { func, args, .. } => {
                     self.lower_call(module, func, args, mir::Place::return_place(), None, term.source_info.span);
                 }
-                TerminatorKind::InlineAsm { template, targets, .. } => {
-                    let empty = template.iter().all(|p| {
-                        matches!(p, rustc_ast::InlineAsmTemplatePiece::String(s) if s.trim().is_empty())
+                TerminatorKind::InlineAsm { template, operands, targets, .. } => {
+                    let is_comment_or_empty = {
+                        let mut flat = String::new();
+                        for p in template.iter() {
+                            match p {
+                                rustc_ast::InlineAsmTemplatePiece::String(st) => flat.push_str(st),
+                                rustc_ast::InlineAsmTemplatePiece::Placeholder { .. } => flat.push_str("_"),
+                            }
+                        }
+                        let b = flat.as_bytes();
+                        let mut ok = true;
+                        let mut i = 0usize;
+                        while i < b.len() {
+                            if b[i].is_ascii_whitespace() {
+                                i += 1;
+                            } else if i + 1 < b.len() && b[i] == b'/' && b[i + 1] == b'*' {
+                                i += 2;
+                                let mut closed = false;
+                                while i + 1 < b.len() {
+                                    if b[i] == b'*' && b[i + 1] == b'/' {
+                                        i += 2;
+                                        closed = true;
+                                        break;
+                                    }
+                                    i += 1;
+                                }
+                                if !closed { ok = false; break; }
+                            } else {
+                                ok = false;
+                                break;
+                            }
+                        }
+                        ok
+                    };
+                    let ops_safe = operands.iter().all(|op| {
+                        matches!(
+                            op,
+                            mir::InlineAsmOperand::In { .. }
+                                | mir::InlineAsmOperand::InOut { .. }
+                                | mir::InlineAsmOperand::Const { .. }
+                        )
                     });
-                    if empty {
+                    if is_comment_or_empty && ops_safe {
+                        for op in operands.iter() {
+                            if let mir::InlineAsmOperand::InOut { in_value, out_place, .. } = op {
+                                let src = self.eval_operand(module, in_value);
+                                if let Some(out_p) = out_place {
+                                    let dst_p = self.lower_place(module, *out_p);
+                                    let sz = dst_p.layout.size.bytes() as u32;
+                                    if sz > 0 {
+                                        self.cur_bb().store(dst_p.ptr_slot, 0, src, sz);
+                                    }
+                                }
+                            }
+                        }
                         self.cur_bb().fence();
                         if let Some(&t) = targets.first() {
                             let b = self.bb_map[&t];
@@ -944,7 +1047,95 @@ impl<'a, 'tcx> FnLowerCx<'a, 'tcx> {
                             self.cur_bb().trap();
                         }
                     } else {
-                        self.tcx.dcx().fatal("omega-cg: inline asm! is not yet supported in M2-P0 (fail-closed)");
+                        // Support AArch64 Linux syscall inline asm (`svc 0` / `svc 0; brk #0x1`, e.g. rustix)
+                        let flat_asm: String = template.iter().map(|p| match p {
+                            rustc_ast::InlineAsmTemplatePiece::String(st) => &**st,
+                            rustc_ast::InlineAsmTemplatePiece::Placeholder { .. } => "?",
+                        }).collect();
+                        let lines: Vec<&str> = flat_asm.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+                        let is_svc0 = lines == ["svc 0"] || lines == ["svc #0"];
+                        let is_svc0_brk = lines.len() == 2
+                            && (lines[0] == "svc 0" || lines[0] == "svc #0")
+                            && (lines[1] == "brk #0x1" || lines[1] == "brk #1");
+                        if is_svc0 || is_svc0_brk {
+                            let mut nr_slot: Option<u32> = None;
+                            let mut mask: u8 = 0;
+                            let mut ins = [0u32; 6];
+                            let mut out_place_opt: Option<mir::Place<'tcx>> = None;
+                            let mut ok_ops = true;
+                            for op in operands.iter() {
+                                match op {
+                                    mir::InlineAsmOperand::In { reg, value } => {
+                                        let rname = format!("{:?}", reg);
+                                        let v = self.eval_operand(module, value);
+                                        let vty = self.monomorphize(value.ty(self.body, self.tcx));
+                                        let vw = (self.layout_of(vty).size.bytes() as u8).max(1);
+                                        let v64 = if vw < 8 {
+                                            let tmp = self.func.add_local(8, 8);
+                                            self.cur_bb().cast_int(tmp, v, vw, 0, 8, 0);
+                                            tmp
+                                        } else { v };
+                                        if rname.contains("x8") || rname.contains("w8") { nr_slot = Some(v64); }
+                                        else if rname.contains("x0") || rname.contains("w0") { mask |= 1; ins[0] = v64; }
+                                        else if rname.contains("x1") || rname.contains("w1") { mask |= 2; ins[1] = v64; }
+                                        else if rname.contains("x2") || rname.contains("w2") { mask |= 4; ins[2] = v64; }
+                                        else if rname.contains("x3") || rname.contains("w3") { mask |= 8; ins[3] = v64; }
+                                        else if rname.contains("x4") || rname.contains("w4") { mask |= 16; ins[4] = v64; }
+                                        else if rname.contains("x5") || rname.contains("w5") { mask |= 32; ins[5] = v64; }
+                                        else { ok_ops = false; }
+                                    }
+                                    mir::InlineAsmOperand::Out { reg, place, .. } => {
+                                        let rname = format!("{:?}", reg);
+                                        if rname.contains("x0") || rname.contains("w0") {
+                                            out_place_opt = *place;
+                                        } else {
+                                            ok_ops = false;
+                                        }
+                                    }
+                                    mir::InlineAsmOperand::InOut { reg, in_value, out_place, .. } => {
+                                        let rname = format!("{:?}", reg);
+                                        if rname.contains("x0") || rname.contains("w0") {
+                                            let v = self.eval_operand(module, in_value);
+                                            let vty = self.monomorphize(in_value.ty(self.body, self.tcx));
+                                            let vw = (self.layout_of(vty).size.bytes() as u8).max(1);
+                                            let v64 = if vw < 8 {
+                                                let tmp = self.func.add_local(8, 8);
+                                                self.cur_bb().cast_int(tmp, v, vw, 0, 8, 0);
+                                                tmp
+                                            } else { v };
+                                            mask |= 1;
+                                            ins[0] = v64;
+                                            out_place_opt = *out_place;
+                                        } else {
+                                            ok_ops = false;
+                                        }
+                                    }
+                                    _ => { ok_ops = false; }
+                                }
+                            }
+                            if ok_ops {
+                                if let Some(nr) = nr_slot {
+                                    let out_s = self.func.add_local(8, 8);
+                                    let has_out = if out_place_opt.is_some() { 1 } else { 0 };
+                                    self.cur_bb().svc0(nr, mask, ins, has_out, out_s, if is_svc0_brk { 1 } else { 0 });
+                                    if let Some(op_p) = out_place_opt {
+                                        let dst_p = self.lower_place(module, op_p);
+                                        let dsz = dst_p.layout.size.bytes() as u32;
+                                        if dsz > 0 {
+                                            self.cur_bb().store(dst_p.ptr_slot, 0, out_s, dsz);
+                                        }
+                                    }
+                                    if let Some(&t) = targets.first() {
+                                        let b = self.bb_map[&t];
+                                        self.cur_bb().br(b);
+                                    } else {
+                                        self.cur_bb().trap();
+                                    }
+                                    continue;
+                                }
+                            }
+                        }
+                        self.tcx.dcx().fatal("omega-cg: inline asm! is not yet supported in M2-P1 (fail-closed)");
                     }
                 }
                 TerminatorKind::UnwindResume | TerminatorKind::UnwindTerminate(_) => {

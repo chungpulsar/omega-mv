@@ -57,6 +57,49 @@ global cc_io_tmp uchar 65536
 global cc_path_tmp uchar 4096
 global cc_arg_tmp uchar 4096
 
+note Wave 2: .rodata string pool, .data bytes, .bss size, global symbol table, data relocs
+global cd_ro uchar *
+global cd_ro_len ulong 1
+global cd_str_off ulong 1024
+global cd_str_len ulong 1024
+global cd_str_cnt ulong 1
+
+global cd_da uchar *
+global cd_da_len ulong 1
+global cd_bss_sz ulong 1
+
+note Global data symbols (max 256):
+note kind: 0=rodata, 1=data, 2=bss, 3=extern_data
+global cdg_cnt ulong 1
+global cdg_tok ulong 256
+global cdg_ty ulong 256
+global cdg_arr ulong 256
+global cdg_sec ulong 256
+global cdg_off ulong 256
+global cdg_sz ulong 256
+global cdg_stat ulong 256
+global cdg_weak ulong 256
+global cdg_used ulong 256
+
+note Data section relocations (max 256): offset in .data -> target kind (0=fn, 1=glob, 2=str) + idx
+global cdr_cnt ulong 1
+global cdr_off ulong 256
+global cdr_tkind ulong 256
+global cdr_tidx ulong 256
+
+note Extra function metadata shared between frontend and object emitter (max 1024)
+global cf_fn_weak ulong 1024
+global cf_fn_spill ulong 1024
+global cf_fn_real_np ulong 1024
+global cf_fn_reach ulong 1024
+global cf_fn_addr_used ulong 1024
+
+note Synthetic helper usage bitmask in cc_cfg[11]:
+note bit 0..3 = ld8/16/32/64, bit 4..7 = st8/16/32/64, bit 8..13 = icall0..5, bit 14 = asm_nop
+global cd_icall_used ulong 16
+global cd_mem_used ulong 16
+global cd_asm_nop_used ulong 1
+
 text cc_t_err_pfx "omc-cc: "
 text cc_t_nl "\n"
 text cc_t_i64min "9223372036854775808"
@@ -432,4 +475,96 @@ fn cc_b2u c_b bool to ulong
     ret 1
   end
   ret 0
+end
+
+fn cd_reset_data to void
+  put cd_ro_len 0 0
+  put cd_str_cnt 0 0
+  put cd_da_len 0 0
+  put cd_bss_sz 0 0
+  put cdg_cnt 0 0
+  put cdr_cnt 0 0
+  put cd_asm_nop_used 0 0
+  for i ulong 16 bound 16
+    put cd_icall_used i 0
+    put cd_mem_used i 0
+  end
+end
+
+fn cd_ens_ro need ulong to void
+  c = len cd_ro
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 4096
+    nc = ulong 4096
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cd_ro nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cd_ens_da need ulong to void
+  c = len cd_da
+  if le need c
+    ret
+  end
+  nc = mul c 2
+  if lt nc 4096
+    nc = ulong 4096
+  end
+  if lt nc need
+    nc = need
+  end
+  c_er = enlarge cd_da nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn cd_ro_ch ch uchar to void
+  p = get cd_ro_len 0
+  cd_ens_ro add p 1
+  put cd_ro p ch
+  put cd_ro_len 0 add p 1
+end
+
+fn cd_da_ch ch uchar to void
+  p = get cd_da_len 0
+  cd_ens_da add p 1
+  put cd_da p ch
+  put cd_da_len 0 add p 1
+end
+
+fn cd_da_zero n ulong to void
+  p = get cd_da_len 0
+  cd_ens_da add p n
+  for i ulong n bound 1048576
+    put cd_da add p i 0
+  end
+  put cd_da_len 0 add p n
+end
+
+fn cd_da_align a ulong to ulong
+  p = get cd_da_len 0
+  if le a 1
+    ret p
+  end
+  r = rem p a
+  if ne r 0
+    cd_da_zero sub a r
+  end
+  ret get cd_da_len 0
+end
+
+fn cd_da_put_u64 off ulong v ulong sz ulong to void
+  cd_ens_da add off sz
+  for i ulong sz bound 8
+    put cd_da add off i uchar and shr v mul i 8 255
+  end
 end
