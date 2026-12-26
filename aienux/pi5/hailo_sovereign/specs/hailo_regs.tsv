@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# Verified against MIT-licensed upstream hailo-ai/hailort-drivers (master 59b5a8ca + hailo8 5d9ce886)
+name	hex	dec	bar_or_scope	description
+HS_PCI_VID_HAILO	0x1e60	7776	pcie_cfg	Hailo Technologies PCIe vendor ID
+HS_PCI_DID_H8	0x2864	10340	pcie_cfg	Hailo-8 / Hailo-8L (Raspberry Pi AI HAT+)
+HS_PCI_DID_H10H	0x45c4	17860	pcie_cfg	Hailo-10H (Raspberry Pi AI HAT+ 2, 8 GiB LPDDR4X)
+HS_PCI_DID_H15L	0x43a2	17314	pcie_cfg	Hailo-15L PCIe accelerator
+HS_PCI_DID_MARS	0x26a2	9890	pcie_cfg	Hailo-12L / Mars PCIe accelerator
+HS_BAR_CONFIG	0x0	0	pcie_bar	BAR0 PCIe bridge config, ATR table, and IRQ registers
+HS_BAR_VDMA	0x2	2	pcie_bar	BAR2 VDMA channel registers (src+dest, 32 B/channel pair)
+HS_BAR_FW_ACCESS	0x4	4	pcie_bar	BAR4 ATR-translated SRAM/DRAM/control aperture
+HS_REG_IMASK_HOST	0x0188	392	bar0	Host interrupt mask register (BSC_IMASK_HOST)
+HS_REG_ISTATUS_HOST	0x018c	396	bar0	Host interrupt status register (BCS_ISTATUS_HOST)
+HS_REG_SRC_IRQ_CHAN	0x0400	1024	bar0	Per-channel source VDMA interrupt status
+HS_REG_DST_IRQ_CHAN	0x0500	1280	bar0	Per-channel destination VDMA interrupt status
+HS_REG_REQ_SIZE	0x0640	1600	bar0	PCIe request size register
+HS_REG_ATR0_BASE	0x0700	1792	bar0	ATR0 bridge offset (stride 0x20, indices 0..3)
+HS_ATR_STRIDE	0x20	32	bar0	Byte stride between ATR table entries
+HS_ATR_PARAM_4K	0x17	23	bar0	ATR window enable + 4 KiB size parameter
+HS_ATR_TRSL_PARAM	0x6	6	bar0	ATR translation parameter (PCIe EP target)
+HS_ATR_WIN_SIZE	0x1000	4096	bar4	ATR sliding window size (4 KiB)
+HS_VDMA_CHAN_STRIDE	0x20	32	bar2	Byte stride per VDMA channel pair (16 B src + 16 B dest)
+HS_VDMA_SIDE_STRIDE	0x10	16	bar2	Byte stride per channel side (4 x u32 regs)
+HS_VDMA_REG_CONTROL	0x0	0	bar2_side	VDMA control/data_id/depth/available doorbell
+HS_VDMA_REG_PROGRESS	0x4	4	bar2_side	VDMA processed[15:0] and ongoing[31:16] counters
+HS_VDMA_REG_ADDR_L	0x8	8	bar2_side	VDMA desc list addr[31:16] and W1C error[7:0]
+HS_VDMA_REG_ADDR_H	0xc	12	bar2_side	VDMA desc list addr[63:32]
+HS_VDMA_DESC_BYTES	0x10	16	dma_ring	Hardware VDMA descriptor size (16 bytes)
+HS_VDMA_LIST_ALIGN	0x10000	65536	dma_ring	Hardware descriptor list alignment (64 KiB)
+HS_VDMA_DESC_CTRL	0x2	2	dma_desc	Default descriptor control bits
+HS_VDMA_DESC_IRQ_PROC	0x4	4	dma_desc	Descriptor interrupt-on-processed bit
+HS_VDMA_DESC_IRQ_ERR	0x8	8	dma_desc	Descriptor interrupt-on-error bit
+HS_FW_MAGIC_H8	0x1dd89de0	500735456	fw_hdr	Hailo-8/8L firmware header magic
+HS_FW_MAGIC_H10H	0xe905daab	3909474987	fw_hdr	Hailo-10H/15H firmware header magic
+HS_FW_MAGIC_H15L	0xf94739ab	4182194603	fw_hdr	Hailo-15L firmware header magic
+HS_FW_MAGIC_MARS	0x8639aa42	2251926082	fw_hdr	Hailo-12L Mars firmware header magic
+HS_H8_BOOT_STATUS	0xe0000	917504	h8_sram	Hailo-8/8L boot status SRAM offset
+HS_H8_TRIGGER	0xe0980	919936	h8_sram	Hailo-8/8L stage-1 boot trigger address
+HS_H8_CTRL_BASE	0x60000000	1610612736	h8_ctrl	Hailo-8/8L PCIe control section address
+HS_H10H_BOOT_STATUS	0x80000	524288	h10h_sram	Hailo-10H boot status SRAM offset
+HS_H10H_SKU_ID	0xdeffc	913404	h10h_sram	Hailo-10H SKU ID SRAM offset
+HS_H10H_SCU_LOG	0xdf000	913408	h10h_sram	Hailo-10H SCU diagnostic log SRAM base (4 KiB)
+HS_H10H_TRIG_S1	0x88c98	560280	h10h_sram	Hailo-10H stage-1 boot trigger
+HS_H10H_TRIG_S2	0xdeff8	913400	h10h_sram	Hailo-10H stage-2 boot trigger
+HS_H10H_TRIG_S3	0x802ff000	2150625280	h10h_dram	Hailo-10H stage-3 DRAM boot trigger
+HS_H10H_DRAM_BASE	0x80300000	2150629376	h10h_dram	Hailo-10H LPDDR4X stage-3 boot/DRAM base
+HS_H10H_DRAM_MB	0x2000	8192	h10h_dram	Hailo-10H AI HAT+ 2 onboard LPDDR4X RAM (MiB)
+HS_SOC_CONNECT	0x100	256	soc_ctrl	Hailo-10H SoC PCIe connect control code
+HS_SOC_CLOSE	0x101	257	soc_ctrl	Hailo-10H SoC PCIe close control code
+HS_SOC_QUERY_INFO	0x102	258	soc_ctrl	Hailo-10H SoC PCIe query driver info control code
+HS_SOC_POWER_OFF	0x103	259	soc_ctrl	Hailo-10H SoC PCIe power-off control code
+HS_HEF_MAGIC	0x01484546	21513542	hef_hdr	Hailo Executable Format (HEF) v1/v2 container magic

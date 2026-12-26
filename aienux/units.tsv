@@ -196,3 +196,7 @@ immune_probe_esc_unix aienux/immune/om/probes/probe_esc_unix.om
 immune_probe_trap_oob aienux/immune/om/probes/probe_trap_oob.om
 immune_probe_trap_overflow aienux/immune/om/probes/probe_trap_overflow.om
 immune_probe_pure_launch aienux/immune/om/probes/pure_launch.om
+# OMML01 host and firmware compositions. Apply the Dory GICv2 pass before boot.
+memlend_host @run si/directives/om2.om aienux/net/core/net.om aienux/net/tcp/tcp.om protocol/memlend/src/memlend_core.om aienux/memlend/engine.om aienux/memlend/carrier.om aienux/memlend/borrow.om aienux/memlend/checks.om aienux/memlend/host.om
+pi5_memlend si/directives/target-a64efi.om si/directives/om2.om aienux/net/core/net.om aienux/net/tcp/tcp.om protocol/memlend/src/memlend_core.om aienux/memlend/engine.om aienux/memlend/carrier.om aienux/memlend/borrow.om aienux/memlend/checks.om seed/a64efi/efirt.om aienux/pi5/hailo/gop.om aienux/pi5/hailo/hailo_parse.om aienux/pi5/hailo/hailo_pci.om aienux/memlend/snp.om aienux/pi5/memlend/platform.om aienux/memlend/boot.om
+spark_memlend si/directives/target-a64efi.om si/directives/om2.om aienux/net/core/net.om aienux/net/tcp/tcp.om protocol/memlend/src/memlend_core.om aienux/memlend/engine.om aienux/memlend/carrier.om aienux/memlend/borrow.om aienux/memlend/checks.om seed/a64efi/efirt.om aienux/pi5/hailo/gop.om aienux/pi5/hailo/hailo_parse.om aienux/pi5/hailo/hailo_pci.om aienux/memlend/snp.om aienux/spark/memlend.om aienux/memlend/boot.om

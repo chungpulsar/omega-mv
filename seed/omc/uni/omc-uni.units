@@ -114,6 +114,10 @@ source:umx_src_spark_dnn gpu/spark/sdk/spark_dnn.om
 source:umx_src_spark_math gpu/spark/sdk/spark_math.om
 source:umx_src_amd_kfd gpu/spark/vendors/amd/amd_kfd_rt.om
 source:umx_src_intel_xe gpu/spark/vendors/intel/intel_xe_rt.om
+source:umx_src_ml_core protocol/memlend/src/memlend_core.om
+source:umx_src_ml_lin_rt protocol/memlend/src/memlend_linux_rt.om
+source:umx_src_ml_mac_rt protocol/memlend/src/memlend_macos_rt.om
+source:umx_src_hs_vdma aienux/pi5/hailo_sovereign/src/hailo_vdma.om
 source:u_chips_tsv seed/ng/target/chips.tsv
 raw seed/uncol/uncol_front.om
 raw seed/uncol/uncol_dynlink.om
@@ -250,6 +254,9 @@ source:uapp_u_mv_darwin gpu/spark/vendors/portable/darwin/multi_vendor_darwin.om
 source:uapp_u_br_shlib bridge/shlib/shlib.om
 source:uapp_u_br_native bridge/omega-bridge/src/native.om
 source:uapp_u_br_toc bridge/omega-bridge/src/toc.om
+source:uapp_u_ml_srv protocol/memlend/src/memlend_server.om
+source:uapp_u_ml_cli protocol/memlend/src/memlend_cli.om
+source:uapp_u_hs_mode_a aienux/pi5/hailo_sovereign/src/hailo_mode_a.om
 source:uapp_u_sha256_om2 om/sha256/sha256-om2.om
 source:uapp_u_json seed/json/json.om
 source:uapp_u_jsonw seed/json/jsonw.om

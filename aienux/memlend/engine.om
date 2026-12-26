@@ -1,0 +1,357 @@
+note SPDX-License-Identifier: MIT
+note One owner pumps TCP and UDP serially. Only this dispatcher can access
+note the pages, so a CAS is indivisible across both transports. No DMA into
+note the arena. Bwire is a complete OMML01 message, replaced by its reply.
+note The platform supplies bm_load / bm_store on byte offsets from the base.
+
+global Bwire uchar 65616
+global Bsize ulong 1
+global Btier ulong 1
+global Bepoch ulong 1
+global Bbase ulong 64
+global Bspan ulong 64
+global Bgen ulong 64
+global Bkey ulong 64
+global Bpeers ulong 1
+global Bdir ulong 48
+
+fn bm_reset bytes ulong tier ulong to void
+  put Bsize 0 bytes
+  put Btier 0 tier
+  put Bpeers 0 0
+  bm_clear_udp
+  for i ulong 64
+    put Bspan i 0
+  end
+end
+
+fn bm_tier kind ulong to ulong
+  if eq kind ML_HAILO_10H
+    ret ml_hailo_pack kind 8192
+  end
+  if eq kind ML_HAILO_8
+    ret ml_hailo_pack kind 0
+  end
+  ret 0
+end
+
+fn bm_hash n ulong to ulong
+  if eq n 0
+    ret 0
+  end
+  ret ml_fnv64 Bwire ML_HDR_LEN n
+end
+
+fn bm_pack n ulong to ulong
+  ml_hdr_pack_tx bm_hash n
+  for i ulong ML_HDR_LEN
+    put Bwire i get ml_txhdr i
+  end
+  ret add ML_HDR_LEN n
+end
+
+fn bm_header op ulong sid ulong gen ulong to void
+  for i ulong 9
+    put ml_hfields i 0
+  end
+  put ml_hfields 0 op
+  put ml_hfields 3 sid
+  put ml_hfields 4 gen
+end
+
+fn bm_reply st ulong sid ulong gen ulong a ulong b ulong to ulong
+  bm_header get ml_hfields 0 sid gen
+  put ml_hfields 1 st
+  put ml_hfields 2 ML_FL_REPLY
+  put ml_hfields 7 a
+  put ml_hfields 8 b
+  ret bm_pack 0
+end
+
+fn bm_stat to ulong
+  avail = get Bsize 0
+  cnt = ulong 0
+  for i ulong 64
+    if ne get Bspan i 0
+      avail = sub avail get Bspan i
+      cnt = add cnt 1
+    end
+  end
+  bm_header ML_OP_STAT cnt get Bpeers 0
+  put ml_hfields 2 ML_FL_REPLY
+  put ml_hfields 6 get Btier 0
+  put ml_hfields 7 get Bsize 0
+  put ml_hfields 8 avail
+  ret bm_pack 0
+end
+
+note Find an aligned gap. Each failed pass advances beyond at least one
+note occupied handle. Compare differences before adding untrusted lengths.
+fn bm_gap n ulong to ulong
+  p = ulong 0
+  cap = get Bsize 0
+  for pass ulong 65
+    if gt p cap
+      ret cap
+    end
+    if gt n sub cap p
+      ret cap
+    end
+    old = p
+    for i ulong 64
+      b = get Bbase i
+      l = get Bspan i
+      if ne l 0
+        if and lt b add p n gt add b l p
+          p = and add add b l 7 0xfffffffffffffff8
+          break
+        end
+      end
+    end
+    if eq old p
+      ret p
+    end
+  end
+  ret cap
+end
+
+fn bm_alloc n ulong key ulong to ulong
+  if or eq n 0 eq get Bepoch 0 0xffffffffffffffff
+    ret 0
+  end
+  p = bm_gap n
+  if eq p get Bsize 0
+    ret 0
+  end
+  for i ulong 64
+    if eq get Bspan i 0
+      for j ulong n bound 9223372036854775807
+        bm_store add p j 0
+      end
+      put Bepoch 0 add get Bepoch 0 1
+      put Bgen i get Bepoch 0
+      put Bbase i p
+      put Bspan i n
+      put Bkey i key
+      ret add i 1
+    end
+  end
+  ret 0
+end
+
+fn bm_put p ulong n ulong to void
+  for i ulong n bound 65536
+    bm_store add p i get Bwire add ML_HDR_LEN i
+  end
+end
+
+fn bm_get p ulong n ulong sid ulong gen ulong fl ulong to ulong
+  for i ulong n bound 65536
+    put Bwire add ML_HDR_LEN i bm_load add p i
+  end
+  bm_header get ml_hfields 0 sid gen
+  put ml_hfields 2 or ML_FL_REPLY fl
+  put ml_hfields 6 n
+  put ml_hfields 8 bm_hash n
+  ret bm_pack n
+end
+
+fn bm_cas p ulong sid ulong gen ulong to ulong
+  prev = ulong 0
+  for i ulong 8
+    prev = or prev shl ulong bm_load add p i mul i 8
+  end
+  if ne prev get ml_hfields 7
+    ret bm_reply ML_ST_CAS_MISMATCH sid gen prev 0
+  end
+  want = get ml_hfields 6
+  for i ulong 8
+    bm_store add p i uchar and shr want mul i 8 255
+  end
+  ret bm_reply ML_ST_OK sid gen prev 0
+end
+
+fn bm_lease op ulong sid ulong gen ulong off ulong n ulong to ulong
+  if or eq sid 0 gt sid len Bspan
+    ret bm_reply ML_ST_NOT_FOUND sid gen 0 0
+  end
+  i = sub sid 1
+  size = get Bspan i
+  if or eq get Bgen i 0 ne get Bkey i 0
+    ret bm_reply ML_ST_NOT_FOUND sid gen 0 0
+  end
+  if or eq size 0 ne gen get Bgen i
+    ret bm_reply ML_ST_STALE_GEN sid gen 0 0
+  end
+  if eq op ML_OP_YIELD
+    put Bspan i 0
+    ret bm_reply ML_ST_OK sid gen 0 0
+  end
+  if eq op ML_OP_CAS
+    n = ulong 8
+    if ne and off 7 0
+      ret bm_reply ML_ST_BOUNDS sid gen 0 0
+    end
+  end
+  if or gt off size gt n ML_MAX_CHUNK
+    ret bm_reply ML_ST_BOUNDS sid gen 0 0
+  end
+  if gt n sub size off
+    ret bm_reply ML_ST_BOUNDS sid gen 0 0
+  end
+  p = add get Bbase i off
+  if eq op ML_OP_CAS
+    ret bm_cas p sid gen
+  end
+  if eq op ML_OP_GET
+    ret bm_get p n sid gen 0
+  end
+  bm_put p n
+  ret bm_reply ML_ST_OK sid gen n 0
+end
+
+fn bm_content_key n ulong to ulong
+  key = and bm_hash n 0x7fffffffffffffff
+  if eq key 0
+    ret 1
+  end
+  ret key
+end
+
+fn bm_content op ulong key ulong n ulong lim ulong to ulong
+  if eq op ML_OP_CA_PUT
+    if or eq n 0 ne key bm_content_key n
+      ret bm_reply ML_ST_BOUNDS key 0 0 0
+    end
+  end
+  for i ulong 64
+    if and ne key 0 eq get Bkey i key
+      size = get Bspan i
+      p = get Bbase i
+      if ne size 0
+        if eq op ML_OP_CA_GET
+          if or gt size n gt size lim
+            ret bm_reply ML_ST_BOUNDS key 0 size 0
+          end
+          ret bm_get p size key 0 ML_FL_IMMUTABLE
+        end
+        if ne n size
+          ret bm_reply ML_ST_BOUNDS key 0 0 0
+        end
+        for k ulong n bound 65536
+          if ne bm_load add p k get Bwire add ML_HDR_LEN k
+            ret bm_reply ML_ST_BOUNDS key 0 0 0
+          end
+        end
+        ret bm_reply ML_ST_OK key 0 add i 1 0
+      end
+    end
+  end
+  if eq op ML_OP_CA_GET
+    ret bm_reply ML_ST_NOT_FOUND key 0 0 0
+  end
+  h = bm_alloc n key
+  if eq h 0
+    ret bm_reply ML_ST_OOM key 0 0 0
+  end
+  bm_put get Bbase sub h 1 n
+  ret bm_reply ML_ST_OK key 0 h 0
+end
+
+fn bm_registry op ulong ipp ulong mb ulong to ulong
+  c = get Bpeers 0
+  if eq op ML_OP_PEER_LIST
+    for i ulong mul c 3 bound 48
+      for j ulong 8
+        k = add ML_HDR_LEN add mul i 8 j
+        put Bwire k uchar and shr get Bdir i mul j 8 255
+      end
+    end
+    bm_header op c 0
+    put ml_hfields 2 ML_FL_REPLY
+    put ml_hfields 6 mul c 24
+    ret bm_pack mul c 24
+  end
+  idx = c
+  for i ulong c bound 16
+    if eq get Bdir mul i 3 ipp
+      idx = i
+    end
+  end
+  if eq idx c
+    if eq mul c 3 len Bdir
+      ret bm_reply ML_ST_OOM 0 0 0 0
+    end
+    put Bpeers 0 add c 1
+  end
+  put Bdir mul idx 3 ipp
+  put Bdir add mul idx 3 1 mb
+  put Bdir add mul idx 3 2 get ml_hfields 7
+  ret bm_reply ML_ST_OK get Bpeers 0 0 0 0
+end
+
+fn bm_dispatch op ulong lim ulong to ulong
+  sid = get ml_hfields 3
+  gen = get ml_hfields 4
+  off = get ml_hfields 5
+  n = get ml_hfields 6
+  if eq op ML_OP_STAT
+    ret bm_stat
+  end
+  if eq op ML_OP_ALLOC
+    h = bm_alloc off 0
+    if eq h 0
+      ret bm_reply ML_ST_OOM 0 0 0 0
+    end
+    ret bm_reply ML_ST_OK h get Bgen sub h 1 off 0
+  end
+  if and ge op ML_OP_PUT le op ML_OP_YIELD
+    if and eq op ML_OP_GET gt n lim
+      ret bm_reply ML_ST_BOUNDS sid gen 0 0
+    end
+    ret bm_lease op sid gen off n
+  end
+  if or eq op ML_OP_CA_PUT eq op ML_OP_CA_GET
+    ret bm_content op sid n lim
+  end
+  if or eq op ML_OP_PEER_REG eq op ML_OP_PEER_LIST
+    ret bm_registry op sid gen
+  end
+  ret bm_reply ML_ST_BAD_OP 0 0 0 0
+end
+
+note Only PUT and CA_PUT requests carry data. CAS and STAT overload length.
+fn bm_body hdr view uchar * reply bool to ulong
+  op = ml_le16_get hdr 8
+  if reply
+    if or eq op ML_OP_GET or eq op ML_OP_CA_GET eq op ML_OP_PEER_LIST
+      ret ml_le64_get hdr 40
+    end
+  else
+    if or eq op ML_OP_PUT eq op ML_OP_CA_PUT
+      ret ml_le64_get hdr 40
+    end
+  end
+  ret 0
+end
+
+fn bm_serve bytes ulong lim ulong peer ulong to ulong
+  if or lt bytes ML_HDR_LEN gt bytes len Bwire
+    ret 0
+  end
+  n = sub bytes ML_HDR_LEN
+  if or gt n lim ne bm_body Bwire false n
+    ret 0
+  end
+  if not ml_hdr_unpack Bwire bm_hash n
+    bm_header ml_le16_get Bwire 8 0 0
+    ret bm_reply ML_ST_AUTH_DENY 0 0 0 0
+  end
+  if or ne and get ml_hfields 2 ML_FL_REPLY 0 ne get ml_hfields 1 0
+    ret 0
+  end
+  if and ne peer 0 ne get ml_hfields 8 0
+    ret bm_udp_once peer get ml_hfields 8
+  end
+  ret bm_dispatch get ml_hfields 0 lim
+end

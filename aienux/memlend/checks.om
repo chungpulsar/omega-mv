@@ -1,0 +1,135 @@
+note SPDX-License-Identifier: MIT
+note Same probes run on the host and on the actual AllocatePages backend.
+fn bm_fence_checks to int
+  if ne bm_request ML_OP_ALLOC 0 0 16 0 0 ML_ST_OK
+    ret 33
+  end
+  sid = get ml_hfields 3
+  gen = get ml_hfields 4
+  if ne bm_request ML_OP_GET sid sub gen 1 0 8 0 ML_ST_STALE_GEN
+    ret 34
+  end
+  if ne bm_request ML_OP_GET sid gen 0xffffffffffffffff 2 0 ML_ST_BOUNDS
+    ret 35
+  end
+  if ne bm_request ML_OP_CAS sid gen 1 1 0 ML_ST_BOUNDS
+    ret 36
+  end
+  if ne bm_request ML_OP_GET sid gen 8 8 0 ML_ST_OK
+    ret 37
+  end
+  if ne ml_le64_get Bwire ML_HDR_LEN 0
+    ret 38
+  end
+  if ne bm_request ML_OP_YIELD sid gen 0 0 0 ML_ST_OK
+    ret 39
+  end
+  ret 0
+end
+
+fn bm_ca_checks to int
+  put Bwire ML_HDR_LEN 92
+  key = bm_content_key 1
+  if ne bm_request ML_OP_CA_PUT key 0 0 1 0 ML_ST_OK
+    ret 40
+  end
+  h = get ml_hfields 7
+  if ne bm_request ML_OP_CA_PUT key 0 0 1 0 ML_ST_OK
+    ret 41
+  end
+  if ne get ml_hfields 7 h
+    ret 42
+  end
+  if ne bm_request ML_OP_PUT h get Bepoch 0 0 1 0 ML_ST_NOT_FOUND
+    ret 43
+  end
+  if ne bm_request ML_OP_CA_GET key 0 0 1 0 ML_ST_OK
+    ret 44
+  end
+  if ne get Bwire ML_HDR_LEN 92
+    ret 45
+  end
+  ret 0
+end
+
+fn bm_checks to int
+  if ne ml_classify_hailo 4318 10340 ML_HAILO_NONE
+    ret 10
+  end
+  if ne bm_tier ml_classify_hailo 7776 10340 ml_hailo_pack 1 0
+    ret 11
+  end
+  if ne bm_tier ml_classify_hailo 7776 17860 ml_hailo_pack 2 8192
+    ret 12
+  end
+  bm_header ML_OP_ALLOC 0 0
+  put ml_hfields 5 128
+  n = bm_pack 0
+  put Bwire 79 xor get Bwire 79 1
+  if ne bm_rpc n ML_ST_AUTH_DENY
+    ret 13
+  end
+  if ne bm_request ML_OP_STAT 0 0 0 0 0 ML_ST_OK
+    ret 14
+  end
+  if or ne get ml_hfields 6 get Btier 0 ne get ml_hfields 8 get Bsize 0
+    ret 15
+  end
+  code = bm_borrow
+  if ne code 0
+    ret code
+  end
+  if ne bm_request ML_OP_PEER_LIST 0 0 0 0 0 ML_ST_OK
+    ret 16
+  end
+  if or ne get ml_hfields 6 24 ne ml_le64_get Bwire 96 get Btier 0
+    ret 17
+  end
+  code = bm_fence_checks
+  if ne code 0
+    ret code
+  end
+  code = bm_retry_checks
+  if ne code 0
+    ret code
+  end
+  ret bm_ca_checks
+end
+
+fn bm_selftest to int
+  put Bloop 0 1
+  tier = get Btier 0
+  put Btier 0 bm_tier ML_HAILO_10H
+  r = bm_checks
+  bm_reset get Bsize 0 tier
+  bm_stream_reset
+  put Bloop 0 0
+  ret r
+end
+
+note Lose the first ALLOC response. Its duplicate must return the same
+note lease and must not advance the generation counter or consume RAM.
+fn bm_retry_checks to int
+  before = get Bepoch 0
+  for i ulong 2
+    bm_header ML_OP_ALLOC 0 0
+    put ml_hfields 5 8
+    put ml_hfields 8 55
+    if ne bm_rpc bm_pack 0 ML_ST_OK
+      ret 53
+    end
+    if or ne get ml_hfields 4 add before 1 ne get ml_hfields 5 55
+      ret 54
+    end
+  end
+  if ne get Bepoch 0 add before 1
+    ret 55
+  end
+  bm_header ML_OP_ALLOC 0 0
+  put ml_hfields 5 16
+  put ml_hfields 8 55
+  if ne bm_rpc bm_pack 0 BM_IO
+    ret 56
+  end
+  ret 0
+end

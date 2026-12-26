@@ -284,6 +284,9 @@ halo-zk-blind 0 25
 halo-pq-crypto 0 25
 halo-exit-server 0 25
 halo-exit-client 0 25
+memlend-server 0 25
+memlend-cli 0 0
+hailo-sovereign 0 25
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '

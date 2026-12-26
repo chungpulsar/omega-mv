@@ -1,0 +1,196 @@
+note SPDX-License-Identifier: MIT
+global Bcfg uchar 27
+global Bnet ulong 3
+global Bconsole uchar 256
+text Bpath "\\OMML.CFG"
+text Bboot "UEFI Boot Services active\n"
+text Bgop "GOP detected\n"
+text Bpci "EFI_PCI_IO_PROTOCOL probe complete\n"
+text Bpage "AllocatePages RAM arena ready\n"
+text Btestok "RAM ALLOC PUT GET CAS YIELD UDP Ethernet loopback CA PEER_LIST PASS\n"
+text Bneg "AUTH_DENY STALE_GEN BOUNDS CAS_MISMATCH VID_REJECT PASS\n"
+text Bno "Missing or invalid OMML.CFG. Network disabled.\n"
+text Bfail "FAIL code="
+text Bnic "SNP Ethernet initialized\n"
+text Btx "SNP TX="
+text Brx " RX="
+text Bdrop " TX_errors="
+text Bnl "\n"
+text Btcpok "TCP peer STAT PEER_REG PEER_LIST ALLOC PUT GET CAS YIELD STALE_GEN PASS\n"
+text Budpok "UDP peer STAT PEER_REG PEER_LIST ALLOC PUT GET CAS YIELD STALE_GEN PASS\n"
+text Bmiss "Borrower unavailable, status="
+text Bserve "LENDER READY UDP+TCP port 14318. Press a key to yield.\n"
+text Bbye "Local yield. Releasing arena.\n"
+text Bfreed "RAM erased and FreePages complete\n"
+
+fn bm_say msg view uchar * to void
+  for i ulong len msg bound 256
+    put Bconsole i get msg i
+  end
+  x = efi 13 0 Bconsole 0 len msg
+end
+
+fn bm_log msg view uchar * to void
+  bm_say Bprefix
+  bm_say msg
+end
+
+fn bm_dec v ulong to void
+  n = ml_fmt_u64 v
+  x = efi 13 0 ml_numbuf 0 n
+end
+
+fn bm_counts to void
+  bm_log Btx
+  bm_dec get Bpoll 1
+  bm_say Brx
+  bm_dec get Bpoll 2
+  bm_say Bdrop
+  bm_dec get Tst 30
+  bm_say Bnl
+end
+
+note Reuse the Pi PCI protocol reader and classifier. Deliberately omit
+note hlprobe's file-writing tail. PCI handles come from LocateHandleBuffer.
+fn bm_pci to void
+  hlreset
+  put Hlstat 3 hlvols
+  hllog_hdr
+  g = efguid 5522935658814222848 11097520664359398558
+  bp = fwadr Hlout 0 8
+  cp = fwadr Hlout 8 8
+  r = fwcall fwld add efbs 312 8 2 g 0 cp bp 0
+  if eq r 0
+    buf = hloutg 0
+    for i ulong hloutg 8 bound 9223372036854775807
+      hlone fwld add buf mul i 8 8
+    end
+    x = fwcall fwld add efbs 72 8 buf 0 0 0 0 0
+  end
+  hlbuildsum
+  hlappend_sum
+  x = efi 13 0 Hllog 0 get Hllogn 0
+  bm_log Bpci
+end
+
+note Read-only configuration from this image's own boot volume. A 16-byte
+note key uses the board defaults. Optional suffix: local and peer IPv4,
+note peer port (network order), mode 0=lender only, 1=TCP, 2=UDP.
+fn bm_config to bool
+  for i ulong len Bpath
+    put Bconsole i get Bpath i
+  end
+  sz = efi 12 65280 Bconsole 0 len Bpath
+  if and ne sz 16 ne sz len Bcfg
+    x = efclose
+    ret false
+  end
+  n = efi 12 2 Bcfg 0 sz
+  x = efclose
+  if ne n sz
+    ret false
+  end
+  ml_key_set ml_le64_get Bcfg 0 ml_le64_get Bcfg 8
+  for i ulong 16
+    put Bcfg i 0
+  end
+  put Bnet 0 BM_OTHER
+  put Bnet 1 BM_PORT
+  put Bnet 2 BM_MODE
+  if eq sz len Bcfg
+    put Tcf 1 ml_be32_get Bcfg 16
+    put Bnet 0 ml_be32_get Bcfg 20
+    put Bnet 1 ml_be16_get Bcfg 24
+    put Bnet 2 ulong get Bcfg 26
+  end
+  if or gt get Bnet 2 2 eq get Tcf 1 0
+    ret false
+  end
+  if ne get Bnet 2 0
+    if or eq get Bnet 1 0 not tipok get Bnet 0
+      ret false
+    end
+  end
+  put Tcf 2 or and get Tcf 1 get Tcf 3 1
+  ret true
+end
+
+fn bm_start_peer to void
+  mode = get Bnet 2
+  code = int 77
+  prior = fwcall fwld add efbs 24 8 8 0 0 0 0 0
+  if bm_connect get Bnet 0 get Bnet 1 mode
+    code = bm_borrow
+  end
+  x = fwcall fwld add efbs 32 8 prior 0 0 0 0 0
+  if eq code 0
+    if eq mode 1
+      bm_log Btcpok
+    else
+      bm_log Budpok
+    end
+  else
+    bm_log Bmiss
+    bm_dec ulong code
+    bm_say Bnl
+  end
+  bm_counts
+end
+
+fn bm_run to int
+  put Tcf 1 BM_LOCAL
+  put Tcf 3 0xffffff00
+  put Tcf 5 fwsys 2
+  put Bepoch 0 and fwsys 2 0x7fffffffffffffff
+  put Tmac 0 2
+  tinit
+  bm_reset mul BM_PAGES 4096 bm_tier get Hlstat 1
+  code = bm_selftest
+  if ne code 0
+    ret code
+  end
+  bm_log Btestok
+  bm_log Bneg
+  if not bm_config
+    bm_log Bno
+    ret 51
+  end
+  if not bm_snp
+    ret 52
+  end
+  bm_log Bnic
+  if ne get Bnet 2 0
+    bm_start_peer
+  end
+  bm_disconnect
+  bm_log Bserve
+  bm_listen
+  bm_log Bbye
+  ret 0
+end
+
+fn main to int
+  efstart
+  bm_log Bboot
+  if eq shr pigop 63 0
+    bm_log Bgop
+  end
+  bm_pci
+  code = int 50
+  if bm_pages
+    bm_log Bpage
+    code = bm_run
+    bm_stop
+    if bm_free
+      bm_log Bfreed
+    else
+      code = 57
+    end
+  end
+  if ne code 0
+    bm_log Bfail
+    bm_dec ulong code
+    bm_say Bnl
+  end
+  ret code
+end

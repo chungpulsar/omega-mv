@@ -15,8 +15,8 @@
 #            SEMANTIC_ID + ARM64/x86-64/WASM parity, CUDA __global__->cubin, Lean 4->OMEV02)
 #   Gate 1C: Empty-dir Multi-Vendor GPU targets, developer CLI & driver directives (sm90, sm103,
 #            sm121, gfx942, gfx1201, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
-#            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe)
-#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 89-app roster, incl. ommp-morph selftest
+#            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe|memlend|hailo)
+#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 92-app roster, incl. ommp-morph selftest
 #            & live bridge-shlib/bridge-native/bridge-toc), host self-tests & CUDA ET_DYN emitters
 #   Gate 2 : Cross-host standalone binaries (omc-x86_64 via qemu-x86_64 in empty dir + omc-macos + sha256)
 #   Gate 3 : Negative controls & hostile-input refusal suite (>= 12 exact-rc refusals + copy scan)
@@ -60,7 +60,7 @@
 #   --mit-dir <path>             Optional MIT standalone sync directory to audit in Gate 4
 #   --repo-root <path>           Override repository root for Gate 4/5/6 audits
 #   --base-omc <path>            Baseline omc binary for Gate 5 Crucible <= 5% regression check
-#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 89)
+#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 92)
 #   --full-seed                  Run isolated 408-byte cold-seed bootstrap fixpoint in Gate 5
 #   --gb10                       Enable Gate 6 live 48-SM Blackwell GB10 hardware verification
 #   --check-xid-logs A B         Offline fail-closed Gate 6B/6E monotonic XID check on dmesg files A B
@@ -88,7 +88,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=89
+MIN_APPS=92
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -612,6 +612,7 @@ EXPECTED_STRICT_APPS=(
   open-humanity-relay open-humanity-cli
   omega-commons omega-fhe omega-fhe-check omega-zk aien-provenance
   halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client
+  memlend-server memlend-cli hailo-sovereign
 )
 
 verify_app_catalog_file() {
@@ -2237,7 +2238,7 @@ else
   echo "PRE_M8_DEFER [1C] --disasm sm121 deferred under explicit --allow-pre-m8"
 fi
 
-# --gpu-doctor + all 8 driver directives
+# --gpu-doctor + all 10 driver directives
 if [ "$HAS_M8_TOOLS" -eq 1 ]; then
   (cd "$EMPTY" && run_t ./omc --gpu-doctor > "$WORK/g_doc.txt" 2>"$WORK/g_doc.err") \
     || fail "1C --gpu-doctor failed: $(cat "$WORK/g_doc.err")"
@@ -2247,7 +2248,7 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
   grep -F -q 'mode_b' "$WORK/g_doc.txt" || fail "1C --gpu-doctor missing mode_b report"
   pass "1C --gpu-doctor read-only host report PASS"
 
-  for drv in spark spark-nvrm spark-blas spark-dnn spark-math spark-all amd-kfd intel-xe; do
+  for drv in spark spark-nvrm spark-blas spark-dnn spark-math spark-all amd-kfd intel-xe memlend hailo; do
     cat <<EOF > "$WORK/in/drv_${drv}.om"
 om2
 driver ${drv}
@@ -2262,9 +2263,9 @@ EOF
     chmod 755 "$WORK/drv_${drv}"
     run_t "$WORK/drv_${drv}" || fail "1C driver ${drv} native host run failed"
   done
-  pass "1C all 8 driver directives (spark, spark-nvrm, spark-blas, spark-dnn, spark-math, spark-all, amd-kfd, intel-xe) empty-dir compile & run PASS"
+  pass "1C all 10 driver directives (spark, spark-nvrm, spark-blas, spark-dnn, spark-math, spark-all, amd-kfd, intel-xe, memlend, hailo) empty-dir compile & run PASS"
 else
-  echo "PRE_M8_DEFER [1C] --gpu-doctor & 8 driver directives deferred under explicit --allow-pre-m8"
+  echo "PRE_M8_DEFER [1C] --gpu-doctor & 10 driver directives deferred under explicit --allow-pre-m8"
 fi
 
 # ===========================================================================

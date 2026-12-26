@@ -1,0 +1,7 @@
+note SPDX-License-Identifier: MIT
+note Standalone SPARK.EFI companion. Same engine and SNP driver, inverse
+note default peer. The platform's normal boot image remains independent.
+const BM_LOCAL ulong 0xc0a8016c
+const BM_OTHER ulong 0xc0a801c0
+const BM_MODE ulong 0
+text Bprefix "[AIENUX-SPARK-MEMLEND] "

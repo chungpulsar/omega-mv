@@ -1,0 +1,308 @@
+note SPDX-License-Identifier: MIT
+note UEFI 2.10 sections 7.2 and 24.1. Services stay live. No file writes.
+note AllocateAnyPages, EfiLoaderData. Physical addresses stay private.
+global Bfw uchar 64
+global Bsn ulong 1
+global Barena ulong 1
+global Bpoll ulong 5
+global Brecycle uchar 2048
+global Btick uchar 8
+global Binput uchar 4
+const BM_PAGES ulong 4096
+
+fn bm_pages to bool
+  p = fwadr Bfw 0 8
+  r = fwcall fwld add efbs 40 8 0 2 BM_PAGES p 0 0
+  if ne r 0
+    ret false
+  end
+  put Barena 0 fwld p 8
+  ret true
+end
+
+fn bm_load p ulong to uchar
+  ret uchar fwld add get Barena 0 p 1
+end
+
+fn bm_store p ulong v uchar to void
+  x = fwst add get Barena 0 p 1 ulong v
+end
+
+fn bm_free to bool
+  p = get Barena 0
+  for i ulong mul BM_PAGES 512 bound 9223372036854775807
+    x = fwst add p mul i 8 8 0
+  end
+  x = fwcall fwld add efbs 48 8 p BM_PAGES 0 0 0 0
+  ret eq x 0
+end
+
+fn bm_now to ulong
+  x = efi 10 0 Btick 0 8
+  ret ml_le64_get Btick 0
+end
+
+fn bm_snp to bool
+  g = efguid 0x11d3ac25a19832b9 0x4dc13f2790002d9a
+  p = fwadr Bfw 8 8
+  if ne fwcall fwld add efbs 320 8 g 0 p 0 0 0 0
+    ret false
+  end
+  sn = fwld p 8
+  m = fwld add sn 120 8
+  if eq m 0
+    ret false
+  end
+  put Bsn 0 sn
+  put Bpoll 3 fwld m 4
+  if eq fwld m 4 0
+    if ne fwcall fwld add sn 8 8 sn 0 0 0 0 0 0
+      ret false
+    end
+  end
+  if eq fwld m 4 1
+    if ne fwcall fwld add sn 24 8 sn 0 0 0 0 0 0
+      ret false
+    end
+  end
+  if or ne fwld m 4 2 ne fwld add m 4 4 6
+    ret false
+  end
+  if or ne fwld add m 8 4 14 lt fwld add m 12 4 1500
+    ret false
+  end
+  put Bpoll 4 and not fwld add m 28 4 5
+  if ne fwcall fwld add sn 48 8 sn 5 0 0 0 0 0
+    ret false
+  end
+  note CurrentAddress follows ten UINT32s and sixteen EFI_MAC_ADDRESSes.
+  for i ulong 6
+    put Tmac i uchar fwld add add m 552 i 1
+  end
+  ret true
+end
+
+fn bm_stop to void
+  sn = get Bsn 0
+  if eq sn 0
+    ret
+  end
+  m = fwld add sn 120 8
+  if and eq get Bpoll 3 2 ne get Bpoll 4 0
+    x = fwcall fwld add sn 48 8 sn 0 get Bpoll 4 0 0 0
+  end
+  if and lt get Bpoll 3 2 eq fwld m 4 2
+    x = fwcall fwld add sn 40 8 sn 0 0 0 0 0
+  end
+  if and eq get Bpoll 3 0 eq fwld m 4 1
+    x = fwcall fwld add sn 16 8 sn 0 0 0 0 0
+  end
+end
+
+note HeaderSize zero means a complete Ethernet frame. The pinned fwcall
+note shifts X1..X6 into X0..X5, leaving X6 equal to the final zero argument.
+note SNP Protocol (optional seventh argument) must be NULL for both calls.
+fn bm_transmit sn ulong n ulong p ulong to ulong
+  ret fwcall fwld add sn 96 8 sn 0 n p 0 0
+end
+
+fn bm_read_frame sn ulong sz ulong p ulong to ulong
+  ret fwcall fwld add sn 104 8 sn 0 sz p 0 0
+end
+
+note Never allow the TCP builder to overwrite a firmware-owned TX buffer.
+fn bm_recycle sn ulong to bool
+  if eq get Bpoll 0 0
+    ret true
+  end
+  p = fwadr Bfw 16 8
+  x = fwst p 8 0
+  r = fwcall fwld add sn 88 8 sn 0 p 0 0 0
+  if ne r 0
+    ret false
+  end
+  if eq fwld p 8 fwadr Brecycle 0 2048
+    put Bpoll 0 0
+  end
+  ret eq get Bpoll 0 0
+end
+
+fn bm_tx n ulong to void
+  sn = get Bsn 0
+  if not bm_recycle sn
+    tstat 30
+    ret
+  end
+  for i ulong n bound 2048
+    put Brecycle i get Ttx i
+  end
+  p = fwadr Brecycle 0 n
+  if ne bm_transmit sn n p 0
+    tstat 30
+    ret
+  end
+  put Bpoll 0 1
+  put Bpoll 1 add get Bpoll 1 1
+  start = bm_now
+  while not bm_recycle sn bound 9223372036854775807
+    if gt sub bm_now start 100
+      tstat 30
+      ret
+    end
+  end
+end
+
+fn bm_poll to bool
+  sz = fwadr Bfw 24 8
+  x = fwst sz 8 len Trx
+  r = bm_read_frame get Bsn 0 sz fwadr Trx 0 2048
+  if ne r 0
+    ret false
+  end
+  put Bpoll 2 add get Bpoll 2 1
+  bm_receive fwld sz 8
+  ret true
+end
+
+fn bm_pump to void
+  got = bm_poll
+  if or eq get Tcb kST 4 eq get Tcb kST 7
+    bm_stream_step
+  end
+  tstep bm_now
+  if and not got eq get Tcb kRCN 0
+    x = efi 2 100 Btick 0 0
+  end
+end
+
+fn bm_connect ip ulong port ulong mode ulong to bool
+  put Bmode 0 mode
+  put Bpeer 0 ip
+  put Bport 0 port
+  bm_stream_reset
+  start = bm_now
+  due = start
+  while eq tarpget tnhop ip tNOMAC bound 9223372036854775807
+    if gt sub bm_now start 5000
+      ret false
+    end
+    if ge bm_now due
+      tarpreq tnhop ip
+      due = add bm_now 500
+    end
+    bm_pump
+  end
+  put Bready 0 0
+  if eq mode 2
+    put Bseq 0 and trnd 0x7fffffffffffffff
+    put Bclient 0 add BM_CLIENT and trnd 16383
+    ret true
+  end
+  tconnect ip port add BM_CLIENT and trnd 8191
+  while ne get Tcb kST 4 bound 9223372036854775807
+    if or eq get Tcb kST 0 gt sub bm_now start 10000
+      ret false
+    end
+    bm_pump
+  end
+  ret true
+end
+
+fn bm_remote n ulong to ulong
+  put Bready 0 0
+  if eq get Bmode 0 2
+    ret bm_udp_wait n
+  else
+    if ne get Tcb kST 4
+      ret 0
+    end
+    bm_queue n
+  end
+  start = bm_now
+  while eq get Bready 0 0 bound 9223372036854775807
+    bm_pump
+    if gt sub bm_now start 15000
+      ret 0
+    end
+    if and eq get Bmode 0 1 eq get Tcb kST 0
+      ret 0
+    end
+  end
+  ret get Bready 0
+end
+
+fn bm_disconnect to void
+  if eq get Tcb kST 4
+    tclose
+    start = bm_now
+    while ne get Tcb kST 0 bound 9223372036854775807
+      bm_pump
+      if gt sub bm_now start 3000
+        break
+      end
+    end
+  end
+  put Bmode 0 0
+  bm_stream_reset
+  tlisten BM_PORT
+end
+
+fn bm_slice to void
+  note UEFI 2.10 Table 7.3, SNP at TPL_CALLBACK (8). Keep background
+  note firmware poll callbacks out of a burst, then restore before key I/O.
+  old = fwcall fwld add efbs 24 8 8 0 0 0 0 0
+  start = bm_now
+  while lt sub bm_now start 20 bound 9223372036854775807
+    bm_pump
+    if or eq get Tcb kST 0 eq get Tcb kST 7
+      break
+    end
+  end
+  x = fwcall fwld add efbs 32 8 old 0 0 0 0 0
+end
+
+note Return to firmware on a local key. Reset idle streams before relistening.
+fn bm_listen to void
+  last = bm_now
+  while true bound 9223372036854775807
+    if eq efi 1 0 Binput 0 4 0
+      ret
+    end
+    old = get Tst 19
+    bm_slice
+    if or ne get Tst 19 old eq get Tcb kST 1
+      last = bm_now
+    end
+    if and eq get Tcb kST 7 eq get Tcb kRCN 0
+      if eq get Btcp 2 get Btcp 3
+        tclose
+      end
+    end
+    if or eq get Tcb kST 0 gt sub bm_now last 30000
+      bm_stream_reset
+      tlisten BM_PORT
+      last = bm_now
+    end
+  end
+end
+
+fn bm_udp_wait n ulong to ulong
+  ip = get Bpeer 0
+  mac = tarpget tnhop ip
+  if or eq mac tNOMAC gt n add ML_HDR_LEN BM_UDP_MAX
+    ret 0
+  end
+  start = bm_now
+  due = start
+  while eq get Bready 0 0 bound 9223372036854775807
+    if gt sub bm_now start 5000
+      ret 0
+    end
+    if ge bm_now due
+      tlinkout bm_udp_frame ip mac get Bclient 0 get Bport 0 n
+      due = add bm_now 250
+    end
+    bm_pump
+  end
+  ret get Bready 0
+end

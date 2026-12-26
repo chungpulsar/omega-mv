@@ -1,0 +1,191 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note aienux/pi5/hailo_sovereign/src/hailo_efi_mmio.om:
+note Track 2B Sovereign Bare-Metal Aienux UEFI (target a64efi, dit=0, svc0=0) Hailo-8/8L &
+note Hailo-10H (8 GiB RAM) PCIe + BAR0 ATR + BAR2 VDMA + OMML01 Self-Qualifying Boot Image.
+note Composes after: seed/a64efi/efirt.om, protocol/memlend/src/memlend_core.om,
+note and aienux/pi5/hailo_sovereign/src/hailo_vdma.om.
+
+global hse_out uchar 256
+global hse_olen ulong 1
+global hse_pci_cnt ulong 1
+global hse_hailo_tier ulong 1
+global hse_hailo_bar0 ulong 1
+global hse_hailo_bar2 ulong 1
+global hse_hailo_bar4 ulong 1
+global hse_hailo_istatus ulong 1
+global hse_cfg uchar 64
+global hse_tmp uchar 64
+global hse_mmio uchar 16
+
+text hse_s_hdr "[AIENUX-HAILO-SOVEREIGN] Pure-OM-2 Boot Probe (dit=0 svc0=0)\n"
+text hse_s_pci "[AIENUX-HAILO-SOVEREIGN] PCI_DEVICES="
+text hse_s_tier " HAILO_TIER="
+text hse_s_dmb " HAILO_DRAM_MB="
+text hse_s_ist " BAR0_ISTATUS="
+text hse_s_vdma "[AIENUX-HAILO-SOVEREIGN] ATR_VDMA_RING_CHECK=PASS descs="
+text hse_s_omml "[AIENUX-HAILO-SOVEREIGN] OMML01_MAC_TAMPER_CHECK=PASS\n"
+text hse_s_pass "[AIENUX-HAILO-SOVEREIGN] GATE_PASS\n"
+text hse_s_fail "[AIENUX-HAILO-SOVEREIGN] GATE_FAIL\n"
+text hse_s_nl "\n"
+
+fn hse_cputs s view uchar * to void
+  n = len s
+  if gt n 256
+    n = ulong 256
+  end
+  for i ulong n bound 256
+    put hse_out i get s i
+  end
+  r = efi 13 0 hse_out 0 n
+end
+
+fn hse_cputdec v ulong to void
+  n = ml_fmt_u64 v
+  if gt n 0
+    r = efi 13 0 ml_numbuf 0 n
+  end
+end
+
+fn hse_probe_one pio ulong to void
+  pci_rd = fwld add pio 48 8
+  cfg_p = fwadr hse_cfg 0 64
+  rr = fwcall pci_rd pio 2 0 16 cfg_p 0
+  if ne shr rr 63 0
+    ret
+  end
+  vid = ml_le16_get hse_cfg 0
+  did = ml_le16_get hse_cfg 2
+  tier = hs_classify_pci vid did
+  if le tier get hse_hailo_tier 0
+    ret
+  end
+  put hse_hailo_tier 0 tier
+  put hse_hailo_bar0 0 ml_le32_get hse_cfg 16
+  put hse_hailo_bar2 0 ml_le32_get hse_cfg 24
+  put hse_hailo_bar4 0 ml_le32_get hse_cfg 32
+  mem_rd = fwld add pio 16 8
+  mp = fwadr hse_mmio 0 16
+  mr = fwcall mem_rd pio 2 HS_BAR_CONFIG HS_REG_ISTATUS_HOST 1 mp
+  if eq shr mr 63 0
+    put hse_hailo_istatus 0 ml_le32_get hse_mmio 0
+  end
+end
+
+fn hse_probe_handle bs ulong guid ulong hand ulong to void
+  pp = fwadr hse_tmp 16 8
+  x = fwst pp 8 0
+  hr = fwcall fwld add bs 152 8 hand guid pp 0 0 0
+  if eq shr hr 63 0
+    pio = fwld pp 8
+    if ne pio 0
+      hse_probe_one pio
+    end
+  end
+end
+
+note UEFI EFI_PCI_IO_PROTOCOL GUID: 4cf5b200-68b8-4ca5-9eec-b23e3f50029a
+fn hse_probe_pci to void
+  put hse_pci_cnt 0 0
+  put hse_hailo_tier 0 HS_TIER_NONE
+  put hse_hailo_istatus 0 0
+  bs = efbs
+  if eq bs 0
+    ret
+  end
+  guid = efguid 5522935658814222848 11097520664359398558
+  x = fwst fwadr hse_tmp 0 8 8 0
+  x = fwst fwadr hse_tmp 8 8 8 0
+  rc = fwcall fwld add bs 312 8 2 guid 0 fwadr hse_tmp 0 8 fwadr hse_tmp 8 8 0
+  if ne shr rc 63 0
+    ret
+  end
+  cnt = fwld fwadr hse_tmp 0 8 8
+  harr = fwld fwadr hse_tmp 8 8 8
+  if or eq cnt 0 eq harr 0
+    ret
+  end
+  put hse_pci_cnt 0 cnt
+  lim = cnt
+  if gt lim 64
+    lim = ulong 64
+  end
+  i = ulong 0
+  while lt i lim bound 64
+    hse_probe_handle bs guid fwld add harr mul i 8 8
+    i = add i 1
+  end
+  fr = fwcall fwld add bs 72 8 harr 0 0 0 0 0
+end
+
+fn hse_run_bare_selftest to bool
+  if not hs_atr_build HS_H10H_BOOT_STATUS
+    ret false
+  end
+  if hs_atr_build add HS_H10H_BOOT_STATUS 7
+    ret false
+  end
+  if not hs_ring_reset 4096 64
+    ret false
+  end
+  descs = hs_ring_program_transfer 1048576 12288 1
+  if ne descs 3
+    ret false
+  end
+  if not hs_plan_dram_lending HS_TIER_H10H 4096
+    ret false
+  end
+  if hs_plan_dram_lending HS_TIER_H8 1024
+    ret false
+  end
+  ml_key_init
+  put ml_hfields 0 ML_OP_STAT
+  put ml_hfields 1 0
+  put ml_hfields 2 0
+  put ml_hfields 3 1
+  put ml_hfields 4 1
+  put ml_hfields 5 0
+  put ml_hfields 6 0
+  put ml_hfields 7 0
+  put ml_hfields 8 0
+  ml_hdr_pack_tx 12345
+  if not ml_hdr_unpack ml_txhdr 12345
+    ret false
+  end
+  put ml_txhdr 70 uchar add get ml_txhdr 70 1
+  if ml_hdr_unpack ml_txhdr 12345
+    ret false
+  end
+  hse_cputs hse_s_vdma
+  hse_cputdec ulong descs
+  hse_cputs hse_s_nl
+  hse_cputs hse_s_omml
+  ret true
+end
+
+fn main to int
+  efstart
+  hse_cputs hse_s_hdr
+  hse_probe_pci
+  tier = get hse_hailo_tier 0
+  dmb = hs_tier_dram_mb tier
+  hse_cputs hse_s_pci
+  hse_cputdec get hse_pci_cnt 0
+  hse_cputs hse_s_tier
+  hse_cputdec tier
+  hse_cputs hse_s_dmb
+  hse_cputdec dmb
+  hse_cputs hse_s_ist
+  hse_cputdec get hse_hailo_istatus 0
+  hse_cputs hse_s_nl
+  if not hse_run_bare_selftest
+    hse_cputs hse_s_fail
+    ret 1
+  end
+  hse_cputs hse_s_pass
+  rs = fwld add fwsys 1 88 8
+  if ne rs 0
+    zr = fwcall fwld add rs 104 8 2 0 0 0 0 0
+  end
+  ret 0
+end

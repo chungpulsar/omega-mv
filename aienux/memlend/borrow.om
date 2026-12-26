@@ -1,0 +1,196 @@
+note SPDX-License-Identifier: MIT
+note Synchronous borrower. Set Bpeer, Bport and Bmode (1 TCP, 2 UDP).
+note PUT bytes begin at Bwire[80]. GET leaves authenticated bytes there.
+note A failed transport is distinct from all OMML01 application statuses.
+const BM_IO ulong 256
+
+fn bm_rpc n ulong to ulong
+  op = get ml_hfields 0
+  sid = get ml_hfields 3
+  gen = get ml_hfields 4
+  want = get ml_hfields 6
+  r = ulong 0
+  if eq get Bloop 0 1
+    r = bm_loopback n
+  else
+    if eq get Bmode 0 2
+      put Bseq 0 add get Bseq 0 1
+      put ml_hfields 8 get Bseq 0
+      n = bm_pack sub n ML_HDR_LEN
+    end
+    r = bm_remote n
+  end
+  if or lt r ML_HDR_LEN gt r len Bwire
+    ret BM_IO
+  end
+  plen = sub r ML_HDR_LEN
+  if ne bm_body Bwire true plen
+    ret BM_IO
+  end
+  if not ml_hdr_unpack Bwire bm_hash plen
+    ret BM_IO
+  end
+  if or ne get ml_hfields 0 op eq and get ml_hfields 2 ML_FL_REPLY 0
+    ret BM_IO
+  end
+  st = get ml_hfields 1
+  if and ge op ML_OP_PUT le op ML_OP_YIELD
+    if or ne sid get ml_hfields 3 ne gen get ml_hfields 4
+      ret BM_IO
+    end
+  end
+  if and eq st ML_ST_OK eq op ML_OP_GET
+    if ne plen want
+      ret BM_IO
+    end
+  end
+  ret st
+end
+
+fn bm_register ip ulong to ulong
+  bm_header ML_OP_PEER_REG or shl ip 16 BM_PORT div get Bsize 0 1048576
+  put ml_hfields 7 get Btier 0
+  ret bm_rpc bm_pack 0
+end
+
+fn bm_request op ulong sid ulong gen ulong off ulong n ulong expect ulong to ulong
+  bm_header op sid gen
+  put ml_hfields 5 off
+  put ml_hfields 6 n
+  put ml_hfields 7 expect
+  if or eq op ML_OP_CA_PUT eq op ML_OP_CA_GET
+    put ml_hfields 2 ML_FL_IMMUTABLE
+  end
+  if eq op ML_OP_YIELD
+    put ml_hfields 2 ML_FL_YIELD
+  end
+  if or eq op ML_OP_PUT eq op ML_OP_CA_PUT
+    if gt n ML_MAX_CHUNK
+      ret ML_ST_BOUNDS
+    end
+    ret bm_rpc bm_pack n
+  end
+  ret bm_rpc bm_pack 0
+end
+
+note A real remote scratch lease. Always attempt yield after an allocation.
+fn bm_roundtrip sid ulong gen ulong size ulong to int
+  for i ulong 8
+    put Bwire add ML_HDR_LEN i uchar add i 1
+  end
+  prev = ml_le64_get Bwire ML_HDR_LEN
+  if ne bm_request ML_OP_PUT sid gen 8 8 0 ML_ST_OK
+    ret 21
+  end
+  if ne bm_request ML_OP_GET sid gen 8 8 0 ML_ST_OK
+    ret 22
+  end
+  if ne ml_le64_get Bwire ML_HDR_LEN prev
+    ret 23
+  end
+  if ne bm_request ML_OP_CAS sid gen 8 42 prev ML_ST_OK
+    ret 24
+  end
+  if ne get ml_hfields 7 prev
+    ret 25
+  end
+  if ne bm_request ML_OP_CAS sid gen 8 77 prev ML_ST_CAS_MISMATCH
+    ret 26
+  end
+  if ne get ml_hfields 7 42
+    ret 27
+  end
+  if ne bm_request ML_OP_GET sid gen 8 8 0 ML_ST_OK
+    ret 28
+  end
+  if ne ml_le64_get Bwire ML_HDR_LEN 42
+    ret 29
+  end
+  if ne bm_request ML_OP_GET sid gen sub size 1 2 0 ML_ST_BOUNDS
+    ret 30
+  end
+  ret 0
+end
+
+fn bm_borrow to int
+  if ne bm_register get Tcf 1 ML_ST_OK
+    ret 18
+  end
+  if not bm_registered
+    ret 46
+  end
+  size = ulong 4096
+  if eq get Bmode 0 1
+    size = ML_MAX_CHUNK
+  end
+  if ne bm_request ML_OP_ALLOC 0 0 size 0 0 ML_ST_OK
+    ret 19
+  end
+  sid = get ml_hfields 3
+  gen = get ml_hfields 4
+  if or eq sid 0 eq gen 0
+    ret 20
+  end
+  rc = bm_roundtrip sid gen size
+  if and eq rc 0 eq get Bloop 0 0
+    rc = bm_bulk sid gen
+  end
+  y = bm_request ML_OP_YIELD sid gen 0 0 0
+  if ne rc 0
+    ret rc
+  end
+  if ne y ML_ST_OK
+    ret 31
+  end
+  if ne bm_request ML_OP_GET sid gen 0 8 0 ML_ST_STALE_GEN
+    ret 32
+  end
+  ret 0
+end
+
+fn bm_registered to bool
+  if ne bm_request ML_OP_STAT 0 0 0 0 0 ML_ST_OK
+    ret false
+  end
+  if eq get ml_hfields 7 0
+    ret false
+  end
+  if ne bm_request ML_OP_PEER_LIST 0 0 0 0 0 ML_ST_OK
+    ret false
+  end
+  size = get ml_hfields 6
+  if ne rem size 24 0
+    ret false
+  end
+  ipp = or shl get Tcf 1 16 BM_PORT
+  for i ulong div size 24 bound 2731
+    p = add ML_HDR_LEN mul i 24
+    if eq ml_le64_get Bwire p ipp
+      ret eq ml_le64_get Bwire add p 16 get Btier 0
+    end
+  end
+  ret false
+end
+
+note Exercise both ring wraparound (TCP) and a full MTU datagram (UDP).
+fn bm_bulk sid ulong gen ulong to int
+  n = ML_MAX_CHUNK
+  if eq get Bmode 0 2
+    n = BM_UDP_MAX
+  end
+  for i ulong n bound 65536
+    put Bwire add ML_HDR_LEN i uchar and add i shr i 8 255
+  end
+  if ne bm_request ML_OP_PUT sid gen 0 n 0 ML_ST_OK
+    ret 47
+  end
+  if ne bm_request ML_OP_GET sid gen 0 n 0 ML_ST_OK
+    ret 48
+  end
+  for i ulong n bound 65536
+    if ne get Bwire add ML_HDR_LEN i uchar and add i shr i 8 255
+      ret 49
+    end
+  end
+  ret 0
+end

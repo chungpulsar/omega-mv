@@ -1,0 +1,42 @@
+note SPDX-License-Identifier: MIT
+global Btest uchar 1048576
+text Bpass "HOST_VERIFIED OMML01 Ethernet IPv4 UDP AUTH_DENY STALE_GEN BOUNDS CAS_MISMATCH VID_REJECT CA PEER_LIST PASS\n"
+
+fn bm_load p ulong to uchar
+  ret get Btest p
+end
+
+fn bm_store p ulong v uchar to void
+  put Btest p v
+end
+
+fn bm_tx n ulong to void
+  trap 1
+end
+
+fn bm_remote n ulong to ulong
+  ret 0
+end
+
+fn main to int
+  put Tcf 1 0xc0a801c0
+  put Tcf 3 0xffffff00
+  put Tmac 0 2
+  tinit
+  bm_reset len Btest 0
+  r = bm_selftest
+  if ne r 0
+    ret r
+  end
+  if gt argcnt 1
+    put Btier 0 bm_tier ML_HAILO_10H
+    size = bm_stat
+    k = write 1 Bwire 0 size
+    if ne k long ML_HDR_LEN
+      ret 1
+    end
+    ret 0
+  end
+  w = write 1 Bpass 0 len Bpass
+  ret 0
+end

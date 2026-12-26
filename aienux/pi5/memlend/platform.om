@@ -1,0 +1,5 @@
+note SPDX-License-Identifier: MIT
+const BM_LOCAL ulong 0xc0a801c0
+const BM_OTHER ulong 0xc0a8016c
+const BM_MODE ulong 1
+text Bprefix "[AIENUX-PI5-MEMLEND] "

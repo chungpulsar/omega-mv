@@ -1,0 +1,23 @@
+note SPDX-License-Identifier: MIT
+note Host endpoint for the isolated QEMU guestfwd pipe. The test composes
+note the Linux server through its OMML01 handler with stream I/O on fd 0/1.
+text Bpeerok "HOST_PEER registration, released slab and stale GET confirmed\n"
+
+fn main to int
+  ml_key_init
+  if not mls_arena_init 32
+    ret 1
+  end
+  rc = int 2
+  while ge mls_handle_ml_frame 0 0 bound 9223372036854775807
+    if and eq get ml_hfields 0 ML_OP_GET eq get ml_hfields 1 ML_ST_STALE_GEN
+      if and eq get mls_p_cnt 0 1 eq get mls_arena 10 0
+        w = write 2 Bpeerok 0 len Bpeerok
+        rc = 0
+      end
+      break
+    end
+  end
+  mls_arena_drop
+  ret rc
+end

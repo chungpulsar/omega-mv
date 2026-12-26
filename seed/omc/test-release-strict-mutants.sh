@@ -900,6 +900,9 @@ Embedded applications:
   halo-pq-crypto       halo pq crypto
   halo-exit-server     halo exit server
   halo-exit-client     halo exit client
+  memlend-server       memory server
+  memlend-cli          memory client
+  hailo-sovereign      Hailo bridge
   extra-bogus-app      unexpected app
 EOF
 run_mutant "M28_extra_unknown_app_in_catalog" "1D --build-app list contains unexpected extra app: extra-bogus-app" \

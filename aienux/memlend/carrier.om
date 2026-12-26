@@ -1,0 +1,296 @@
+note SPDX-License-Identifier: MIT
+note One Aienux TCP connection, with independent UDP datagrams. Ethernet
+note payload 1500 minus IPv4, UDP and the OMML01 header. No fragmentation.
+const BM_UDP_MAX ulong 1392
+const BM_PORT ulong 14318
+const BM_CLIENT ulong 49152
+global Bpeer ulong 1
+global Bport ulong 1
+global Bmode ulong 1
+global Bready ulong 1
+global Bloop ulong 1
+global Bsent ulong 1
+global Bstream uchar 65616
+note Btcp: bytes accumulated, bytes required, tx cursor, tx end
+global Btcp ulong 4
+note Stop-and-wait UDP. Each of the 16 directory peers can have one
+note outstanding reply. The cache survives the entire retransmission window.
+global Bseq ulong 1
+global Bclient ulong 1
+global Bsource ulong 16
+global Buntil ulong 16
+global Bserial ulong 16
+global Btag0 ulong 16
+global Btag1 ulong 16
+global Blen ulong 16
+global Bcache uchar 23552
+
+fn tlinkout n ulong to void
+  if eq get Bloop 0 1
+    put Bsent 0 n
+    ret
+  end
+  bm_tx n
+end
+
+fn bm_udp_frame dst ulong mac ulong sp ulong dp ulong n ulong to ulong
+  if or lt n ML_HDR_LEN gt n add ML_HDR_LEN BM_UDP_MAX
+    ret 0
+  end
+  bw = new uchar 1472 0
+  for j ulong n bound 1472
+    put bw j get Bwire j
+  end
+  Budp = new uchar 1480 0
+  ul = net_udp_build ushort sp ushort dp part bw 0 n Budp
+  ret bm_udp_eth dst mac part Budp 0 ul
+end
+
+fn bm_udp_eth dst ulong mac ulong dat view uchar * to ulong
+  Bip = new uchar 1500 0
+  Bmeta = new uint 4 0
+  Bmac = new uchar 12 0
+  pkt = new uchar 1514 0
+  put Bmeta 0 uint get Tcf 1
+  put Bmeta 1 uint dst
+  put Bmeta 2 uint NET_IPPROTO_UDP
+  put Bmeta 3 64
+  il = net_ipv4_build Bmeta dat Bip
+  for i ulong 6
+    put Bmac i uchar and shr mac mul sub 5 i 8 255
+    put Bmac add i 6 get Tmac i
+  end
+  size = net_eth_build Bmac NET_ETHERTYPE_IPV4 part Bip 0 il pkt
+  for j ulong size bound 1514
+    put Ttx j get pkt j
+  end
+  ret size
+end
+
+fn bm_udp_in src ulong p ulong n ulong to void
+  if eq get Bmode 0 1
+    ret
+  end
+  uh = new NetUdp 0 0 0 0 0 0
+  if ne net_udp_parse Trx p n uh NET_OK
+    ret
+  end
+  if ne ulong get uh ulen n
+    ret
+  end
+  if ne get uh csum 0
+    sum = add tpsum src get Tcf 1 n 11
+    if ne tfold add sum tsumr p n 0
+      ret
+    end
+  end
+  sp = ulong get uh sport
+  dp = ulong get uh dport
+  size = get uh pay_len
+  if or lt size ML_HDR_LEN gt size add BM_UDP_MAX ML_HDR_LEN
+    ret
+  end
+  if eq get Bmode 0 2
+    if or ne dp get Bclient 0 ne sp get Bport 0
+      ret
+    end
+    if ne src get Bpeer 0
+      ret
+    end
+    if ne get Bloop 0 1
+      if ne ml_le64_get Trx add get uh pay_off 32 get Bseq 0
+        ret
+      end
+    end
+  else
+    if or ne dp BM_PORT eq sp 0
+      ret
+    end
+  end
+  for i ulong size bound 1472
+    put Bwire i get Trx add get uh pay_off i
+  end
+  if eq get Bmode 0 2
+    put Bready 0 size
+    ret
+  end
+  r = bm_serve size BM_UDP_MAX or shl src 16 sp
+  if ne r 0
+    tlinkout bm_udp_frame src trmac 6 dp sp r
+  end
+end
+
+fn bm_receive n ulong to void
+  if or lt n 34 gt n len Trx
+    ret
+  end
+  if or ne tr16 12 2048 ne get Trx 23 NET_IPPROTO_UDP
+    tinput n
+    ret
+  end
+  if ne trmac 0 tmymac
+    ret
+  end
+  ih = new NetIpv4 0 0 0 0 0 0 0 0 0 0 0 0
+  if ne net_ipv4_parse Trx 14 sub n 14 ih NET_OK
+    ret
+  end
+  if ne and get ih flags_frag 16383 0
+    ret
+  end
+  src = ulong get ih src
+  if and eq ulong get ih dst get Tcf 1 tipok src
+    bm_udp_in src get ih pay_off get ih pay_len
+  end
+end
+
+fn bm_stream_reset to void
+  put Btcp 0 0
+  put Btcp 1 ML_HDR_LEN
+  put Btcp 2 0
+  put Btcp 3 0
+  put Bready 0 0
+end
+
+fn bm_queue n ulong to void
+  for i ulong n bound 65616
+    put Bstream i get Bwire i
+  end
+  put Btcp 2 0
+  put Btcp 3 n
+end
+
+note Do not consume the next message until the previous reply has entered
+note the TCP send ring. The maximum frame exceeds the ring by 81 bytes.
+fn bm_flush to void
+  cur = get Btcp 2
+  space = sub 65535 get Tcb kSCN
+  n = umin space sub get Btcp 3 cur
+  if ne n 0
+    for i ulong n bound 65535
+      put Tapp i get Bstream add cur i
+    end
+    put Btcp 2 add cur twrite n
+  end
+end
+
+fn bm_stream_step to void
+  bm_flush
+  if ne get Btcp 2 get Btcp 3
+    ret
+  end
+  if ne get Bready 0 0
+    ret
+  end
+  pos = get Btcp 0
+  n = tread sub get Btcp 1 pos
+  for i ulong n bound 65536
+    put Bstream add pos i get Tapp i
+  end
+  pos = add pos n
+  put Btcp 0 pos
+  if eq pos ML_HDR_LEN
+    extra = bm_body Bstream eq get Bmode 0 1
+    if or gt extra ML_MAX_CHUNK not ml_hdr_valid_magic Bstream
+      tdrop 1
+      ret
+    end
+    put Btcp 1 add ML_HDR_LEN extra
+  end
+  if eq pos get Btcp 1
+    for i ulong pos bound 65616
+      put Bwire i get Bstream i
+    end
+    bm_stream_reset
+    if eq get Bmode 0 1
+      put Bready 0 pos
+      ret
+    end
+    r = bm_serve pos ML_MAX_CHUNK 0
+    if eq r 0
+      tdrop 1
+      ret
+    end
+    bm_queue r
+    bm_flush
+  end
+end
+
+note Exercise both ends of the real UDP path before enabling the NIC.
+fn bm_echo_frame n ulong to void
+  for i ulong n bound 1514
+    put Trx i get Ttx i
+  end
+  bm_receive n
+end
+
+fn bm_loopback n ulong to ulong
+  ownip = get Tcf 1
+  other = xor ownip 1
+  put Bpeer 0 ownip
+  put Bclient 0 BM_CLIENT
+  put Bport 0 BM_PORT
+  put Tcf 1 other
+  k = bm_udp_frame ownip tmymac BM_CLIENT BM_PORT n
+  put Tcf 1 ownip
+  put Bmode 0 0
+  put Bsent 0 0
+  bm_echo_frame k
+  put Bmode 0 2
+  put Bready 0 0
+  put Tcf 1 other
+  bm_echo_frame get Bsent 0
+  put Tcf 1 ownip
+  put Bmode 0 0
+  ret get Bready 0
+end
+
+note Optional UDP sequencing uses the otherwise unused request arg1 and
+note reply offset. Zero keeps legacy framing. Authenticate before lookup.
+fn bm_udp_once peer ulong seq ulong to ulong
+  slot = len Bsource
+  for i ulong len Bsource bound 16
+    if le get Buntil i get Tcf 0
+      slot = i
+    else
+      if eq get Bsource i peer
+        if lt seq get Bserial i
+          ret 0
+        end
+        if eq seq get Bserial i
+          if or ne get Btag0 i get ml_mac 0 ne get Btag1 i get ml_mac 1
+            ret 0
+          end
+          for j ulong get Blen i bound 1472
+            put Bwire j get Bcache add mul i 1472 j
+          end
+          ret get Blen i
+        end
+        slot = i
+        break
+      end
+    end
+  end
+  if eq slot len Bsource
+    ret 0
+  end
+  put Bsource slot peer
+  put Bserial slot seq
+  put Btag0 slot get ml_mac 0
+  put Btag1 slot get ml_mac 1
+  put Buntil slot add get Tcf 0 10000
+  r = bm_dispatch get ml_hfields 0 BM_UDP_MAX
+  put ml_hfields 5 seq
+  size = bm_pack sub r ML_HDR_LEN
+  put Blen slot size
+  for j ulong size bound 1472
+    put Bcache add mul slot 1472 j get Bwire j
+  end
+  ret size
+end
+
+fn bm_clear_udp to void
+  for i ulong len Buntil bound 16
+    put Buntil i 0
+  end
+end

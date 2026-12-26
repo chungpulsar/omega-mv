@@ -26,7 +26,7 @@ note   6 = bin_len
 note   7 = cert_len (96 or 0)
 note   8 = hxp_len (SM121 HXP1 length or 0)
 note   9 = spark_rt_injected (0/1: tracks once-only spark driver source splice)
-note  10 = spark_drv_mask (bitmask: 1=rt, 2=blas, 4=dnn, 8=math, 16=amd-kfd, 32=intel-xe)
+note  10 = spark_drv_mask (bitmask: 1=rt, 2=blas, 4=dnn, 8=math, 16=amd-kfd, 32=intel-xe, 64=memlend, 128=hailo)
 note  11 = has_om2_hdr (0/1: set during prescan if top-level om2 header exists)
 note  12 = om2_hdr_ls (byte offset of first top-level om2 header line)
 note  13 = om2_hdr_len (byte length of first top-level om2 header line)
@@ -62,6 +62,8 @@ text umx_s_spark_math "spark-math"
 text umx_s_spark_all "spark-all"
 text umx_s_amd_kfd "amd-kfd"
 text umx_s_intel_xe "intel-xe"
+text umx_s_memlend "memlend"
+text umx_s_hailo "hailo"
 
 text umx_s_const_pfx "const "
 text umx_s_len_sfx "_len ulong "
@@ -102,7 +104,7 @@ text umx_e_hdr "omc: invalid kernel header (expected: kernel <name> target <gpu>
 text umx_e_unclosed "omc: unclosed kernel ... end block\n"
 text umx_e_dir "omc: invalid directive inside kernel block\n"
 text umx_e_empty "omc: kernel emitted zero bytes\n"
-text umx_e_drv "omc: invalid driver directive (expected: driver spark|spark-nvrm|spark-blas|spark-dnn|spark-math|spark-all|amd-kfd|intel-xe)\n"
+text umx_e_drv "omc: invalid driver directive (expected: driver spark|spark-nvrm|spark-blas|spark-dnn|spark-math|spark-all|amd-kfd|intel-xe|memlend|hailo)\n"
 text umx_e_up_big "omc: SM121 kernel exceeds upload buffer cap\n"
 
 const UMX_UPLOAD_MAX ulong 4194048
@@ -470,6 +472,12 @@ fn umx_parse_driver u_q ulong u_le ulong to ulong
   if umx_word_eq u_ns u_ne umx_s_intel_xe
     u_mask = ulong 32
   end
+  if umx_word_eq u_ns u_ne umx_s_memlend
+    u_mask = ulong 64
+  end
+  if umx_word_eq u_ns u_ne umx_s_hailo
+    u_mask = ulong 128
+  end
   if eq u_mask 0
     ret 0
   end
@@ -720,6 +728,33 @@ fn umx_hoist_type_decls u_he ulong to void
     u_p = u_next
   end
 end
+fn umx_is_macos_target to bool
+  if eq get uc_st 0 UC_TGT_A64MACOS
+    ret true
+  end
+  u_he = get ud_st 4
+  if lt u_he 5
+    ret false
+  end
+  u_lim = sub u_he 4
+  u_i = ulong 0
+  while lt u_i u_lim bound 4096
+    if eq get ud_in u_i 109
+      if eq get ud_in add u_i 1 97
+        if eq get ud_in add u_i 2 99
+          if eq get ud_in add u_i 3 111
+            if eq get ud_in add u_i 4 115
+              ret true
+            end
+          end
+        end
+      end
+    end
+    u_i = add u_i 1
+  end
+  ret false
+end
+
 fn umx_maybe_inject_spark_rt to void
   u_mask = get umx_st 10
   if eq u_mask 0
@@ -745,6 +780,17 @@ fn umx_maybe_inject_spark_rt to void
   end
   if ne and u_mask 32 0
     umx_push_src_unit umx_src_intel_xe
+  end
+  if ne and u_mask 64 0
+    umx_push_src_unit umx_src_ml_core
+    if umx_is_macos_target
+      umx_push_src_unit umx_src_ml_mac_rt
+    else
+      umx_push_src_unit umx_src_ml_lin_rt
+    end
+  end
+  if ne and u_mask 128 0
+    umx_push_src_unit umx_src_hs_vdma
   end
   put umx_st 9 1
 end

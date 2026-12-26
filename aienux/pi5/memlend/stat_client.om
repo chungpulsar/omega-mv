@@ -1,0 +1,12 @@
+note SPDX-License-Identifier: MIT
+note Expect a single STAT reply with packed Hailo-10H metadata on stdin.
+fn main to int
+  ml_req_set ML_OP_STAT 0 0 0
+  if ne ml_rpc_recv 0 0 0
+    ret 1
+  end
+  if ne get ml_last 3 ml_hailo_pack ML_HAILO_10H 8192
+    ret 2
+  end
+  ret 0
+end
