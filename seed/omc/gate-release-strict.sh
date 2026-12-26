@@ -16,7 +16,7 @@
 #   Gate 1C: Empty-dir Multi-Vendor GPU targets, developer CLI & driver directives (sm90, sm103,
 #            sm121, gfx942, gfx1201, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
 #            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe)
-#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 73-app roster, incl. ommp-morph selftest
+#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 89-app roster, incl. ommp-morph selftest
 #            & live bridge-shlib/bridge-native/bridge-toc), host self-tests & CUDA ET_DYN emitters
 #   Gate 2 : Cross-host standalone binaries (omc-x86_64 via qemu-x86_64 in empty dir + omc-macos + sha256)
 #   Gate 3 : Negative controls & hostile-input refusal suite (>= 12 exact-rc refusals + copy scan)
@@ -60,7 +60,7 @@
 #   --mit-dir <path>             Optional MIT standalone sync directory to audit in Gate 4
 #   --repo-root <path>           Override repository root for Gate 4/5/6 audits
 #   --base-omc <path>            Baseline omc binary for Gate 5 Crucible <= 5% regression check
-#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 73)
+#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 89)
 #   --full-seed                  Run isolated 408-byte cold-seed bootstrap fixpoint in Gate 5
 #   --gb10                       Enable Gate 6 live 48-SM Blackwell GB10 hardware verification
 #   --check-xid-logs A B         Offline fail-closed Gate 6B/6E monotonic XID check on dmesg files A B
@@ -88,7 +88,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=73
+MIN_APPS=89
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -607,6 +607,11 @@ EXPECTED_STRICT_APPS=(
   droid-aegis-mirrors droid-services-sites droid-workspace-fresh
   omega-stack-init
   clr-vm
+  ip-shield we-the-users
+  open-humanity-firewall open-humanity-const-gate open-humanity-trace
+  open-humanity-relay open-humanity-cli
+  omega-commons omega-fhe omega-fhe-check omega-zk aien-provenance
+  halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client
 )
 
 verify_app_catalog_file() {
@@ -2577,8 +2582,110 @@ EOF
       omega-stack-init)
         run_t "$app_bin" --omc "$EMPTY/omc" --prefix "$WORK/apps/si_dry" --profile all --dry-run > "$WORK/apps/${app}.test" 2>&1 \
           || fail "1D omega-stack-init --dry-run failed: $(cat "$WORK/apps/${app}.test")"
-        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=31/31' "$WORK/apps/${app}.test" \
-          || fail "1D omega-stack-init missing 31/31 dry-run"
+        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=47/47' "$WORK/apps/${app}.test" \
+          || fail "1D omega-stack-init missing 47/47 dry-run"
+        run_t "$app_bin" --omc "$EMPTY/omc" --prefix "$WORK/apps/si_dry_p" --profile privacy --dry-run > "$WORK/apps/${app}.priv.test" 2>&1 \
+          || fail "1D omega-stack-init --profile privacy --dry-run failed: $(cat "$WORK/apps/${app}.priv.test")"
+        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=privacy built=16/16' "$WORK/apps/${app}.priv.test" \
+          || fail "1D omega-stack-init missing privacy 16/16 dry-run"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      ip-shield)
+        run_t "$app_bin" policy > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D ip-shield policy failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'wetheusers.ai' "$WORK/apps/${app}.test" \
+          || fail "1D ip-shield policy missing wetheusers.ai"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      we-the-users)
+        run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D we-the-users failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'wetheusers.ai' "$WORK/apps/${app}.test" \
+          || fail "1D we-the-users missing wetheusers.ai"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      open-humanity-firewall)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D open-humanity-firewall selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OH-FIREWALL-GATE SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D open-humanity-firewall missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      open-humanity-const-gate)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D open-humanity-const-gate selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OH-CONST-GATE SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D open-humanity-const-gate missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      open-humanity-trace)
+        run_t "$app_bin" selfcheck > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D open-humanity-trace selfcheck failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'TRACE_RECEIVER SELFCHECK PASS' "$WORK/apps/${app}.test" \
+          || fail "1D open-humanity-trace missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      open-humanity-relay)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D open-humanity-relay selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OH-RELAY SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D open-humanity-relay missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-commons)
+        run_t "$app_bin" version > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-commons version failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'omega-commons ' "$WORK/apps/${app}.test" \
+          || fail "1D omega-commons missing banner"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-fhe)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-fhe selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'roundtrip=exact' "$WORK/apps/${app}.test" \
+          || fail "1D omega-fhe missing roundtrip=exact"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-zk)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-zk selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'PASS' "$WORK/apps/${app}.test" \
+          || fail "1D omega-zk missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aien-provenance)
+        run_t "$app_bin" sha256 abc > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D aien-provenance sha256 failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' "$WORK/apps/${app}.test" \
+          || fail "1D aien-provenance missing NIST sha256"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-zk-blind)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-zk-blind selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO-ZK SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-zk-blind missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-pq-crypto)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-pq-crypto selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO-PQ SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-pq-crypto missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-exit-server)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-exit-server selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO-EXIT SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-exit-server missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-exit-client)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-exit-client selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-EXIT-CLIENT SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-exit-client missing PASS"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       *)

@@ -14,10 +14,11 @@ const SI_PROF_NONE ulong 0
 const SI_PROF_CORE ulong 1
 const SI_PROF_DROIDS ulong 2
 const SI_PROF_INFRA ulong 3
-const SI_PROF_ALL ulong 4
+const SI_PROF_PRIVACY ulong 4
+const SI_PROF_ALL ulong 5
 const SI_MAX_APPS ulong 32
 
-text si_usage "usage: omega-stack-init [--omc <path>] --prefix <dir> [--profile core|droids|infra|all] [--app <name>] [--target <arch>] [--dry-run] [--list] [--help]\n"
+text si_usage "usage: omega-stack-init [--omc <path>] --prefix <dir> [--profile core|droids|infra|privacy|all] [--app <name>] [--target <arch>] [--dry-run] [--list] [--help]\n"
 text si_f_omc "--omc"
 text si_f_pfx "--prefix"
 text si_f_prof "--profile"
@@ -32,6 +33,7 @@ text si_a_out "--out"
 text si_p_core "core"
 text si_p_droids "droids"
 text si_p_infra "infra"
+text si_p_privacy "privacy"
 text si_p_all "all"
 text si_p_custom "custom"
 text si_t_a64l "a64linux"
@@ -53,10 +55,12 @@ text si_sp " "
 text si_list_core "omega-mcp\nagent-maintenance-mcp\nagent-qa-mcp\nastra-cortex-mcp\nharness-guard\nharness-law\nharness-pulse\nharness-lint\nharness-cli\nomega-inspector\nevidentia-v2\nrelease-gate\n"
 text si_list_droids "droid-node\ndroid-relay\ndroid-funnel\ndroid-bazinga-bridge\ntelepathy-udp\ntelepathy-l2\ndroid-hub\ndroid-compiler-fresh\ndroid-harness-fresh\ndroid-mcp-fresh\ndroid-aegis-mirrors\ndroid-services-sites\ndroid-workspace-fresh\n"
 text si_list_infra "aien-supervise\naien-supervise-root\naegis-core\nipl\nomega-router\nzinga\n"
+text si_list_privacy "ip-shield\nwe-the-users\nopen-humanity-firewall\nopen-humanity-const-gate\nopen-humanity-trace\nopen-humanity-relay\nopen-humanity-cli\nomega-commons\nomega-fhe\nomega-fhe-check\nomega-zk\naien-provenance\nhalo-zk-blind\nhalo-pq-crypto\nhalo-exit-server\nhalo-exit-client\n"
 
-text si_hdr_list "omega-stack-init profiles (core | droids | infra | all):\n\n[core]\n"
+text si_hdr_list "omega-stack-init profiles (core | droids | infra | privacy | all):\n\n[core]\n"
 text si_hdr_droids "\n[droids]\n"
 text si_hdr_infra "\n[infra]\n"
+text si_hdr_privacy "\n[privacy]\n"
 text si_m_dry "DRY_RUN "
 text si_m_ok "OK "
 text si_m_bytes " bytes="
@@ -68,7 +72,7 @@ text si_m_of "/"
 text si_m_pfx " prefix="
 
 text si_e_arg "omega-stack-init: invalid or unknown argument\n"
-text si_e_prof "omega-stack-init: invalid profile (expected core|droids|infra|all)\n"
+text si_e_prof "omega-stack-init: invalid profile (expected core|droids|infra|privacy|all)\n"
 text si_e_tgt "omega-stack-init: invalid target (expected a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text si_e_pfx "omega-stack-init: missing or invalid --prefix directory\n"
 text si_e_app "omega-stack-init: invalid --app name or limit exceeded\n"
@@ -373,6 +377,9 @@ fn si_parse_profile n ulong to ulong
   end
   if si_eq_buf si_argb n si_p_infra
     ret SI_PROF_INFRA
+  end
+  if si_eq_buf si_argb n si_p_privacy
+    ret SI_PROF_PRIVACY
   end
   if si_eq_buf si_argb n si_p_all
     ret SI_PROF_ALL
@@ -864,6 +871,10 @@ fn si_print_prof_name pr ulong to void
     si_wstr 1 si_p_infra
     ret
   end
+  if eq pr SI_PROF_PRIVACY
+    si_wstr 1 si_p_privacy
+    ret
+  end
   if eq pr SI_PROF_ALL
     si_wstr 1 si_p_all
     ret
@@ -878,6 +889,8 @@ fn si_print_list to int
   si_wstr 1 si_list_droids
   si_wstr 1 si_hdr_infra
   si_wstr 1 si_list_infra
+  si_wstr 1 si_hdr_privacy
+  si_wstr 1 si_list_privacy
   ret 0
 end
 
@@ -898,6 +911,12 @@ fn si_run_selected pr ulong to int
     r3 = si_run_table si_list_infra
     if ne r3 0
       ret r3
+    end
+  end
+  if or eq pr SI_PROF_PRIVACY eq pr SI_PROF_ALL
+    r5 = si_run_table si_list_privacy
+    if ne r5 0
+      ret r5
     end
   end
   if gt get si_st 7 0

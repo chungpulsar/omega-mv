@@ -268,6 +268,22 @@ droid-aegis-mirrors 0 25
 droid-services-sites 0 25
 droid-workspace-fresh 0 25
 omega-stack-init 0 25
+ip-shield 0 0
+we-the-users 0 0
+open-humanity-firewall 0 0
+open-humanity-const-gate 0 0
+open-humanity-trace 0 0
+open-humanity-relay 0 25
+open-humanity-cli 0 25
+omega-commons 0 0
+omega-fhe 0 0
+omega-fhe-check 0 25
+omega-zk 0 0
+aien-provenance 0 0
+halo-zk-blind 0 25
+halo-pq-crypto 0 25
+halo-exit-server 0 25
+halo-exit-client 0 25
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '
@@ -667,11 +683,16 @@ if [ "$OS" = "Linux" ]; then
   [ "$rc_am" -eq 10 ] || fail "1m droid-aegis-mirrors --test-unauth expected rc=10 got $rc_am"
   "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_dry" --profile all --dry-run > "$TMP/si_dry.out" 2>&1 \
     || fail "1m omega-stack-init --profile all --dry-run failed"
-  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=31/31' "$TMP/si_dry.out" \
-    || fail "1m omega-stack-init dry-run missing 31/31"
-  "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_real" --app rv64-sim --app evidentia-v2 > "$TMP/si_real.out" 2>&1 \
+  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=47/47' "$TMP/si_dry.out" \
+    || fail "1m omega-stack-init dry-run missing 47/47"
+  "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_dry_p" --profile privacy --dry-run > "$TMP/si_dry_p.out" 2>&1 \
+    || fail "1m omega-stack-init --profile privacy --dry-run failed"
+  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=privacy built=16/16' "$TMP/si_dry_p.out" \
+    || fail "1m omega-stack-init dry-run missing privacy 16/16"
+  "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_real" --app rv64-sim --app evidentia-v2 --app ip-shield > "$TMP/si_real.out" 2>&1 \
     || fail "1m omega-stack-init real --app build failed: $(cat "$TMP/si_real.out")"
   [ -x "$TMP/si_real/bin/evidentia-v2" ] || fail "1m omega-stack-init missing installed evidentia-v2"
+  [ -x "$TMP/si_real/bin/ip-shield" ] || fail "1m omega-stack-init missing installed ip-shield"
   rc_si=0; "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_neg" --profile bogus-prof >/dev/null 2>&1 || rc_si=$?
   [ "$rc_si" -eq 2 ] || fail "1m omega-stack-init bogus profile expected rc=2 got $rc_si"
   rc_si2=0; "$EMPTY/omega-stack-init" --omc "$OMC" --prefix /tmp/../evil --profile core >/dev/null 2>&1 || rc_si2=$?
@@ -679,6 +700,86 @@ if [ "$OS" = "Linux" ]; then
   pass "1m empty-dir Droid Network/Telepathy/Freshness/StackInit apps (14/14 built; selftests, freshness negs, omega-stack-init dry+real+neg PASS)"
 else
   pass "1m Linux Droid Network/Telepathy/Freshness/StackInit checks skipped on $OS"
+fi
+
+# 1n: Individual Privacy, We the Users, Open Humanity & Anti-IP-Harvesting built-in apps (16 apps)
+if [ "$OS" = "Linux" ]; then
+  (
+    cd "$EMPTY"
+    for a in ip-shield we-the-users \
+             open-humanity-firewall open-humanity-const-gate open-humanity-trace \
+             open-humanity-relay open-humanity-cli \
+             omega-commons omega-fhe omega-fhe-check omega-zk aien-provenance \
+             halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client; do
+      "$OMC" --build-app "$a" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
+      chmod 755 "$EMPTY/$a"
+    done
+  ) || fail "1n Privacy/We-the-Users/Open-Humanity/FHE/ZK/Halo empty-dir build failed"
+  "$EMPTY/ip-shield" policy > "$TMP/ips_pol.out" 2>&1 || fail "1n ip-shield policy failed"
+  grep -F -q 'wetheusers.ai' "$TMP/ips_pol.out" || fail "1n ip-shield policy missing wetheusers.ai"
+  "$EMPTY/we-the-users" > "$TMP/wtu_pol.out" 2>&1 || fail "1n we-the-users alias failed"
+  cmp -s "$TMP/ips_pol.out" "$TMP/wtu_pol.out" || fail "1n we-the-users output diverged from ip-shield policy"
+  mkdir -p "$TMP/ips_work"
+  printf 'Sovereign IP artifact\n' > "$TMP/ips_work/doc.txt"
+  "$EMPTY/ip-shield" keygen 9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60 "$TMP/ips_work/k.key" >/dev/null 2>&1 \
+    && "$EMPTY/ip-shield" seal "$TMP/ips_work/doc.txt" "$TMP/ips_work/k.key" "$TMP/ips_work/doc.omip" >/dev/null 2>&1 \
+    && "$EMPTY/ip-shield" verify "$TMP/ips_work/doc.omip" "$TMP/ips_work/doc.txt" >/dev/null 2>&1 \
+    || fail "1n ip-shield keygen/seal/verify failed"
+  printf 'Tampered IP artifact\n' > "$TMP/ips_work/doc_bad.txt"
+  rc_iv=0; "$EMPTY/ip-shield" verify "$TMP/ips_work/doc.omip" "$TMP/ips_work/doc_bad.txt" >/dev/null 2>&1 || rc_iv=$?
+  [ "$rc_iv" -eq 62 ] || fail "1n ip-shield tampered verify expected rc=62 got $rc_iv"
+  "$EMPTY/ip-shield" encrypt "$TMP/ips_work/doc.txt" 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff "$TMP/ips_work/doc.enc" >/dev/null 2>&1 \
+    && "$EMPTY/ip-shield" decrypt "$TMP/ips_work/doc.enc" 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff "$TMP/ips_work/doc.dec" >/dev/null 2>&1 \
+    && cmp -s "$TMP/ips_work/doc.txt" "$TMP/ips_work/doc.dec" \
+    || fail "1n ip-shield encrypt/decrypt roundtrip failed"
+  rc_id=0; "$EMPTY/ip-shield" decrypt "$TMP/ips_work/doc.enc" ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff "$TMP/ips_work/doc.bad" >/dev/null 2>&1 || rc_id=$?
+  [ "$rc_id" -eq 64 ] || fail "1n ip-shield wrong-key decrypt expected rc=64 got $rc_id"
+  "$EMPTY/ip-shield" init-tdm "$TMP/ips_work/tdm" >/dev/null 2>&1 \
+    && [ -s "$TMP/ips_work/tdm/robots.txt" ] && [ -s "$TMP/ips_work/tdm/.well-known/tdmrep.json" ] \
+    || fail "1n ip-shield init-tdm failed"
+  rc_it=0; "$EMPTY/ip-shield" init-tdm "$TMP/ips_work/../evil_tdm" >/dev/null 2>&1 || rc_it=$?
+  [ "$rc_it" -eq 65 ] || fail "1n ip-shield traversal init-tdm expected rc=65 got $rc_it"
+  "$EMPTY/ip-shield" audit "$TMP/ips_work/doc.txt" | grep -F -q 'IP_SHIELD_AUDIT CLEAN' \
+    || fail "1n ip-shield clean audit failed"
+  "$EMPTY/open-humanity-firewall" selftest | grep -F -q 'OH-FIREWALL-GATE SELFTEST PASS' \
+    || fail "1n open-humanity-firewall selftest failed"
+  "$EMPTY/open-humanity-const-gate" selftest | grep -F -q 'OH-CONST-GATE SELFTEST PASS' \
+    || fail "1n open-humanity-const-gate selftest failed"
+  "$EMPTY/open-humanity-trace" selfcheck | grep -F -q 'TRACE_RECEIVER SELFCHECK PASS' \
+    || fail "1n open-humanity-trace selfcheck failed"
+  "$EMPTY/open-humanity-relay" selftest | grep -F -q 'OH-RELAY SELFTEST PASS' \
+    || fail "1n open-humanity-relay selftest failed"
+  "$EMPTY/open-humanity-cli" identity "$TMP/oh_cli.key" | grep -F -q 'IDENTITY pub=' \
+    || fail "1n open-humanity-cli identity failed"
+  "$EMPTY/omega-commons" version | grep -F -q 'omega-commons ' \
+    || fail "1n omega-commons version failed"
+  "$EMPTY/omega-fhe" selftest | grep -F -q 'roundtrip=exact' \
+    || fail "1n omega-fhe selftest failed"
+  "$EMPTY/omega-fhe-check" selftest | grep -F -q 'PASS' \
+    || fail "1n omega-fhe-check selftest failed"
+  "$EMPTY/omega-zk" selftest | grep -F -q 'PASS' \
+    || fail "1n omega-zk selftest failed"
+  "$EMPTY/aien-provenance" sha256 abc | grep -F -q 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' \
+    || fail "1n aien-provenance sha256 failed"
+  "$EMPTY/halo-zk-blind" selftest | grep -F -q 'OMEGA-HALO-ZK SELFTEST PASS' \
+    || fail "1n halo-zk-blind selftest failed"
+  "$EMPTY/halo-pq-crypto" selftest | grep -F -q 'OMEGA-HALO-PQ SELFTEST PASS' \
+    || fail "1n halo-pq-crypto selftest failed"
+  "$EMPTY/halo-exit-server" selftest | grep -F -q 'OMEGA-HALO-EXIT SELFTEST PASS' \
+    || fail "1n halo-exit-server selftest failed"
+  "$EMPTY/halo-exit-client" selftest | grep -F -q 'OMEGA-EXIT-CLIENT SELFTEST PASS' \
+    || fail "1n halo-exit-client selftest failed"
+  pass "1n empty-dir Privacy/We-the-Users/Open-Humanity/FHE/ZK/Halo apps (16/16 built; ip-shield pos+neg, Open Humanity, Commons, FHE, ZK, Provenance, Halo PASS)"
+else
+  (
+    cd "$EMPTY"
+    for a in ip-shield we-the-users open-humanity-firewall open-humanity-const-gate open-humanity-trace omega-commons omega-fhe omega-zk aien-provenance; do
+      "$OMC" --build-app "$a" --target "$HOST_TGT" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
+      chmod 755 "$EMPTY/$a"
+    done
+  ) || fail "1n portable Privacy/Open-Humanity/FHE/ZK empty-dir build failed on $OS"
+  "$EMPTY/ip-shield" policy >/dev/null 2>&1 || fail "1n ip-shield policy failed on $OS"
+  pass "1n portable Privacy/Open-Humanity/FHE/ZK empty-dir builds PASS on $OS"
 fi
 
 # 1g negative controls for --build-app

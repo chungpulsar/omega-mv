@@ -38,7 +38,7 @@
 #        M25 board_lease_foreign_holder   (Gate 6A rejects foreign PID even when holder matches)
 #        M26 board_lease_pid_wrong_holder (Gate 6A enforces cumulative PID + holder constraints)
 #        M27 find_traversal_error_gate4   (Gate 4A/4C fail-closed on find traversal error)
-#        M28 extra_unknown_app_in_catalog (Gate 1D rejects a 73rd unexpected app in the strict 72-app catalog)
+#        M28 extra_unknown_app_in_catalog (Gate 1D rejects an unexpected app in the strict catalog)
 #        M29 uncol_diverged_semid         (Gate 1B nine-language u64 SEMANTIC_ID equivalence)
 #        M30 lean_sorry_accepted          (Gate 3 N16a Lean sorry exact refusal rc=61, Wave 3)
 #        M31 bad_lang_spec_accepted       (Gate 3 N17a missing --lang-spec exact refusal rc=61, Wave 3)
@@ -808,9 +808,9 @@ run_mutant "M27_find_traversal_error_gate4" "find traversal error rc=1" \
   --omc "$OMC" --repo-root "$WORK/m27_repo" "${BASE_FLAGS[@]}"
 chmod 755 "$WORK/m27_repo/locked_dir"
 
-# M28: reject the 73rd app in a complete roster.
+# M28: reject an extra app in a complete roster.
 cat <<'EOF' > "$WORK/m28_catalog_extra.txt"
-Embedded applications (73):
+Embedded applications:
   spark-iort-audit     iort audit
   spark-iort-patch     iort patch
   spark-bar0-ident     bar0 ident
@@ -883,7 +883,24 @@ Embedded applications (73):
   droid-services-sites droid services sites
   droid-workspace-fresh droid workspace fresh
   omega-stack-init     omega stack init
-  extra-bogus-app      unexpected 73rd app
+  clr-vm               CLR interpreter
+  ip-shield            ip shield
+  we-the-users         we the users
+  open-humanity-firewall open humanity firewall
+  open-humanity-const-gate open humanity const gate
+  open-humanity-trace  open humanity trace
+  open-humanity-relay  open humanity relay
+  open-humanity-cli    open humanity cli
+  omega-commons        omega commons
+  omega-fhe            omega fhe
+  omega-fhe-check      omega fhe check
+  omega-zk             omega zk
+  aien-provenance      aien provenance
+  halo-zk-blind        halo zk blind
+  halo-pq-crypto       halo pq crypto
+  halo-exit-server     halo exit server
+  halo-exit-client     halo exit client
+  extra-bogus-app      unexpected app
 EOF
 run_mutant "M28_extra_unknown_app_in_catalog" "1D --build-app list contains unexpected extra app: extra-bogus-app" \
   --check-app-catalog "$WORK/m28_catalog_extra.txt"
