@@ -4,6 +4,7 @@
 # Build Pure Seeded-Omega Dory 2.0 4B NVFP4 M1 verification binary.
 set -eu
 OUT=${1:-/tmp/dory2-m1-build/m1_gate}
+if [ -d "$OUT" ]; then OUT="$OUT/m1_gate"; fi
 DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$DIR/../../.." && pwd)
 OMC="${OMC:-$ROOT/seed/out/omc}"
