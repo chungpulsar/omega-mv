@@ -811,7 +811,7 @@ fn ut_try_wasm_v7 to int
   ret int ut_exec_wasm
 end
 
-fn ut_run_src_target u_tgt ulong u_he ulong to int
+fn ut_run_src_target u_tgt ulong u_he ulong u_direct bool to int
   u_n = get ud_st 0
   put ud_st 1 0
   u_rem_l = ulong 0
@@ -841,7 +841,8 @@ fn ut_run_src_target u_tgt ulong u_he ulong to int
       ud_out_push_in u_he sub u_n u_he
     end
   end
-  if and eq u_tgt UC_TGT_WASM not ut_is_bare_ir_ud u_fp
+  note Generated OM-2 uses the compiler frontend, including its floating-point helpers.
+  if and u_direct and eq u_tgt UC_TGT_WASM not ut_is_bare_ir_ud u_fp
     u_w7r = ut_try_wasm_v7
     if ge u_w7r 0
       ret u_w7r

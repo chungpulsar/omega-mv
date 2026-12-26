@@ -670,13 +670,13 @@ fn uu_dispatch_om2 u_tgt ulong to int
   end
   uu_copy_out_to_ud_in
   if ne get uc_st 48 0
-    ret ut_run_src_target UC_CAP_RAW_IR 0
+    ret ut_run_src_target UC_CAP_RAW_IR 0 false
   end
   if ne get uc_st 19 0
-    ret ut_run_src_target UC_CAP_SEM_ID 0
+    ret ut_run_src_target UC_CAP_SEM_ID 0 false
   end
   if or uc_is_m4_target u_tgt eq u_tgt UC_TGT_SPIRV
-    ret ut_run_src_target u_tgt 0
+    ret ut_run_src_target u_tgt 0 false
   end
   if gt u_tgt UC_TGT_X86EFI
     u_w2 = write 2 uu_e_tgt 0 len uu_e_tgt
