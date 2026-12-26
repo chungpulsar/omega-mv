@@ -33,7 +33,9 @@ text bz_t_omrc_sig "OMRC01_SIG_V1"
 text bz_t_omqt_m "OMQT01"
 text bz_t_omqt_dom "OMQT01-SIG-V1"
 text bz_t_zinga_env "ZINGA_BIN="
-text bz_t_zinga_def "/home/drakestapleton/.local/bin/zinga"
+text bz_t_home_env "HOME="
+text bz_t_zinga_suf "/.local/bin/zinga"
+text bz_t_zinga_fb "/usr/local/bin/zinga"
 text bz_t_path "PATH=/usr/local/bin:/usr/bin:/bin"
 text bz_t_admit "admit-atom"
 text bz_t_quar "quarantine"
@@ -159,21 +161,26 @@ xc = fclose int fd
 ret long tot
 end
 
+fn bz_env_match eb view uchar * rn long pat view uchar * to bool
+pl = len pat
+if le rn long pl
+ret false
+end
+for j ulong pl bound 32
+if ne get eb j get pat j
+ret false
+end
+end
+ret true
+end
+
 fn bz_resolve_zinga to void
 eb = new uchar 512 0
 ec = envcnt
 pl = len bz_t_zinga_env
 for i ulong ulong ec bound 256
 rn = envread i eb 0 511
-if gt rn long pl
-ok = true
-for j ulong pl bound 32
-if ne get eb j get bz_t_zinga_env j
-ok = false
-break
-end
-end
-if ok
+if bz_env_match eb rn bz_t_zinga_env
 vl = sub ulong rn pl
 if gt vl 0
 for k ulong vl bound 512
@@ -184,10 +191,27 @@ ret
 end
 end
 end
+hl = len bz_t_home_env
+sl = len bz_t_zinga_suf
+for i ulong ulong ec bound 256
+rn = envread i eb 0 511
+if bz_env_match eb rn bz_t_home_env
+vl = sub ulong rn hl
+if and gt vl 0 le add vl sl 511
+for k ulong vl bound 480
+put bz_zbin k get eb add hl k
 end
-dl = len bz_t_zinga_def
+for k2 ulong sl bound 32
+put bz_zbin add vl k2 get bz_t_zinga_suf k2
+end
+put bz_zbinl 0 add vl sl
+ret
+end
+end
+end
+dl = len bz_t_zinga_fb
 for i ulong dl bound 128
-put bz_zbin i get bz_t_zinga_def i
+put bz_zbin i get bz_t_zinga_fb i
 end
 put bz_zbinl 0 dl
 end

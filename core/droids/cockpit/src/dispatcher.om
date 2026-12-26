@@ -21,12 +21,10 @@ note dp_meta: [0]=omc_rc [1]=insp_rc [2]=attr [3]=has_patch [4]=applied [5]=omc_
 
 text dp_hex "0123456789abcdef"
 text dp_ext_om ".om"
-text dp_root_mac "/Users/drakestapleton/workspace/omega-droids/"
-text dp_root_lx "/home/drakestapleton/workspace/omega-droids/"
-text dp_fly_mk_mac "mkdir -p /Users/drakestapleton/.local/share/omega-droids/flywheel </dev/null 2>&1"
-text dp_fly_mk_lx "mkdir -p /home/drakestapleton/.local/share/omega-droids/flywheel </dev/null 2>&1"
-text dp_fly_p_mac "/Users/drakestapleton/.local/share/omega-droids/flywheel/live_rescues.omds"
-text dp_fly_p_lx "/home/drakestapleton/.local/share/omega-droids/flywheel/live_rescues.omds"
+text dp_root_suf "/workspace/omega-droids/"
+text dp_fly_mk_pre "mkdir -p "
+text dp_fly_mk_suf "/.local/share/omega-droids/flywheel </dev/null 2>&1"
+text dp_fly_p_suf "/.local/share/omega-droids/flywheel/live_rescues.omds"
 text dp_fly_hdr "TASK "
 text dp_fly_sep "===SOL===\n"
 text dp_err_pfx "\nnote omc error: "
@@ -132,17 +130,17 @@ fn dp_try_resolve_rel to bool
     plen = dp_copy_dpfile_to_gpath
     ret os_file_exists plen
   end
-  rn = ulong 0
-  if eq (get g_cfg ulong 7) ulong 1
-    rn = len dp_root_mac
-    for i ulong rn bound 128
-      put g_path i (get dp_root_mac i)
-    end
-  else
-    rn = len dp_root_lx
-    for i ulong rn bound 128
-      put g_path i (get dp_root_lx i)
-    end
+  hl = get g_home_len ulong 0
+  for i ulong hl bound 400
+    put g_path i (get g_home_dir i)
+  end
+  sn = len dp_root_suf
+  for i2 ulong sn bound 64
+    put g_path (add hl i2) (get dp_root_suf i2)
+  end
+  rn = add hl sn
+  if gt add rn n ulong 500
+    ret false
   end
   for j ulong n bound 420
     put g_path (add rn j) (get dp_file j)
@@ -731,28 +729,31 @@ fn dp_build_prompt_io to ulong
 end
 
 fn dp_fly_open_fd to long
-  if eq (get g_cfg ulong 7) ulong 1
-    n0 = len dp_fly_mk_mac
-    for i ulong n0 bound 256
-      put g_cmd i (get dp_fly_mk_mac i)
-    end
-    r0 = os_run_cmd n0 ulong 64
-    p0 = len dp_fly_p_mac
-    for i ulong p0 bound 256
-      put g_path i (get dp_fly_p_mac i)
-    end
-    ret os_open_append p0
+  hl = get g_home_len ulong 0
+  p = ulong 0
+  n0 = len dp_fly_mk_pre
+  for i ulong n0 bound 32
+    put g_cmd p (get dp_fly_mk_pre i)
+    p = add p ulong 1
   end
-  n1 = len dp_fly_mk_lx
-  for i ulong n1 bound 256
-    put g_cmd i (get dp_fly_mk_lx i)
+  for j ulong hl bound 400
+    put g_cmd p (get g_home_dir j)
+    p = add p ulong 1
   end
-  r1 = os_run_cmd n1 ulong 64
-  p1 = len dp_fly_p_lx
-  for i ulong p1 bound 256
-    put g_path i (get dp_fly_p_lx i)
+  n1 = len dp_fly_mk_suf
+  for k ulong n1 bound 128
+    put g_cmd p (get dp_fly_mk_suf k)
+    p = add p ulong 1
   end
-  ret os_open_append p1
+  r1 = os_run_cmd p ulong 64
+  for j2 ulong hl bound 400
+    put g_path j2 (get g_home_dir j2)
+  end
+  p1 = len dp_fly_p_suf
+  for k2 ulong p1 bound 128
+    put g_path (add hl k2) (get dp_fly_p_suf k2)
+  end
+  ret os_open_append (add hl p1)
 end
 
 fn dp_fly_write_hdr fd int id ulong to void

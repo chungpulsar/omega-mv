@@ -24,6 +24,9 @@ text mf_a_badq "--test-bad-qual"
 text mf_rel_cur "/current"
 text mf_rel_rb "/current.rollback"
 text mf_rel_dir "/releases/"
+text mf_rel_pfx "releases/"
+text mf_rel_new "/current.new"
+text mf_rel_rbnew "/current.rollback.new"
 text mf_rel_suf ".om2"
 text mf_rel_omc "/omc"
 text mf_rel_mcp "/omega-mcp"
@@ -72,6 +75,7 @@ global mf_repo uchar 1024
 global mf_pfx uchar 1024
 global mf_state uchar 1024
 global mf_rel uchar 1024
+global mf_rel_tgt uchar 128
 global mf_old_tgt uchar 1024
 global mf_ver uchar 64
 global mf_want_sha uchar 64
@@ -462,6 +466,8 @@ fr_now_utc
 fr_pa_reset
 fr_pa_app mf_pfx get mf_lens 1
 fr_pa_str mf_rel_dir
+fr_pb_reset
+fr_pb_str mf_rel_pfx
 for i ulong 20 bound 20
 ch = get fr_utc i
 if and ne ch 45 ne ch 58
@@ -470,14 +476,25 @@ if lt p 1016
 put fr_pa p ch
 put fr_op_lens 4 add p 1
 end
+q = get fr_op_lens 5
+if lt q 120
+put fr_pb q ch
+put fr_op_lens 5 add q 1
+end
 end
 end
 fr_pa_str mf_rel_suf
+fr_pb_str mf_rel_suf
 n = get fr_op_lens 4
 for i ulong n bound 1000
 put mf_rel i get fr_pa i
 end
 put mf_lens 3 n
+m = get fr_op_lens 5
+for i ulong m bound 128
+put mf_rel_tgt i get fr_pb i
+end
+put mf_lens 6 m
 end
 fn mf_write_meta to void
 fr_pb_reset
@@ -582,34 +599,51 @@ end
 ret mf_compile_and_qual
 end
 
+fn mf_atomic_symlink tlen ulong tmplen ulong dstlen ulong to bool
+u0 = unlink fr_pc 0 tmplen
+fr_pk_reset
+fr_pk_add_slice fr_pa 0 tlen
+fr_pk_add_slice fr_pc 0 tmplen
+sr = symlnk fr_pk 0 get fr_pkn 0
+if lt sr 0
+ret false
+end
+fr_pk_reset
+fr_pk_add_slice fr_pc 0 tmplen
+fr_pk_add_slice fr_pb 0 dstlen
+rr = renames fr_pk 0 get fr_pkn 0 0
+if lt rr 0
+u1 = unlink fr_pc 0 tmplen
+ret false
+end
+ret true
+end
+
 fn mf_swap_current to bool
 fr_pb_reset
 fr_pb_app mf_pfx get mf_lens 1
 fr_pb_str mf_rel_cur
-fr_pk_reset
-fr_pk_add_str mf_rl_bin
-fr_pk_add_slice fr_pb 0 get fr_op_lens 5
-ec = fr_exec_cap
-if eq ec 0
-ol = get fr_op_lens 1
-if and gt ol 0 eq get fr_out sub ol 1 10
-ol = sub ol 1
-end
+ol = readlnk fr_pb 0 get fr_op_lens 5 mf_old_tgt 0 1000
 if gt ol 0
 fr_pa_reset
-fr_pa_app fr_out ol
+fr_pa_app mf_old_tgt ulong ol
+fr_pc_reset
+fr_pc_app mf_pfx get mf_lens 1
+fr_pc_str mf_rel_rbnew
 fr_pb_reset
 fr_pb_app mf_pfx get mf_lens 1
 fr_pb_str mf_rel_rb
-lr0 = fr_ln_sfn get fr_op_lens 4 get fr_op_lens 5
-end
+lr0 = mf_atomic_symlink get fr_op_lens 4 get fr_op_lens 6 get fr_op_lens 5
 end
 fr_pa_reset
-fr_pa_app mf_rel get mf_lens 3
+fr_pa_app mf_rel_tgt get mf_lens 6
+fr_pc_reset
+fr_pc_app mf_pfx get mf_lens 1
+fr_pc_str mf_rel_new
 fr_pb_reset
 fr_pb_app mf_pfx get mf_lens 1
 fr_pb_str mf_rel_cur
-ret eq fr_ln_sfn get fr_op_lens 4 get fr_op_lens 5 0
+ret mf_atomic_symlink get fr_op_lens 4 get fr_op_lens 6 get fr_op_lens 5
 end
 
 fn mf_load_cur to bool

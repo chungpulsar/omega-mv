@@ -24,7 +24,7 @@ text co_rep_qw "Persisted to OMDS01 (Stage 1 Queued); Qwen4 not invoked yet."
 text co_step_msgs "Stage 1 · Queued in OMDS01 · NOT_RUN|Stage 2 · manual advance · Omegese dispatch NOT_RUN|Stage 3 · manual advance · droid execution NOT_RUN|Stage 4 · manual advance · omc build NOT_RUN|Stage 5 · manual advance · omega-inspector NOT_RUN|Stage 6 · Ready for review (manual advance; verify receipts)"
 text co_step_v_ok "Stage 5 · Verified — live omega-inspector --strict rc=0 CLEAN"
 text co_step_v_bad "Stage 5 · omega-inspector returned nonzero rc (check diagnostics)"
-text co_insp_self_mac "/Users/drakestapleton/workspace/omega-droids/cockpit/src/coordinator.om"
+text co_insp_self_suf "/workspace/omega-droids/cockpit/src/coordinator.om"
 text co_insp_self_lx "/tmp/omega-cockpit-spark-verify/src/coordinator.om"
 
 text co_j_bool "true|false"
@@ -484,10 +484,15 @@ fn co_try_live_inspector to ulong
   end
   n = ulong 0
   if eq (get g_cfg ulong 7) ulong 1
-    n = len co_insp_self_mac
-    for i ulong n bound 256
-      put g_path i (get co_insp_self_mac i)
+    hl = get g_home_len ulong 0
+    for i ulong hl bound 400
+      put g_path i (get g_home_dir i)
     end
+    sn = len co_insp_self_suf
+    for j ulong sn bound 100
+      put g_path (add hl j) (get co_insp_self_suf j)
+    end
+    n = add hl sn
   else
     n = len co_insp_self_lx
     for i ulong n bound 256

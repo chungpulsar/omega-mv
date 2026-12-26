@@ -45,8 +45,8 @@ text db_key_content "\"content\":\""
 text db_key_text "\"text\":\""
 text db_wav_tmp "/tmp/omega-cockpit-stt.wav"
 text db_tts_tmp "/tmp/omega-cockpit-tts.txt"
-text db_kokoro_mac "/Users/drakestapleton/workspace/omega-droids/cockpit/voice/bin/kokoro-tts-macos"
-text db_whisper_mac "/Users/drakestapleton/workspace/omega-droids/cockpit/voice/bin/whisper-stt-macos"
+text db_kokoro_suf "/workspace/omega-droids/cockpit/voice/bin/kokoro-tts-macos"
+text db_whisper_suf "/workspace/omega-droids/cockpit/voice/bin/whisper-stt-macos"
 text db_suf_stt "/stt-macos"
 text db_suf_tts "/tts-macos"
 text db_sh_null " </dev/null 2>&1"
@@ -241,14 +241,23 @@ fn db_bin_is_default_tts to bool
   ret true
 end
 
+fn db_path_home_suf suf view uchar * to ulong
+  hl = get g_home_len ulong 0
+  for i ulong hl bound 400
+    put g_path i (get g_home_dir i)
+  end
+  sn = len suf
+  for j ulong sn bound 128
+    put g_path (add hl j) (get suf j)
+  end
+  ret add hl sn
+end
+
 fn db_has_whisper to bool
   if not db_bin_is_default_stt
     ret false
   end
-  n = len db_whisper_mac
-  for i ulong n bound 256
-    put g_path i (get db_whisper_mac i)
-  end
+  n = db_path_home_suf db_whisper_suf
   ret os_file_exists n
 end
 
@@ -256,10 +265,7 @@ fn db_has_kokoro to bool
   if not db_bin_is_default_tts
     ret false
   end
-  n = len db_kokoro_mac
-  for i ulong n bound 256
-    put g_path i (get db_kokoro_mac i)
-  end
+  n = db_path_home_suf db_kokoro_suf
   ret os_file_exists n
 end
 
@@ -491,10 +497,24 @@ fn db_cmd_append_bin pos ulong which ulong to ulong
     end
   end
   if eq which ulong 4
-    p = db_cmd_append_str p db_whisper_mac
+    hl4 = get g_home_len ulong 0
+    for i4 ulong hl4 bound 400
+      if lt p ulong 8176
+        put g_cmd p (get g_home_dir i4)
+        p = add p ulong 1
+      end
+    end
+    p = db_cmd_append_str p db_whisper_suf
   end
   if eq which ulong 5
-    p = db_cmd_append_str p db_kokoro_mac
+    hl5 = get g_home_len ulong 0
+    for i5 ulong hl5 bound 400
+      if lt p ulong 8176
+        put g_cmd p (get g_home_dir i5)
+        p = add p ulong 1
+      end
+    end
+    p = db_cmd_append_str p db_kokoro_suf
   end
   ret p
 end

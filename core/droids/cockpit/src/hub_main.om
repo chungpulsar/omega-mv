@@ -71,13 +71,13 @@ text lx_sh_path "/bin/sh"
 text lx_sh_c "-c"
 text lx_devnull "/dev/null"
 
-text lx_def_ui "/home/drakestapleton/workspace/omega-droids/cockpit/ui"
+text lx_def_ui_suf "/workspace/omega-droids/cockpit/ui"
 text lx_def_store "/tmp/omega-cockpit-tasks.omds"
-text lx_def_stt "/home/drakestapleton/workspace/omega-droids/cockpit/voice/bin/stt-macos"
-text lx_def_tts "/home/drakestapleton/workspace/omega-droids/cockpit/voice/bin/tts-macos"
-text lx_def_omc "/home/drakestapleton/omega-mv/seed/out/omc"
-text lx_def_insp "/home/drakestapleton/.local/bin/omega-inspector"
-text lx_def_home "/home/drakestapleton"
+text lx_def_stt_suf "/workspace/omega-droids/cockpit/voice/bin/stt-macos"
+text lx_def_tts_suf "/workspace/omega-droids/cockpit/voice/bin/tts-macos"
+text lx_def_omc_suf "/.local/bin/omc"
+text lx_def_insp_suf "/.local/bin/omega-inspector"
+text lx_def_home "/tmp"
 text lx_def_agent_suf "/.local/bin/omega"
 text lx_def_trace_suf "/.local/state/omega-studio/traces"
 text lx_def_wg_suf "/omega-webgate/omega-webgate"
@@ -172,11 +172,15 @@ fn lx_load_ui_root to void
       ret
     end
   end
-  n = len lx_def_ui
-  for i ulong n bound 512
-    put g_ui_root i (get lx_def_ui i)
+  hl = get g_home_len ulong 0
+  for i ulong hl bound 400
+    put g_ui_root i (get g_home_dir i)
   end
-  put g_ui_root_len ulong 0 n
+  n = len lx_def_ui_suf
+  for i ulong n bound 100
+    put g_ui_root (add hl i) (get lx_def_ui_suf i)
+  end
+  put g_ui_root_len ulong 0 (add hl n)
 end
 
 fn lx_load_store_path to void
@@ -200,11 +204,15 @@ fn lx_load_store_path to void
 end
 
 fn lx_load_voice_bins to void
-  n0 = len lx_def_stt
-  for i ulong n0 bound 512
-    put g_stt_bin i (get lx_def_stt i)
+  hl = get g_home_len ulong 0
+  for i ulong hl bound 400
+    put g_stt_bin i (get g_home_dir i)
   end
-  put g_stt_len ulong 0 n0
+  n0 = len lx_def_stt_suf
+  for i ulong n0 bound 100
+    put g_stt_bin (add hl i) (get lx_def_stt_suf i)
+  end
+  put g_stt_len ulong 0 (add hl n0)
   k0 = lx_find_env lx_env_stt
   if gt k0 ulong 0
     st0 = len lx_env_stt
@@ -216,11 +224,14 @@ fn lx_load_voice_bins to void
       put g_stt_len ulong 0 m0
     end
   end
-  n1 = len lx_def_tts
-  for i ulong n1 bound 512
-    put g_tts_bin i (get lx_def_tts i)
+  for i ulong hl bound 400
+    put g_tts_bin i (get g_home_dir i)
   end
-  put g_tts_len ulong 0 n1
+  n1 = len lx_def_tts_suf
+  for i ulong n1 bound 100
+    put g_tts_bin (add hl i) (get lx_def_tts_suf i)
+  end
+  put g_tts_len ulong 0 (add hl n1)
   k1 = lx_find_env lx_env_tts
   if gt k1 ulong 0
     st1 = len lx_env_tts
@@ -235,16 +246,23 @@ fn lx_load_voice_bins to void
 end
 
 fn lx_load_tools to void
-  n0 = len lx_def_omc
-  for i ulong n0 bound 512
-    put g_omc_bin i (get lx_def_omc i)
+  hl = get g_home_len ulong 0
+  for i ulong hl bound 400
+    put g_omc_bin i (get g_home_dir i)
   end
-  put g_omc_len ulong 0 n0
-  n1 = len lx_def_insp
-  for i ulong n1 bound 512
-    put g_insp_bin i (get lx_def_insp i)
+  n0 = len lx_def_omc_suf
+  for i ulong n0 bound 64
+    put g_omc_bin (add hl i) (get lx_def_omc_suf i)
   end
-  put g_insp_len ulong 0 n1
+  put g_omc_len ulong 0 (add hl n0)
+  for i ulong hl bound 400
+    put g_insp_bin i (get g_home_dir i)
+  end
+  n1 = len lx_def_insp_suf
+  for i ulong n1 bound 64
+    put g_insp_bin (add hl i) (get lx_def_insp_suf i)
+  end
+  put g_insp_len ulong 0 (add hl n1)
 end
 
 fn lx_load_home to void
@@ -386,11 +404,11 @@ fn lx_env_ip4 pat view uchar * defv ulong to ulong
 end
 
 fn os_init to bool
+  lx_load_home
   lx_load_ui_root
   lx_load_store_path
   lx_load_voice_bins
   lx_load_tools
-  lx_load_home
   lx_load_agent_bin
   lx_load_trace_dir
   lx_load_webgate_and_tok
