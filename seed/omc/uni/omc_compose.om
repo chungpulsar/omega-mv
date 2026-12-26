@@ -13,6 +13,14 @@ global g_man_len ulong 1
 global g_src uchar *
 global g_src_len ulong 1
 global g_og_hooks ulong 14
+global g_tb_hooks ulong 8
+global g_cur_fn ulong 1
+global g_rst_cnt ulong 1
+global g_rst_pos ulong 1
+global g_rst_names uchar 65536
+global g_rst_off ulong 1024
+global g_rst_len ulong 1024
+global g_rst_scalar ulong 1024
 global g_out uchar *
 global g_out_len ulong 1
 
@@ -97,6 +105,35 @@ text t_og_wfma "if and eq c 227 osf_is_wasm\nosf_ir dst\nret\nend\n"
 text t_og_ir_w32 "if eq op 32"
 text t_og_ir_math_write "if ne rv_math_arity op 0\nir_w16 get ir_oa i\nir_w16 get ir_ob i\nif ge rv_math_arity op 2\nir_w16 get ir_oc i\nend\nif eq rv_math_arity op 3\nir_w16 get ir_od i\nend\nend\n"
 text e_og_hooks "omc_compose: omgc native hooks are missing or ambiguous\n"
+text e_tb_hooks "omc_compose: tarball capture hooks are missing or ambiguous\n"
+text t_tb_nhb "global nh_b ulong 1"
+text t_tb_cap_decl "global utb_cap_on ulong 1\n"
+text t_tb_fn_sp "fn "
+text t_tb_gl_sp "global "
+text t_tb_a_ar "a_ar"
+text t_tb_fn_w "fn writeout st ulong to void"
+text t_tb_fn_e "fn s_eof to void"
+text t_tb_fn_ir "fn ir_run to void"
+text t_tb_fn_m "fn main to int"
+text t_tb_v2 "v2_emit"
+text t_tb_eofp "eof_prog"
+text t_tb_w512 "writeout 512"
+text t_tb_w176 "writeout 176"
+text t_tb_w180 "writeout 180"
+text t_tb_ex0 "exit 0"
+text t_tb_irrun "ir_run"
+text t_tb_ret "if ne get utb_cap_on 0 0\nret\nend\n"
+text t_tb_ret0 "if ne get utb_cap_on 0 0\nret 0\nend\n"
+text t_rst_fn_p "fn omc_rst_"
+text t_rst_fn_s " to void\n"
+text t_rst_end "end\n"
+text t_rst_put "put "
+text t_rst_p0 " 0 0\n"
+text t_rst_for1 "for z_i ulong len "
+text t_rst_for2 " bound 4194304\nput "
+text t_rst_for3 " z_i 0\nend\n"
+text t_rst_main "fn omc_reset_state to void\nz_lim = get a_hw 0\nif gt get a_top 0 z_lim\nz_lim = get a_top 0\nend\nif gt z_lim len a_ar\nz_lim = len a_ar\nend\nz_i = ulong 0\nwhile lt z_i z_lim bound 1000000000\nput a_ar z_i 0\nz_i = add z_i 1\nend\n"
+text t_rst_call "omc_rst_"
 text t_mode_raw "raw"
 text t_mode_tile "tile-unit"
 text t_mode_decls "decls"
@@ -891,9 +928,181 @@ fn emit_tile_line ls ulong lend ulong to void
   out_push 10
 end
 
+fn out_push_u64 v ulong to void
+  d = new uchar 24 0
+  if eq v 0
+    out_push 48
+    ret
+  end
+  n = ulong 0
+  x = v
+  while gt x 0 bound 24
+    put d n uchar add 48 rem x 10
+    x = div x 10
+    n = add n 1
+  end
+  i = n
+  while gt i 0 bound 24
+    i = sub i 1
+    out_push get d i
+  end
+end
+
+fn out_push_rst_name idx ulong to void
+  ro = get g_rst_off idx
+  rl = get g_rst_len idx
+  for i ulong rl bound 128
+    out_push get g_rst_names add ro i
+  end
+end
+
+fn tb_record_global ls ulong lend ulong to void
+  p = add ls len t_tb_gl_sp
+  while lt p lend bound 1024
+    if not is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  n0 = p
+  while lt p lend bound 1024
+    if is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  nl = sub p n0
+  if or eq nl 0 src_eq n0 nl t_tb_a_ar
+    ret
+  end
+  while lt p lend bound 1024
+    if not is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  while lt p lend bound 1024
+    if is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  while lt p lend bound 1024
+    if not is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  l0 = p
+  while lt p lend bound 1024
+    if is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  ll = sub p l0
+  if eq ll 0
+    ret
+  end
+  if and eq ll 1 eq get g_src l0 42
+    ret
+  end
+  cnt = get g_rst_cnt 0
+  pos = get g_rst_pos 0
+  if or ge cnt 1024 gt add pos add nl 8 65536
+    err_msg e_tb_hooks
+    exit 3
+  end
+  put g_rst_off cnt pos
+  ren = should_rename_omc n0 nl
+  if ren
+    for j ulong len t_omc_pfx bound 8
+      put g_rst_names pos get t_omc_pfx j
+      pos = add pos 1
+    end
+  end
+  for k ulong nl bound 128
+    put g_rst_names pos get g_src add n0 k
+    pos = add pos 1
+  end
+  put g_rst_len cnt sub pos get g_rst_off cnt
+  if and eq ll 1 eq get g_src l0 49
+    put g_rst_scalar cnt 1
+  else
+    put g_rst_scalar cnt 0
+  end
+  put g_rst_pos 0 pos
+  put g_rst_cnt 0 add cnt 1
+end
+
+fn tb_emit_reset_fns to void
+  cnt = get g_rst_cnt 0
+  chunks = div add cnt 63 64
+  for ci ulong chunks bound 32
+    out_push_txt t_rst_fn_p
+    out_push_u64 ci
+    out_push_txt t_rst_fn_s
+    lo = mul ci 64
+    hi = add lo 64
+    if gt hi cnt
+      hi = cnt
+    end
+    k = lo
+    while lt k hi bound 64
+      if ne get g_rst_scalar k 0
+        out_push_txt t_rst_put
+        out_push_rst_name k
+        out_push_txt t_rst_p0
+      else
+        out_push_txt t_rst_for1
+        out_push_rst_name k
+        out_push_txt t_rst_for2
+        out_push_rst_name k
+        out_push_txt t_rst_for3
+      end
+      k = add k 1
+    end
+    out_push_txt t_rst_end
+  end
+  out_push_txt t_rst_main
+  for ci2 ulong chunks bound 32
+    out_push_txt t_rst_call
+    out_push_u64 ci2
+    out_push 10
+  end
+  out_push_txt t_rst_end
+end
+
+fn tb_track_fn ls ulong n ulong to void
+  if src_eq ls n t_tb_fn_w
+    put g_cur_fn 0 1
+    ret
+  end
+  if src_eq ls n t_tb_fn_e
+    put g_cur_fn 0 2
+    ret
+  end
+  if src_eq ls n t_tb_fn_ir
+    put g_cur_fn 0 3
+    ret
+  end
+  if src_eq ls n t_tb_fn_m
+    put g_cur_fn 0 4
+    ret
+  end
+  put g_cur_fn 0 0
+end
+
 note Allow up to 128 private functions including the checked array operations.
 note These records go directly to the embedded backend. Public IR keeps 32.
 fn emit_omgc_line ls ulong lend ulong to void
+  n = sub lend ls
+  if src_starts ls lend t_tb_fn_sp
+    tb_track_fn ls n
+  end
+  if src_starts ls lend t_tb_gl_sp
+    tb_record_global ls lend
+  end
   if src_starts ls lend t_fn_val
     put g_og_hooks 8 add get g_og_hooks 8 1
     out_push_txt t_fn_val_new
@@ -908,7 +1117,6 @@ fn emit_omgc_line ls ulong lend ulong to void
     out_push 10
     ret
   end
-  n = sub lend ls
   if src_eq ls n t_fn_stmt
     put g_og_hooks 13 add get g_og_hooks 13 1
     out_push_txt t_fn_stmt_new
@@ -931,6 +1139,57 @@ fn emit_omgc_line ls ulong lend ulong to void
   if src_eq ls n t_og_line_disp
     put g_og_hooks 7 add get g_og_hooks 7 1
     out_push_txt t_og_line_origin
+    ret
+  end
+  if src_eq ls n t_tb_nhb
+    put g_tb_hooks 0 add get g_tb_hooks 0 1
+    emit_omc_line ls lend
+    out_push_txt t_tb_cap_decl
+    ret
+  end
+  cfn = get g_cur_fn 0
+  if and eq cfn 1 src_eq ls n t_tb_v2
+    put g_tb_hooks 1 add get g_tb_hooks 1 1
+    emit_omc_line ls lend
+    out_push_txt t_tb_ret
+    ret
+  end
+  if eq cfn 2
+    if src_eq ls n t_tb_eofp
+      put g_tb_hooks 2 add get g_tb_hooks 2 1
+      emit_omc_line ls lend
+      out_push_txt t_tb_ret
+      ret
+    end
+    if src_eq ls n t_tb_w512
+      put g_tb_hooks 3 add get g_tb_hooks 3 1
+      emit_omc_line ls lend
+      out_push_txt t_tb_ret
+      ret
+    end
+    if src_eq ls n t_tb_w176
+      put g_tb_hooks 4 add get g_tb_hooks 4 1
+      emit_omc_line ls lend
+      out_push_txt t_tb_ret
+      ret
+    end
+    if src_eq ls n t_tb_w180
+      put g_tb_hooks 5 add get g_tb_hooks 5 1
+      emit_omc_line ls lend
+      out_push_txt t_tb_ret
+      ret
+    end
+  end
+  if and eq cfn 3 src_eq ls n t_tb_ex0
+    put g_tb_hooks 6 add get g_tb_hooks 6 1
+    out_push_txt t_tb_ret
+    emit_omc_line ls lend
+    ret
+  end
+  if and eq cfn 4 src_eq ls n t_tb_irrun
+    put g_tb_hooks 7 add get g_tb_hooks 7 1
+    emit_omc_line ls lend
+    out_push_txt t_tb_ret0
     ret
   end
   if src_eq ls n t_og_fma
@@ -1037,6 +1296,12 @@ fn process_unit mode ulong to void
     for k ulong len g_og_hooks
       put g_og_hooks k 0
     end
+    for k2 ulong 8
+      put g_tb_hooks k2 0
+    end
+    put g_cur_fn 0 0
+    put g_rst_cnt 0 0
+    put g_rst_pos 0 0
   end
   slen = get g_src_len 0
   p = ulong 0
@@ -1099,6 +1364,20 @@ fn process_unit mode ulong to void
         exit 3
       end
     end
+    tb_ok = and eq get g_tb_hooks 0 1 and eq get g_tb_hooks 1 1 and eq get g_tb_hooks 2 1 eq get g_tb_hooks 3 1
+    tb_ok2 = and eq get g_tb_hooks 4 2 and eq get g_tb_hooks 5 1 and eq get g_tb_hooks 6 1 eq get g_tb_hooks 7 1
+    if not and tb_ok tb_ok2
+      err_msg e_tb_hooks
+      exit 3
+    end
+    if lt get g_rst_cnt 0 500
+      err_msg e_tb_hooks
+      exit 3
+    end
+    if ne get g_out sub get g_out_len 0 1 10
+      out_push 10
+    end
+    tb_emit_reset_fns
   end
   olen = get g_out_len 0
   if gt olen 0

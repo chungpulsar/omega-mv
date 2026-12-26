@@ -66,6 +66,10 @@ fn a_out u_fd ulong u_r ulong u_p ulong u_e ulong to ulong
   end
   if ne get ogv_state 0 0
     u_rvrc = ut_emit_ogv_rv64 u_r u_p u_e
+    if ne get utb_cap_on 0 0
+      put utb_cap_rc 0 u_rvrc
+      ret 1
+    end
     if eq u_rvrc 0
       if ne ud_commit_out 0
         exit 2
@@ -79,12 +83,20 @@ fn a_out u_fd ulong u_r ulong u_p ulong u_e ulong to ulong
     ob_require_program
   end
   if or ne get og_source 0 0 eq get ut_st 0 0
+    if ne get utb_cap_on 0 0
+      utb_cap_push_region u_r u_p u_e
+      ret 1
+    end
     if ne get uc_st 3 0
       ret ud_atomic_write_region u_r u_p u_e
     end
     ret omc_a_out_orig u_fd u_r u_p u_e
   end
   u_rc = ut_capture_and_emit u_r u_p u_e
+  if ne get utb_cap_on 0 0
+    put utb_cap_rc 0 u_rc
+    ret 1
+  end
   if eq u_rc 0
     if ne ud_commit_out 0
       exit 2

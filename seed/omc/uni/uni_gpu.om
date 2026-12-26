@@ -252,6 +252,9 @@ fn ug_set_memo_dir to bool
 end
 
 fn ug_write_omg_hex_stdout to int
+  if ne get utb_cap_on 0 0
+    ret utb_cap_omgs_hex
+  end
   u_tot = get omgs_hex_len 0
   u_pos = ulong 0
   while lt u_pos u_tot bound 1000000
@@ -275,6 +278,9 @@ fn ug_write_hxp_stdout u_as_hex bool to int
     put omgs_len 0 u_hnb
     omgsEncodeHex
     ret ug_write_omg_hex_stdout
+  end
+  if ne get utb_cap_on 0 0
+    ret utb_cap_hxp
   end
   u_tot = get tm_hxp_len 0
   u_pos = ulong 0
@@ -563,6 +569,9 @@ fn ug_run_hsa u_tgt ulong u_he ulong to int
   if ne u_rc 0
     ret int u_rc
   end
+  if ne get utb_cap_on 0 0
+    ret utb_cap_hs
+  end
   if ne ud_redir_out 0
     ret 2
   end
@@ -634,6 +643,9 @@ fn ug_has_tile_overrides to bool
 end
 
 fn ug_write_wgsl_stdout to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_wgsl
+  end
   u_nb = get tw_len 0
   if eq u_nb 0
     ret TB_ERR_IO
@@ -877,6 +889,9 @@ fn ug_prepare_sm121_cubin to ulong
 end
 
 fn ug_write_cubin_stdout to int
+  if ne get utb_cap_on 0 0
+    ret utb_cap_cubin
+  end
   u_tot = get cb_out_len 0
   if eq u_tot 0
     ctWriteAll 2 ug_e_cubin_pack
@@ -1002,7 +1017,12 @@ fn ug_run_tile_gpu u_tgt ulong u_body_start ulong to int
       end
       ret 0
     end
-    u_wrc1 = tmWriteSassFile ug_dash 1
+    u_wrc1 = ulong 0
+    if ne get utb_cap_on 0 0
+      u_wrc1 = utb_cap_sm121
+    else
+      u_wrc1 = tmWriteSassFile ug_dash 1
+    end
     if ne u_wrc1 TB_OK
       ug_rollback_files true
       ctWriteAll 2 ug_e_io
@@ -1026,7 +1046,12 @@ fn ug_run_tile_gpu u_tgt ulong u_body_start ulong to int
     if ne u_orc2 0
       ret int u_orc2
     end
-    u_wrc2 = ts90WriteSassFile ug_dash 1
+    u_wrc2 = ulong 0
+    if ne get utb_cap_on 0 0
+      u_wrc2 = utb_cap_sm90
+    else
+      u_wrc2 = ts90WriteSassFile ug_dash 1
+    end
     if ne u_wrc2 TB_OK
       ug_rollback_files false
       ctWriteAll 2 ug_e_io
@@ -1061,7 +1086,13 @@ fn ug_run_tile_gpu u_tgt ulong u_body_start ulong to int
       if ne u_orc3m 0
         ret int u_orc3m
       end
-      if not cc_write_fd_range 1 CC_OMEM_HDR cc_get64 8
+      u_ccok3 = false
+      if ne get utb_cap_on 0 0
+        u_ccok3 = utb_cap_cc CC_OMEM_HDR cc_get64 8
+      else
+        u_ccok3 = cc_write_fd_range 1 CC_OMEM_HDR cc_get64 8
+      end
+      if not u_ccok3
         ug_rollback_files false
         ctWriteAll 2 ug_e_io
         ret int TB_ERR_IO
@@ -1091,7 +1122,12 @@ fn ug_run_tile_gpu u_tgt ulong u_body_start ulong to int
     if ne u_orc3 0
       ret int u_orc3
     end
-    u_wrc3 = txWriteBinFile ug_dash 1
+    u_wrc3 = ulong 0
+    if ne get utb_cap_on 0 0
+      u_wrc3 = utb_cap_xe
+    else
+      u_wrc3 = txWriteBinFile ug_dash 1
+    end
     if ne u_wrc3 TB_OK
       ug_rollback_files false
       ctWriteAll 2 ug_e_io
@@ -1126,7 +1162,13 @@ fn ug_run_tile_gpu u_tgt ulong u_body_start ulong to int
       if ne u_orc4m 0
         ret int u_orc4m
       end
-      if not cc_write_fd_range 1 CC_OMEM_HDR cc_get64 8
+      u_ccok4 = false
+      if ne get utb_cap_on 0 0
+        u_ccok4 = utb_cap_cc CC_OMEM_HDR cc_get64 8
+      else
+        u_ccok4 = cc_write_fd_range 1 CC_OMEM_HDR cc_get64 8
+      end
+      if not u_ccok4
         ug_rollback_files false
         ctWriteAll 2 ug_e_io
         ret int TB_ERR_IO
@@ -1156,7 +1198,12 @@ fn ug_run_tile_gpu u_tgt ulong u_body_start ulong to int
     if ne u_orc4 0
       ret int u_orc4
     end
-    u_wrc4 = tsWriteSpvFile ug_dash 1
+    u_wrc4 = ulong 0
+    if ne get utb_cap_on 0 0
+      u_wrc4 = utb_cap_spv
+    else
+      u_wrc4 = tsWriteSpvFile ug_dash 1
+    end
     if ne u_wrc4 TB_OK
       ug_rollback_files false
       ctWriteAll 2 ug_e_io
@@ -1204,7 +1251,12 @@ fn ug_run_tile_gpu u_tgt ulong u_body_start ulong to int
     if ne u_orc6 0
       ret int u_orc6
     end
-    u_wrc6 = taWriteBinFile ug_dash 1
+    u_wrc6 = ulong 0
+    if ne get utb_cap_on 0 0
+      u_wrc6 = utb_cap_ta
+    else
+      u_wrc6 = taWriteBinFile ug_dash 1
+    end
     if ne u_wrc6 TB_OK
       ug_rollback_files false
       ctWriteAll 2 ug_e_io
@@ -1236,6 +1288,9 @@ fn ug_run_sm103_op u_op view uchar * u_olen ulong to int
   if eq u_tot 0
     ctWriteAll 2 ug_e_s103_op
     ret 2
+  end
+  if ne get utb_cap_on 0 0
+    ret utb_cap_s103
   end
   if ne ud_redir_out 0
     ret 2

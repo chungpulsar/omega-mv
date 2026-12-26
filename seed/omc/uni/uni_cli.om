@@ -117,7 +117,16 @@ note  46 = lang_spec_len (length of path in uc_lspec)
 note  47 = flag_print_langs (0/1 for --print-langs)
 note  48 = flag_emit_ir (0/1 for --emit-ir)
 note  49 = flag_emit_evp (0/1 for --emit-evp)
-global uc_st ulong 56
+note  50 = flag_tarball (0/1 for --tarball)
+note  51 = has_pkg_name (0/1 for --pkg-name)
+note  52 = pkg_name_len (length in uc_pkg)
+note  53 = has_bin_name (0/1 for --bin-name)
+note  54 = bin_name_len (length in uc_bin)
+note  55 = tgt_cnt (0..17 distinct targets in uc_tgts)
+note  56 = tgt_multi_seen (1 if comma or multiple --target passed)
+note  57 = bundle_cnt (0..16 --bundle-file entries)
+note  58 = tgt_dup_seen (1 if duplicate target appeared in --target)
+global uc_st ulong 64
 global uc_pos ulong 256
 global uc_out uchar 1024
 global uc_cache uchar 1024
@@ -131,6 +140,13 @@ global uc_fn uchar 128
 global uc_app uchar 64
 global uc_lspec uchar 1024
 global uc_arg uchar 1024
+global uc_pkg uchar 64
+global uc_bin uchar 64
+global uc_tgts ulong 17
+global uc_bf_host uchar 16384
+global uc_bf_hlen ulong 16
+global uc_bf_arc uchar 4096
+global uc_bf_alen ulong 16
 
 text uc_f_target "--target"
 text uc_f_mode "--mode"
@@ -164,13 +180,19 @@ text uc_f_lang_spec "--lang-spec"
 text uc_f_print_langs "--print-langs"
 text uc_f_emit_ir "--emit-ir"
 text uc_f_emit_evp "--emit-evp"
+text uc_f_tarball "--tarball"
+text uc_f_pkg_name "--pkg-name"
+text uc_f_bin_name "--bin-name"
+text uc_f_bundle_file "--bundle-file"
 
 text uc_t_a64linux "a64linux"
 text uc_t_a64macos "a64macos"
 text uc_t_a64efi "a64efi"
 text uc_t_x86linux "x86linux"
+text uc_t_x64linux "x64linux"
 text uc_t_x86efi "x86efi"
 text uc_t_wasm "wasm"
+text uc_t_wasm32 "wasm32"
 text uc_t_stablehlo "stablehlo"
 text uc_t_nki "nki"
 text uc_t_rv64 "rv64"
@@ -250,6 +272,13 @@ text uc_e_custom_req "omc: --mode custom requires --lang-spec <path>\n"
 text uc_e_emit_mix "omc: cannot combine --emit-om2, --emit-ir, --emit-evp, and --sem-id\n"
 text uc_e_evp_mode "omc: --emit-evp requires --mode lean\n"
 text uc_e_uncol_tile "omc: --chip, --chips, and --op are not supported with UNCOL language modes\n"
+text uc_e_pkg_name "omc: missing or invalid --pkg-name (expected 1..64 bytes in [A-Za-z0-9._-], not . or ..)\n"
+text uc_e_bin_name "omc: missing or invalid --bin-name (expected 1..64 bytes in [A-Za-z0-9._-], not . or ..)\n"
+text uc_e_bundle "omc: missing or invalid --bundle-file spec (max 16 files, relative safe archive path)\n"
+text uc_e_tb_multi "omc: multiple --target values require --tarball\n"
+text uc_e_tb_dup "omc: duplicate target in --target list\n"
+text uc_e_tb_req "omc: --pkg-name, --bin-name, and --bundle-file require --tarball\n"
+text uc_e_tb_mix "omc: --tarball cannot be combined with standalone tool flags or om-mod subcommands\n"
 
 fn uc_fail u_msg view uchar * to ulong
   u_w = write 2 u_msg 0 len u_msg
@@ -277,6 +306,18 @@ fn uc_eq u_al ulong u_pat view uchar * to bool
   ret true
 end
 
+fn uc_eq_at u_off ulong u_al ulong u_pat view uchar * to bool
+  if ne u_al len u_pat
+    ret false
+  end
+  for u_i ulong u_al bound 1024
+    if ne get uc_arg add u_off u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
 fn uc_is_flag2 u_al ulong to bool
   if lt u_al 2
     ret false
@@ -290,65 +331,69 @@ fn uc_is_flag2 u_al ulong to bool
   ret true
 end
 
-fn uc_parse_target u_l ulong to ulong
-  if uc_eq u_l uc_t_a64linux
+fn uc_parse_target_at u_off ulong u_l ulong to ulong
+  if uc_eq_at u_off u_l uc_t_a64linux
     ret UC_TGT_A64LINUX
   end
-  if uc_eq u_l uc_t_a64macos
+  if uc_eq_at u_off u_l uc_t_a64macos
     ret UC_TGT_A64MACOS
   end
-  if uc_eq u_l uc_t_a64efi
+  if uc_eq_at u_off u_l uc_t_a64efi
     ret UC_TGT_A64EFI
   end
-  if uc_eq u_l uc_t_x86linux
+  if or uc_eq_at u_off u_l uc_t_x86linux uc_eq_at u_off u_l uc_t_x64linux
     ret UC_TGT_X86LINUX
   end
-  if uc_eq u_l uc_t_x86efi
+  if uc_eq_at u_off u_l uc_t_x86efi
     ret UC_TGT_X86EFI
   end
-  if uc_eq u_l uc_t_wasm
+  if or uc_eq_at u_off u_l uc_t_wasm uc_eq_at u_off u_l uc_t_wasm32
     ret UC_TGT_WASM
   end
-  if uc_eq u_l uc_t_stablehlo
+  if uc_eq_at u_off u_l uc_t_stablehlo
     ret UC_TGT_STABLEHLO
   end
-  if uc_eq u_l uc_t_nki
+  if uc_eq_at u_off u_l uc_t_nki
     ret UC_TGT_NKI
   end
-  if uc_eq u_l uc_t_rv64
+  if uc_eq_at u_off u_l uc_t_rv64
     ret UC_TGT_RV64
   end
-  if uc_eq u_l uc_t_sm121
+  if uc_eq_at u_off u_l uc_t_sm121
     ret UC_TGT_SM121
   end
-  if uc_eq u_l uc_t_sm90
+  if uc_eq_at u_off u_l uc_t_sm90
     ret UC_TGT_SM90
   end
-  if or uc_eq u_l uc_t_intel_xe uc_eq u_l uc_t_xe
+  if or uc_eq_at u_off u_l uc_t_intel_xe uc_eq_at u_off u_l uc_t_xe
     ret UC_TGT_INTEL_XE
   end
-  if or uc_eq u_l uc_t_spirv uc_eq u_l uc_t_spv
+  if or uc_eq_at u_off u_l uc_t_spirv uc_eq_at u_off u_l uc_t_spv
     ret UC_TGT_SPIRV
   end
-  if uc_eq u_l uc_t_wgsl
+  if uc_eq_at u_off u_l uc_t_wgsl
     ret UC_TGT_WGSL
   end
-  if or uc_eq u_l uc_t_gfx942 uc_eq u_l uc_t_amd_gfx942
+  if or uc_eq_at u_off u_l uc_t_gfx942 uc_eq_at u_off u_l uc_t_amd_gfx942
     ret UC_TGT_GFX942
   end
-  if or uc_eq u_l uc_t_gfx1201 uc_eq u_l uc_t_amd_gfx1201
+  if or uc_eq_at u_off u_l uc_t_gfx1201 uc_eq_at u_off u_l uc_t_amd_gfx1201
     ret UC_TGT_GFX1201
   end
-  if uc_eq u_l uc_t_tile_a64
+  if uc_eq_at u_off u_l uc_t_tile_a64
     ret UC_TGT_TILE_A64
   end
-  if uc_eq u_l uc_t_sm103
+  if uc_eq_at u_off u_l uc_t_sm103
     ret UC_TGT_SM103
   end
-  if uc_eq u_l uc_t_cil
+  if uc_eq_at u_off u_l uc_t_cil
     ret UC_TGT_CIL
   end
   ret UC_TGT_NONE
+end
+
+fn uc_parse_target u_l ulong to ulong
+  ret uc_parse_target_at 0 u_l
 end
 
 fn uc_is_m4_target u_tid ulong to bool
@@ -526,6 +571,27 @@ fn uc_take_cache u_idx ulong u_ac ulong to ulong
   ret UC_OK
 end
 
+fn uc_add_target_id u_tid ulong to ulong
+  u_cnt = get uc_st 55
+  for u_k ulong u_cnt bound 17
+    if eq get uc_tgts u_k u_tid
+      put uc_st 58 1
+      put uc_st 0 u_tid
+      ret UC_OK
+    end
+  end
+  if ge u_cnt 17
+    ret uc_fail uc_e_tgt
+  end
+  put uc_tgts u_cnt u_tid
+  put uc_st 55 add u_cnt 1
+  if gt add u_cnt 1 1
+    put uc_st 56 1
+  end
+  put uc_st 0 u_tid
+  ret UC_OK
+end
+
 fn uc_take_target u_idx ulong u_ac ulong to ulong
   if ge u_idx u_ac
     ret uc_fail uc_e_tgt
@@ -535,11 +601,201 @@ fn uc_take_target u_idx ulong u_ac ulong to ulong
     ret uc_fail uc_e_tgt
   end
   u_vl = ulong u_vl0
-  u_tid = uc_parse_target u_vl
-  if eq u_tid UC_TGT_NONE
-    ret uc_fail_val uc_e_tgt_pfx u_vl uc_e_tgt_sfx
+  u_pos = ulong 0
+  u_parts = ulong 0
+  while lt u_pos u_vl bound 64
+    u_seg = u_pos
+    while lt u_pos u_vl bound 1024
+      if eq get uc_arg u_pos 44
+        break
+      end
+      u_pos = add u_pos 1
+    end
+    u_sl = sub u_pos u_seg
+    if eq u_sl 0
+      ret uc_fail_val uc_e_tgt_pfx u_vl uc_e_tgt_sfx
+    end
+    u_tid = uc_parse_target_at u_seg u_sl
+    if eq u_tid UC_TGT_NONE
+      ret uc_fail_val uc_e_tgt_pfx u_vl uc_e_tgt_sfx
+    end
+    u_arc = uc_add_target_id u_tid
+    if ne u_arc UC_OK
+      ret u_arc
+    end
+    u_parts = add u_parts 1
+    if lt u_pos u_vl
+      put uc_st 56 1
+      u_pos = add u_pos 1
+      if eq u_pos u_vl
+        ret uc_fail_val uc_e_tgt_pfx u_vl uc_e_tgt_sfx
+      end
+    end
   end
-  put uc_st 0 u_tid
+  if eq u_parts 0
+    ret uc_fail uc_e_tgt
+  end
+  ret UC_OK
+end
+
+fn uc_valid_simple_name u_l ulong to bool
+  if or eq u_l 0 gt u_l 64
+    ret false
+  end
+  if and eq u_l 1 eq get uc_arg 0 46
+    ret false
+  end
+  if and eq u_l 2 and eq get uc_arg 0 46 eq get uc_arg 1 46
+    ret false
+  end
+  for u_i ulong u_l bound 64
+    u_c = get uc_arg u_i
+    u_ok = or and ge u_c 65 le u_c 90 and ge u_c 97 le u_c 122
+    u_ok2 = or and ge u_c 48 le u_c 57 or eq u_c 46 or eq u_c 95 eq u_c 45
+    if not or u_ok u_ok2
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uc_take_pkg_name u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_pkg_name
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_pkg_name
+  end
+  u_vl = ulong u_vl0
+  if not uc_valid_simple_name u_vl
+    ret uc_fail uc_e_pkg_name
+  end
+  for u_i ulong u_vl bound 64
+    put uc_pkg u_i get uc_arg u_i
+  end
+  put uc_st 51 1
+  put uc_st 52 u_vl
+  ret UC_OK
+end
+
+fn uc_take_bin_name u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_bin_name
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_bin_name
+  end
+  u_vl = ulong u_vl0
+  if not uc_valid_simple_name u_vl
+    ret uc_fail uc_e_bin_name
+  end
+  for u_i ulong u_vl bound 64
+    put uc_bin u_i get uc_arg u_i
+  end
+  put uc_st 53 1
+  put uc_st 54 u_vl
+  ret UC_OK
+end
+
+fn uc_valid_rel_arc u_off ulong u_l ulong to bool
+  if or eq u_l 0 gt u_l 240
+    ret false
+  end
+  if or eq get uc_arg u_off 47 eq get uc_arg sub add u_off u_l 1 47
+    ret false
+  end
+  u_p = ulong 0
+  while lt u_p u_l bound 256
+    u_s = u_p
+    while lt u_p u_l bound 256
+      u_c = get uc_arg add u_off u_p
+      if eq u_c 47
+        break
+      end
+      if lt u_c 32
+        ret false
+      end
+      u_p = add u_p 1
+    end
+    u_sl = sub u_p u_s
+    if eq u_sl 0
+      ret false
+    end
+    if and eq u_sl 1 eq get uc_arg add u_off u_s 46
+      ret false
+    end
+    if and eq u_sl 2 and eq get uc_arg add u_off u_s 46 eq get uc_arg add add u_off u_s 1 46
+      ret false
+    end
+    if lt u_p u_l
+      u_p = add u_p 1
+    end
+  end
+  ret true
+end
+
+fn uc_store_bundle u_cnt ulong u_hl ulong u_aoff ulong u_al ulong to void
+  u_hb = mul u_cnt 1024
+  for u_k ulong u_hl bound 1024
+    put uc_bf_host add u_hb u_k get uc_arg u_k
+  end
+  put uc_bf_hlen u_cnt u_hl
+  u_ab = mul u_cnt 256
+  for u_m ulong u_al bound 256
+    put uc_bf_arc add u_ab u_m get uc_arg add u_aoff u_m
+  end
+  put uc_bf_alen u_cnt u_al
+  put uc_st 57 add u_cnt 1
+end
+
+fn uc_take_bundle_file u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_bundle
+  end
+  u_cnt = get uc_st 57
+  if ge u_cnt 16
+    ret uc_fail uc_e_bundle
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_bundle
+  end
+  u_vl = ulong u_vl0
+  if gt u_vl 1023
+    ret uc_fail uc_e_bundle
+  end
+  u_col = u_vl
+  for u_i ulong u_vl bound 1024
+    if eq get uc_arg u_i 58
+      u_col = u_i
+      break
+    end
+  end
+  u_hl = u_col
+  u_aoff = ulong 0
+  u_al = ulong 0
+  if lt u_col u_vl
+    u_aoff = add u_col 1
+    u_al = sub u_vl u_aoff
+  else
+    u_last = ulong 0
+    for u_j ulong u_hl bound 1024
+      if eq get uc_arg u_j 47
+        u_last = add u_j 1
+      end
+    end
+    u_aoff = u_last
+    u_al = sub u_hl u_last
+  end
+  if or eq u_hl 0 gt u_hl 1023
+    ret uc_fail uc_e_bundle
+  end
+  if not uc_valid_rel_arc u_aoff u_al
+    ret uc_fail uc_e_bundle
+  end
+  uc_store_bundle u_cnt u_hl u_aoff u_al
   ret UC_OK
 end
 
@@ -924,6 +1180,28 @@ fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
     put uc_st 49 1
     ret 1
   end
+  if uc_eq u_l uc_f_tarball
+    put uc_st 50 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_pkg_name
+    if ne uc_take_pkg_name add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
+  if uc_eq u_l uc_f_bin_name
+    if ne uc_take_bin_name add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
+  if uc_eq u_l uc_f_bundle_file
+    if ne uc_take_bundle_file add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
   ret 0
 end
 
@@ -1038,11 +1316,30 @@ fn uc_validate_flags to ulong
       ret uc_fail uc_e_uncol_tile
     end
   end
+  if eq get uc_st 50 0
+    if or ne get uc_st 56 0 gt get uc_st 55 1
+      ret uc_fail uc_e_tb_multi
+    end
+    u_tbo = add add get uc_st 51 get uc_st 53 get uc_st 57
+    if ne u_tbo 0
+      ret uc_fail uc_e_tb_req
+    end
+  else
+    if ne get uc_st 58 0
+      ret uc_fail uc_e_tb_dup
+    end
+    if gt u_tcnt 0
+      ret uc_fail uc_e_tb_mix
+    end
+    if or ne get uc_st 49 0 or ne get uc_st 2 UC_MOD_NONE eq get uc_st 1 UC_MODE_OMMOD
+      ret uc_fail uc_e_tb_mix
+    end
+  end
   ret UC_OK
 end
 
 fn uc_parse to ulong
-  for u_k ulong 56
+  for u_k ulong 64
     put uc_st u_k 0
   end
   u_ac0 = argcnt
@@ -1110,6 +1407,9 @@ fn uc_parse to ulong
     end
     u_mc = uc_parse_modcmd u_l
     if ne u_mc UC_MOD_NONE
+      if ne get uc_st 50 0
+        ret uc_fail uc_e_tb_mix
+      end
       put uc_st 1 UC_MODE_OMMOD
       put uc_st 2 u_mc
       ret uc_parse_subflags add u_i 1 u_ac

@@ -396,6 +396,9 @@ fn ud_redir_special_dev to ulong
 end
 
 fn ud_redir_out to ulong
+  if ne get utb_cap_on 0 0
+    ret 0
+  end
   if eq get uc_st 3 0
     ret 0
   end
@@ -1472,6 +1475,9 @@ fn ud_run_cubin_gate to int
 end
 
 fn ud_run to int
+  if ne get uc_st 50 0
+    ret utb_run
+  end
   u_mc = get uc_st 2
   if ne u_mc UC_MOD_NONE
     if ne get uc_st 36 0
@@ -1518,6 +1524,10 @@ fn ud_run to int
   end
 
   ud_read_stdin
+  ret ud_run_body
+end
+
+fn ud_run_body to int
   if ne get uc_st 33 0
     ret ud_run_disasm
   end

@@ -105,6 +105,9 @@ fn ut_is_binary_stdin to bool
 end
 
 fn ut_write_wm_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_wm
+  end
   u_n = get wm_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -123,6 +126,9 @@ fn ut_write_wm_out to ulong
 end
 
 fn ut_write_so_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_so
+  end
   u_n = get so_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -141,6 +147,9 @@ fn ut_write_so_out to ulong
 end
 
 fn ut_write_nk_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_nk
+  end
   u_n = get nk_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -159,6 +168,9 @@ fn ut_write_nk_out to ulong
 end
 
 fn ut_write_rv_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_rv
+  end
   u_n = get rv_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -177,6 +189,9 @@ fn ut_write_rv_out to ulong
 end
 
 fn ut_write_sv_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_sv
+  end
   u_n = get sv_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -491,6 +506,10 @@ fn ut_emit_raw_ir u_r ulong u_p ulong u_e ulong to ulong
   if eq u_len 0
     ret UT_ERR_IO
   end
+  if ne get utb_cap_on 0 0
+    utb_cap_push_region u_r u_p u_e
+    ret 0
+  end
   if ne ud_redir_out 0
     ret 2
   end
@@ -542,6 +561,9 @@ fn ut_emit_sem_id u_r ulong u_p ulong u_e ulong to ulong
     u_hb = uint get sh_dig u_j
     put ui_hex mul u_j 2 sh_hexd shr u_hb 4
     put ui_hex add mul u_j 2 1 sh_hexd and u_hb 15
+  end
+  if ne get utb_cap_on 0 0
+    ret utb_cap_sem_id
   end
   if ne ud_redir_out 0
     ret 2

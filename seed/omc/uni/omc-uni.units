@@ -9,6 +9,7 @@
 #   tile-unit : embed gpu/tile/encoder/xe unit with collision-free cu_ short-name transforms
 omgc-core seed/omc/omc.om
 raw gpu/tile/sha256_dyn.om
+raw seed/omc/tarball_lib.om
 raw seed/ng/infix/infix_front.om
 raw apps/om-mod/om_mod_lib.om
 raw seed/ng/target/target_desc.om
@@ -425,4 +426,5 @@ source:uapp_u_hl_ecli protocol/halo/src/exit_client_linux.om
 raw seed/omc/uni/uni_apps.om
 source:osf_lib seed/omc/uni/soft_fma.om
 raw seed/omc/uni/soft_route.om
+raw seed/omc/uni/uni_tarball.om
 raw seed/omc/uni/uni_main.om
