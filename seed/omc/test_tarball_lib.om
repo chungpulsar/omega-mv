@@ -1,0 +1,363 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/test_tarball_lib.om: Standalone test harness for seed/omc/tarball_lib.om.
+note Composed with tarball_lib.om by seed/omc/test_tarball_lib.sh.
+note Modes via argv[1]:
+note   "unit"     -> runs CRC32 KATs, error/refusal contract tests, in-process 2-run determinism check
+note   "basic"    -> emits multi-file .tar.gz (exec 0755, text 0644, nested dir, empty, 70KiB stream, 142B ustar split, 70KiB random) to stdout
+note   "comp"     -> emits compressible-only .tar.gz to stdout (for compression ratio < 0.25 check)
+note   "badmode"  -> negative-control mutant emitting bin-exec with 0644 instead of 0755
+
+global tt_arg uchar 64
+global tt_buf uchar 73728
+global tt_path uchar 300
+global tt_snap uchar 131072
+global tt_out uchar 65536
+
+text tt_m_unit "unit"
+text tt_m_basic "basic"
+text tt_m_comp "comp"
+text tt_m_badm "badmode"
+
+text tt_crc_vec "123456789"
+text tt_crc_pad "xx123456789yy"
+
+text tt_p_root "demo-pkg/"
+text tt_p_ndir "demo-pkg/sub/nested"
+text tt_p_exec "demo-pkg/bin-exec"
+text tt_p_empty "demo-pkg/empty.txt"
+text tt_p_text "demo-pkg/sub/nested/readme.txt"
+text tt_p_stream "demo-pkg/stream.bin"
+text tt_p_rand "demo-pkg/random.bin"
+text tt_p_long "demo-pkg/long_prefix_dir_alpha_0123456789/long_prefix_dir_beta_0123456789/long_prefix_dir_gamma_0123456789/deep_ustar_split_file.txt"
+
+text tt_exec_body "#!/bin/sh\necho OM_TAR_OK\n"
+text tt_text_line "Omega deterministic POSIX ustar and RFC 1952 DEFLATE archive verification payload line.\n"
+
+text tt_bad_abs "/etc/passwd"
+text tt_bad_dot1 "pkg/../evil"
+text tt_bad_dot2 "../evil"
+text tt_bad_dot3 "pkg/.."
+text tt_bad_dslash1 "pkg//file.txt"
+text tt_bad_dslash2 "pkg//"
+text tt_bad_fslash "pkg/file/"
+text tt_ok_file "pkg/ok.txt"
+text tt_ok_data "hello"
+
+fn tt_eq_arg alen ulong pat view uchar * to bool
+  if ne alen len pat
+    ret false
+  end
+  for i ulong alen bound 64
+    if ne get tt_arg i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tt_write_gz_stdout to int
+  n = tgz_gz_len
+  pos = ulong 0
+  while lt pos n bound 100000
+    chunk = sub n pos
+    if gt chunk 65536
+      chunk = ulong 65536
+    end
+    for i ulong chunk bound 65536
+      put tt_out i get tgz_gz add pos i
+    end
+    off = ulong 0
+    while lt off chunk bound 1000
+      w = write 1 tt_out off sub chunk off
+      if le w 0
+        ret 1
+      end
+      off = add off ulong w
+    end
+    pos = add pos chunk
+  end
+  ret 0
+end
+
+fn tt_fill_compressible n ulong to void
+  ln = len tt_text_line
+  for i ulong n bound 73728
+    idx = rem i ln
+    put tt_buf i get tt_text_line idx
+  end
+end
+
+fn tt_fill_stream n ulong to void
+  for i ulong n bound 73728
+    v = and add mul i 73 shr i 5 255
+    if eq and i 15 0
+      v = ulong 0
+    end
+    put tt_buf i uchar v
+  end
+end
+
+fn tt_fill_random n ulong to void
+  s = ulong 88172645463325252
+  for i ulong n bound 73728
+    s = xor s shl s 13
+    s = xor s shr s 7
+    s = xor s shl s 17
+    put tt_buf i uchar and s 255
+  end
+end
+
+fn tt_test_crc32 to int
+  c0 = tgz_crc32 tt_crc_vec 0 0
+  if ne c0 uint 0
+    ret 10
+  end
+  c1 = tgz_crc32 tt_crc_vec 0 9
+  if ne c1 uint 3421780262
+    ret 11
+  end
+  c2 = tgz_crc32 tt_crc_pad 2 9
+  if ne c2 uint 3421780262
+    ret 12
+  end
+  ret 0
+end
+
+fn tt_test_path_errors to int
+  tgz_reset
+  if ne tgz_add_file tt_ok_file 0 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 20
+  end
+  if ne tgz_add_file tt_bad_abs len tt_bad_abs TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 21
+  end
+  if ne tgz_add_file tt_bad_dot1 len tt_bad_dot1 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 22
+  end
+  if ne tgz_add_file tt_bad_dot2 len tt_bad_dot2 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 23
+  end
+  if ne tgz_add_file tt_bad_dot3 len tt_bad_dot3 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 24
+  end
+  if ne tgz_add_file tt_bad_dslash1 len tt_bad_dslash1 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 25
+  end
+  if ne tgz_add_dir tt_bad_dslash2 len tt_bad_dslash2 TGZ_MODE_DIR TGZ_ERR_NAME
+    ret 26
+  end
+  if ne tgz_add_file tt_bad_fslash len tt_bad_fslash TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 27
+  end
+  put tt_path 0 uchar 97
+  put tt_path 1 uchar 0
+  put tt_path 2 uchar 98
+  if ne tgz_add_file tt_path 3 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 28
+  end
+  for i ulong 260
+    put tt_path i uchar 97
+  end
+  put tt_path 100 uchar 47
+  if ne tgz_add_file tt_path 256 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 29
+  end
+  put tt_path 100 uchar 97
+  if ne tgz_add_file tt_path 101 TGZ_MODE_FILE tt_ok_data 0 5 TGZ_ERR_NAME
+    ret 30
+  end
+  ret 0
+end
+
+fn tt_test_state_errors to int
+  tgz_reset
+  if ne tgz_add_file tt_ok_file len tt_ok_file 0 tt_ok_data 0 5 TGZ_ERR_MODE
+    ret 31
+  end
+  if ne tgz_add_file tt_ok_file len tt_ok_file 4096 tt_ok_data 0 5 TGZ_ERR_MODE
+    ret 32
+  end
+  if ne tgz_write_data tt_ok_data 0 5 TGZ_ERR_STATE
+    ret 33
+  end
+  if ne tgz_end_file TGZ_ERR_STATE
+    ret 34
+  end
+  if ne tgz_begin_file tt_ok_file len tt_ok_file TGZ_MODE_FILE 5 TGZ_OK
+    ret 35
+  end
+  if ne tgz_end_file TGZ_ERR_SIZE
+    ret 36
+  end
+  if ne tgz_write_data tt_ok_data 0 6 TGZ_ERR_SIZE
+    ret 37
+  end
+  if ne tgz_add_dir tt_p_root len tt_p_root TGZ_MODE_DIR TGZ_ERR_STATE
+    ret 38
+  end
+  if ne tgz_finish_gz TGZ_ERR_STATE
+    ret 39
+  end
+  if ne tgz_write_data tt_ok_data 0 5 TGZ_OK
+    ret 40
+  end
+  if ne tgz_end_file TGZ_OK
+    ret 41
+  end
+  if ne tgz_finish_gz TGZ_OK
+    ret 42
+  end
+  if ne tgz_add_dir tt_p_root len tt_p_root TGZ_MODE_DIR TGZ_ERR_STATE
+    ret 43
+  end
+  if ne tgz_finish_gz TGZ_ERR_STATE
+    ret 44
+  end
+  ret 0
+end
+
+fn tt_build_basic exec_mode ulong to int
+  tgz_reset
+  if ne tgz_add_dir tt_p_root len tt_p_root TGZ_MODE_DIR TGZ_OK
+    ret 50
+  end
+  if ne tgz_add_dir tt_p_ndir len tt_p_ndir TGZ_MODE_DIR TGZ_OK
+    ret 51
+  end
+  if ne tgz_add_file tt_p_exec len tt_p_exec exec_mode tt_exec_body 0 len tt_exec_body TGZ_OK
+    ret 52
+  end
+  if ne tgz_add_file tt_p_empty len tt_p_empty TGZ_MODE_FILE tt_ok_data 0 0 TGZ_OK
+    ret 53
+  end
+  tt_fill_compressible 8192
+  if ne tgz_add_file tt_p_text len tt_p_text TGZ_MODE_FILE tt_buf 0 8192 TGZ_OK
+    ret 54
+  end
+  tt_fill_stream 70000
+  if ne tgz_begin_file tt_p_stream len tt_p_stream TGZ_MODE_FILE 70000 TGZ_OK
+    ret 55
+  end
+  if ne tgz_write_data tt_buf 0 20000 TGZ_OK
+    ret 56
+  end
+  if ne tgz_write_data tt_buf 20000 30000 TGZ_OK
+    ret 57
+  end
+  if ne tgz_write_data tt_buf 50000 20000 TGZ_OK
+    ret 58
+  end
+  if ne tgz_end_file TGZ_OK
+    ret 59
+  end
+  if ne tgz_add_file tt_p_long len tt_p_long TGZ_MODE_FILE tt_ok_data 0 5 TGZ_OK
+    ret 60
+  end
+  tt_fill_random 70000
+  if ne tgz_add_file tt_p_rand len tt_p_rand TGZ_MODE_FILE tt_buf 0 70000 TGZ_OK
+    ret 61
+  end
+  if ne tgz_finish_gz TGZ_OK
+    ret 62
+  end
+  ret 0
+end
+
+fn tt_build_comp to int
+  tgz_reset
+  if ne tgz_add_dir tt_p_root len tt_p_root TGZ_MODE_DIR TGZ_OK
+    ret 70
+  end
+  tt_fill_compressible 32768
+  if ne tgz_add_file tt_p_text len tt_p_text TGZ_MODE_FILE tt_buf 0 32768 TGZ_OK
+    ret 71
+  end
+  if ne tgz_finish_gz TGZ_OK
+    ret 72
+  end
+  ret 0
+end
+
+fn tt_test_reemit_determinism to int
+  rc1 = tt_build_basic TGZ_MODE_EXEC
+  if ne rc1 0
+    ret rc1
+  end
+  n1 = tgz_gz_len
+  crc1 = tgz_last_crc32
+  if gt n1 131072
+    ret 80
+  end
+  for i ulong n1 bound 131072
+    put tt_snap i get tgz_gz i
+  end
+  rc2 = tt_build_basic TGZ_MODE_EXEC
+  if ne rc2 0
+    ret rc2
+  end
+  n2 = tgz_gz_len
+  crc2 = tgz_last_crc32
+  if ne n1 n2
+    ret 81
+  end
+  if ne crc1 crc2
+    ret 82
+  end
+  for i ulong n1 bound 131072
+    if ne get tt_snap i get tgz_gz i
+      ret 83
+    end
+  end
+  ret 0
+end
+
+fn main to int
+  ac = argcnt
+  if lt ac 2
+    ret 2
+  end
+  al = argread 1 tt_arg 0 64
+  if le al 0
+    ret 2
+  end
+  alen = ulong al
+  if tt_eq_arg alen tt_m_unit
+    r1 = tt_test_crc32
+    if ne r1 0
+      ret r1
+    end
+    r2 = tt_test_path_errors
+    if ne r2 0
+      ret r2
+    end
+    r3 = tt_test_state_errors
+    if ne r3 0
+      ret r3
+    end
+    ret tt_test_reemit_determinism
+  end
+  if tt_eq_arg alen tt_m_basic
+    rc = tt_build_basic TGZ_MODE_EXEC
+    if ne rc 0
+      ret rc
+    end
+    ret tt_write_gz_stdout
+  end
+  if tt_eq_arg alen tt_m_comp
+    rc = tt_build_comp
+    if ne rc 0
+      ret rc
+    end
+    ret tt_write_gz_stdout
+  end
+  if tt_eq_arg alen tt_m_badm
+    rc = tt_build_basic TGZ_MODE_FILE
+    if ne rc 0
+      ret rc
+    end
+    ret tt_write_gz_stdout
+  end
+  ret 2
+end
