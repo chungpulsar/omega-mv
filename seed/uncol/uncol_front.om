@@ -544,6 +544,7 @@ global uf_lean_hlp ulong 1
 global uf_go_shifts ulong 1
 global uf_go_wrap ulong 1
 global uf_go_main_ty ulong 1
+global uf_rs_decl_ret ulong 1
 global uf_thm_tok uint 256
 global uf_thm_cnt ulong 1
 global uf_cs_wrap_dep ulong 1
@@ -1116,6 +1117,7 @@ text uf_ed_rs_path "unsupported Rust path operator ::"
 text uf_ed_rs_macro "unsupported Rust macro invocation"
 text uf_ed_rs_main "Rust unit fn main() requires explicit -> i32 return"
 text uf_ed_rs_tail "unsupported Rust tail expression (use explicit return)"
+text uf_ed_rs_ret "Rust return type mismatch: bool cannot implicitly become an integer"
 text uf_ed_ptr "unsupported pointer/address/array/struct construct"
 text uf_ed_preproc "unsupported preprocessor directive"
 text uf_ed_unk_fn "unknown or unsupported function call"
@@ -12520,7 +12522,20 @@ fn uf_emit_assign u_var ulong u_vty ulong u_rhs ulong to void
   uf_fail_d UF_ERR_SYNTAX ulong get uf_tline u_var add u_var 1 uf_ed_undecl
 end
 
+fn uf_rs_bad_ret u_dst ulong u_src ulong to bool
+  if and eq u_src UF_T_BOOL uf_is_int_ty u_dst
+    uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_ret
+    ret true
+  end
+  ret false
+end
+
 fn uf_emit_ret u_e ulong to void
+  if eq get uf_st 3 UF_LANG_RUST
+    if uf_rs_bad_ret get uf_rs_decl_ret 0 uf_node_ty u_e
+      ret
+    end
+  end
   if eq get uf_st 3 UF_LANG_GO
     u_src_ty = get uf_st 6
     note Existing UNCOL entry points can return a preconverted i32 status.
@@ -22666,6 +22681,10 @@ fn uf_parse_one_fn to void
   if u_is_lean
     put uf_lean_decl_ret 0 u_rty
   end
+  note Preserve Rust's declared result before converting main to a process status.
+  if eq u_lg UF_LANG_RUST
+    put uf_rs_decl_ret 0 u_rty
+  end
   if u_is_main
     if or or u_is_lean or eq u_lg UF_LANG_PYTHON eq u_lg UF_LANG_JS or not or u_has_ann eq u_ts UF_TY_C not uf_is_int_ty u_rty
       u_rty = UF_T_INT
@@ -25631,6 +25650,9 @@ fn uf_rs_match_arm_body u_dst_tok ulong u_res_ty ulong u_is_ret bool u_is_let bo
     u_et = u_res_ty
   end
   if u_is_ret
+    if uf_rs_bad_ret u_res_ty u_et
+      ret
+    end
     uf_os uf_rs_s_ret
     uf_rs_emit_vref u_ek u_et get uf_rs_vv1 u_ei get uf_rs_vv2 u_ei
     uf_onl
@@ -26169,6 +26191,9 @@ fn uf_rs_parse_return u_fn_ret ulong to void
     if and eq u_rk 4 uf_rs_ty_flt u_fn_ret
       u_rt = u_fn_ret
     end
+    if uf_rs_bad_ret u_fn_ret u_rt
+      ret
+    end
     uf_os uf_rs_s_ret
     if and eq u_rk 1 and ne u_rt u_fn_ret and uf_rs_ty_int u_rt uf_rs_ty_int u_fn_ret
       uf_rs_emit_om_ty u_fn_ret
@@ -26508,6 +26533,9 @@ fn uf_rs_parse_assign_or_expr u_fn_ret ulong to void
       end
       if and eq ulong get uf_rs_vk u_ri 4 uf_rs_ty_flt u_fn_ret
         u_rt = u_fn_ret
+      end
+      if uf_rs_bad_ret u_fn_ret u_rt
+        ret
       end
       uf_os uf_rs_s_ret
       if and eq ulong get uf_rs_vk u_ri 1 and ne u_rt u_fn_ret and uf_rs_ty_int u_rt uf_rs_ty_int u_fn_ret
