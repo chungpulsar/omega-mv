@@ -32,9 +32,9 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `12,330,376` B (`11.76 MiB`) | `c7c3baec82cc0ae8c36b1595c74bbec14f291c797908562e08453b78fd5d66fc` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,598,816` B (`12.02 MiB`) | `a82207a45107041c0b50449085dd669a3a996ad425b4060d708a03b3f98400a3` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,805,117` B (`13.17 MiB`) | `e86bbc73f3227469cdfb3a04c9c48e430652e6904e83f0210419b3417c266720` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `12,396,216` B (`11.82 MiB`) | `a529170b306d2f1dd80d14f554c2da16c0c57d2de421b6a10e3f1c410ada60c8` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,664,864` B (`12.08 MiB`) | `9041de7e3327dbea4ea2ac02d3d197b5b9636de04851b70b00117f2f6471b62e` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,884,029` B (`13.24 MiB`) | `2b9c2412592fc77068cd32b06122534d40338f9fc97cbc528670af159ce542b7` |
 | `seed/omc/omc.om` | Rung-5 compiler source | `924,610` B (`0.88 MiB`) | `9f1f2f88d720d93f074695ce315f8d032796482b7db69d668b393d1df2d2d2b8` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
