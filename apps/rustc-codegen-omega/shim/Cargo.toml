@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# Minimal thin rustc -Z codegen-backend doorway streaming monomorphized MIR
+# into the Pure-OM-2 omega-cg AArch64 codegen engine (zero LLVM, zero C).
+
+[package]
+name = "rustc_codegen_omega"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["dylib"]
+path = "src/lib.rs"
