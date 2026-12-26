@@ -787,9 +787,9 @@ run_mutant "M27_find_traversal_error_gate4" "find traversal error rc=1" \
   --omc "$OMC" --repo-root "$WORK/m27_repo" "${BASE_FLAGS[@]}"
 chmod 755 "$WORK/m27_repo/locked_dir"
 
-# M28: Gate 1D exact catalog check must reject 34 required apps plus 1 unexpected 35th app
+# M28: Gate 1D exact catalog check must reject 71 required apps plus 1 unexpected 72nd app
 cat <<'EOF' > "$WORK/m28_catalog_35.txt"
-Embedded applications (35):
+Embedded applications (72):
   spark-iort-audit     iort audit
   spark-iort-patch     iort patch
   spark-bar0-ident     bar0 ident
@@ -824,7 +824,44 @@ Embedded applications (35):
   bridge-shlib         bridge shlib
   bridge-native        bridge native
   bridge-toc           bridge toc
-  extra-bogus-app      unexpected 35th app
+  omega-mcp            omega mcp
+  agent-maintenance-mcp agent maintenance mcp
+  agent-qa-mcp         agent qa mcp
+  astra-cortex-mcp     astra cortex mcp
+  harness-guard        harness guard
+  harness-law          harness law
+  harness-pulse        harness pulse
+  harness-lint         harness lint
+  harness-cli          harness cli
+  omega-inspector      omega inspector
+  aien-supervise       aien supervise
+  aien-supervise-root  aien supervise root
+  aegis-core           aegis core
+  ipl                  interplane cli
+  ipl-landrec          interplane landrec
+  release-gate         release gate
+  omega-router         omega router
+  zinga                zinga cli
+  evidentia-v2         evidentia v2
+  fleet-watch-server   fleet watch server
+  fleet-watch-agent    fleet watch agent
+  fleet-watch-keygen   fleet watch keygen
+  fleet-watch-mirror   fleet watch mirror
+  droid-node           droid node
+  droid-relay          droid relay
+  droid-funnel         droid funnel
+  droid-bazinga-bridge droid bazinga bridge
+  telepathy-udp        telepathy udp
+  telepathy-l2         telepathy l2
+  droid-hub            droid hub
+  droid-compiler-fresh droid compiler fresh
+  droid-harness-fresh  droid harness fresh
+  droid-mcp-fresh      droid mcp fresh
+  droid-aegis-mirrors  droid aegis mirrors
+  droid-services-sites droid services sites
+  droid-workspace-fresh droid workspace fresh
+  omega-stack-init     omega stack init
+  extra-bogus-app      unexpected 72nd app
 EOF
 run_mutant "M28_extra_unknown_app_in_catalog" "1D --build-app list contains unexpected extra app: extra-bogus-app" \
   --check-app-catalog "$WORK/m28_catalog_35.txt"

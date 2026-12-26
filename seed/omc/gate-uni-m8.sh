@@ -184,7 +184,17 @@ for exp_app in \
   rv64-sim oxir-check pjrt-x86-emit ommp-morph \
   amd-kfd-launch amd-serve intel-xe-launch intel-xe3-launch \
   spirv-val spirv-run multi-vendor-qual \
-  bridge-shlib bridge-native bridge-toc
+  bridge-shlib bridge-native bridge-toc \
+  omega-mcp agent-maintenance-mcp agent-qa-mcp astra-cortex-mcp \
+  harness-guard harness-law harness-pulse harness-lint harness-cli omega-inspector \
+  aien-supervise aien-supervise-root aegis-core ipl ipl-landrec release-gate \
+  omega-router zinga evidentia-v2 \
+  fleet-watch-server fleet-watch-agent fleet-watch-keygen fleet-watch-mirror \
+  droid-node droid-relay droid-funnel droid-bazinga-bridge \
+  telepathy-udp telepathy-l2 droid-hub \
+  droid-compiler-fresh droid-harness-fresh droid-mcp-fresh \
+  droid-aegis-mirrors droid-services-sites droid-workspace-fresh \
+  omega-stack-init
 do
   grep -q "$exp_app" "$TMP/app_list.txt" || fail "1a --build-app list missing $exp_app"
 done
@@ -372,6 +382,173 @@ if [ "$OS" = "Linux" ]; then
   ) || fail "1j bridge-shlib live ET_DYN link + ld.so probe failed"
 fi
 pass "1j empty-dir Bidirectional C/FFI/Shared-Library Bridge apps (bridge-shlib live ET_DYN+probe, bridge-native, bridge-toc PASS)"
+
+# 1k: MCP Servers, Harness & Verification built-in apps from empty directory (10 apps)
+if [ "$OS" = "Linux" ]; then
+  (
+    cd "$EMPTY"
+    for a in omega-mcp agent-maintenance-mcp agent-qa-mcp astra-cortex-mcp \
+             harness-guard harness-law harness-pulse harness-lint harness-cli omega-inspector; do
+      "$OMC" --build-app "$a" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
+      chmod 755 "$EMPTY/$a"
+    done
+  ) || fail "1k MCP/Harness/Inspector empty-dir build failed"
+  OMC_PIN_HEX=$(sha256_file "$OMC")
+  printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' \
+    | "$EMPTY/omega-mcp" --omc "$OMC" > "$TMP/mcp_pos.out" 2>"$TMP/mcp_pos.err" \
+    || fail "1k omega-mcp initialize/tools/list failed: $(cat "$TMP/mcp_pos.err")"
+  grep -F -q "$OMC_PIN_HEX" "$TMP/mcp_pos.out" || fail "1k omega-mcp missing live pinned omc sha256"
+  grep -F -q '"compile"' "$TMP/mcp_pos.out" || fail "1k omega-mcp tools/list missing compile tool"
+  rc_mcp=0
+  printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' \
+    | "$EMPTY/omega-mcp" --omc /bin/true >/dev/null 2>&1 || rc_mcp=$?
+  [ "$rc_mcp" -eq 3 ] || fail "1k omega-mcp wrong --omc expected rc=3 got $rc_mcp"
+  mkdir -p "$TMP/mm_root" "$TMP/qa_root"
+  printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}\n' \
+    | "$EMPTY/agent-maintenance-mcp" --root "$TMP/mm_root" > "$TMP/mm_pos.out" 2>"$TMP/mm_pos.err" \
+    || fail "1k agent-maintenance-mcp initialize failed"
+  grep -F -q '"serverInfo"' "$TMP/mm_pos.out" || fail "1k agent-maintenance-mcp missing serverInfo"
+  printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}\n' \
+    | "$EMPTY/agent-qa-mcp" --store "$TMP/qa_root" --agent gate-test > "$TMP/qa_pos.out" 2>"$TMP/qa_pos.err" \
+    || fail "1k agent-qa-mcp initialize failed"
+  grep -F -q '"serverInfo"' "$TMP/qa_pos.out" || fail "1k agent-qa-mcp missing serverInfo"
+  printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' \
+    | "$EMPTY/astra-cortex-mcp" > "$TMP/ac_pos.out" 2>"$TMP/ac_pos.err" \
+    || fail "1k astra-cortex-mcp initialize failed"
+  grep -F -q '"serverInfo"' "$TMP/ac_pos.out" || fail "1k astra-cortex-mcp missing serverInfo"
+  "$EMPTY/harness-law" self-test > "$TMP/hlaw_pos.out" 2>&1 || fail "1k harness-law self-test failed"
+  grep -F -q 'PASS' "$TMP/hlaw_pos.out" || fail "1k harness-law self-test missing PASS"
+  "$EMPTY/harness-cli" --help > "$TMP/hcli_pos.out" 2>&1 || fail "1k harness-cli --help failed"
+  grep -F -q 'Usage: omega' "$TMP/hcli_pos.out" || fail "1k harness-cli --help missing Usage: omega"
+  rc_hc=0; "$EMPTY/harness-cli" --bogus-flag-xyz >/dev/null 2>&1 || rc_hc=$?
+  [ "$rc_hc" -eq 2 ] || fail "1k harness-cli bad flag expected rc=2 got $rc_hc"
+  printf 'om2\nfn main to int\n  ret 0\nend\n' > "$TMP/insp_ok.om"
+  "$EMPTY/omega-inspector" scan --strict --json "$TMP/insp_ok.om" | grep -F -q '"verdict":"CLEAN"' \
+    || fail "1k omega-inspector CLEAN check failed"
+  printf 'om2\nfn main to int\n  ret 0\nend\nconst BAD ulong 1\n' > "$TMP/insp_bad.om"
+  rc_in=0; "$EMPTY/omega-inspector" scan --strict --json "$TMP/insp_bad.om" >/dev/null 2>&1 || rc_in=$?
+  [ "$rc_in" -ne 0 ] || fail "1k omega-inspector failed to catch decl_after_fn"
+  pass "1k empty-dir MCP/Harness/Inspector apps (10/10 built; omega-mcp live-pin+tools, maintenance/qa/astra MCP, harness-law/cli, inspector pos+neg PASS)"
+else
+  (
+    cd "$EMPTY"
+    for a in harness-guard harness-law harness-pulse harness-lint harness-cli omega-inspector; do
+      "$OMC" --build-app "$a" --target "$HOST_TGT" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
+      chmod 755 "$EMPTY/$a"
+    done
+  ) || fail "1k portable Harness/Inspector empty-dir build failed on $OS"
+  "$EMPTY/harness-law" self-test >/dev/null 2>&1 || fail "1k harness-law self-test failed on $OS"
+  pass "1k portable Harness/Inspector empty-dir builds PASS on $OS"
+fi
+
+# 1l: Sovereign Infrastructure, Governance, Proofs & Fleet Watch built-in apps (13 apps)
+if [ "$OS" = "Linux" ]; then
+  (
+    cd "$EMPTY"
+    for a in aien-supervise aien-supervise-root aegis-core ipl ipl-landrec release-gate \
+             omega-router zinga evidentia-v2 \
+             fleet-watch-server fleet-watch-agent fleet-watch-keygen fleet-watch-mirror; do
+      "$OMC" --build-app "$a" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
+      chmod 755 "$EMPTY/$a"
+    done
+  ) || fail "1l Infra/Governance/Proofs/FleetWatch empty-dir build failed"
+  HOME="$TMP/sup_home" "$EMPTY/aien-supervise" status > "$TMP/sup_pos.out" 2>&1 \
+    || fail "1l aien-supervise status failed"
+  rc_sup=0; "$EMPTY/aien-supervise" bogus-verb-xyz >/dev/null 2>&1 || rc_sup=$?
+  [ "$rc_sup" -eq 2 ] || fail "1l aien-supervise bad verb expected rc=2 got $rc_sup"
+  printf 'INIT 4 100 50\nAGENT 1 1\nVERIFY\nQUIT\n' | "$EMPTY/aegis-core" > "$TMP/ag_pos.out" 2>&1 \
+    || fail "1l aegis-core verify failed"
+  grep -F -q 'CHAIN OK' "$TMP/ag_pos.out" || fail "1l aegis-core missing CHAIN OK"
+  printf 'BOGUS\nQUIT\n' | "$EMPTY/aegis-core" | grep -F -q 'ERR 400' \
+    || fail "1l aegis-core missing ERR 400 on BOGUS"
+  mkdir -p "$TMP/ipl_store/projects"
+  "$EMPTY/ipl" catalog "$TMP/ipl_store" > "$TMP/ipl_pos.out" 2>&1 || fail "1l ipl catalog failed"
+  rc_ipl=0; "$EMPTY/ipl" bogus-verb-xyz >/dev/null 2>&1 || rc_ipl=$?
+  [ "$rc_ipl" -eq 1 ] || fail "1l ipl bad verb expected rc=1 got $rc_ipl"
+  "$EMPTY/ipl-landrec" check name omega-mv >/dev/null 2>&1 || fail "1l ipl-landrec pos failed"
+  rc_lr=0; "$EMPTY/ipl-landrec" check branch ../bad.lock >/dev/null 2>&1 || rc_lr=$?
+  [ "$rc_lr" -eq 1 ] || fail "1l ipl-landrec neg expected rc=1 got $rc_lr"
+  rc_rg=0; "$EMPTY/release-gate" "$TMP/no_such_repo_dir" >/dev/null 2>&1 || rc_rg=$?
+  [ "$rc_rg" -eq 1 ] || fail "1l release-gate missing dir expected rc=1 got $rc_rg"
+  "$EMPTY/omega-router" --models > "$TMP/rt_pos.out" 2>&1 || fail "1l omega-router --models failed"
+  grep -F -q '"data"' "$TMP/rt_pos.out" || fail "1l omega-router --models missing JSON data"
+  rc_rt=0; "$EMPTY/omega-router" 99999 >/dev/null 2>&1 || rc_rt=$?
+  [ "$rc_rt" -eq 2 ] || fail "1l omega-router bad port expected rc=2 got $rc_rt"
+  mkdir -p "$TMP/zg_work"
+  "$EMPTY/zinga" keygen "$TMP/zg_work/k.key" "$TMP/zg_work/k.pub" >/dev/null 2>&1 \
+    && "$EMPTY/zinga" init "$TMP/zg_work/store" "$TMP/zg_work/k.key" "$TMP/zg_work/k.pub" >/dev/null 2>&1 \
+    && "$EMPTY/zinga" verify "$TMP/zg_work/store" > "$TMP/zg_pos.out" 2>&1 \
+    || fail "1l zinga keygen/init/verify failed"
+  grep -F -q 'ZINGA_VERIFY_PASS' "$TMP/zg_pos.out" || fail "1l zinga missing ZINGA_VERIFY_PASS"
+  rc_zg=0; "$EMPTY/zinga" bogus-cmd-xyz >/dev/null 2>&1 || rc_zg=$?
+  [ "$rc_zg" -eq 60 ] || fail "1l zinga bad cmd expected rc=60 got $rc_zg"
+  "$EMPTY/evidentia-v2" --selftest > "$TMP/ev2_pos.out" 2>&1 || fail "1l evidentia-v2 --selftest failed"
+  grep -F -q 'OMEV02_KERNEL_V2_SELFTEST: PASS' "$TMP/ev2_pos.out" || fail "1l evidentia-v2 missing PASS"
+  rc_ev=0; "$EMPTY/evidentia-v2" --bogus-flag-xyz >/dev/null 2>&1 || rc_ev=$?
+  [ "$rc_ev" -eq 1 ] || fail "1l evidentia-v2 bad flag expected rc=1 got $rc_ev"
+  "$EMPTY/fleet-watch-keygen" selftest | grep -F -q 'ED25519_RFC8032_PASS' \
+    || fail "1l fleet-watch-keygen selftest failed"
+  rc_fm=0; "$EMPTY/fleet-watch-mirror" >/dev/null 2>&1 || rc_fm=$?
+  [ "$rc_fm" -eq 2 ] || fail "1l fleet-watch-mirror no-args expected rc=2 got $rc_fm"
+  pass "1l empty-dir Sovereign Infra/Governance/Proofs/FleetWatch apps (13/13 built; supervise/aegis/ipl/router/zinga/evidentia-v2/fleet-watch pos+neg PASS)"
+else
+  (
+    cd "$EMPTY"
+    for a in aegis-core ipl-landrec release-gate zinga evidentia-v2 fleet-watch-agent; do
+      "$OMC" --build-app "$a" --target "$HOST_TGT" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
+      chmod 755 "$EMPTY/$a"
+    done
+  ) || fail "1l portable Infra/Proofs empty-dir build failed on $OS"
+  "$EMPTY/evidentia-v2" --selftest >/dev/null 2>&1 || fail "1l evidentia-v2 --selftest failed on $OS"
+  pass "1l portable Infra/Proofs empty-dir builds PASS on $OS"
+fi
+
+# 1m: Droid Network, Telepathy Mesh, Freshness Droids & One-Shot Bootstrap (14 apps)
+if [ "$OS" = "Linux" ]; then
+  (
+    cd "$EMPTY"
+    for a in droid-node droid-relay droid-funnel droid-bazinga-bridge \
+             telepathy-udp telepathy-l2 droid-hub \
+             droid-compiler-fresh droid-harness-fresh droid-mcp-fresh \
+             droid-aegis-mirrors droid-services-sites droid-workspace-fresh \
+             omega-stack-init; do
+      "$OMC" --build-app "$a" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
+      chmod 755 "$EMPTY/$a"
+    done
+  ) || fail "1m Droid Network/Telepathy/Freshness/StackInit empty-dir build failed"
+  "$EMPTY/droid-node" selftest | grep -F -q 'OMDN01 SELFTEST PASS' \
+    || fail "1m droid-node selftest failed"
+  rc_dn=0; "$EMPTY/droid-node" >/dev/null 2>&1 || rc_dn=$?
+  [ "$rc_dn" -eq 2 ] || fail "1m droid-node no-args expected rc=2 got $rc_dn"
+  OMBG_SELFTEST=1 "$EMPTY/droid-relay" | grep -F -q 'OMBG01_RELAY_SELFTEST PASS' \
+    || fail "1m droid-relay selftest failed"
+  "$EMPTY/droid-funnel" flood-test 16 8 "$TMP/df_qt.omqt" | grep -F -q 'OMFN03_FLOOD_PASS' \
+    || fail "1m droid-funnel flood-test failed"
+  "$EMPTY/droid-bazinga-bridge" selftest | grep -F -q 'BAZINGA_BRIDGE_SELFTEST PASS' \
+    || fail "1m droid-bazinga-bridge selftest failed"
+  "$EMPTY/telepathy-udp" | grep -F -q 'raddr=' || fail "1m telepathy-udp selftest failed"
+  "$EMPTY/telepathy-l2" | grep -F -q 'raddr=' || fail "1m telepathy-l2 selftest failed"
+  OMEGA_COCKPIT_TEST=1 "$EMPTY/droid-hub" | grep -F -q 'OMEGA_COCKPIT_SELFTEST PASS' \
+    || fail "1m droid-hub selftest failed"
+  rc_mf=0; "$EMPTY/droid-mcp-fresh" --repo "$TMP/no_such_repo" --prefix "$TMP/mf_pfx" --state "$TMP/mf_st" --test-bad-qual >/dev/null 2>&1 || rc_mf=$?
+  [ "$rc_mf" -eq 10 ] || fail "1m droid-mcp-fresh --test-bad-qual expected rc=10 got $rc_mf"
+  rc_am=0; "$EMPTY/droid-aegis-mirrors" --test-unauth >/dev/null 2>&1 || rc_am=$?
+  [ "$rc_am" -eq 10 ] || fail "1m droid-aegis-mirrors --test-unauth expected rc=10 got $rc_am"
+  "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_dry" --profile all --dry-run > "$TMP/si_dry.out" 2>&1 \
+    || fail "1m omega-stack-init --profile all --dry-run failed"
+  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=31/31' "$TMP/si_dry.out" \
+    || fail "1m omega-stack-init dry-run missing 31/31"
+  "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_real" --app rv64-sim --app evidentia-v2 > "$TMP/si_real.out" 2>&1 \
+    || fail "1m omega-stack-init real --app build failed: $(cat "$TMP/si_real.out")"
+  [ -x "$TMP/si_real/bin/evidentia-v2" ] || fail "1m omega-stack-init missing installed evidentia-v2"
+  rc_si=0; "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_neg" --profile bogus-prof >/dev/null 2>&1 || rc_si=$?
+  [ "$rc_si" -eq 2 ] || fail "1m omega-stack-init bogus profile expected rc=2 got $rc_si"
+  rc_si2=0; "$EMPTY/omega-stack-init" --omc "$OMC" --prefix /tmp/../evil --profile core >/dev/null 2>&1 || rc_si2=$?
+  [ "$rc_si2" -eq 2 ] || fail "1m omega-stack-init traversal prefix expected rc=2 got $rc_si2"
+  pass "1m empty-dir Droid Network/Telepathy/Freshness/StackInit apps (14/14 built; selftests, freshness negs, omega-stack-init dry+real+neg PASS)"
+else
+  pass "1m Linux Droid Network/Telepathy/Freshness/StackInit checks skipped on $OS"
+fi
 
 # 1g negative controls for --build-app
 rc=0

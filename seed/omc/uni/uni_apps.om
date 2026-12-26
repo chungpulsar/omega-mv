@@ -40,6 +40,43 @@ const UAPP_MULTI_VENDOR_QUAL ulong 31
 const UAPP_BRIDGE_SHLIB ulong 32
 const UAPP_BRIDGE_NATIVE ulong 33
 const UAPP_BRIDGE_TOC ulong 34
+const UAPP_OMEGA_MCP ulong 35
+const UAPP_AGENT_MAINT_MCP ulong 36
+const UAPP_AGENT_QA_MCP ulong 37
+const UAPP_ASTRA_CORTEX_MCP ulong 38
+const UAPP_HARNESS_GUARD ulong 39
+const UAPP_HARNESS_LAW ulong 40
+const UAPP_HARNESS_PULSE ulong 41
+const UAPP_HARNESS_LINT ulong 42
+const UAPP_HARNESS_CLI ulong 43
+const UAPP_OMEGA_INSPECTOR ulong 44
+const UAPP_AIEN_SUPERVISE ulong 45
+const UAPP_AIEN_SUPERVISE_ROOT ulong 46
+const UAPP_AEGIS_CORE ulong 47
+const UAPP_IPL ulong 48
+const UAPP_IPL_LANDREC ulong 49
+const UAPP_RELEASE_GATE ulong 50
+const UAPP_OMEGA_ROUTER ulong 51
+const UAPP_ZINGA ulong 52
+const UAPP_EVIDENTIA_V2 ulong 53
+const UAPP_FLEET_WATCH_SERVER ulong 54
+const UAPP_FLEET_WATCH_AGENT ulong 55
+const UAPP_FLEET_WATCH_KEYGEN ulong 56
+const UAPP_FLEET_WATCH_MIRROR ulong 57
+const UAPP_DROID_NODE ulong 58
+const UAPP_DROID_RELAY ulong 59
+const UAPP_DROID_FUNNEL ulong 60
+const UAPP_DROID_BAZINGA_BRIDGE ulong 61
+const UAPP_TELEPATHY_UDP ulong 62
+const UAPP_TELEPATHY_L2 ulong 63
+const UAPP_DROID_HUB ulong 64
+const UAPP_DROID_COMPILER_FRESH ulong 65
+const UAPP_DROID_HARNESS_FRESH ulong 66
+const UAPP_DROID_MCP_FRESH ulong 67
+const UAPP_DROID_AEGIS_MIRRORS ulong 68
+const UAPP_DROID_SERVICES_SITES ulong 69
+const UAPP_DROID_WORKSPACE_FRESH ulong 70
+const UAPP_OMEGA_STACK_INIT ulong 71
 
 text uapp_n_list "list"
 text uapp_n_iort_audit "spark-iort-audit"
@@ -76,14 +113,61 @@ text uapp_n_multi_vendor_qual "multi-vendor-qual"
 text uapp_n_bridge_shlib "bridge-shlib"
 text uapp_n_bridge_native "bridge-native"
 text uapp_n_bridge_toc "bridge-toc"
+text uapp_n_omega_mcp "omega-mcp"
+text uapp_n_agent_maint_mcp "agent-maintenance-mcp"
+text uapp_n_agent_qa_mcp "agent-qa-mcp"
+text uapp_n_astra_cortex_mcp "astra-cortex-mcp"
+text uapp_n_harness_guard "harness-guard"
+text uapp_n_harness_law "harness-law"
+text uapp_n_harness_pulse "harness-pulse"
+text uapp_n_harness_lint "harness-lint"
+text uapp_n_harness_cli "harness-cli"
+text uapp_n_omega_inspector "omega-inspector"
+text uapp_n_aien_supervise "aien-supervise"
+text uapp_n_aien_supervise_root "aien-supervise-root"
+text uapp_n_aegis_core "aegis-core"
+text uapp_n_ipl "ipl"
+text uapp_n_ipl_landrec "ipl-landrec"
+text uapp_n_release_gate "release-gate"
+text uapp_n_omega_router "omega-router"
+text uapp_n_zinga "zinga"
+text uapp_n_evidentia_v2 "evidentia-v2"
+text uapp_n_fw_server "fleet-watch-server"
+text uapp_n_fw_agent "fleet-watch-agent"
+text uapp_n_fw_keygen "fleet-watch-keygen"
+text uapp_n_fw_mirror "fleet-watch-mirror"
+text uapp_n_droid_node "droid-node"
+text uapp_n_droid_relay "droid-relay"
+text uapp_n_droid_funnel "droid-funnel"
+text uapp_n_droid_bazinga "droid-bazinga-bridge"
+text uapp_n_telepathy_udp "telepathy-udp"
+text uapp_n_telepathy_l2 "telepathy-l2"
+text uapp_n_droid_hub "droid-hub"
+text uapp_n_droid_comp_fresh "droid-compiler-fresh"
+text uapp_n_droid_harn_fresh "droid-harness-fresh"
+text uapp_n_droid_mcp_fresh "droid-mcp-fresh"
+text uapp_n_droid_aegis_mir "droid-aegis-mirrors"
+text uapp_n_droid_svc_sites "droid-services-sites"
+text uapp_n_droid_ws_fresh "droid-workspace-fresh"
+text uapp_n_omega_stack_init "omega-stack-init"
 
 text uapp_e_unknown "omc: unknown --build-app name (run 'omc --build-app list' to see embedded apps)\n"
 text uapp_e_tgt "omc: --build-app requires a host target (a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text uapp_e_io "omc: --build-app output write error\n"
 text uapp_ox_pfx "text ox_emb_chips \""
 text uapp_ox_sfx "\"\n"
+text uapp_proc_self "/proc/self/exe"
+text uapp_pin_pfx "text kpin \""
+text uapp_pin_mid "\"\ntext kmv \"2.0.3\"\n"
+text uapp_t_om2 "om2"
+text uapp_t_a64l "target a64linux"
+text uapp_t_a64m "target a64macos"
+text uapp_t_x86l "target x86linux"
+text uapp_t_a64e "target a64efi"
+text uapp_t_x86e "target x86efi"
+text uapp_exp_fn "export fn "
 
-text uapp_catalog "Embedded Pure Seeded Omega apps, drivers, and tools (omc --build-app <name> [--target <arch>] [--out <path>]):\n\nDirect VFIO/GSP Driver (Blackwell GB10):\n  spark-iort-audit    Inspect ACPI IORT SMMU mappings for GB10 VFIO readiness\n  spark-iort-patch    Generate patched ACPI IORT table for direct VFIO/GSP mode\n  spark-bar0-ident    Identify GB10 PCIe BAR0 chip and architecture registers\n  spark-vfio-probe    Probe GB10 VFIO group, IOMMU container, and BAR0 visibility\n  spark-vfio-boot     Boot NVIDIA GB10 GSP firmware directly over VFIO\n  spark-vfio-compute  Execute direct VFIO/GSP SM121 compute dispatches on GB10\n\nOmega Diffusion (Image + HyperLoRA + Cinema Video + 48 kHz Sound):\n  diffusion-gb10      SDXL + HyperLoRA native Blackwell GB10 SM121 worker\n  diffusion-av        LTX-2.3 Cinema Video + OMAV01 60fps + 48 kHz BigVGAN v2 GB10 worker\n  diffusion-cpu       Portable CPU SDXL + HyperLoRA worker (NEON a64 / SSE2 x86)\n  omav-tool           OMAV01 60fps video/audio mux, interpolate, and Merkle verify CLI\n  diffusion-parity    19-kernel SM121 static auditor and GB10 parity qualification CLI\n\nNative Blackwell GB10 LLM Engine:\n  llm-gb10            Native SM121 Qwen4 / NVFP4 / Bonsai / Arboris LLM engine\n\nGPU Developer Tools:\n  gpu-prof            GPU launch stamp word emitter and roofline profiler\n  gpu-omtrace         Compile and runtime OTR1 / Chrome / OTLP trace tool\n  gpu-tilelab         Deterministic TileLab schedule replay driver\n  gpu-dagsim          Offline OEV1 resource-DAG schedule simulator\n\nPure Seeded Omega CUDA Shared-Library Emitters:\n  libcuda-emit        Emit AArch64 libcuda.so.1 CUDA 13.0 Driver API shared library\n  libcudart-emit      Emit AArch64 libcudart.so.13 CUDA Runtime API shared library\n  libcublas-emit      Emit AArch64 libcublas.so.13 BLAS API shared library\n  libcublaslt-emit    Emit AArch64 libcublasLt.so.13 matmul heuristic shared library\n\nStandalone IR, VM, Poly-Silicon & OpenXLA Tools:\n  rv64-sim            Standalone RISC-V 64 (RV64IM) ELF64 validator and simulator\n  oxir-check          Independent OXIR v1 (OXIR01) wire verifier and SEMANTIC_ID CLI\n  pjrt-x86-emit       Emit x86-64 libomega_pjrt.so OpenXLA PJRT C API shared library\n  ommp-morph          OMMP01 Poly-Silicon Chameleon packer, verifier, and runtime morpher\n\nMulti-Vendor GPU & Portable Compute (AMD KFD, Intel Xe2/Xe3, Khronos SPIR-V/OpenCL):\n  amd-kfd-launch      AMD Instinct gfx942 /dev/kfd HSA AQL compute launcher\n  amd-serve           AMD Instinct gfx942 OpenAI HTTP/SSE inference server\n  intel-xe-launch     Intel Arc Xe2 (bmg/lnl) drm/xe compute launcher\n  intel-xe3-launch    Intel Panther Lake Xe3 (ptl) drm/xe compute launcher\n  spirv-val           Khronos SPIR-V binary structural and capability validator\n  spirv-run           Khronos SPIR-V compute executor and OpenCL 2.1 ICD linker\n  multi-vendor-qual   Multi-vendor PCI, KFD, DRM, and OpenCL host probe CLI\n\nBidirectional C, FFI & Shared-Library Bridge Tools:\n  bridge-shlib        Link Pure Seeded Omega export/extern objects into ELF64 .so shared libraries\n  bridge-native       Generate C, .h, Python, Rust, Zig, and Go FFI bindings from Omega machine code\n  bridge-toc          Translate bounded Pure Seeded Omega source units to portable C and Python\n"
+text uapp_catalog "Embedded Pure Seeded Omega apps, drivers, and tools (omc --build-app <name> [--target <arch>] [--out <path>]):\n\nDirect VFIO/GSP Driver (Blackwell GB10):\n  spark-iort-audit    Inspect ACPI IORT SMMU mappings for GB10 VFIO readiness\n  spark-iort-patch    Generate patched ACPI IORT table for direct VFIO/GSP mode\n  spark-bar0-ident    Identify GB10 PCIe BAR0 chip and architecture registers\n  spark-vfio-probe    Probe GB10 VFIO group, IOMMU container, and BAR0 visibility\n  spark-vfio-boot     Boot NVIDIA GB10 GSP firmware directly over VFIO\n  spark-vfio-compute  Execute direct VFIO/GSP SM121 compute dispatches on GB10\n\nOmega Diffusion (Image + HyperLoRA + Cinema Video + 48 kHz Sound):\n  diffusion-gb10      SDXL + HyperLoRA native Blackwell GB10 SM121 worker\n  diffusion-av        LTX-2.3 Cinema Video + OMAV01 60fps + 48 kHz BigVGAN v2 GB10 worker\n  diffusion-cpu       Portable CPU SDXL + HyperLoRA worker (NEON a64 / SSE2 x86)\n  omav-tool           OMAV01 60fps video/audio mux, interpolate, and Merkle verify CLI\n  diffusion-parity    19-kernel SM121 static auditor and GB10 parity qualification CLI\n\nNative Blackwell GB10 LLM Engine:\n  llm-gb10            Native SM121 Qwen4 / NVFP4 / Bonsai / Arboris LLM engine\n\nGPU Developer Tools:\n  gpu-prof            GPU launch stamp word emitter and roofline profiler\n  gpu-omtrace         Compile and runtime OTR1 / Chrome / OTLP trace tool\n  gpu-tilelab         Deterministic TileLab schedule replay driver\n  gpu-dagsim          Offline OEV1 resource-DAG schedule simulator\n\nPure Seeded Omega CUDA Shared-Library Emitters:\n  libcuda-emit        Emit AArch64 libcuda.so.1 CUDA 13.0 Driver API shared library\n  libcudart-emit      Emit AArch64 libcudart.so.13 CUDA Runtime API shared library\n  libcublas-emit      Emit AArch64 libcublas.so.13 BLAS API shared library\n  libcublaslt-emit    Emit AArch64 libcublasLt.so.13 matmul heuristic shared library\n\nStandalone IR, VM, Poly-Silicon & OpenXLA Tools:\n  rv64-sim            Standalone RISC-V 64 (RV64IM) ELF64 validator and simulator\n  oxir-check          Independent OXIR v1 (OXIR01) wire verifier and SEMANTIC_ID CLI\n  pjrt-x86-emit       Emit x86-64 libomega_pjrt.so OpenXLA PJRT C API shared library\n  ommp-morph          OMMP01 Poly-Silicon Chameleon packer, verifier, and runtime morpher\n\nMulti-Vendor GPU & Portable Compute (AMD KFD, Intel Xe2/Xe3, Khronos SPIR-V/OpenCL):\n  amd-kfd-launch      AMD Instinct gfx942 /dev/kfd HSA AQL compute launcher\n  amd-serve           AMD Instinct gfx942 OpenAI HTTP/SSE inference server\n  intel-xe-launch     Intel Arc Xe2 (bmg/lnl) drm/xe compute launcher\n  intel-xe3-launch    Intel Panther Lake Xe3 (ptl) drm/xe compute launcher\n  spirv-val           Khronos SPIR-V binary structural and capability validator\n  spirv-run           Khronos SPIR-V compute executor and OpenCL 2.1 ICD linker\n  multi-vendor-qual   Multi-vendor PCI, KFD, DRM, and OpenCL host probe CLI\n\nBidirectional C, FFI & Shared-Library Bridge Tools:\n  bridge-shlib        Link Pure Seeded Omega export/extern objects into ELF64 .so shared libraries\n  bridge-native       Generate C, .h, Python, Rust, Zig, and Go FFI bindings from Omega machine code\n  bridge-toc          Translate bounded Pure Seeded Omega source units to portable C and Python\n\nMCP Servers, Harness & Verification Tools:\n  omega-mcp             Sandboxed Omega JSON-RPC MCP server with embedded reference and hot-reload\n  agent-maintenance-mcp Agent maintenance and board state MCP server\n  agent-qa-mcp          Agent Q&A knowledge MCP server\n  astra-cortex-mcp      Read-only Astra Cortex semantic store MCP server\n  harness-guard         Omega execution guard enforcing safety, UEFI, and timeout policies\n  harness-law           Omega law gate and policy checker\n  harness-pulse         Live breadcrumb and workspace state pulse reporter\n  harness-lint          2026-11-28 audit floor and receipt linter CLI\n  harness-cli           Canonical Omega agent harness CLI\n  omega-inspector       Static .om hazard scanner, causal trace auditor, and OMSC01 verifier\n\nSovereign Infrastructure, Governance & Proofs:\n  aien-supervise        User-space AIEN service supervisor daemon and status CLI\n  aien-supervise-root   Root-privileged AIEN service supervisor helper\n  aegis-core            AEGIS admission DAG, heartbeat, policy, and signed journal engine\n  ipl                   Interplane native store, verification, grant, and landing CLI\n  ipl-landrec           Interplane landing record and ref-name validator\n  release-gate          Omega release governance manifest and checksum verifier\n  omega-router          Pure Seeded Omega multi-model HTTP/SSE serving router\n  zinga                 Bazinga verifiable state store, lattice sync, and crumb CLI\n  evidentia-v2          Standalone Evidentia OMEV02 proof verifier kernel\n  fleet-watch-server    Signed fleet telemetry ingestion and status server\n  fleet-watch-agent     Signed host telemetry agent for Linux and macOS\n  fleet-watch-keygen    RFC 8032 Ed25519 key generator and selftest CLI for Fleet Watch\n  fleet-watch-mirror    Local fleet telemetry mirror utility\n\nDroid Network, Telepathy Mesh & Freshness Droids:\n  droid-node            Encrypted OMDN01 droid mesh node (X25519 + Ed25519 + ChaCha20-Poly1305)\n  droid-relay           OMBG01 authenticated UDP droid relay with quarantine controls\n  droid-funnel          OMFN03 edge rate-limiting and replay-blocking funnel\n  droid-bazinga-bridge  Signed OMRC01/OMQT01 droid-to-Bazinga state bridge\n  telepathy-udp         Unprivileged UDP Omega Telepathy mesh transport\n  telepathy-l2          Layer-2 Ethernet Omega Telepathy mesh transport\n  droid-hub             Droid cockpit task store, coordinator, dispatcher, and HTTP hub\n  droid-compiler-fresh  Autonomous compiler freshness verification droid\n  droid-harness-fresh   Autonomous harness and skill freshness verification droid\n  droid-mcp-fresh       Autonomous MCP build, qualification, and atomic relative-symlink droid\n  droid-aegis-mirrors   Autonomous AEGIS mirror synchronization verification droid\n  droid-services-sites  Autonomous services and public site health verification droid\n  droid-workspace-fresh Autonomous workspace repository alignment verification droid\n  omega-stack-init      One-shot operational stack installer invoking omc --build-app profiles\n"
 
 fn uapp_name_eq u_pat view uchar * to bool
   u_n = get uc_st 40
@@ -201,6 +285,117 @@ fn uapp_find_id to ulong
   if uapp_name_eq uapp_n_bridge_toc
     ret UAPP_BRIDGE_TOC
   end
+  if uapp_name_eq uapp_n_omega_mcp
+    ret UAPP_OMEGA_MCP
+  end
+  if uapp_name_eq uapp_n_agent_maint_mcp
+    ret UAPP_AGENT_MAINT_MCP
+  end
+  if uapp_name_eq uapp_n_agent_qa_mcp
+    ret UAPP_AGENT_QA_MCP
+  end
+  if uapp_name_eq uapp_n_astra_cortex_mcp
+    ret UAPP_ASTRA_CORTEX_MCP
+  end
+  if uapp_name_eq uapp_n_harness_guard
+    ret UAPP_HARNESS_GUARD
+  end
+  if uapp_name_eq uapp_n_harness_law
+    ret UAPP_HARNESS_LAW
+  end
+  if uapp_name_eq uapp_n_harness_pulse
+    ret UAPP_HARNESS_PULSE
+  end
+  if uapp_name_eq uapp_n_harness_lint
+    ret UAPP_HARNESS_LINT
+  end
+  if uapp_name_eq uapp_n_harness_cli
+    ret UAPP_HARNESS_CLI
+  end
+  if uapp_name_eq uapp_n_omega_inspector
+    ret UAPP_OMEGA_INSPECTOR
+  end
+  if uapp_name_eq uapp_n_aien_supervise
+    ret UAPP_AIEN_SUPERVISE
+  end
+  if uapp_name_eq uapp_n_aien_supervise_root
+    ret UAPP_AIEN_SUPERVISE_ROOT
+  end
+  if uapp_name_eq uapp_n_aegis_core
+    ret UAPP_AEGIS_CORE
+  end
+  if uapp_name_eq uapp_n_ipl
+    ret UAPP_IPL
+  end
+  if uapp_name_eq uapp_n_ipl_landrec
+    ret UAPP_IPL_LANDREC
+  end
+  if uapp_name_eq uapp_n_release_gate
+    ret UAPP_RELEASE_GATE
+  end
+  if uapp_name_eq uapp_n_omega_router
+    ret UAPP_OMEGA_ROUTER
+  end
+  if uapp_name_eq uapp_n_zinga
+    ret UAPP_ZINGA
+  end
+  if uapp_name_eq uapp_n_evidentia_v2
+    ret UAPP_EVIDENTIA_V2
+  end
+  if uapp_name_eq uapp_n_fw_server
+    ret UAPP_FLEET_WATCH_SERVER
+  end
+  if uapp_name_eq uapp_n_fw_agent
+    ret UAPP_FLEET_WATCH_AGENT
+  end
+  if uapp_name_eq uapp_n_fw_keygen
+    ret UAPP_FLEET_WATCH_KEYGEN
+  end
+  if uapp_name_eq uapp_n_fw_mirror
+    ret UAPP_FLEET_WATCH_MIRROR
+  end
+  if uapp_name_eq uapp_n_droid_node
+    ret UAPP_DROID_NODE
+  end
+  if uapp_name_eq uapp_n_droid_relay
+    ret UAPP_DROID_RELAY
+  end
+  if uapp_name_eq uapp_n_droid_funnel
+    ret UAPP_DROID_FUNNEL
+  end
+  if uapp_name_eq uapp_n_droid_bazinga
+    ret UAPP_DROID_BAZINGA_BRIDGE
+  end
+  if uapp_name_eq uapp_n_telepathy_udp
+    ret UAPP_TELEPATHY_UDP
+  end
+  if uapp_name_eq uapp_n_telepathy_l2
+    ret UAPP_TELEPATHY_L2
+  end
+  if uapp_name_eq uapp_n_droid_hub
+    ret UAPP_DROID_HUB
+  end
+  if uapp_name_eq uapp_n_droid_comp_fresh
+    ret UAPP_DROID_COMPILER_FRESH
+  end
+  if uapp_name_eq uapp_n_droid_harn_fresh
+    ret UAPP_DROID_HARNESS_FRESH
+  end
+  if uapp_name_eq uapp_n_droid_mcp_fresh
+    ret UAPP_DROID_MCP_FRESH
+  end
+  if uapp_name_eq uapp_n_droid_aegis_mir
+    ret UAPP_DROID_AEGIS_MIRRORS
+  end
+  if uapp_name_eq uapp_n_droid_svc_sites
+    ret UAPP_DROID_SERVICES_SITES
+  end
+  if uapp_name_eq uapp_n_droid_ws_fresh
+    ret UAPP_DROID_WORKSPACE_FRESH
+  end
+  if uapp_name_eq uapp_n_omega_stack_init
+    ret UAPP_OMEGA_STACK_INIT
+  end
   ret UAPP_NONE
 end
 
@@ -212,6 +407,18 @@ fn uapp_is_om1 u_id ulong to bool
     ret true
   end
   ret false
+end
+
+fn uapp_line_eq u_s view uchar * u_a ulong u_b ulong u_pat view uchar * to bool
+  if ne sub u_b u_a len u_pat
+    ret false
+  end
+  for u_i ulong len u_pat bound 64
+    if ne get u_s add u_a u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
 end
 
 fn uapp_is_bare_om2 u_s view uchar * u_ls ulong u_le ulong to bool
@@ -233,16 +440,28 @@ fn uapp_is_bare_om2 u_s view uchar * u_ls ulong u_le ulong to bool
       break
     end
   end
-  if ne sub u_b u_a 3
+  if uapp_line_eq u_s u_a u_b uapp_t_om2
+    ret true
+  end
+  if or uapp_line_eq u_s u_a u_b uapp_t_a64l uapp_line_eq u_s u_a u_b uapp_t_a64m
+    ret true
+  end
+  if or uapp_line_eq u_s u_a u_b uapp_t_x86l or uapp_line_eq u_s u_a u_b uapp_t_a64e uapp_line_eq u_s u_a u_b uapp_t_x86e
+    ret true
+  end
+  ret false
+end
+
+fn uapp_starts_export_fn u_s view uchar * u_ls ulong u_le ulong to bool
+  if lt sub u_le u_ls len uapp_exp_fn
     ret false
   end
-  if ne get u_s u_a 111
-    ret false
+  for u_i ulong len uapp_exp_fn bound 16
+    if ne get u_s add u_ls u_i get uapp_exp_fn u_i
+      ret false
+    end
   end
-  if ne get u_s add u_a 1 109
-    ret false
-  end
-  ret eq get u_s add u_a 2 50
+  ret true
 end
 
 fn uapp_push_raw u_s view uchar * to void
@@ -288,6 +507,49 @@ fn uapp_push_om2 u_s view uchar * to void
     end
     if not uapp_is_bare_om2 u_s u_ls u_le
       u_k = u_ls
+      while lt u_k u_next bound 16777216
+        put ud_out u_dst get u_s u_k
+        u_dst = add u_dst 1
+        u_k = add u_k 1
+      end
+    end
+    u_p = u_next
+  end
+  if gt u_dst 0
+    if ne get ud_out sub u_dst 1 10
+      put ud_out u_dst 10
+      u_dst = add u_dst 1
+    end
+  end
+  put ud_st 1 u_dst
+end
+
+fn uapp_push_no_export u_s view uchar * to void
+  u_n = len u_s
+  if eq u_n 0
+    ret
+  end
+  u_dst = get ud_st 1
+  ud_ens_out add u_dst add u_n 2
+  u_p = ulong 0
+  while lt u_p u_n bound 16777216
+    u_ls = u_p
+    while lt u_p u_n bound 16777216
+      if eq get u_s u_p 10
+        break
+      end
+      u_p = add u_p 1
+    end
+    u_le = u_p
+    u_next = u_p
+    if lt u_next u_n
+      u_next = add u_next 1
+    end
+    if not uapp_is_bare_om2 u_s u_ls u_le
+      u_k = u_ls
+      if uapp_starts_export_fn u_s u_ls u_le
+        u_k = add u_ls 7
+      end
       while lt u_k u_next bound 16777216
         put ud_out u_dst get u_s u_k
         u_dst = add u_dst 1
@@ -621,6 +883,382 @@ fn uapp_asm_bridge u_id ulong to void
   end
 end
 
+fn uapp_emit_mcp_pin to void
+  u_tid = get uc_st 0
+  if and ne u_tid UC_TGT_NONE and ne u_tid UC_TGT_A64LINUX ne u_tid UC_TGT_X86LINUX
+    uapp_push_om2 uapp_u_mcp_pin_def
+    ret
+  end
+  u_fd = fopen uapp_proc_self 0 len uapp_proc_self 0 0
+  if lt u_fd 0
+    uapp_push_om2 uapp_u_mcp_pin_def
+    ret
+  end
+  u_tot = ulong 0
+  u_err = false
+  while lt u_tot 67108864 bound 1025
+    shEnsure add u_tot 65536
+    u_r = read int u_fd sh_dat u_tot 65536
+    if lt u_r 0
+      u_err = true
+      break
+    end
+    if eq u_r 0
+      break
+    end
+    u_tot = add u_tot ulong u_r
+  end
+  u_cc = fclose int u_fd
+  if or u_err lt u_tot 20
+    uapp_push_om2 uapp_u_mcp_pin_def
+    ret
+  end
+  if or or ne get sh_dat 0 127 ne get sh_dat 1 69 or ne get sh_dat 2 76 ne get sh_dat 3 70
+    uapp_push_om2 uapp_u_mcp_pin_def
+    ret
+  end
+  u_em = or ulong get sh_dat 18 shl ulong get sh_dat 19 8
+  u_match = false
+  if and or eq u_tid UC_TGT_NONE eq u_tid UC_TGT_A64LINUX eq u_em 183
+    u_match = true
+  end
+  if and eq u_tid UC_TGT_X86LINUX eq u_em 62
+    u_match = true
+  end
+  if not u_match
+    uapp_push_om2 uapp_u_mcp_pin_def
+    ret
+  end
+  sh_all u_tot
+  ud_out_push_text uapp_pin_pfx
+  for u_i ulong 32
+    u_b = uint get sh_dig u_i
+    ud_out_push_byte sh_hexd shr u_b 4
+    ud_out_push_byte sh_hexd and u_b 15
+  end
+  ud_out_push_text uapp_pin_mid
+end
+
+fn uapp_asm_mcp u_id ulong to void
+  if eq u_id UAPP_OMEGA_MCP
+    uapp_push_no_export uapp_u_sha256_om2
+    uapp_push_om2 uapp_u_json
+    uapp_push_om2 uapp_u_jsonw
+    uapp_emit_mcp_pin
+    uapp_push_om2 uapp_u_mcp_state
+    uapp_push_om2 uapp_u_mcp_util
+    uapp_push_om2 uapp_u_mcp_sandbox
+    uapp_push_om2 uapp_u_mcp_boot
+    uapp_push_om2 uapp_u_mcp_rpc
+    uapp_push_om2 uapp_u_mcp_tools
+    uapp_push_om2 uapp_u_mcp_doorway
+    ret
+  end
+  if eq u_id UAPP_AGENT_MAINT_MCP
+    uapp_push_no_export uapp_u_sha256_om2
+    uapp_push_om2 uapp_u_json
+    uapp_push_om2 uapp_u_jsonw
+    uapp_push_om2 uapp_u_mm_state
+    uapp_push_om2 uapp_u_mm_val
+    uapp_push_om2 uapp_u_mm_store
+    uapp_push_om2 uapp_u_mm_rpc
+    ret
+  end
+  if eq u_id UAPP_AGENT_QA_MCP
+    uapp_push_no_export uapp_u_sha256_om2
+    uapp_push_om2 uapp_u_json
+    uapp_push_om2 uapp_u_jsonw
+    uapp_push_om2 uapp_u_qa_store
+    uapp_push_om2 uapp_u_qa_rpc
+    ret
+  end
+  if eq u_id UAPP_ASTRA_CORTEX_MCP
+    uapp_push_om2 uapp_u_astra_mcp
+    ret
+  end
+end
+
+fn uapp_asm_harness u_id ulong to void
+  u_mac = eq get uc_st 0 UC_TGT_A64MACOS
+  if eq u_id UAPP_HARNESS_GUARD
+    if u_mac
+      uapp_push_om2 uapp_u_hg_mac
+    else
+      uapp_push_om2 uapp_u_hg_lin
+    end
+    ret
+  end
+  if eq u_id UAPP_HARNESS_LAW
+    uapp_push_om2 uapp_u_mp_sha256
+    uapp_push_om2 uapp_u_hlaw
+    ret
+  end
+  if eq u_id UAPP_HARNESS_PULSE
+    if u_mac
+      uapp_push_om2 uapp_u_hpulse_mac
+    else
+      uapp_push_om2 uapp_u_hpulse_lin
+    end
+    ret
+  end
+  if eq u_id UAPP_HARNESS_LINT
+    uapp_push_om2 uapp_u_hlint
+    ret
+  end
+  if eq u_id UAPP_HARNESS_CLI
+    uapp_push_om2 uapp_u_hc_defs
+    uapp_push_om2 uapp_u_hc_cdefs
+    if u_mac
+      uapp_push_om2 uapp_u_hc_osmac
+    else
+      uapp_push_om2 uapp_u_hc_oslin
+    end
+    uapp_push_om2 uapp_u_hc_json
+    uapp_push_om2 uapp_u_hc_http
+    uapp_push_om2 uapp_u_hc_tools
+    uapp_push_om2 uapp_u_hc_loop
+    uapp_push_om2 uapp_u_hc_sub
+    uapp_push_om2 uapp_u_hc_prin
+    uapp_push_om2 uapp_u_hc_gate
+    uapp_push_om2 uapp_u_hc_par
+    uapp_push_om2 uapp_u_hc_ctx
+    uapp_push_om2 uapp_u_hc_cli
+    ret
+  end
+  if eq u_id UAPP_OMEGA_INSPECTOR
+    uapp_push_om2 uapp_u_in_defs
+    if u_mac
+      uapp_push_om2 uapp_u_in_osmac
+    else
+      uapp_push_om2 uapp_u_in_oslin
+    end
+    uapp_push_om2 uapp_u_in_codec
+    uapp_push_om2 uapp_u_in_cap
+    uapp_push_om2 uapp_u_in_ing
+    uapp_push_om2 uapp_u_in_clk
+    uapp_push_om2 uapp_u_in_bell
+    uapp_push_om2 uapp_u_in_trc
+    uapp_push_om2 uapp_u_in_pos
+    uapp_push_om2 uapp_u_in_pnp
+    if not u_mac
+      uapp_push_om2 uapp_u_in_hud
+    end
+    uapp_push_om2 uapp_u_in_app
+    ret
+  end
+end
+
+fn uapp_push_ed_base to void
+  uapp_push_om2 uapp_u_mp_sha256
+  uapp_push_om2 uapp_u_mp_sha512
+  uapp_push_om2 uapp_u_mp_ed25519
+  uapp_push_om2 uapp_u_dn_edsign
+end
+
+fn uapp_asm_infra u_id ulong to void
+  u_mac = eq get uc_st 0 UC_TGT_A64MACOS
+  if eq u_id UAPP_AIEN_SUPERVISE
+    uapp_push_om2 uapp_u_sup_lib
+    uapp_push_om2 uapp_u_sup_sys
+    uapp_push_om2 uapp_u_sup_con
+    uapp_push_om2 uapp_u_sup_sup
+    uapp_push_om2 uapp_u_sup_lim
+    uapp_push_om2 uapp_u_sup_lmd
+    uapp_push_om2 uapp_u_sup_svc
+    uapp_push_om2 uapp_u_sup_grd
+    ret
+  end
+  if eq u_id UAPP_AIEN_SUPERVISE_ROOT
+    uapp_push_om2 uapp_u_sup_lib
+    uapp_push_om2 uapp_u_sup_sys
+    uapp_push_om2 uapp_u_sup_root
+    ret
+  end
+  if eq u_id UAPP_AEGIS_CORE
+    uapp_push_om2 uapp_u_tls_sha2
+    uapp_push_om2 uapp_u_ag_dag
+    uapp_push_om2 uapp_u_ag_hb
+    uapp_push_om2 uapp_u_ag_pol
+    uapp_push_om2 uapp_u_ag_jrn
+    uapp_push_om2 uapp_u_ag_gw
+    uapp_push_om2 uapp_u_ag_main
+    ret
+  end
+  if eq u_id UAPP_IPL
+    uapp_push_om2 uapp_u_tls_sha2
+    uapp_push_om2 uapp_u_ip_rules
+    uapp_push_om2 uapp_u_ip_base
+    uapp_push_om2 uapp_u_ip_vfy
+    uapp_push_om2 uapp_u_ip_grnt
+    uapp_push_om2 uapp_u_ip_stop
+    uapp_push_om2 uapp_u_ip_act
+    uapp_push_om2 uapp_u_ip_main
+    ret
+  end
+  if eq u_id UAPP_IPL_LANDREC
+    uapp_push_om2 uapp_u_ip_lrec
+    ret
+  end
+  if eq u_id UAPP_RELEASE_GATE
+    uapp_push_om2 uapp_u_mp_sha256
+    uapp_push_om2 uapp_u_rg_main
+    ret
+  end
+  if eq u_id UAPP_OMEGA_ROUTER
+    uapp_push_om2 uapp_u_router
+    ret
+  end
+  if eq u_id UAPP_ZINGA
+    uapp_push_ed_base
+    uapp_push_om2 uapp_u_zg_defs
+    if u_mac
+      uapp_push_om2 uapp_u_zg_pmac
+    else
+      uapp_push_om2 uapp_u_zg_plin
+    end
+    uapp_push_om2 uapp_u_zg_io
+    uapp_push_om2 uapp_u_zg_store
+    uapp_push_om2 uapp_u_zg_merge
+    uapp_push_om2 uapp_u_zg_der
+    uapp_push_om2 uapp_u_zg_lat
+    uapp_push_om2 uapp_u_zg_net
+    uapp_push_om2 uapp_u_zg_udp
+    uapp_push_om2 uapp_u_zg_exp
+    uapp_push_om2 uapp_u_zg_crb
+    uapp_push_om2 uapp_u_zg_col
+    uapp_push_om2 uapp_u_zg_main
+    ret
+  end
+  if eq u_id UAPP_EVIDENTIA_V2
+    uapp_push_om2 uapp_u_ev2
+    ret
+  end
+end
+
+fn uapp_asm_fleet u_id ulong to void
+  u_mac = eq get uc_st 0 UC_TGT_A64MACOS
+  uapp_push_ed_base
+  if eq u_id UAPP_FLEET_WATCH_SERVER
+    uapp_push_om2 uapp_u_fw_com
+    uapp_push_om2 uapp_u_fw_st
+    uapp_push_om2 uapp_u_fw_heal
+    uapp_push_om2 uapp_u_fw_rnd
+    uapp_push_om2 uapp_u_fw_srv
+    ret
+  end
+  if eq u_id UAPP_FLEET_WATCH_AGENT
+    if u_mac
+      uapp_push_om2 uapp_u_fw_amac
+    else
+      uapp_push_om2 uapp_u_fw_com
+      uapp_push_om2 uapp_u_fw_alin
+    end
+    ret
+  end
+  if eq u_id UAPP_FLEET_WATCH_KEYGEN
+    uapp_push_om2 uapp_u_fw_com
+    uapp_push_om2 uapp_u_fw_kg
+    ret
+  end
+  if eq u_id UAPP_FLEET_WATCH_MIRROR
+    uapp_push_om2 uapp_u_fw_com
+    uapp_push_om2 uapp_u_fw_mir
+    ret
+  end
+end
+
+fn uapp_asm_droids u_id ulong to void
+  if eq u_id UAPP_DROID_NODE
+    uapp_push_ed_base
+    uapp_push_om2 uapp_u_dn_chacha
+    uapp_push_om2 uapp_u_dn_x25519
+    uapp_push_om2 uapp_u_dn_plat
+    uapp_push_om2 uapp_u_dn_util
+    uapp_push_om2 uapp_u_dn_proto
+    uapp_push_om2 uapp_u_dn_dns
+    uapp_push_om2 uapp_u_dn_node
+    ret
+  end
+  if eq u_id UAPP_DROID_RELAY
+    uapp_push_om2 uapp_u_mp_sha256
+    uapp_push_om2 uapp_u_dn_relay
+    ret
+  end
+  if eq u_id UAPP_DROID_FUNNEL
+    uapp_push_ed_base
+    uapp_push_om2 uapp_u_dn_funnel
+    ret
+  end
+  if eq u_id UAPP_DROID_BAZINGA_BRIDGE
+    uapp_push_ed_base
+    uapp_push_om2 uapp_u_dn_plat
+    uapp_push_om2 uapp_u_dn_util
+    uapp_push_om2 uapp_u_dn_bazinga
+    ret
+  end
+  if eq u_id UAPP_TELEPATHY_UDP
+    uapp_push_om2 uapp_u_tp_udp
+    ret
+  end
+  if eq u_id UAPP_TELEPATHY_L2
+    uapp_push_om2 uapp_u_tp_l2
+    ret
+  end
+  if eq u_id UAPP_DROID_HUB
+    uapp_push_om2 uapp_u_dh_main
+    uapp_push_om2 uapp_u_dh_store
+    uapp_push_om2 uapp_u_dh_bridge
+    uapp_push_om2 uapp_u_dh_coord
+    uapp_push_om2 uapp_u_dh_disp
+    uapp_push_om2 uapp_u_dh_ops
+    uapp_push_om2 uapp_u_dh_http
+    ret
+  end
+end
+
+fn uapp_push_fresh_base to void
+  uapp_push_om2 uapp_u_mp_sha256
+  uapp_push_om2 uapp_u_fr_common
+  uapp_push_om2 uapp_u_fr_ops
+end
+
+fn uapp_asm_fresh u_id ulong to void
+  if eq u_id UAPP_DROID_COMPILER_FRESH
+    uapp_push_fresh_base
+    uapp_push_om2 uapp_u_fr_comp
+    ret
+  end
+  if eq u_id UAPP_DROID_HARNESS_FRESH
+    uapp_push_fresh_base
+    uapp_push_om2 uapp_u_fr_harn
+    ret
+  end
+  if eq u_id UAPP_DROID_MCP_FRESH
+    uapp_push_fresh_base
+    uapp_push_om2 uapp_u_fr_mcp
+    ret
+  end
+  if eq u_id UAPP_DROID_AEGIS_MIRRORS
+    uapp_push_fresh_base
+    uapp_push_om2 uapp_u_fr_aegis
+    ret
+  end
+  if eq u_id UAPP_DROID_SERVICES_SITES
+    uapp_push_fresh_base
+    uapp_push_om2 uapp_u_fr_sites
+    ret
+  end
+  if eq u_id UAPP_DROID_WORKSPACE_FRESH
+    uapp_push_fresh_base
+    uapp_push_om2 uapp_u_fr_ws
+    ret
+  end
+  if eq u_id UAPP_OMEGA_STACK_INIT
+    uapp_push_om2 uapp_u_si_init
+    ret
+  end
+end
+
 fn uapp_write_all u_s view uchar * to int
   u_n = len u_s
   u_p = ulong 0
@@ -682,7 +1320,31 @@ fn uapp_run to int
               if le u_id UAPP_MULTI_VENDOR_QUAL
                 uapp_asm_vendors u_id
               else
-                uapp_asm_bridge u_id
+                if le u_id UAPP_BRIDGE_TOC
+                  uapp_asm_bridge u_id
+                else
+                  if le u_id UAPP_ASTRA_CORTEX_MCP
+                    uapp_asm_mcp u_id
+                  else
+                    if le u_id UAPP_OMEGA_INSPECTOR
+                      uapp_asm_harness u_id
+                    else
+                      if le u_id UAPP_EVIDENTIA_V2
+                        uapp_asm_infra u_id
+                      else
+                        if le u_id UAPP_FLEET_WATCH_MIRROR
+                          uapp_asm_fleet u_id
+                        else
+                          if le u_id UAPP_DROID_HUB
+                            uapp_asm_droids u_id
+                          else
+                            uapp_asm_fresh u_id
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
               end
             end
           end

@@ -88,7 +88,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=34
+MIN_APPS=71
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -596,6 +596,16 @@ EXPECTED_STRICT_APPS=(
   amd-kfd-launch amd-serve intel-xe-launch intel-xe3-launch
   spirv-val spirv-run multi-vendor-qual
   bridge-shlib bridge-native bridge-toc
+  omega-mcp agent-maintenance-mcp agent-qa-mcp astra-cortex-mcp
+  harness-guard harness-law harness-pulse harness-lint harness-cli omega-inspector
+  aien-supervise aien-supervise-root aegis-core ipl ipl-landrec release-gate
+  omega-router zinga evidentia-v2
+  fleet-watch-server fleet-watch-agent fleet-watch-keygen fleet-watch-mirror
+  droid-node droid-relay droid-funnel droid-bazinga-bridge
+  telepathy-udp telepathy-l2 droid-hub
+  droid-compiler-fresh droid-harness-fresh droid-mcp-fresh
+  droid-aegis-mirrors droid-services-sites droid-workspace-fresh
+  omega-stack-init
 )
 
 verify_app_catalog_file() {
@@ -2426,6 +2436,113 @@ EOF
           || fail "1D bridge-toc C emit failed: $(cat "$WORK/apps/${app}.test")"
         grep -F -q 'addtwo' "$WORK/shlib_test/unit_fn.c" \
           || fail "1D bridge-toc output missing addtwo"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-mcp)
+        (cd "$EMPTY" && printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' | run_t "$app_bin" --omc "$EMPTY/omc" > "$WORK/apps/${app}.test" 2>"$WORK/apps/${app}.err") \
+          || fail "1D omega-mcp initialize failed: $(cat "$WORK/apps/${app}.err")"
+        grep -F -q "$OMC_SHA256" "$WORK/apps/${app}.test" \
+          || fail "1D omega-mcp initialize missing live omc sha256"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      harness-law)
+        run_t "$app_bin" self-test > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D harness-law self-test failed: $(cat "$WORK/apps/${app}.test")"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-inspector)
+        printf 'om2\nfn main to int\n  ret 0\nend\n' > "$WORK/apps/insp_ok.om"
+        run_t "$app_bin" scan --strict --json "$WORK/apps/insp_ok.om" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-inspector scan failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q '"verdict":"CLEAN"' "$WORK/apps/${app}.test" \
+          || fail "1D omega-inspector missing CLEAN verdict"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aegis-core)
+        printf 'INIT 4 100 50\nAGENT 1 1\nVERIFY\nQUIT\n' | run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D aegis-core verify failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'CHAIN OK' "$WORK/apps/${app}.test" \
+          || fail "1D aegis-core missing CHAIN OK"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-router)
+        run_t "$app_bin" --models > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-router --models failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q '"data"' "$WORK/apps/${app}.test" \
+          || fail "1D omega-router --models missing JSON data"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      zinga)
+        mkdir -p "$WORK/apps/zg_st"
+        run_t "$app_bin" keygen "$WORK/apps/zg_st/k.key" "$WORK/apps/zg_st/k.pub" > "$WORK/apps/${app}.test" 2>&1 \
+          && run_t "$app_bin" init "$WORK/apps/zg_st/s" "$WORK/apps/zg_st/k.key" "$WORK/apps/zg_st/k.pub" >> "$WORK/apps/${app}.test" 2>&1 \
+          && run_t "$app_bin" verify "$WORK/apps/zg_st/s" >> "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D zinga keygen/init/verify failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'ZINGA_VERIFY_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D zinga missing ZINGA_VERIFY_PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      evidentia-v2)
+        run_t "$app_bin" --selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D evidentia-v2 --selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEV02_KERNEL_V2_SELFTEST: PASS' "$WORK/apps/${app}.test" \
+          || fail "1D evidentia-v2 missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      fleet-watch-keygen)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D fleet-watch-keygen selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'ED25519_RFC8032_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D fleet-watch-keygen missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-node)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-node selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMDN01 SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-node missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-relay)
+        OMBG_SELFTEST=1 run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-relay selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMBG01_RELAY_SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-relay missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-funnel)
+        run_t "$app_bin" flood-test 16 8 "$WORK/apps/df_qt.omqt" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-funnel flood-test failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMFN03_FLOOD_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-funnel missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-bazinga-bridge)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-bazinga-bridge selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'BAZINGA_BRIDGE_SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-bazinga-bridge missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      telepathy-udp)
+        run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D telepathy-udp selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'raddr=' "$WORK/apps/${app}.test" \
+          || fail "1D telepathy-udp missing raddr="
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-hub)
+        OMEGA_COCKPIT_TEST=1 run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-hub selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA_COCKPIT_SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-hub missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-stack-init)
+        run_t "$app_bin" --omc "$EMPTY/omc" --prefix "$WORK/apps/si_dry" --profile all --dry-run > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-stack-init --dry-run failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=31/31' "$WORK/apps/${app}.test" \
+          || fail "1D omega-stack-init missing 31/31 dry-run"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       *)
