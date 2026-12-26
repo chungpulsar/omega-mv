@@ -220,7 +220,7 @@ ret 0
 end
 
 fn hmpaste a ulong b ulong to ulong
-if or ne hkind a H_NAME ne hkind b H_NAME
+if or ne hkind a H_NAME and ne hkind b H_NAME ne hkind b H_NUM
 hfail 116
 end
 p = get hr 1
@@ -247,7 +247,25 @@ join = true
 continue
 end
 if eq t 35
+if ge p lim
 hfail 117
+end
+av = hmarg args names hg p 0
+if or eq av 0 ne hn av 1
+hfail 117
+end
+id = ha av 0
+if ne hkind id H_NAME
+hfail 117
+end
+p = add p 4
+pos = get hr 1
+hbyte 34
+for i ulong hg id 1 bound 65536
+hbyte hchar id i
+end
+hbyte 34
+t = hintern pos sub get hr 1 pos H_STRING
 end
 arg = hmarg args names t
 cnt = ulong 1
@@ -320,7 +338,21 @@ args = ulong 0
 if ne m 0
 params = hg m 0
 if ne params 0
+note A function macro pasted at the end of an expansion can consume
+note its argument list in the immediately enclosing token sequence.
+depth1 = hn frames
 nextp = hmskip hg f 0 lim
+while and ge nextp lim gt depth1 3 bound 65536
+oldm = hg f 2
+if ne oldm 0
+hs oldm 3 0
+hs f 2 0
+end
+depth1 = sub depth1 3
+f = add hg frames 2 sub depth1 3
+lim = hg f 1
+nextp = hmskip hg f 0 lim
+end
 if ge nextp lim
 m = 0
 else

@@ -1,0 +1,38 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+text ri_tar "/usr/bin/tar"
+text ri_x "-xJf"
+text ri_cd "-C"
+text ri_owner "--no-same-owner"
+text ri_deb "/usr/bin/dpkg-deb"
+text ri_extract "-x"
+text ri_llvm "/llvm"
+text ri_saved "/archives"
+
+note Copy to the private new job before hashing. Only verified local bytes
+note are passed to extractors. Never open the external input a second time.
+fn ri_copy file1 view uchar * to void
+rb_job ri_saved
+cb_pa_tx file1
+cb_pb_from_pa
+if not cb_pa_arg 3
+exit 2
+end
+cb_pa_tx file1
+if not cb_copy_pa_to_pb 384
+rb_fail rb_read
+end
+cb_pa_pb
+end
+
+fn ri_unpack file1 view uchar * digest view uchar * to void
+rb_clean false
+cb_av_push_tx ri_deb
+cb_av_push_tx ri_extract
+ri_copy file1
+rb_pin digest
+cb_av_push_pa
+rb_arg ri_llvm
+rb_run
+end

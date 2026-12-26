@@ -103,13 +103,39 @@ htfield agg 0 ty
 end
 ret
 end
+note Pinned unsigned bit-fields within one declaration share a word.
+note Low 48 bits hold byte offset, next 8 bit offset, top 8 width.
+used = ulong 0
+start1 = ulong 0
 while true bound 9223372036854775807
 member = htdeclarator ty
 key = get hr 15
 if eq key 0
 hterror 157
 end
+if htaccept 58
+bits1 = hteval
+if not or eq member HT_U8 or eq member HT_U16 eq member HT_U32
+hterror 158
+end
+if or eq bits1 0 gt add used bits1 mul htsize member 8
+hterror 158
+end
+fields = hg agg 5
+if eq used 0
 htfield agg key member
+start1 = ha fields sub hn fields 1
+else
+hpush fields key
+hpush fields member
+hpush fields start1
+end
+hat fields sub hn fields 1 or start1 or shl used 48 shl bits1 56
+used = add used bits1
+else
+used = 0
+htfield agg key member
+end
 if not htaccept 44
 break
 end
@@ -154,6 +180,44 @@ ret root
 end
 
 fn htfieldref agg ulong key ulong to ulong
+direct = htdirectfield agg key
+if ne direct 0
+ret direct
+end
+pending = hvec
+hpush pending agg
+hpush pending 0
+while gt hn pending 0 bound 65536
+off = hpop pending
+ty = hpop pending
+v = hg ty 5
+if eq v 0
+continue
+end
+q = hg v 2
+lim = add q hn v
+while lt q lim bound 65536
+if eq hg q 0 key
+if eq off 0
+ret q
+end
+res = hnew 3
+hs res 0 key
+hs res 1 hg q 1
+hs res 2 add off hg q 2
+ret res
+end
+if eq hg q 0 0
+hpush pending hg q 1
+hpush pending add off hg q 2
+end
+q = add q 3
+end
+end
+ret 0
+end
+
+fn htdirectfield agg ulong key ulong to ulong
 v = hg agg 5
 if eq v 0
 ret 0

@@ -3,15 +3,7 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note The input list is part of the translator. Verify the same bytes the
 note lexer consumes, before C line splicing, including transitive headers.
 note Symbols use slots 9, 10 and 11 for digest offset and notice bytes.
-text hs_usage "usage: host GO14_ROOT 6a|6c|6g|6l [--notices]\n"
-text hs_tools "6a 6c 6g 6l"
-text hs_only "--notices"
-text hs_missing "goboot-host: missing input "
-text hs_mismatch "goboot-host: input digest mismatch "
-text hs_unlisted "goboot-host: input outside source list "
 text hs_note "note "
-text hs_name "note Go 1.4 bootstrap source "
-text hs_origin "note Derived from the Go 1.4 bootstrap sources for linux/amd64.\nnote Notices and terms below apply to the corresponding upstream portions.\n"
 
 fn hs_error msg view uchar * file1 ulong to void
 cb_err msg

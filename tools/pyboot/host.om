@@ -1,0 +1,126 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+text hs_missing "pyboot: missing input "
+text hs_mismatch "pyboot: input digest mismatch "
+text hs_unlisted "pyboot: input outside source list "
+text hs_name "note TinyCC source "
+text hs_origin "note Compiler derived from TinyCC 99bb05f00fa6494edb695c2e4df8140ef85e9c0a.\nnote MIT notices cover the Omega runtime. TinyCC keeps the upstream terms below.\n"
+text hp_extra "stdint.h dlfcn.h"
+text py_usage "usage: lift TINYCC_ROOT [--imports|--tokens]\n"
+fn vo_support to void
+cb_wb_tx py_stdio
+cg_endline
+end
+
+text py_main "main"
+text py_cfg "config.h"
+text py_opts "#define TCC_TARGET_ARM64 1\n#define TCC_VERSION \"0.9.28rc\"\n#define CONFIG_TRIPLET \"aarch64-linux-gnu\"\n#define CONFIG_TCC_SEMLOCK 0\n#define CONFIG_TCC_BCHECK 0\n#define CONFIG_TCC_BACKTRACE 0\n#define CONFIG_TCC_STATIC 1\n#define __attribute__(attr)\n#define stdin ((FILE *)1)\n#define stdout ((FILE *)2)\n#define stderr ((FILE *)3)\n#define __FUNCTION__ \"bootstrap\"\n#define __LINE__ 0\n#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_CREAT 64\n#define O_TRUNC 512\n#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n"
+text py_pp "--tokens"
+text py_list "--imports"
+text py_clock "tm"
+text py_tv "timeval"
+text py_s "tm_sec"
+text py_m "tm_min"
+text py_h "tm_hour"
+text py_d "tm_mday"
+text py_mon "tm_mon"
+text py_y "tm_year"
+text py_sec "tv_sec"
+text py_us "tv_usec"
+fn py_tag name1 view uchar * to ulong
+sym = hword name1
+ty = httype HT_STRUCT 0 1 0
+hs ty 5 hvec
+hs ty 6 sym
+r = htbind sym ty HT_TAG 0 0
+ret ty
+end
+fn py_abi to void
+tm = py_tag py_clock
+htfield tm hword py_s HT_I32
+htfield tm hword py_m HT_I32
+htfield tm hword py_h HT_I32
+htfield tm hword py_d HT_I32
+htfield tm hword py_mon HT_I32
+htfield tm hword py_y HT_I32
+tv = py_tag py_tv
+htfield tv hword py_sec HT_I64
+htfield tv hword py_us HT_I64
+end
+
+note Keep these one-based positions in sync with py_call in stdio.om.
+text py_names "fputs printf fopen fclose open atoi exit fprintf strpbrk fread fwrite fgetc sprintf fseek ftell fputc getenv gettimeofday snprintf fdopen fflush longjmp getcwd unlink vsnprintf setjmp strerror time localtime ldexpl strtof strtold strtod getc ungetc realpath vfprintf"
+text py_ret "ret py_call p "
+fn vo_import sym ulong to void
+n = ulong 0
+i = ulong 0
+while lt i len py_names bound 65536
+a = i
+while lt i len py_names bound 65536
+if eq get py_names i 32
+break
+end
+i = add i 1
+end
+n = add n 1
+if eq sub i a hg sym 1
+ok = true
+for j ulong sub i a bound 65536
+if ne get py_names add a j hchar sym j
+ok = false
+end
+end
+if ok
+cb_wb_tx py_ret
+cb_wb_num n
+cg_endline
+ret
+end
+end
+i = add i 1
+end
+va_import sym
+end
+
+fn main to int
+if or lt argcnt 2 gt argcnt 3
+cb_err py_usage
+ret 2
+end
+hinit
+htinit
+py_abi
+ho_init
+units = hs_list 116
+file1 = ha units 0
+cfg = hfilename py_cfg
+if not cb_rb_need len py_opts
+ret 74
+end
+put cb_n 0 len py_opts
+for i ulong len py_opts bound 65536
+put cb_rb i get py_opts i
+end
+hs cfg 8 hscan cfg
+if eq argcnt 3
+if heq hsymarg 2 py_pp
+put hr 31 file1
+hmreset
+v = hpunit file1
+hshow v
+ret houtput
+end
+end
+ho_unit file1
+ho_reach hword py_main
+if eq argcnt 3
+if not heq hsymarg 2 py_list
+ret 2
+end
+ho_report
+ret houtput
+end
+cf_all
+vo_generate
+ret houtput
+end

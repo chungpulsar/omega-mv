@@ -1,0 +1,82 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+text ms_init "prepare"
+text ms_tools "tools"
+text ms_libs "libs"
+text ms_lexer "lexer"
+text ms_comp "rustc"
+text ms_cargo "cargo"
+text ms_hello "hello"
+text ms_finish "finish"
+text ms_help "usage: mrseed prepare /new-job /inputs | pack /job /omega | entry /job /tinycc-out | tools|libs|lexer|rustc|cargo|hello|finish|std|rebuild|test /job\n"
+
+fn main to int
+if eq argcnt 4
+if cb_pa_arg 1
+if cb_pa_eq bp_cmd
+mb_start
+mh_pack
+ret 0
+end
+if cb_pa_eq me_op
+mb_start
+me_run
+ret 0
+end
+if cb_pa_eq ms_init
+ms_host
+ms_prepare
+ret 0
+end
+end
+end
+if eq argcnt 3
+mb_start
+if not cb_pa_arg 1
+ret 2
+end
+if cb_pa_eq mh_std
+mh_run 1
+ret 0
+end
+if cb_pa_eq mh_build
+mh_run 2
+ret 0
+end
+if cb_pa_eq mh_test
+mh_run 3
+ret 0
+end
+if cb_pa_eq ms_finish
+mc_finish
+ret 0
+end
+if cb_pa_eq ms_tools
+mb_tools
+ret 0
+end
+if cb_pa_eq ms_libs
+mb_libs
+ret 0
+end
+if cb_pa_eq ms_lexer
+mb_lexer
+ret 0
+end
+if cb_pa_eq ms_comp
+mb_compile false
+ret 0
+end
+if cb_pa_eq ms_cargo
+mb_compile true
+ret 0
+end
+if cb_pa_eq ms_hello
+mh_hello
+ret 0
+end
+end
+cb_err ms_help
+ret 2
+end

@@ -1,0 +1,94 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Resolve exactly one regular file and compare complete build records.
+text ra_macro "libproc_macro-"
+text ra_test "libtest-"
+text ra_rlib ".rlib"
+text ra_amb "missing or ambiguous stage artifact"
+
+fn ra_is off ulong n ulong prefix1 view uchar * suffix view uchar * to bool
+if le n add len prefix1 len suffix
+ret false
+end
+for i ulong len prefix1 bound 256
+if ne get cb_dent add off i get prefix1 i
+ret false
+end
+end
+tail1 = sub add off n len suffix
+for i ulong len suffix bound 256
+if ne get cb_dent add tail1 i get suffix i
+ret false
+end
+end
+ret true
+end
+
+fn ra_search nr ulong prefix1 view uchar * suffix view uchar * to ulong
+p = ulong 0
+hits = ulong 0
+while lt p nr bound 32768
+if lt sub nr p 20
+rb_fail ra_amb
+end
+k = or ulong get cb_dent add p 16 shl ulong get cb_dent add p 17 8
+if or lt k 20 gt add p k nr
+rb_fail ra_amb
+end
+off = add p 19
+n = cb_dent_nlen off add p k
+if ra_is off n prefix1 suffix
+if ne get cb_dent add p 18 8
+rb_fail ra_amb
+end
+hits = add hits 1
+if gt hits 1
+rb_fail ra_amb
+end
+for j ulong n bound 256
+cb_pa_ch get cb_dent add off j
+end
+end
+p = add p k
+end
+ret hits
+end
+
+fn ra_single prefix1 view uchar * suffix view uchar * to void
+fd = fopen cb_pa 0 get cb_n 3 540672 0
+if lt fd 0
+rb_fail ra_amb
+end
+hits = ulong 0
+while true bound 9223372036854775807
+rc1 = getdnts int fd cb_dent 0 32768
+if lt rc1 0
+rb_fail ra_amb
+end
+if eq rc1 0
+break
+end
+hits = add hits ra_search ulong rc1 prefix1 suffix
+if gt hits 1
+rb_fail ra_amb
+end
+end
+if or ne fclose int fd 0 ne hits 1
+rb_fail ra_amb
+end
+end
+
+fn ra_same failure view uchar * to void
+if not cb_read_pa
+rb_fail failure
+end
+if ne get cb_n 0 get cb_n 1
+rb_fail failure
+end
+for i ulong get cb_n 0 bound 9223372036854775807
+if ne get cb_rb i get cb_wb i
+rb_fail failure
+end
+end
+end

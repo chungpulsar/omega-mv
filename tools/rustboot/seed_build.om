@@ -1,0 +1,333 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Run only upstream builds in this private job. envp is rebuilt
+note on every spawn so shell profiles and rustup stay out of the chain.
+text mb_make "/usr/bin/make"
+text mb_build "-f"
+text mb_min "minicargo.mk"
+text mb_jobs "-j5"
+text mb_par "PARLEVEL=4"
+text mb_cpath "CPATH="
+text mb_inc "/output-native/cargo-build/build_libnghttp2-sys-0_1_11/i/include"
+text mb_cc "CC=clang-18"
+text mb_cxx "CXX=clang++-18"
+text mb_fast "CXXFLAGS_EXTRA=-O2 -g0"
+text mb_t "RUSTC_TARGET=aarch64-unknown-linux-gnu"
+text mb_v "RUSTC_VERSION=1.90.0"
+text mb_native "OUTDIR_SUF=-native"
+text mb_cfg "LLVM_CONFIG="
+text mb_lib "/llvm/usr/lib/aarch64-linux-gnu"
+text mb_version "MRUSTC_TARGET_VER=1.90"
+text mb_bindir "RUSTC_INSTALL_BINDIR=bin"
+text mb_ssl "OPENSSL_NO_VENDOR=1"
+text mb_ld "LLVM_LINK_SHARED=1"
+text mb_shell "SHELL=/bin/sh"
+text mb_defer "MINICARGO_DEFER_CODEGEN=1"
+text mb_ignore "-o"
+text mb_skip "rustc-1.90.0-src//dl-version"
+text mb_driver "bin/mrustc"
+text mb_cargo "bin/minicargo"
+text mb_libraries "LIBS"
+text mb_rc "output-native/rustc"
+text mb_cg "output-native/cargo"
+text mb_mini "/bin/minicargo"
+text mb_host "/bin/mrustc"
+text mb_std "/output-native/libstd.rlib.o"
+text mb_r "/output-native/rustc"
+text mb_c "/output-native/cargo"
+text mb_true "RUSTC_BOOTSTRAP=1"
+text mb_make_in "-C"
+text mb_runner "run_rustc"
+note The stage-s sysroot requests rustc-std-workspace-core twice
+note with the same output path. Serialize this particular minicargo step.
+text mb_serial "-j1"
+text mb_hello "output-native/prefix-s/bin/hello_world"
+text mb_prog "/run_rustc/output-native/prefix-s/bin/hello_world"
+text mb_exe "/run_rustc/output-native/prefix-s/bin/rustc"
+text mb_ver "-vV"
+text mb_cver "-Vv"
+text mb_o "/output-native/rustc-build/libunicode_xid-0_2_6.rlib.o"
+text mb_restore "/archives/unicode-xid.original.o"
+text mb_o_sha "f0bb6da16b3d4cbb5fd54c27e9736d940af27c93ca2ece9fe5e49453c4e23653"
+text mb_lex "/output-native/rustc-build/librustc_lexer.rlib.o"
+text mb_rsp "/output-native/rustc-build/rustc_main_cmd.txt"
+text mb_match "\"output-native/rustc-build/libunicode_xid-0_2_6.rlib.o\""
+text mb_inputs "rustc-1.90.0-src/compiler/rustc_lexer"
+text mb_vendor "--vendor-dir"
+text mb_from "rustc-1.90.0-src/vendor"
+text mb_dd "--output-dir"
+text mb_dest "output-native/rustc-build"
+text mb_search "-L"
+text mb_out "output-native/"
+text mb_j "-j"
+text mb_four "4"
+text mb_over "--manifest-overrides"
+text mb_file "rustc-1.90.0-overrides.toml"
+text mb_panic "--panic"
+text mb_style "unwind"
+
+fn mb_setting item view uchar * to void
+cb_pa_set item
+rb_env
+end
+
+fn mb_clean defer1 bool to void
+rb_clean false
+mb_setting mb_shell
+mb_setting mb_version
+mb_setting mb_bindir
+mb_setting mb_ssl
+mb_setting mb_ld
+if defer1
+mb_setting mb_defer
+end
+rb_envjob rb_lib
+cb_pa_tx mb_lib
+rb_env
+end
+
+fn mb_start to void
+ms_host
+rb_abs 2
+if ne chdir cb_pa 0 get cb_n 3 0
+rb_fail rb_read
+end
+ms_verify
+end
+
+fn mb_command runner bool to void
+mb_clean not runner
+cb_av_push_tx mb_make
+if runner
+mb_setting mb_true
+cb_av_push_tx mb_make_in
+cb_av_push_tx mb_runner
+else
+cb_av_push_tx mb_build
+cb_av_push_tx mb_min
+cb_av_push_tx mb_ignore
+cb_av_push_tx mb_skip
+end
+if runner
+cb_av_push_tx mb_serial
+else
+cb_av_push_tx mb_jobs
+end
+cb_av_push_tx mb_par
+cb_av_push_tx mb_cc
+cb_av_push_tx mb_cxx
+cb_av_push_tx mb_fast
+cb_av_push_tx mb_t
+cb_av_push_tx mb_v
+cb_av_push_tx mb_native
+rb_envjob mb_cfg
+cb_pa_tx ms_config
+cb_av_push_pa
+end
+
+fn mb_mark file1 view uchar * to void
+rb_job file1
+if le cb_file_size_pa 0
+rb_fail ms_bad
+end
+rb_digest
+end
+
+fn mb_absent file1 view uchar * to void
+rb_job file1
+if ge cb_file_size_pa 0
+rb_fail rb_create
+end
+end
+
+fn mb_tools to void
+mb_command false
+cb_av_push_tx mb_driver
+cb_av_push_tx mb_cargo
+rb_run
+mb_mark mb_host
+mb_mark mb_mini
+end
+
+fn mb_libs to void
+mb_mark mb_host
+mb_mark mb_mini
+mb_command false
+cb_av_push_tx mb_libraries
+rb_run
+mb_mark mb_std
+end
+
+fn mb_object to void
+rb_job ms_intervals
+xo_read xo_pin
+xi_ranges xi_t0 0
+xi_ranges xi_t1 1
+rb_job ms_image
+xo_read xo_code
+xo_emit
+mb_mark mb_o
+ms_save mb_o mb_restore
+rb_job mb_o
+rb_new
+rb_pin mb_o_sha
+end
+
+fn mb_lexer to void
+mb_absent mb_r
+mb_absent mb_restore
+mb_mark mb_std
+mb_clean true
+mb_setting mb_cc
+mb_setting mb_cxx
+rb_arg mb_mini
+cb_av_push_tx mb_inputs
+cb_av_push_tx mb_vendor
+cb_av_push_tx mb_from
+cb_av_push_tx mb_dd
+cb_av_push_tx mb_dest
+cb_av_push_tx mb_search
+cb_av_push_tx mb_out
+cb_av_push_tx mb_j
+cb_av_push_tx mb_four
+cb_av_push_tx mb_over
+cb_av_push_tx mb_file
+cb_av_push_tx mb_panic
+cb_av_push_tx mb_style
+rb_run
+mb_mark mb_lex
+mb_object
+end
+
+fn mb_in_link to void
+rb_job mb_o
+rb_pin mb_o_sha
+rb_job mb_rsp
+if not cb_file_contains_pa mb_match
+rb_fail ms_bad
+end
+rb_digest
+end
+
+note An interrupted minicargo build script can leave a short transcript
+note which looks current. Keep it for diagnosis before resuming. Refuse
+note to reuse any dependent crate if this guard ran too late.
+text mb_sql "/output-native/cargo-build/build_libsqlite3-sys-0_34_0_H2028c4.txt"
+text mb_static "cargo:rustc-link-lib=static=sqlite3"
+text mb_sqlfile "/output-native/cargo-build/build_libsqlite3-sys-0_34_0_H2028c4/libsqlite3.a"
+text mb_sqlmeta "/output-native/cargo-build/liblibsqlite3_sys-0_34_0_H2028c4.rlib.hir"
+text mb_partial "/archives/sqlite-interrupted.txt"
+text mb_sqlargs "/output-native/cargo-build/cargo_cmd.txt"
+text mb_archive "/libsqlite3.a"
+text mb_unfinished "partial SQLite script output with dependent artifacts or prior interruption"
+
+fn mb_sql_ok to bool
+rb_job mb_sql
+if le cb_file_size_pa 0
+ret false
+end
+if not cb_file_contains_pa mb_static
+ret false
+end
+rb_job mb_sqlfile
+ret gt cb_file_size_pa 0
+end
+
+fn mb_resume to void
+rb_job mb_sql
+if lt cb_file_size_pa 0
+ret
+end
+if mb_sql_ok
+ret
+end
+rb_job mb_sqlmeta
+if ge cb_file_size_pa 0
+rb_fail mb_unfinished
+end
+rb_job mb_partial
+if ge cb_file_size_pa 0
+rb_fail mb_unfinished
+end
+cb_pb_from_pa
+rb_job mb_sql
+if not cb_rename_pa_pb
+rb_fail mb_unfinished
+end
+end
+
+fn mb_linked to void
+if not mb_sql_ok
+rb_fail mb_unfinished
+end
+rb_digest
+rb_job mb_sqlargs
+if not cb_file_contains_pa mb_archive
+rb_fail mb_unfinished
+end
+rb_digest
+end
+
+fn mb_compile cargo1 bool to void
+mb_mark mb_std
+if cargo1
+mb_absent mb_c
+mb_resume
+else
+mb_absent mb_r
+mb_absent me_stamp
+mb_mark mb_lex
+rb_job mb_o
+rb_pin mb_o_sha
+end
+mb_command false
+cb_av_push_tx mb_ignore
+cb_av_push_tx mb_libraries
+if cargo1
+note minicargo can resume after nghttp2 without passing DEP_NGHTTP2_ROOT
+note to curl-sys. Use the headers generated by that exact local crate.
+rb_envjob mb_cpath
+cb_pa_tx mb_inc
+rb_env
+cb_av_push_tx mb_cg
+else
+cb_av_push_tx mb_rc
+end
+rb_run
+mb_clean false
+if cargo1
+mb_linked
+mb_mark mb_c
+rb_arg mb_c
+cb_av_push_tx mb_cver
+else
+mb_in_link
+mb_mark mb_r
+rb_arg mb_r
+cb_av_push_tx mb_ver
+end
+rb_run
+if not cargo1
+me_initial false
+rb_new
+end
+end
+
+fn mb_run_test to void
+mb_in_link
+mb_mark mb_r
+mb_command true
+cb_av_push_tx mb_hello
+rb_run
+rb_job mb_exe
+cb_pb_from_pa
+rb_job mb_r
+if not cb_cmp_pa_pb
+rb_fail ms_bad
+end
+mb_mark mb_prog
+mb_clean false
+rb_arg mb_prog
+rb_run
+end

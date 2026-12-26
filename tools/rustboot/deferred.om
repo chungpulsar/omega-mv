@@ -1,0 +1,273 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note A bounded build can stop after minicargo has saved a crate but
+note before Clang has finished its object. Finish only this deferred
+note work, using the response file from this job and the original cwd.
+text mc_root "/output-native/"
+text mc_rust "/output-native/rustc-build/"
+text mc_cargo "/output-native/cargo-build/"
+text mc_ending ".rlib"
+text mc_cmd "_cmd.txt"
+text mc_hir ".hir"
+text mc_obj ".o"
+text mc_clang "/usr/bin/clang-18"
+text mc_pass "/usr/bin/opt-18"
+text mc_codegen "/usr/bin/llc-18"
+text mc_level "-O1"
+text mc_none "-O0"
+text mc_x "-Xclang"
+text mc_wait "-disable-llvm-passes"
+text mc_llvm "-emit-llvm"
+text mc_filetype "-filetype=obj"
+text mc_pic "-relocation-model=pic"
+text mc_sections "-function-sections"
+text mc_out "-o"
+text mc_bc ".raw.bc"
+text mc_opt ".opt.bc"
+text mc_tmp ".pending"
+text mc_bad "incomplete deferred compilation"
+
+fn mc_file root1 view uchar * off ulong n ulong to void
+rb_job root1
+for i ulong n bound 256
+cb_pa_ch get cb_dent add off i
+end
+end
+
+note A truncated file is not a completed object. Check the ELF64 header
+note and the extent of the section table. Large crates use ELF extended
+note section counts, stored in section zero instead of e_shnum.
+fn mc_word off ulong n ulong to ulong
+v = ulong 0
+for i ulong n bound 8
+v = or v shl ulong get cb_chunk1 add off i mul i 8
+end
+ret v
+end
+
+fn mc_first off ulong to ulong
+fd = fopen cb_pa 0 get cb_n 3 524288 0
+if lt fd 0
+ret 0
+end
+pos = ulong 0
+while lt pos off bound 65536
+want = sub off pos
+if gt want 65536
+want = 65536
+end
+got = read int fd cb_chunk1 0 want
+if le got 0
+z = fclose int fd
+ret 0
+end
+pos = add pos ulong got
+end
+ok = read int fd cb_chunk1 0 64
+if or ne fclose int fd 0 or ne pos off ne ok 64
+ret 0
+end
+ret mc_word 32 8
+end
+
+fn mc_valid sz ulong to bool
+if lt sz 128
+ret false
+end
+fd = fopen cb_pa 0 get cb_n 3 524288 0
+if lt fd 0
+ret false
+end
+got = read int fd cb_chunk1 0 64
+if or ne fclose int fd 0 ne got 64
+ret false
+end
+if or ne get cb_chunk1 0 127 or ne get cb_chunk1 1 69 or ne get cb_chunk1 2 76 ne get cb_chunk1 3 70
+ret false
+end
+if or ne get cb_chunk1 4 2 ne get cb_chunk1 5 1
+ret false
+end
+if or ne mc_word 16 2 1 ne mc_word 18 2 183
+ret false
+end
+off = mc_word 40 8
+if or lt off 64 gt off sub sz 64
+ret false
+end
+if ne mc_word 58 2 64
+ret false
+end
+n = mc_word 60 2
+if eq n 0
+n = mc_first off
+if lt n 65280
+ret false
+end
+end
+ret le n shr sub sz off 6
+end
+
+note Compiling a large generated crate in one process can exceed the
+note job window. Keep each completed phase and resume from that phase.
+note The original Clang response is the only source of input flags.
+fn mc_phase root1 view uchar * off ulong n ulong step1 ulong dest view uchar * to void
+mc_file root1 off n
+cb_pa_tx dest
+if ge cb_file_size_pa 0
+if le cb_file_size_pa 0
+rb_fail mc_bad
+end
+rb_digest
+ret
+end
+mb_clean false
+if or eq step1 0 eq step1 3
+cb_av_push_tx mc_clang
+mc_file root1 off n
+cb_pa_tx mc_cmd
+cb_pb_from_pa
+cb_pa_clr
+cb_pa_ch 64
+cb_pa_add_pb
+cb_av_push_pa
+if eq step1 3
+cb_av_push_tx mc_none
+else
+cb_av_push_tx mc_level
+cb_av_push_tx mc_x
+cb_av_push_tx mc_wait
+cb_av_push_tx mc_llvm
+end
+else
+mc_file root1 off n
+if eq step1 1
+cb_av_push_tx mc_pass
+cb_av_push_tx mc_level
+cb_pa_tx mc_bc
+else
+cb_av_push_tx mc_codegen
+cb_av_push_tx mc_level
+cb_av_push_tx mc_filetype
+cb_av_push_tx mc_pic
+cb_av_push_tx mc_sections
+cb_pa_tx mc_opt
+end
+cb_av_push_pa
+end
+cb_av_push_tx mc_out
+mc_file root1 off n
+cb_pa_tx dest
+cb_pa_tx mc_tmp
+cb_av_push_pa
+rb_run
+mc_file root1 off n
+cb_pa_tx dest
+cb_pb_from_pa
+cb_pa_tx mc_tmp
+sz = cb_file_size_pa
+if le sz 0
+rb_fail mc_bad
+end
+if ge step1 2
+if not mc_valid ulong sz
+rb_fail mc_bad
+end
+end
+if not cb_rename_pa_pb
+rb_fail mc_bad
+end
+cb_pa_pb
+rb_digest
+end
+
+fn mc_one root1 view uchar * off ulong n ulong to void
+if lt n 9
+ret
+end
+if or ne get cb_dent off 108 or ne get cb_dent add off 1 105 ne get cb_dent add off 2 98
+ret
+end
+mc_file root1 off n
+if not cb_pa_ends mc_ending
+ret
+end
+cb_pa_tx mc_obj
+sz = cb_file_size_pa
+if ge sz 0
+if not mc_valid ulong sz
+rb_fail mc_bad
+end
+ret
+end
+mc_file root1 off n
+cb_pa_tx mc_hir
+if le cb_file_size_pa 0
+rb_fail mc_bad
+end
+mc_file root1 off n
+cb_pa_tx mc_cmd
+if le cb_file_size_pa 0
+rb_fail mc_bad
+end
+rb_digest
+note Cargo can emit a single very large C unit. Keep the compiler
+note optimized but skip LLVM optimization for interrupted Cargo crates.
+cb_pa_set root1
+if cb_pa_eq mc_cargo
+mc_phase root1 off n 3 mc_obj
+ret
+end
+mc_phase root1 off n 0 mc_bc
+mc_phase root1 off n 1 mc_opt
+mc_phase root1 off n 2 mc_obj
+end
+
+fn mc_walk root1 view uchar * nr ulong to void
+p = ulong 0
+while lt p nr bound 32768
+if lt sub nr p 20
+rb_fail mc_bad
+end
+k = or ulong get cb_dent add p 16 shl ulong get cb_dent add p 17 8
+if or lt k 20 gt add p k nr
+rb_fail mc_bad
+end
+if eq get cb_dent add p 18 8
+ns = add p 19
+mc_one root1 ns cb_dent_nlen ns add p k
+end
+p = add p k
+end
+end
+
+fn mc_dir root1 view uchar * to void
+rb_job root1
+fd = fopen cb_pa 0 get cb_n 3 540672 0
+if eq fd -2
+ret
+end
+if lt fd 0
+rb_fail mc_bad
+end
+while true bound 65536
+nr = getdnts int fd cb_dent 0 32768
+if lt nr 0
+rb_fail mc_bad
+end
+if eq nr 0
+break
+end
+mc_walk root1 ulong nr
+end
+if ne fclose int fd 0
+rb_fail mc_bad
+end
+end
+
+fn mc_finish to void
+mc_dir mc_root
+mc_dir mc_rust
+mc_dir mc_cargo
+end

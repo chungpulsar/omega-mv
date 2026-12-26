@@ -1,0 +1,199 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Copy only the requested compiler and sysroot into a new private
+note directory. Check every binary against its source before running.
+text ra_std "libstd-"
+text ra_addr "libaddr2line-"
+text ra_adler "libadler2-"
+text ra_alloc "liballoc-"
+text ra_cfg "libcfg_if-"
+text ra_builtins "libcompiler_builtins-"
+text ra_core "libcore-"
+text ra_opts "libgetopts-"
+text ra_gimli "libgimli-"
+text ra_map "libhashbrown-"
+text ra_libc "liblibc-"
+text ra_mem "libmemchr-"
+text ra_min "libminiz_oxide-"
+text ra_object "libobject-"
+text ra_abort "libpanic_abort-"
+text ra_unwind "libpanic_unwind-"
+text ra_demangle "librustc_demangle-"
+text ra_esc "librustc_literal_escaper-"
+text ra_wa "librustc_std_workspace_alloc-"
+text ra_wc "librustc_std_workspace_core-"
+text ra_ws "librustc_std_workspace_std-"
+text ra_detect "libstd_detect-"
+text ra_sys "libsysroot-"
+text ra_un "libunwind-"
+text ra_store "/lib/rustlib/aarch64-unknown-linux-gnu/lib/"
+text ra_so ".so"
+text bp_cmd "pack"
+text bp_dist "/dist"
+text bp_bin "/dist/bin"
+text bp_notice "/dist/licenses"
+text bp_result "/dist/bin/rustc"
+text bp_version "-vV"
+text bp_cargo "/dist/bin/cargo"
+text bp_v "-V"
+text bp_c "/bin/cargo"
+text bp_r "/bin/rustc"
+text bp_llvm23 "/lib/libLLVM.so.23.1"
+text bp_llvm20 "/lib/libLLVM.so.20.1"
+text bp_doc20 "/llvm/usr/share/doc/libllvm20/copyright"
+text bp_doc23 "/llvm/usr/share/doc/libllvm23/copyright"
+text bp_mit "/LICENSE"
+text bp_mitsha "610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb"
+text bp_n "/NOTICE"
+text bp_omit "/licenses/omega-MIT"
+text bp_on "/licenses/omega-NOTICE"
+text bp_ll "/licenses/llvm"
+text bp_copyr "/COPYRIGHT"
+text bp_rmit "/LICENSE-MIT"
+text bp_apache "/LICENSE-APACHE"
+text bp_docs "/licenses"
+text bp_all "/LICENSES"
+text bp_cp "/usr/bin/cp"
+text bp_rec "-R"
+text bp_wrong "packaged file mismatch"
+
+fn bp_copy mode int to void
+if le cb_file_size_pa 0
+rb_fail rb_read
+end
+if not cb_copy_pa_to_pb mode
+rb_fail rb_create
+end
+if not cb_cmp_pa_pb
+rb_fail bp_wrong
+end
+cb_pa_pb
+rb_digest
+end
+
+fn bp_dest to void
+if not cb_pb_arg 2
+exit 2
+end
+cb_pb_tx bp_dist
+end
+
+fn bp_file suffix view uchar * mode int to void
+bp_dest
+cb_pb_tx suffix
+bp_copy mode
+end
+
+fn bp_tail first ulong to void
+for i ulong sub get cb_n 3 first bound 4096
+cb_pb_ch get cb_pa add first i
+end
+end
+
+fn bp_rdoc root1 view uchar * name1 view uchar * to void
+rb_job root1
+cb_pa_tx name1
+bp_dest
+cb_pb_tx bp_docs
+cb_pb_tx name1
+bp_copy 384
+end
+
+fn bp_open root1 view uchar * doc view uchar * to void
+rb_abs 3
+cb_pa_tx bp_mit
+rb_pin bp_mitsha
+rb_job bp_dist
+rb_dir
+rb_job bp_bin
+rb_dir
+rb_job bp_notice
+rb_dir
+rb_job bp_dist
+cb_pa_tx ra_store
+if not cb_mkdir_p_pa
+rb_fail rb_create
+end
+rb_abs 3
+cb_pa_tx bp_mit
+bp_file bp_omit 384
+rb_abs 3
+cb_pa_tx bp_n
+bp_file bp_on 384
+rb_job doc
+bp_file bp_ll 384
+bp_rdoc root1 bp_copyr
+bp_rdoc root1 bp_rmit
+bp_rdoc root1 bp_apache
+rb_clean false
+cb_av_push_tx bp_cp
+cb_av_push_tx bp_rec
+rb_job root1
+cb_pa_tx bp_all
+cb_av_push_pa
+rb_arg bp_notice
+rb_run
+end
+
+text bp_hello90 "/samples/hello.rs"
+text bp_hello101 "/rustc-1.101.0-src/tests/ui/entry-point/hello-world.rs"
+text bp_pin90 "0596c5800313885c1a4886e2b45f6389bc573c9487d892f02119d7f1f0ddf579"
+text bp_pin101 "3a8a3f47694e2e429dcf352794d8621f2392d7676eab8cb7d2010838fdeea1f5"
+text bp_sample "/packed-hello"
+text bp_capture "/packed-hello.stdout"
+text bp_output "-o"
+text bp_greeting "Hello, world!\n"
+
+note Exercise the packaged driver, sysroot and linker with no build
+note environment. Both examples come from the source distributions.
+fn bp_compile cargo1 bool to void
+rb_job bp_sample
+if ge cb_file_size_pa 0
+rb_fail rb_create
+end
+rb_clean false
+rb_arg bp_result
+if cargo1
+rb_job bp_hello90
+rb_pin bp_pin90
+else
+rb_job bp_hello101
+rb_pin bp_pin101
+end
+cb_av_push_pa
+cb_av_push_tx bp_output
+rb_arg bp_sample
+rb_run
+rb_clean false
+rb_arg bp_sample
+rb_digest
+rb_job bp_capture
+fd = fopen cb_pa 0 get cb_n 3 524481 384
+if lt fd 0
+rb_fail rb_create
+end
+note rb_exec transfers the descriptor to cb_spawn_fds, which closes it.
+if ne rb_exec -1 int fd -1 0
+rb_fail rb_cmd
+end
+cb_wb_clr
+cb_wb_tx bp_greeting
+rb_job bp_capture
+ra_same bp_wrong
+cb_out bp_greeting
+end
+
+fn bp_test cargo1 bool to void
+rb_clean false
+rb_arg bp_result
+cb_av_push_tx bp_version
+rb_run
+if cargo1
+rb_clean false
+rb_arg bp_cargo
+cb_av_push_tx bp_v
+rb_run
+end
+bp_compile cargo1
+end

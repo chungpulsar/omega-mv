@@ -138,7 +138,7 @@ end
 p = add p 4
 end
 key = hintern b sub get hr 1 b H_FILE
-if hwordin key hp_std
+if or hwordin key hp_std hwordin key hp_extra
 ret 0
 end
 if not hwordin key hp_go

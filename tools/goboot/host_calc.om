@@ -39,6 +39,9 @@ power = neg power
 end
 scale = add scale power
 end
+if and lt p hg sym 1 or eq or hchar sym p 32 108 eq or hchar sym p 32 102
+p = add p 1
+end
 if ne p hg sym 1
 hdiag sym
 hterror 187
@@ -162,6 +165,40 @@ bb = cg_cv ty t2 b
 ret cg_op ty op1 aa bb
 end
 
+fn cc_fieldinfo n ulong to ulong
+if eq hxop n HX_FIELD
+ret shr hxbt n 48
+end
+ret 0
+end
+
+fn cc_loadfield n ulong addr ulong ty ulong to ulong
+raw1 = cg_get addr ty
+info = cc_fieldinfo n
+if eq info 0
+ret raw1
+end
+mask = sub shl ulong 1 shr info 8 1
+portion = cg_op HT_U64 H_SHR raw1 cg_const and info 255
+ret cg_op HT_U64 38 portion cg_const mask
+end
+
+fn cc_savefield n ulong addr ulong ty ulong val ulong to ulong
+info = cc_fieldinfo n
+if eq info 0
+cg_put addr ty val
+ret val
+end
+s = and info 255
+mask = sub shl ulong 1 shr info 8 1
+raw1 = cg_get addr ty
+keep = cg_op HT_U64 38 raw1 cg_const not shl mask s
+portion = cg_op HT_U64 38 val cg_const mask
+bits1 = cg_op HT_U64 H_SHL portion cg_const s
+cg_put addr ty cg_op HT_U64 124 keep bits1
+ret portion
+end
+
 fn cc_binary n ulong lhs ulong rhs ulong to ulong
 op1 = hxop n
 t1 = hxty hxat n
@@ -174,12 +211,12 @@ val = ulong 0
 if eq op1 61
 val = cg_cv t1 t2 rhs
 else
-old = cg_get lhs t1
+old = cc_loadfield hxat n lhs t1
 oper = cc_simpleop op1
 z = cc_calc oper t1 t2 old rhs
 val = cg_cv t1 hxcommon t1 t2 z
 end
-cg_put lhs t1 val
+val = cc_savefield hxat n lhs t1 val
 if hxisagg t1
 ret lhs
 end
@@ -191,14 +228,14 @@ end
 fn cc_inc n ulong addr ulong to ulong
 op1 = hxop n
 ty = hxty n
-old = cg_get addr ty
+old = cc_loadfield hxat n addr ty
 op2 = ulong 43
 if or eq op1 HX_POSTDEC eq op1 HX_PREDEC
 op2 = 45
 end
 v = cc_calc op2 ty HT_I32 old cg_const 1
 val = cg_cv ty hxpromote ty v
-cg_put addr ty val
+val = cc_savefield hxat n addr ty val
 if or eq op1 HX_POSTDEC eq op1 HX_POSTINC
 ret old
 end
@@ -212,7 +249,11 @@ if eq op1 HX_CAST
 ret cg_cv ty hxty hxat n child
 end
 if eq op1 HX_FIELD
-ret cc_read cg_offset child hxbt n ty wantaddr
+addr = cg_offset child and hxbt n 281474976710655
+if ne wantaddr 0
+ret addr
+end
+ret cc_loadfield n addr ty
 end
 if eq op1 HX_DEREF
 ret cc_read child ty wantaddr

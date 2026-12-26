@@ -1,0 +1,268 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Bootstrap each Rust release using only the local previous prefix.
+note The private stage0 copy lets the builder retire old scratch trees
+note without changing any inputs to a running build.
+text nb_j "8"
+text nb_lib20 "/llvm/usr/lib/llvm-20/lib"
+text nb_lib22 "/llvm/usr/lib/llvm-22/lib"
+text nb_bin20 "/llvm/usr/lib/llvm-20/bin:"
+text nb_bin22 "/llvm/usr/lib/llvm-22/bin:"
+text nb_first "/build/aarch64-unknown-linux-gnu/stage1"
+text nb_last "/build/aarch64-unknown-linux-gnu/stage3-tools-bin/cargo"
+text nb_tools "/build/aarch64-unknown-linux-gnu/stage1-tools-bin/cargo"
+text nb_source "src/tools/cargo"
+text nb_sample "/samples"
+text nb_hello "/samples/hello.rs"
+text nb_usage "usage: ruststep prepare /job /inputs minor /previous-job | bootstrap|stage1|cargo|stage2|stage3|compare|pack /job /omega minor [limited]\n"
+text nb_prepare "prepare"
+text nb_get "cargo"
+text nb_cmp "compare"
+text nb_failure "need a clean Rust step"
+
+fn nb_env to void
+cb_av_clr
+cb_ev_clr
+cb_pa_set rb_lang
+rb_env
+cb_pa_set rb_off
+rb_env
+rb_envjob rb_home
+rb_env
+rb_envjob rb_cargo
+cb_pa_tx rb_cdir
+rb_env
+major = nt_llvm_id nt_id
+rb_envjob rb_envpath
+if eq major 20
+cb_pa_tx nb_bin20
+else
+if eq major 22
+cb_pa_tx nb_bin22
+else
+cb_pa_tx rb_tool
+end
+end
+cb_pa_add_pb
+cb_pa_tx rb_tool2
+rb_env
+rb_envjob rb_lib
+if eq major 20
+cb_pa_tx nb_lib20
+else
+if eq major 22
+cb_pa_tx nb_lib22
+else
+cb_pa_tx rb_llvm
+end
+end
+rb_env
+end
+
+fn nb_fresh path1 view uchar * to void
+rb_job path1
+if ge cb_file_size_pa 0
+rb_fail nb_failure
+end
+end
+
+fn nb_prepare_job to void
+rb_abs 5
+rb_abs 3
+rb_abs 2
+rb_dir
+rb_job ri_saved
+rb_dir
+rb_job rb_bld
+rb_dir
+rb_job rb_cdir
+rb_dir
+rb_job nb_sample
+rb_dir
+nt_select true
+nt_install
+nt_toml
+rb_new
+rb_clean false
+cb_av_push_tx bp_cp
+cb_av_push_tx bp_rec
+rb_abs 5
+cb_pa_tx bp_dist
+cb_av_push_pa
+rb_arg rb_s0
+rb_run
+nc_parent
+rb_job nb_hello
+cb_pb_from_pa
+rb_abs 5
+cb_pa_tx nb_hello
+rb_pin bp_pin90
+if not cb_copy_pa_to_pb 384
+rb_fail rb_create
+end
+cb_pa_pb
+rb_pin bp_pin90
+nc_inputs
+rb_new
+nb_env
+rb_arg rs_rustc
+cb_av_push_tx rs_v
+rb_run
+nb_env
+rb_arg rs_cargo
+cb_av_push_tx bp_v
+rb_run
+end
+
+fn nb_verify to void
+rb_abs 3
+rb_abs 2
+nt_select false
+nc_inputs
+ra_same nc_problem
+nt_source_path
+if ne chdir cb_pa 0 get cb_n 3 0
+rb_fail rb_read
+end
+end
+
+fn nb_bootstrap to void
+rs_marker 0
+if ge cb_file_size_pa 0
+rb_fail rs_done
+end
+nb_env
+rb_envjob rs_rust
+cb_pa_tx rs_rustc
+rb_env
+cb_pa_set rs_b
+rb_env
+rb_envjob rs_out
+cb_pa_tx rs_target
+rb_env
+cb_pa_set rs_flags
+rb_env
+rb_arg rs_cargo
+cb_av_push_tx rs_build
+cb_av_push_tx rs_frozen
+rs_parallel
+cb_av_push_tx rs_manifest
+cb_av_push_tx rs_toml
+nt_source_path
+cb_pb_from_pa
+cb_pa_set rs_root
+cb_pa_add_pb
+cb_av_push_pa
+rb_run
+ra_image 0
+rs_marker 0
+rb_new
+end
+
+fn nb_run cargo1 bool to void
+ra_check 0
+nb_env
+rb_arg rs_exe
+cb_av_push_tx rs_config
+rb_arg rb_cfg
+cb_av_push_tx rs_jobs
+if eq get rs_small 0 1
+cb_av_push_tx rs_two
+else
+cb_av_push_tx nb_j
+end
+cb_av_push_tx rs_build
+cb_av_push_tx rs_flag_stage
+if and cargo1 eq nt_id 101
+cb_av_push_tx rs_three
+else
+cb_av_push_tx rs_one
+end
+if cargo1
+cb_av_push_tx nb_source
+else
+cb_av_push_tx rs_std
+end
+rb_run
+end
+
+fn nb_card to void
+cb_wb_clr
+nc_image nb_first nt_id false false
+rb_job nc_comp
+end
+
+fn nb_first_stage to void
+nb_fresh nc_comp
+nb_run false
+nb_env
+rs_file 1
+cb_av_push_pa
+cb_av_push_tx rs_v
+rb_run
+if eq nt_id 101
+ra_image 1
+rs_marker 1
+rb_new
+end
+nb_card
+rb_new
+end
+
+fn nb_tool to void
+if eq nt_id 101
+rb_job nb_last
+else
+rb_job nb_tools
+end
+end
+
+fn nb_cargo_card to void
+cb_wb_clr
+nb_tool
+nc_line
+rb_job nc_cargo
+end
+
+fn nb_cargo to void
+nb_fresh nc_cargo
+nb_card
+ra_same nc_problem
+if eq nt_id 101
+nb_compare
+end
+nb_run true
+nb_env
+nb_tool
+cb_av_push_pa
+cb_av_push_tx bp_v
+rb_run
+nb_card
+ra_same nc_problem
+nb_cargo_card
+rb_new
+end
+
+note Only the last release needs two more passes for the byte comparison.
+fn nb_rung rung ulong to void
+rs_marker rung
+if ge cb_file_size_pa 0
+rb_fail rs_done
+end
+rs_stage rung
+ra_image rung
+rs_marker rung
+rb_new
+end
+
+fn nb_compare to void
+ra_check 0
+ra_check 1
+ra_check 2
+ra_check 3
+rs_marker 2
+ra_same ra_mismatch
+ra_files 3 true
+cb_out ra_equal
+end

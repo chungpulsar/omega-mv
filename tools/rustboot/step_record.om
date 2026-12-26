@@ -1,0 +1,238 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Bind the source-bootstrap compiler, Cargo, dynamic dependencies and
+note standard library to the job that produced them. Keep local records
+note outside the copied prefix. They detect drift in a trusted workspace.
+text nc_ready "/step-ready"
+text nc_input "/step-input"
+text nc_cargo "/step-cargo"
+text nc_comp "/step-compiler"
+text nc_prev "/seed-stage-3"
+text nc_90rust "/run_rustc/output-native/prefix/bin/rustc_binary"
+text nc_90cargo "/output-native/cargo"
+text nc_90driver "/run_rustc/output-native/prefix/lib/rustlib/aarch64-unknown-linux-gnu/lib/librustc_driver.so"
+text nc_90std "/run_rustc/output-native/prefix/lib/libstd.so"
+text nc_90rlib "/run_rustc/output-native/build-std/aarch64-unknown-linux-gnu/release/deps/libstd.rlib"
+text nc_stem "/lib/libstd.so"
+text nc_driver "/lib/librustc_driver.so"
+text nc_direct "/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd.rlib"
+text nc_problem "missing or changed Rust source step"
+text nc_lock "/Cargo.lock"
+text nc_bootlock "/src/bootstrap/Cargo.lock"
+text nc_patch ".1"
+text nc_key "compiler_version="
+
+fn nc_line to void
+if le cb_file_size_pa 0
+rb_fail nc_problem
+end
+rb_digest
+for j ulong 64 bound 64
+cb_wb_ch get cb_shex j
+end
+cb_wb_ch 10
+end
+
+fn nc_job path1 view uchar * to void
+rb_job path1
+nc_line
+end
+
+fn nc_source path1 view uchar * to void
+nt_source_path
+cb_pa_tx path1
+nc_line
+end
+
+note For the first step, compare against the original mrseed record.
+note In particular do not accept the first (C-generated) rustc in place
+note of the self-hosted binary produced by Cargo.
+fn nc_origin path1 view uchar * end1 view uchar * to void
+rb_job rb_s0
+cb_pa_tx path1
+rb_digest
+rb_abs 5
+cb_pb_from_pa
+cb_pa_tx nc_prev
+if not cb_read_pa
+rb_fail nc_problem
+end
+p = ulong 0
+hits = ulong 0
+while lt p get cb_n 0 bound 1048576
+e = p
+while lt e get cb_n 0 bound 1048576
+if eq get cb_rb e 10
+break
+end
+e = add e 1
+end
+if or eq e get cb_n 0 le sub e p 65
+rb_fail nc_problem
+end
+if eq sub e p add add 65 get cb_n 4 len end1
+if cb_rb_match_at sub e len end1 end1
+for j ulong get cb_n 4 bound 4096
+if ne get cb_rb add add p 65 j get cb_pb j
+rb_fail nc_problem
+end
+end
+if ne get cb_rb add p 64 32
+rb_fail nc_problem
+end
+for i ulong 64 bound 64
+if ne get cb_rb add p i get cb_shex i
+rb_fail nc_problem
+end
+end
+hits = add hits 1
+end
+end
+p = add e 1
+end
+if ne hits 1
+rb_fail nc_problem
+end
+end
+
+fn nc_version n ulong to void
+cb_wb_tx nt_minor
+cb_wb_num n
+if eq n 97
+cb_wb_tx nc_patch
+else
+cb_wb_tx nt_point
+end
+end
+
+fn nc_version_check to void
+cb_wb_clr
+nc_version nt_id
+cb_wb_ch 10
+nt_source_path
+cb_pa_tx nt_version_file
+ra_same nt_wrong
+cb_wb_clr
+cb_wb_tx nc_key
+nc_version sub nt_id 1
+cb_wb_ch 10
+nt_source_path
+cb_pa_tx nt_manifest
+if not cb_read_pa
+rb_fail nt_wrong
+end
+p = ulong 0
+hits = ulong 0
+while lt p get cb_n 0 bound 1048576
+if le add p get cb_n 1 get cb_n 0
+same = true
+for j ulong get cb_n 1 bound 64
+if ne get cb_rb add p j get cb_wb j
+same = false
+break
+end
+end
+if same
+hits = add hits 1
+end
+end
+while lt p get cb_n 0 bound 1048576
+p = add p 1
+if eq get cb_rb sub p 1 10
+break
+end
+end
+end
+if ne hits 1
+rb_fail nt_wrong
+end
+end
+
+fn nc_filein root1 view uchar * name1 view uchar * to void
+rb_job root1
+cb_pa_tx name1
+nc_line
+end
+
+fn nc_lib root1 view uchar * prefix1 view uchar * suffix view uchar * to void
+rb_job root1
+cb_pa_tx ra_store
+ra_single prefix1 suffix
+nc_line
+end
+
+fn nc_image root1 view uchar * n ulong cargo1 bool llvm1 bool to void
+nc_version n
+cb_wb_ch 10
+nc_filein root1 bp_r
+if cargo1
+nc_filein root1 bp_c
+end
+if eq n 90
+nc_filein root1 nc_driver
+nc_filein root1 nc_stem
+nc_filein root1 nc_direct
+else
+rb_job root1
+cb_pa_tx ra_lib
+ra_single ra_driver ra_so
+nc_line
+nc_lib root1 ra_std ra_rlib
+nc_lib root1 ra_std ra_so
+end
+nc_lib root1 ra_core ra_rlib
+nc_lib root1 ra_macro ra_rlib
+nc_lib root1 ra_test ra_rlib
+if llvm1
+m = nt_llvm_id n
+if eq m 20
+nc_filein root1 bp_llvm20
+else
+if eq m 22
+nc_filein root1 nt_22out
+else
+nc_filein root1 bp_llvm23
+end
+end
+end
+end
+
+fn nc_parent to void
+if eq nt_id 91
+nc_origin bp_r nc_90rust
+nc_origin bp_c nc_90cargo
+nc_origin nc_driver nc_90driver
+nc_origin nc_stem nc_90std
+nc_origin nc_direct nc_90rlib
+rb_job rb_s0
+cb_pa_tx bp_llvm20
+rb_pin nt_llvm_sha
+else
+cb_wb_clr
+nc_image rb_s0 sub nt_id 1 true true
+rb_abs 5
+cb_pa_tx nc_ready
+ra_same nc_problem
+end
+end
+
+fn nc_inputs to void
+nt_pin
+nc_version_check
+nt_toml
+ra_same rs_bad
+if eq nt_id 101
+rb_job rb_xido
+rb_pin rb_xidsha
+end
+cb_wb_clr
+nc_version nt_id
+cb_wb_ch 10
+nc_job rb_cfg
+nc_source nt_manifest
+nc_source nc_lock
+nc_source nc_bootlock
+nc_image rb_s0 sub nt_id 1 true true
+rb_job nc_input
+end

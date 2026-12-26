@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+source:pb_release si/release/CURRENT.tsv
+source:pr_plan tools/pyboot/regen.sources
+decls tools/pyboot/build.om
+decls tools/pyboot/regen.om
+raw seed/build/common.om
+body tools/pyboot/build.om
+body tools/pyboot/regen.om

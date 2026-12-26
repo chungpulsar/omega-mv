@@ -1,0 +1,75 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+
+note Retain the separate upstream Cargo notices with the compiler.
+text bc_dir "/src/tools/cargo"
+text bc_m "/licenses/Cargo-MIT"
+text bc_a "/licenses/Cargo-APACHE"
+text bc_third "/LICENSE-THIRD-PARTY"
+text bc_t "/licenses/Cargo-THIRD-PARTY"
+text bc_meta "/license-metadata.json"
+
+fn bc_license root1 view uchar * src view uchar * dst view uchar * to void
+rb_job root1
+cb_pa_tx bc_dir
+cb_pa_tx src
+bp_file dst 384
+end
+
+fn bc_notices root1 view uchar * to void
+bc_license root1 bp_rmit bc_m
+bc_license root1 bp_apache bc_a
+bc_license root1 bc_third bc_t
+bp_rdoc root1 bc_meta
+end
+
+note Use only the packaged compiler and Cargo on the upstream sample.
+note The manifest has no dependencies. Keep the build outside dist.
+text bc_rs "RUSTC="
+text bc_manifest "/samples/Cargo.toml"
+text bc_toml "[package]\nname = \"smoke\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[[bin]]\nname = \"smoke\"\npath = \"hello.rs\"\n\n[workspace]\n"
+text bc_run "run"
+text bc_off "--offline"
+text bc_quiet "--quiet"
+text bc_arg "--manifest-path"
+text bc_capture "/packed-cargo.stdout"
+
+fn bc_smoke latest bool to void
+if latest
+rb_clean false
+rb_arg bp_cargo
+cb_av_push_tx bp_v
+rb_run
+end
+bp_test not latest
+rb_job bp_hello90
+rb_pin bp_pin90
+cb_wb_clr
+cb_wb_tx bc_toml
+rb_job bc_manifest
+rb_new
+rb_clean false
+rb_envjob bc_rs
+cb_pa_tx bp_result
+rb_env
+rb_arg bp_cargo
+cb_av_push_tx bc_run
+cb_av_push_tx bc_off
+cb_av_push_tx bc_quiet
+cb_av_push_tx bc_arg
+rb_arg bc_manifest
+rb_job bc_capture
+fd = fopen cb_pa 0 get cb_n 3 524481 384
+if lt fd 0
+rb_fail rb_create
+end
+if ne rb_exec -1 int fd -1 0
+rb_fail rb_cmd
+end
+cb_wb_clr
+cb_wb_tx bp_greeting
+rb_job bc_capture
+ra_same bp_wrong
+cb_out bp_greeting
+end

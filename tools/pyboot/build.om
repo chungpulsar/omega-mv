@@ -1,0 +1,674 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Offline Linux AArch64 bootstrap. Only trusted paths are accepted.
+note Run at the project root. Never reuse a build directory.
+text pb_usage "usage: pyboot INPUT NEW_OUTPUT [SDK [REGENERATED]]\n       pyboot INPUT NEW_OUTPUT --regen PREVIOUS_OUTPUT\nAll paths must be absolute.\n"
+text pb_fail "pyboot failed at "
+text pb_pass "PASS "
+text pb_hash "SHA256 "
+text pb_release_key "omc_a64_sha256"
+text pb_omc "seed/out/omc"
+text pb_cc "@/omc"
+text pb_archive "/tinycc.tar"
+text pb_csha "823c1ce05694b0ee5b6fe59489a48b9f1f66ee5828573ffb38abbd4fa58f90d9"
+text pb_python "/Python-3.15.3.tar.xz"
+text pb_psha "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8"
+text pb_tools "ar awk basename bash cat chmod cmp cp cut date diff dirname echo env expr false file find grep head hostname id install ln ls make mkdir mv nm od paste pkg-config printf pwd ranlib readelf readlink realpath rm rmdir sed sh sort tail tar test touch tr true uname uniq wc xargs xz"
+text pb_usr "/usr/bin/"
+text pb_bin "@/bin/"
+text pb_root "@"
+text pb_tmp "TMPDIR=@"
+text pb_home "HOME=@"
+text pb_path "PATH=@/bin"
+text pb_lang "LC_ALL=C"
+text pb_tz "TZ=UTC"
+text pb_epoch "SOURCE_DATE_EPOCH=1796731623"
+text pb_strict "PYTHONSTRICTEXTENSIONBUILD=1"
+text pb_tcc "@/tinycc"
+text pb_build "@/build"
+text pb_compat "@/build/compat"
+text pb_extract_c "/usr/bin/tar|xf|@/tinycc.tar|-C|@/tinycc"
+text pb_extract_py "/usr/bin/tar|xf|Python-3.15.3.tar.xz"
+text pb_compose_src "seed/omc/uni/omc_compose.om"
+text pb_compose "@/compose"
+text pb_lift_src "@/lift.om"
+text pb_lift "@/lift"
+text pb_t0_src "@/t0.om"
+text pb_t0 "@/t0"
+text pb_compile "@/omc|--target|a64linux"
+text pb_assemble "@/compose|--manifest|tools/pyboot/host.units"
+text pb_translate "@/lift|@/tinycc"
+text pb_config "@/config.h"
+text pb_stage_source "@/t%|-B.|-I@|-DTCC_VERSION=\"0.9.28rc\"|-DCONFIG_TRIPLET=\"aarch64-linux-gnu\"|-DCONFIG_TCC_BACKTRACE=0|-DCONFIG_TCC_BCHECK=0|-DCONFIG_TCC_SEMLOCK=0|-c|tcc.c|-o|@/t^.o"
+text pb_fp "@/t%|-B.|-c|lib/lib-arm64.c|-o|@/fp^.o"
+text pb_cache "@/t%|-B.|-c|lib/armflush.c|-o|@/flush^.o"
+text pb_link "@/t%|-B.|-nostdlib|/usr/lib/aarch64-linux-gnu/crt1.o|/usr/lib/aarch64-linux-gnu/crti.o|@/t^.o|@/fp^.o|@/flush^.o|-lm|-lc|/usr/lib/aarch64-linux-gnu/crtn.o|-o|@/t^"
+text pb_stage "@/t^"
+text pb_version "@/t^|-v"
+text pb_two "@/t2"
+text pb_three "@/t3"
+text pb_objects "lib-arm64.c stdatomic.c atomic.S builtin.c alloca.S alloca-bt.S armflush.c dsohandle.c"
+text pb_obj "@/t3|-B.|-I@|-I.|-c"
+text pb_libdir "lib/"
+text pb_out "-o"
+text pb_objext ".o"
+text pb_ar "@/t3|-ar|rcs|libtcc1.a"
+text pb_atomic "@/t3|-ar|rcs|libatomic.a|atomic.S.o|stdatomic.c.o"
+text pb_cas "lib/atomic.S"
+text pb_cas_input "d40bbb659c6980d713866febade08a5ccf147cfc9ac89d1359df46b84ea22c65"
+text pb_cas_old ".int 0x35000143"
+text pb_cas_new ".int 0x35000144"
+text pb_cas_sum "54e5e8cd880ce8da965ccc7b309db69b4fc1133170a2fcfcb2ff82d89a2b8104"
+text pb_check "@/t3|-B.|tests/tests2/00_assignment.c|-o|@/check"
+text pb_check_run "@/check"
+text pb_check_log "@/check.stdout"
+text pb_expect "tests/tests2/00_assignment.expect"
+text pb_cflags "CFLAGS=-std=c11 -O0 -Dthread_local=_Thread_local -U__STDC_NO_ATOMICS__"
+text pb_ccenv "CC=@/t3 -B@/tinycc"
+text pb_cpp "CPP=@/t3 -B@/tinycc -E"
+text pb_no_cxx "CXX=false"
+text pb_no_sse "ax_cv_check_cflags__Werror__msse__msse2__msse3__msse4_1__msse4_2=no"
+text pb_no_avx "ax_cv_check_cflags__Werror__mavx2=no"
+text pb_no_int128 "ac_cv_type___uint128_t=no"
+text pb_cppflags "CPPFLAGS=-I$/usr/include"
+text pb_ldflags "LDFLAGS=-L$/lib"
+text pb_tk_c "TCLTK_CFLAGS=-I$/usr/include/tcl8.6"
+text pb_tk_l "TCLTK_LIBS=-ltcl8.6 -ltk8.6"
+text pb_conf "@/Python-3.15.3/configure|--prefix=@/install|--with-ensurepip=install|--without-computed-gotos|--without-system-libmpdec"
+text pb_make "/usr/bin/make|-j6|LINKFORSHARED=-rdynamic|MODULE__CTYPES_CFLAGS=-fno-strict-overflow -D_ALLOCA_H=1 -Dalloca=alloca|MODULE__TESTCAPI_CFLAGS=-Icompat|all"
+text pb_make_py "PYTHON_FOR_BUILD=./python -E -B"
+text pb_make_check "MODULE_CHECK_COMMAND=./python -E -B @/Python-3.15.3/Tools/build/check_extension_modules.py --no-cross-compiling"
+text pb_no_pyc "PYTHONDONTWRITEBYTECODE=1"
+note Keep file order stable in a single compileall worker. Which
+note constants are shared can otherwise change marshal references.
+text pb_install "/usr/bin/make|-j4|LINKFORSHARED=-rdynamic|MODULE__CTYPES_CFLAGS=-fno-strict-overflow -D_ALLOCA_H=1 -Dalloca=alloca|MODULE__TESTCAPI_CFLAGS=-Icompat|COMPILEALL_OPTS=-j1 -q --invalidation-mode=checked-hash|install"
+text pb_exe "@/install/bin/python3.15"
+text pb_pip "@/install/bin/python3|-I|-B|-m|pip|--version"
+text pb_interpreter "@/build/python"
+text pb_freezer "@/build/_bootstrap_python"
+text pb_freeze "@/build/Programs/_freeze_module"
+text pb_expected "3.15.3\n"
+text pb_smoke "@/install/bin/python3.15|-I|-B|-c|import sys, json, math, ctypes, _decimal, hashlib, threading, marshal; assert sys.version_info[:3] == (3,15,3); assert all(p.startswith(sys.prefix + '/') for p in sys.path); assert json.loads(json.dumps([1,2])) == [1,2]; assert eval(marshal.loads(marshal.dumps(compile('sum(range(10))','probe','eval')))) == 45; assert ctypes.sizeof(ctypes.c_void_p) == 8 and _decimal.Decimal('1.25') * 4 == 5; e=threading.Event(); t=threading.Thread(target=e.set); t.start(); t.join(); assert e.is_set(); print(sys.version.split()[0])"
+text pb_negative "@/install/bin/python3.15|-I|-B|-S|-c|def broken(:"
+text pb_syntax "SyntaxError"
+text pb_result "@/probe.stdout"
+text pb_badlog "@/invalid.stderr"
+text pb_empty ""
+text pb_init "Python-3.15.3/Include/internal/pycore_runtime_init.h"
+text pb_init_old "._data = (LITERAL)"
+text pb_init_new "._data = LITERAL"
+text pb_init_sum "b0c4c55e69553669661408783766452cf1c9229cf5e2c0423d4440e483fa6d23"
+text pb_test "Python-3.15.3/Modules/_testsinglephase.c"
+text pb_test_old "helper_mod_name[] = (\n        \"test.test_import.data.circular_imports.singlephase\");"
+text pb_test_new "helper_mod_name[] =\n        \"test.test_import.data.circular_imports.singlephase\";"
+text pb_test_sum "4ced008049226904e5731ff97656a336476b78226c2dc34cc11ef02dba59ebcc"
+text pb_std "tinycc/include/stdatomic.h"
+text pb_override "build/compat/stdatomic.h"
+text pb_bool_inc "#include <stdbool.h>\n"
+text pb_bool_old "extern bool "
+text pb_bool_new "extern _Bool "
+text pb_bool_sum "ae633aa960adffdc9275e731a1df2f540e191a0b46777175f81989854c03f0fa"
+text pb_stack "Python-3.15.3/Include/internal/pycore_pythonrun.h"
+text pb_stack_old "#  define _PyOS_LOG2_STACK_MARGIN 11"
+text pb_stack_new "#  define _PyOS_LOG2_STACK_MARGIN 12"
+text pb_stack_sum "b4ceda9d91157ed3e02bb1dceb87b73f53e8b3ffb06570f0ccd8752a949f6be9"
+text pb_align "Python-3.15.3/Include/pymacro.h"
+text pb_align_old "#        define _Py_ALIGNED_DEF(N, T)  _Alignas(N) _Alignas(T) T"
+text pb_align_new "#        define _Py_ALIGNED_DEF(N, T) __attribute((aligned(N))) T"
+text pb_align_sum "4d50c78a826bb4ddd9b647ed7786a036d3cd5a366e28b7a0f2e1c6d6df2a1e0a"
+text pb_debug "Python-3.15.3/Include/internal/pycore_debug_offsets.h"
+text pb_debug_old "defined(__linux__) && (defined(__GNUC__) || defined(__clang__))"
+text pb_debug_new "defined(__linux__) && (defined(__GNUC__) || defined(__clang__) || defined(__TINYC__))"
+text pb_attr_old "__attribute__((section(\".\" Py_STRINGIFY(name))))"
+text pb_attr_new "__attribute((section(\".\" Py_STRINGIFY(name)), aligned(65536)))"
+text pb_debug_sum "1bab49f9927d548eafa55aecc3ef6f706a0fd73e686b7023805aabaa64b775bf"
+text pb_info "Python-3.15.3/Modules/getbuildinfo.c"
+text pb_date_old "#define DATE __DATE__"
+text pb_date_new "#define DATE \"Dec  8 2026\""
+text pb_time_old "#define TIME __TIME__"
+text pb_time_new "#define TIME \"12:07:03\""
+text pb_info_sum "b65650d966ec1caf8262ed90e1c5d6a802e0f086043f9a391638d925166696b2"
+global pb_step ulong 1
+
+fn pb_stop what view uchar * to void
+cb_err pb_fail
+cb_err what
+cb_err cb_nl
+exit 1
+end
+
+fn pb_arg idx ulong to void
+if not cb_pa_arg idx
+pb_stop pb_usage
+end
+if or lt get cb_n 3 2 ne get cb_pa 0 47
+pb_stop pb_usage
+end
+for i ulong get cb_n 3 bound 4096
+c = get cb_pa i
+if or and ge c 48 le c 57 and ge or c 32 97 le or c 32 122
+continue
+end
+if not or or eq c 46 eq c 47 or eq c 95 eq c 45
+pb_stop pb_usage
+end
+end
+end
+
+note Expand only fixed templates, with no shell evaluation. @ output,
+note $ optional SDK, ~ previous build or regenerated tree, % stage, ^ successor.
+fn pb_expand s view uchar * start1 ulong stop ulong to void
+cb_pa_clr
+i = start1
+while lt i stop bound 4096
+c = get s i
+if or eq c 126 or eq c 64 eq c 36
+idx = ulong 2
+if eq c 36
+idx = 3
+end
+if eq c 126
+idx = 4
+end
+if not cb_pb_arg idx
+pb_stop s
+end
+cb_pa_add_pb
+else
+if eq c 37
+c = uchar add 48 get pb_step 0
+end
+if eq c 94
+c = uchar add 49 get pb_step 0
+end
+cb_pa_ch c
+end
+i = add i 1
+end
+end
+
+fn pb_pathname s view uchar * to void
+pb_expand s 0 len s
+end
+
+fn pb_env s view uchar * to void
+pb_pathname s
+before = get cb_n 8
+cb_ev_push_env_pa
+if eq before get cb_n 8
+pb_stop s
+end
+end
+
+fn pb_prepare s view uchar * to void
+cb_av_clr
+a = ulong 0
+for i ulong add len s 1 bound 4096
+if lt i len s
+if ne get s i 124
+continue
+end
+end
+pb_expand s a i
+cb_av_push_pa
+a = add i 1
+end
+end
+
+fn pb_run s view uchar * to void
+pb_prepare s
+if ne cb_spawn_fds -1 -1 -1 true 0
+pb_stop s
+end
+end
+
+fn pb_fd name1 view uchar * flags int mode int to int
+if eq len name1 0
+ret -1
+end
+pb_pathname name1
+fd = fopen cb_pa 0 get cb_n 3 flags mode
+if lt fd 0
+pb_stop name1
+end
+ret int fd
+end
+
+fn pb_pipe cmd view uchar * src view uchar * dst view uchar * to void
+pb_prepare cmd
+fi = pb_fd src 524288 0
+fo = pb_fd dst 524481 448
+if ne cb_spawn_fds fi fo -1 true 0
+pb_stop cmd
+end
+end
+
+fn pb_mkdir s view uchar * to void
+pb_pathname s
+if ne makedir cb_pa 0 get cb_n 3 448 0
+pb_stop s
+end
+end
+
+fn pb_cd s view uchar * to void
+pb_pathname s
+if ne chdir cb_pa 0 get cb_n 3 0
+pb_stop s
+end
+end
+
+fn pb_digest name1 view uchar * to void
+pb_pathname name1
+if not cb_sha_file_pa
+pb_stop name1
+end
+cb_out pb_hash
+w = write 1 cb_shex 0 64
+cb_out cb_sp
+w = write 1 cb_pa 0 get cb_n 3
+cb_out cb_nl
+end
+
+fn pb_compare x view uchar * y view uchar * to void
+pb_pathname y
+cb_pb_from_pa
+note Copy the second name after expanding paths, since expansion uses cb_pb.
+saved = get cb_n 4
+for i ulong saved bound 4096
+put cb_pc i get cb_pb i
+end
+pb_pathname x
+put cb_n 4 saved
+for j ulong saved bound 4096
+put cb_pb j get cb_pc j
+end
+if not cb_cmp_pa_pb
+pb_stop x
+end
+end
+
+fn pb_verify expected view uchar * offset ulong label1 view uchar * to void
+if gt add offset 64 len expected
+pb_stop label1
+end
+for i ulong 64
+if ne get expected add offset i get cb_shex i
+pb_stop label1
+end
+end
+end
+
+fn pb_pin_omc to void
+cb_pa_set pb_omc
+if not cb_read_pa
+pb_stop pb_omc
+end
+cb_sha_rb 0 get cb_n 0
+n = len pb_release_key
+hits = ulong 0
+for i ulong len pb_release bound 1048576
+if gt add i add n 65 len pb_release
+break
+end
+if ne i 0
+if ne get pb_release sub i 1 10
+continue
+end
+end
+ok = true
+for j ulong n bound 256
+if ne get pb_release add i j get pb_release_key j
+ok = false
+end
+end
+if and ok eq get pb_release add i n 9
+pb_verify pb_release add add i n 1 pb_omc
+hits = add hits 1
+end
+end
+if ne hits 1
+pb_stop pb_omc
+end
+pb_pathname pb_cc
+if not cb_write_rb_pa 448
+pb_stop pb_cc
+end
+pb_digest pb_cc
+end
+
+fn pb_archive_copy file1 view uchar * expected view uchar * to void
+pb_arg 1
+cb_pa_tx file1
+if not cb_read_pa
+pb_stop file1
+end
+cb_sha_rb 0 get cb_n 0
+pb_verify expected 0 file1
+pb_pathname pb_root
+cb_pa_tx file1
+if not cb_write_rb_pa 384
+pb_stop file1
+end
+cb_out pb_pass
+cb_out file1
+cb_out cb_nl
+end
+
+note Replace only known spellings in the freshly extracted tree. Check
+note the result byte for byte against its expected digest before use.
+fn pb_edit pattern1 view uchar * replacement view uchar * targetsum ulong to void
+if not cb_read_pa
+pb_stop pattern1
+end
+cb_wb_clr
+a = ulong 0
+hits = ulong 0
+i = ulong 0
+while le add i len pattern1 get cb_n 0 bound 9223372036854775807
+match1 = true
+for j ulong len pattern1 bound 4096
+if ne get cb_rb add i j get pattern1 j
+match1 = false
+break
+end
+end
+if match1
+cb_wb_rb a sub i a
+cb_wb_tx replacement
+hits = add hits 1
+i = add i len pattern1
+a = i
+else
+i = add i 1
+end
+end
+if ne hits targetsum
+pb_stop pattern1
+end
+cb_wb_rb a sub get cb_n 0 a
+
+if not cb_write_wb_pa 384
+pb_stop pattern1
+end
+end
+
+fn pb_checkfile s view uchar * hash1 view uchar * to void
+pb_digest s
+pb_verify hash1 0 s
+end
+
+fn pb_adapt to void
+note TinyCC treats parenthesized string literals as scalar pointers
+note when initializing character arrays. Keep the literal itself.
+cb_pa_set pb_init
+pb_edit pb_init_old pb_init_new 2
+pb_checkfile pb_init pb_init_sum
+cb_pa_set pb_test
+pb_edit pb_test_old pb_test_new 1
+pb_checkfile pb_test pb_test_sum
+note TinyCC creates larger evaluation frames. Match the upstream debug
+note margin. test_call checks the live C stack with an extra 25 percent.
+cb_pa_set pb_stack
+pb_edit pb_stack_old pb_stack_new 1
+pb_checkfile pb_stack pb_stack_sum
+note TinyCC takes the last alignment specifier. Use its __attribute
+note spelling for both attributes. glibc erases __attribute__ on this host.
+cb_pa_set pb_align
+pb_edit pb_align_old pb_align_new 1
+pb_checkfile pb_align pb_align_sum
+note TinyCC supports the ELF section attribute used by Linux profilers.
+cb_pa_set pb_debug
+pb_edit pb_debug_old pb_debug_new 1
+note TinyCC can map the end of the GOT page twice. Start the debug
+note sections on a new ELF page to keep a single copy of each cookie.
+pb_edit pb_attr_old pb_attr_new 1
+pb_checkfile pb_debug pb_debug_sum
+note GCC understands SOURCE_DATE_EPOCH, TinyCC reads the wall clock.
+note Use the UTC mtime of getbuildinfo.c in the pinned release archive.
+cb_pa_set pb_info
+pb_edit pb_date_old pb_date_new 1
+pb_edit pb_time_old pb_time_new 1
+pb_checkfile pb_info pb_info_sum
+note The CPython C API must not expose stdbool macros. Preserve the
+note three TinyCC boolean declarations using their underlying C type.
+cb_pa_set pb_std
+cb_pb_set pb_override
+if not cb_copy_pa_to_pb 384
+pb_stop pb_std
+end
+cb_pa_set pb_override
+pb_edit pb_bool_inc pb_empty 1
+pb_edit pb_bool_old pb_bool_new 3
+pb_checkfile pb_override pb_bool_sum
+end
+
+fn pb_links to void
+pb_mkdir pb_bin
+i = ulong 0
+while lt i len pb_tools bound 1024
+a = i
+cb_pa_set pb_usr
+while lt i len pb_tools bound 4096
+c = get pb_tools i
+if eq c 32
+break
+end
+cb_pa_ch c
+i = add i 1
+end
+cb_av_clr
+cb_av_push_pa
+pb_pathname pb_bin
+for j ulong sub i a bound 4096
+cb_pa_ch get pb_tools add j a
+end
+cb_av_push_pa
+if ne symlnk cb_av 0 get cb_n 5 0
+pb_stop pb_bin
+end
+i = add i 1
+end
+end
+
+fn pb_runtime to void
+note This TinyCC passes six arguments to its private CAS routines.
+note w3 holds weak, w4 the success order. Branch on w4 at each width
+note so a strong ordered CAS uses the acquire and release sequence.
+pb_checkfile pb_cas pb_cas_input
+cb_pa_set pb_cas
+pb_edit pb_cas_old pb_cas_new 4
+pb_checkfile pb_cas pb_cas_sum
+note Build the TinyCC compiler support library with the fixed point.
+for pass1 ulong 2
+if eq pass1 1
+pb_prepare pb_ar
+end
+i = ulong 0
+while lt i len pb_objects bound 512
+a = i
+while lt i len pb_objects bound 512
+if eq get pb_objects i 32
+break
+end
+i = add i 1
+end
+if eq pass1 0
+pb_prepare pb_obj
+cb_pa_set pb_libdir
+for j ulong sub i a bound 256
+cb_pa_ch get pb_objects add a j
+end
+cb_av_push_pa
+cb_av_push_tx pb_out
+end
+cb_pa_clr
+for j ulong sub i a bound 256
+cb_pa_ch get pb_objects add a j
+end
+cb_pa_tx pb_objext
+cb_av_push_pa
+if eq pass1 0
+if ne cb_spawn_fds -1 -1 -1 true 0
+pb_stop pb_obj
+end
+end
+i = add i 1
+end
+end
+if ne cb_spawn_fds -1 -1 -1 true 0
+pb_stop pb_ar
+end
+pb_run pb_atomic
+pb_run pb_check
+pb_pipe pb_check_run pb_empty pb_check_log
+pb_compare pb_check_log pb_expect
+end
+
+fn pb_toolchain to void
+pb_pipe pb_compile pb_compose_src pb_compose
+pb_pipe pb_assemble pb_empty pb_lift_src
+pb_pipe pb_compile pb_lift_src pb_lift
+pb_digest pb_lift
+pb_pipe pb_translate pb_empty pb_t0_src
+pb_digest pb_t0_src
+pb_pipe pb_compile pb_t0_src pb_t0
+pb_digest pb_t0
+pb_cd pb_tcc
+note Provide an empty config.h. The actual settings are explicit in argv.
+fd = pb_fd pb_config 524481 384
+z = fclose fd
+for i ulong 3
+put pb_step 0 i
+pb_run pb_stage_source
+pb_run pb_fp
+pb_run pb_cache
+pb_run pb_link
+pb_run pb_version
+pb_digest pb_stage
+end
+pb_compare pb_two pb_three
+pb_runtime
+end
+
+note Suppress incidental timestamp caches in the build tree. The two
+note make commands use -E, so pass -B explicitly as well as setting the
+note environment for child processes. The explicit compileall still runs.
+fn pb_make_run cmd view uchar * to void
+pb_prepare cmd
+cb_av_push_tx pb_make_py
+pb_pathname pb_make_check
+cb_av_push_pa
+if ne cb_spawn_fds -1 -1 -1 true 0
+pb_stop cmd
+end
+end
+
+fn pb_python_build to void
+pb_cd pb_root
+pb_run pb_extract_py
+if eq argcnt 5
+pr_visit PR_IMPORT
+end
+pb_mkdir pb_build
+pb_mkdir pb_compat
+pb_adapt
+pb_cd pb_build
+pb_env pb_ccenv
+pb_env pb_cpp
+pb_env pb_no_cxx
+pb_env pb_cflags
+pb_env pb_epoch
+note Ignore x86 flag probes that succeed on ARM because tcc accepts
+note unknown -m options. Use libmpdec's portable ANSI64 arithmetic.
+pb_env pb_no_sse
+pb_env pb_no_avx
+pb_env pb_no_int128
+if ge argcnt 4
+pb_env pb_strict
+pb_env pb_cppflags
+pb_env pb_ldflags
+pb_env pb_tk_c
+pb_env pb_tk_l
+end
+pb_run pb_conf
+pb_env pb_no_pyc
+pb_make_run pb_make
+pb_digest pb_freeze
+pb_digest pb_freezer
+pb_digest pb_interpreter
+pb_make_run pb_install
+pb_compare pb_interpreter pb_exe
+pb_digest pb_exe
+pb_cd pb_root
+pb_run pb_pip
+pb_pipe pb_smoke pb_empty pb_result
+pb_pathname pb_result
+if not cb_read_pa
+pb_stop pb_result
+end
+if ne get cb_n 0 len pb_expected
+pb_stop pb_result
+end
+for i ulong len pb_expected bound 64
+if ne get cb_rb i get pb_expected i
+pb_stop pb_result
+end
+end
+pb_prepare pb_negative
+fe = pb_fd pb_badlog 524481 384
+if ne cb_spawn_fds -1 -1 fe true 1
+pb_stop pb_negative
+end
+pb_pathname pb_badlog
+if not cb_file_contains_pa pb_syntax
+pb_stop pb_badlog
+end
+cb_out pb_pass
+pb_pathname pb_exe
+w = write 1 cb_pa 0 get cb_n 3
+cb_out cb_nl
+end
+
+fn main to int
+if or lt argcnt 3 gt argcnt 5
+cb_err pb_usage
+ret 2
+end
+regen = false
+if eq argcnt 5
+if cb_pa_arg 3
+regen = cb_pa_eq pr_flag
+end
+end
+for i ulong sub ulong argcnt 1 bound 4
+if and regen eq i 2
+continue
+end
+pb_arg add i 1
+end
+if and eq argcnt 5 not regen
+pr_check_plan
+end
+pb_mkdir pb_root
+if not regen
+pb_pin_omc
+pb_archive_copy pb_archive pb_csha
+end
+pb_archive_copy pb_python pb_psha
+pb_links
+cb_ev_clr
+pb_env pb_path
+pb_env pb_tmp
+pb_env pb_home
+pb_env pb_lang
+pb_env pb_tz
+if regen
+pr_generate
+ret 0
+end
+pb_mkdir pb_tcc
+pb_run pb_extract_c
+pb_toolchain
+pb_python_build
+ret 0
+end

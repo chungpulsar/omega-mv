@@ -54,6 +54,9 @@ text lp_noconf "GIT_CONFIG_GLOBAL=/dev/null"
 text lp_lazy "GIT_NO_LAZY_FETCH=1"
 text lp_slash "/"
 global lp_data uchar 131072
+note A complete list can have 1024 lines of 40 hex digits and LF.
+global lp_rows uchar 65536
+global lp_bytes ulong 1
 global lp_count ulong 1
 global lp_child long 1
 
@@ -136,6 +139,23 @@ fn lp_safe to bool
   ret true
 end
 
+fn lp_capture rd int to bool
+  n = ulong 0
+  put lp_bytes 0 0
+  while lt n 65536 bound 65536
+    k = read rd lp_rows n sub 65536 n
+    if lt k 0
+      ret false
+    end
+    if eq k 0
+      put lp_bytes 0 n
+      ret true
+    end
+    n = add n ulong k
+  end
+  ret false
+end
+
 fn lp_run to bool
   if not lp_safe
     ret false
@@ -150,7 +170,7 @@ fn lp_run to bool
     run_child_exec rd wr
   end
   cw = fclose wr
-  drain_cmd_out rd
+  complete = lp_capture rd
   cw = fclose rd
   if lt pid 0
     ret false
@@ -164,7 +184,7 @@ fn lp_run to bool
   if ne get exec_wst 1 0
     ret false
   end
-  ret lt get cmd_out_len 0 16380
+  ret complete
 end
 
 note 97 bytes: source tag, patch ID or zero, head and requested base.
@@ -221,13 +241,13 @@ fn lp_git_read root view uchar * project view uchar * to bool
   if not lp_run
     ret false
   end
-  if ne get cmd_out_len 0 41
+  if ne get lp_bytes 0 41
     ret false
   end
   mainid = new uchar 40 0
   for i ulong 40
-    put mainid i get cmd_out i
-    put lp_data add i 8 get cmd_out i
+    put mainid i get lp_rows i
+    put lp_data add i 8 get lp_rows i
   end
   if not lp_hex mainid
     ret false
@@ -292,14 +312,21 @@ fn lp_refs_add mainid view uchar * local bool to bool
   end
   h = new uchar 40 0
   off = ulong 0
-  while lt off get cmd_out_len 0 bound 400
-    if gt add off 41 get cmd_out_len 0
+  total = get lp_bytes 0
+  if ne rem total 41 0
+    ret false
+  end
+  if gt add get lp_count 0 div total 41 1024
+    ret false
+  end
+  while lt off total bound 1024
+    if gt add off 41 total
       ret false
     end
     for j ulong 40
-      put h j get cmd_out add off j
+      put h j get lp_rows add off j
     end
-    if ne get cmd_out add off 40 10
+    if ne get lp_rows add off 40 10
       ret false
     end
     if not lp_add id h mainid
@@ -496,11 +523,14 @@ fn lp_match project view uchar * to bool
   end
   n = add n 40
   put b n 32
-  if le get cmd_out_len 0 n
+  if ge get lp_bytes 0 16380
+    ret false
+  end
+  if le get lp_bytes 0 n
     ret false
   end
   for k ulong add n 1 bound 256
-    if ne get cmd_out k get b k
+    if ne get lp_rows k get b k
       ret false
     end
   end
@@ -657,11 +687,12 @@ fn lp_stale n ulong to void
       end
     end
   end
-  put lp_data 4 uchar n
+  note Emit little-endian u16 counters. Mask before checked narrowing.
+  put lp_data 4 uchar and n 255
   put lp_data 5 uchar shr n 8
-  put lp_data 112 uchar missing
+  put lp_data 112 uchar and missing 255
   put lp_data 113 uchar shr missing 8
-  put lp_data 6 uchar stale
+  put lp_data 6 uchar and stale 255
   put lp_data 7 uchar shr stale 8
 end
 

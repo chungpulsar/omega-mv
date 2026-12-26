@@ -1,0 +1,241 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note A narrowly scoped ELF64 relocatable for the three unicode-xid
+note imports of mrustc 1.90 on little-endian AArch64 Linux.
+note Build the arrays from unicode-ident's independent Unicode 16 ranges.
+note The lookup executable is compiled from lookup.units by the seed.
+note Pin the whole ELF before selecting its reviewed leaf function and
+note bound trap at offsets [0xb4,0x148). Only x0-x9 are used by the leaf.
+text xo_use "usage: xidobj /new/object.o /ranges.rs /lookup\n"
+text xo_pin "68c354415829a5c1c84b3d0d7635ab92cceccf901aaa86316b47342bccb937e2"
+text xo_code "d3884528c794fa10ce64addd12320445d3c27e51d3e66dfc63ad45bfab1bfa8b"
+text xo_text ".text"
+text xo_data ".rodata"
+text xo_refs ".data.rel.ro"
+text xo_relo ".rela.data.rel.ro"
+text xo_sym ".symtab"
+text xo_str ".strtab"
+text xo_stack ".note.GNU-stack"
+text xo_fn "ZRG2cL16unicode_xid0_2_66tables19bsearch_range_table0g"
+text xo_start "ZRG3cL16unicode_xid0_2_66tables16derived_property15XID_Start_table0g"
+text xo_cont "ZRG3cL16unicode_xid0_2_66tables16derived_property18XID_Continue_table0g"
+global xo_names ulong 11
+global xo_offsets ulong 8
+global xo_sizes ulong 8
+
+fn xo_read pin view uchar * to void
+if not cb_read_pa
+xi_die
+end
+cb_sha_rb 0 get cb_n 0
+for i ulong 64 bound 64
+if ne get cb_shex i get pin i
+xi_die
+end
+end
+end
+
+fn xo_write x ulong size1 ulong to void
+for i ulong size1 bound 8
+cb_wb_ch uchar and x 255
+x = shr x 8
+end
+if ne x 0
+xi_die
+end
+end
+
+fn xo_zero n ulong to void
+for i ulong n bound 64
+cb_wb_ch 0
+end
+end
+
+fn xo_begin index1 ulong to void
+while ne and get cb_n 1 7 0 bound 8
+cb_wb_ch 0
+end
+put xo_offsets index1 get cb_n 1
+end
+
+fn xo_end index1 ulong to void
+put xo_sizes index1 sub get cb_n 1 get xo_offsets index1
+end
+
+fn xo_bit side ulong u ulong to bool
+byte1 = shr u 3
+if lt u 128
+at1 = add mul side 16 byte1
+ret ne and shr ulong get xi_ascii at1 and u 7 1 0
+end
+at2 = add add mul shr byte1 6 128 mul side 64 and byte1 63
+ret ne and shr ulong get xi_bits at2 and u 7 1 0
+end
+
+fn xo_ranges side ulong pairs edit ulong * to void
+count = len pairs
+k = ulong 0
+u = ulong 0
+while lt u 1114112 bound 1114112
+if not xo_bit side u
+u = add u 1
+continue
+end
+lo = u
+while lt u 1114112 bound 1114112
+if not xo_bit side u
+break
+end
+u = add u 1
+end
+if ge k count
+xi_die
+end
+v = or lo shl sub u 1 32
+put pairs k v
+xo_write v 8
+k = add k 1
+end
+if ne k count
+xi_die
+end
+end
+
+fn xo_name idx ulong value view uchar * to void
+put xo_names idx sub get cb_n 1 get xo_offsets 6
+cb_wb_tx value
+cb_wb_ch 0
+end
+
+fn xo_strings to void
+xo_begin 6
+cb_wb_ch 0
+xo_name 1 xo_text
+xo_name 2 xo_data
+xo_name 3 xo_refs
+xo_name 4 xo_relo
+xo_name 5 xo_sym
+xo_name 6 xo_str
+xo_name 7 xo_stack
+xo_name 8 xo_fn
+xo_name 9 xo_start
+xo_name 10 xo_cont
+xo_end 6
+end
+
+fn xo_symbol idx ulong info ulong section1 ulong offset1 ulong size1 ulong to void
+xo_write get xo_names idx 4
+xo_write info 1
+xo_write 0 1
+xo_write section1 2
+xo_write offset1 8
+xo_write size1 8
+end
+
+fn xo_reloc offset1 ulong addend ulong to void
+xo_write offset1 8
+note R_AARCH64_ABS64 against local section symbol 1.
+xo_write 257 4
+xo_write 1 4
+xo_write addend 8
+end
+
+fn xo_section idx ulong kind ulong flags ulong align1 ulong ent ulong linkinfo ulong to void
+xo_write get xo_names idx 4
+xo_write kind 4
+xo_write flags 8
+xo_write 0 8
+xo_write get xo_offsets idx 8
+xo_write get xo_sizes idx 8
+xo_write linkinfo 8
+xo_write align1 8
+xo_write ent 8
+end
+
+fn xo_sections to void
+xo_zero 64
+xo_section 1 1 6 4 0 0
+xo_section 2 1 2 8 0 0
+xo_section 3 1 3 8 0 0
+xo_section 4 4 64 8 24 or shl ulong 3 32 5
+xo_section 5 2 0 8 24 or shl ulong 2 32 6
+xo_section 6 3 0 1 0 0
+xo_section 7 1 0 1 0 0
+end
+
+fn xo_header shoff ulong to void
+n = get cb_n 1
+cb_wb_clr
+xo_write 127 1
+xo_write 69 1
+xo_write 76 1
+xo_write 70 1
+xo_write 2 1
+xo_write 1 1
+xo_write 1 1
+xo_zero 9
+xo_write 1 2
+xo_write 183 2
+xo_write 1 4
+xo_zero 16
+xo_write shoff 8
+xo_zero 4
+xo_write 64 2
+xo_zero 4
+xo_write 64 2
+xo_write 8 2
+xo_write 6 2
+if ne get cb_n 1 64
+xi_die
+end
+put cb_n 1 n
+end
+
+fn xo_emit to void
+cb_wb_clr
+xo_zero 64
+xo_begin 1
+cb_wb_rb 180 148
+xo_end 1
+xo_begin 2
+xs0 = new ulong 684 0
+xo_ranges 0 xs0
+for p ulong 1114112 bound 1114112
+if ne xid_find p xs0 xo_bit 0 p
+xi_die
+end
+end
+split1 = sub get cb_n 1 get xo_offsets 2
+xs1 = new ulong 800 0
+xo_ranges 1 xs1
+for p ulong 1114112 bound 1114112
+if ne xid_find p xs1 xo_bit 1 p
+xi_die
+end
+end
+xo_end 2
+xo_begin 3
+xo_write 0 8
+xo_write 684 8
+xo_write 0 8
+xo_write 800 8
+xo_end 3
+xo_begin 4
+xo_reloc 0 0
+xo_reloc 16 split1
+xo_end 4
+xo_strings
+xo_begin 5
+xo_zero 24
+xo_symbol 0 3 2 0 0
+xo_symbol 8 18 1 0 get xo_sizes 1
+xo_symbol 9 17 3 0 16
+xo_symbol 10 17 3 16 16
+xo_end 5
+xo_begin 7
+xo_end 7
+shoff = get cb_n 1
+xo_sections
+xo_header shoff
+end

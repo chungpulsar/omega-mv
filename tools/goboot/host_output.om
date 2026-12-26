@@ -92,7 +92,7 @@ cb_wb_tx vo_head
 cb_wb_num add i 1
 cb_wb_tx vo_args
 if eq hg obj 3 0
-va_import hg obj 0
+vo_import hg obj 0
 else
 blocks = hg obj 7
 cb_wb_tx vo_loop
@@ -208,6 +208,7 @@ cb_wb_tx vsrc_vr_convert
 cg_endline
 cb_wb_tx vsrc_vr_sort
 cg_endline
+vo_support
 vo_functions
 vo_entry
 end

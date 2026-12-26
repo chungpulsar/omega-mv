@@ -1,0 +1,179 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Build the real rustc_main entry with the Omega-bootstrapped TinyCC.
+note The only accepted mrustc input contains unused 128-bit arithmetic and
+note f128 stubs that TinyCC cannot parse. Remove precisely those definitions
+note in a separate copy. Keep TLS, argument handling, allocator exports and
+note the call into rustc_driver_impl. Verify input, output and object.
+text me_op "entry"
+text me_cc "/t3"
+text me_t3 "8d93ae5b87d9625b3954c3c71126fb38d1da8d627d3a51c9fd64eca00e81468a"
+text me_root "-B"
+text me_inc "/tinycc"
+text me_pic "-fPIC"
+text me_c "-c"
+text me_src "/output-native/rustc-build/rustc_main.c"
+text me_srcsha "1e38043165b1590f0ed9f8f3dd0c8f7cc9cbcf26affc4255a6b4590d2105527d"
+text me_local "/output-native/entry.c"
+text me_copy "output-native/entry.c"
+text me_mini "57d6d7daf5e2628175ba3378ce80f0ae3913d429ad45c56bf5218ba475a57ac5"
+text me_file "output-native/entry.o"
+text me_obj "/output-native/entry.o"
+text me_osh "b02dbce9825f412594fd1f84cacc3fec933ff4f380aa28085d73c17beb4b577d"
+text me_from "\"output-native/rustc-build/rustc_main.c\""
+text me_to "\"output-native/entry.o\""
+text me_old "\"output-native/rustc-build/rustc_main\""
+text me_new "\"output-native/rustc-tcc\""
+text me_rsp "/output-native/entry.rsp"
+text me_at "@output-native/entry.rsp"
+text me_bin "/output-native/rustc-tcc"
+text me_orig "/archives/rustc-before-entry"
+text me_bad "unexpected rustc entry or link list"
+
+text me_stamp "/seed-link"
+
+note The response file contains absolute paths. Bind it to this job
+note when the first link succeeds, before any entry replacement.
+fn me_hash path1 view uchar * to void
+rb_job path1
+rb_digest
+for j ulong 64 bound 64
+cb_wb_ch get cb_shex j
+end
+cb_wb_ch 10
+end
+
+fn me_initial replaced bool to void
+cb_wb_clr
+if replaced
+me_hash me_orig
+else
+me_hash mb_r
+end
+me_hash mb_rsp
+me_hash mb_o
+me_hash me_src
+rb_job me_stamp
+end
+
+fn me_check replaced bool to void
+me_initial replaced
+ra_same me_bad
+end
+
+fn me_filter to void
+rb_job me_src
+xo_read me_srcsha
+row = ulong 1
+cb_wb_clr
+for i ulong get cb_n 0 bound 65536
+c = get cb_rb i
+if not or and ge row 38 le row 53 or eq row 81 and ge row 105 le row 107
+cb_wb_ch c
+end
+if eq c 10
+row = add row 1
+end
+end
+rb_job me_local
+rb_new
+rb_pin me_mini
+end
+
+fn me_compile to void
+mb_clean false
+rb_abs 3
+cb_pa_tx me_cc
+rb_pin me_t3
+cb_av_push_pa
+if not cb_pb_arg 3
+exit 2
+end
+cb_pa_set me_root
+cb_pa_add_pb
+cb_pa_tx me_inc
+cb_av_push_pa
+cb_av_push_tx me_pic
+cb_av_push_tx me_c
+cb_av_push_tx me_copy
+cb_av_push_tx mc_out
+cb_av_push_tx me_file
+rb_run
+rb_job me_obj
+rb_pin me_osh
+end
+
+fn me_match i ulong tok view uchar * to bool
+if gt add i len tok get cb_n 0
+ret false
+end
+ret cb_rb_match_at i tok
+end
+
+fn me_list to void
+rb_job mb_rsp
+if not cb_read_pa
+rb_fail rb_read
+end
+i = ulong 0
+a = ulong 0
+b = ulong 0
+cb_wb_clr
+while lt i get cb_n 0 bound 65536
+if me_match i me_from
+cb_wb_tx me_to
+a = add a 1
+i = add i len me_from
+continue
+end
+if me_match i me_old
+cb_wb_tx me_new
+b = add b 1
+i = add i len me_old
+continue
+end
+cb_wb_ch get cb_rb i
+i = add i 1
+end
+if or ne i get cb_n 0 or ne a 1 ne b 1
+rb_fail me_bad
+end
+rb_job me_rsp
+rb_new
+if not cb_file_contains_pa mb_match
+rb_fail me_bad
+end
+rb_digest
+end
+
+fn me_run to void
+mb_absent mb_exe
+mb_absent me_bin
+mb_absent me_obj
+mb_absent me_orig
+me_check false
+mb_in_link
+mb_mark mb_r
+me_filter
+me_compile
+me_list
+mb_clean false
+cb_av_push_tx mc_clang
+cb_av_push_tx me_at
+rb_run
+mb_mark me_bin
+mb_clean false
+rb_arg me_bin
+cb_av_push_tx mb_ver
+rb_run
+ms_save mb_r me_orig
+me_check true
+rb_job mb_r
+cb_pb_from_pa
+rb_job me_bin
+if not cb_copy_pa_to_pb 448
+rb_fail rb_create
+end
+mh_copy me_bin mb_r
+end

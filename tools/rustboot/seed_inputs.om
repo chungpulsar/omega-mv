@@ -1,0 +1,164 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Private offline extraction for the independent source bootstrap.
+text ms_src "/rustc-1.90.0-src.tar.xz"
+text ms_source "/rustc-1.90.0-src"
+text ms_src_sha "6bfeaddd90ffda2f063492b092bfed925c4b8c701579baf4b1316e021470daac"
+text ms_mr "/mrustc.tar.gz"
+text ms_mr_sha "77b4e1175a6323eb451812288c6486f86c2b6c85a7e71e4008973593036382b8"
+text ms_gz "-xzf"
+text ms_strip "--strip-components=1"
+text ms_patch "/usr/bin/patch"
+text ms_batch "--batch"
+text ms_forward "--forward"
+text ms_fuzz "--fuzz=1"
+text ms_p0 "-p0"
+text ms_i "-i"
+text ms_dir "-d"
+text ms_diff "/rustc-1.90.0-src.patch"
+text ms_diff_sha "ae4ca8957324f2fc2dbdb03ed6cc65236af7fb2cfd542b07c4258d19136abe48"
+text ms_toml "/rustc-1.90.0-overrides.toml"
+text ms_old "/archives/overrides.upstream"
+text ms_before "1e3404644bb9de98c8ddf9ead4ea0a2ba9ae2a1fe223f0e10a13ef6f57e3f9b4"
+text ms_after "700261720faf4b6331b20186a05ffe163aa818ba4e09f633010f42d959bde0b6"
+text ms_append "\n[add.'vendor/rustix-1.0.8'.features]\nfs = [\"use-libc\"]\n"
+text ms_skip "--exclude=rustc-1.90.0-src/vendor/unicode-ident-1.0.18/src/tables.rs"
+text ms_intervals "/rustc-1.90.0-src/vendor/unicode-ident-1.0.18/tests/tables/tables.rs"
+text ms_tables "/rustc-1.90.0-src/vendor/unicode-ident-1.0.18/src/tables.rs"
+text ms_digest "0294c103320512d691ae879b1a2e6658cc01b325066cc0f1e4ac00a7cd2f6ddb"
+text ms_lib "/libllvm20.deb"
+text ms_lib_sha "3306e0834d75958d03a3bc46e5ffb5cf4d15638fa29ce79c7738cd6e35006f57"
+text ms_bin "/llvm-20.deb"
+text ms_bin_sha "7d5ad3228c2fb16ab8d78b9e60d4449bd3c69b89273401adcf7e8fff100f3db7"
+text ms_dev "/llvm-20-dev.deb"
+text ms_dev_sha "29d7a2b28241a11355d59ee1b2a453539ed51b413106d1f46ecb25848152b44b"
+text ms_config "/llvm/usr/lib/llvm-20/bin/llvm-config"
+text ms_cfg_sha "a305a55843b94c89504fc057f85c3b4b06ccffdfa088fb1b73bbe4cd584b4c44"
+text ms_llvm "/llvm/usr/lib/aarch64-linux-gnu/libLLVM.so.20.1"
+text ms_llvm_sha "7f2ea45a4e29e4f10c950248249e20f64ada7e9d61e10f27b8c6f61b12e2c327"
+text ms_lookup "/lookup"
+text ms_image "/archives/lookup"
+text ms_bad "unexpected seed input"
+text ms_rustc1 "/usr/bin/rustc"
+text ms_rustc2 "/bin/rustc"
+text ms_cargo1 "/usr/bin/cargo"
+text ms_cargo2 "/bin/cargo"
+text ms_found "expected a host PATH without a Rust toolchain"
+
+fn ms_host_file path1 view uchar * to void
+cb_pa_set path1
+if ge cb_file_size_pa 0
+rb_fail ms_found
+end
+end
+
+fn ms_host to void
+ms_host_file ms_rustc1
+ms_host_file ms_rustc2
+ms_host_file ms_cargo1
+ms_host_file ms_cargo2
+end
+
+fn ms_tar source1 bool to void
+rb_clean false
+cb_av_push_tx ri_tar
+if source1
+cb_av_push_tx ri_x
+ri_copy ms_src
+rb_pin ms_src_sha
+cb_av_push_pa
+cb_av_push_tx ms_skip
+else
+cb_av_push_tx ms_gz
+ri_copy ms_mr
+rb_pin ms_mr_sha
+cb_av_push_pa
+cb_av_push_tx ms_strip
+end
+cb_av_push_tx ri_owner
+cb_av_push_tx ri_cd
+if not cb_pa_arg 2
+exit 2
+end
+cb_av_push_pa
+rb_run
+end
+
+fn ms_save path1 view uchar * saved view uchar * to void
+rb_job saved
+if ge cb_file_size_pa 0
+rb_fail rb_create
+end
+cb_pb_from_pa
+rb_job path1
+if not cb_rename_pa_pb
+rb_fail rb_create
+end
+end
+
+fn ms_apply to void
+rb_job ms_diff
+rb_pin ms_diff_sha
+rb_clean false
+cb_av_push_tx ms_patch
+cb_av_push_tx ms_batch
+cb_av_push_tx ms_forward
+cb_av_push_tx ms_fuzz
+cb_av_push_tx ms_p0
+cb_av_push_tx ms_dir
+rb_arg ms_source
+cb_av_push_tx ms_i
+rb_arg ms_diff
+rb_run
+note Clang on AArch64 needs rustix's supported use-libc path.
+rb_job ms_toml
+rb_pin ms_before
+if not cb_read_pa
+rb_fail rb_read
+end
+cb_wb_clr
+cb_wb_rb 0 get cb_n 0
+cb_wb_tx ms_append
+ms_save ms_toml ms_old
+rb_job ms_toml
+rb_new
+rb_pin ms_after
+end
+
+fn ms_verify to void
+rb_job ms_image
+rb_pin xo_code
+rb_job ms_config
+rb_pin ms_cfg_sha
+rb_job ms_llvm
+rb_pin ms_llvm_sha
+rb_job ms_diff
+rb_pin ms_diff_sha
+rb_job ms_tables
+rb_pin ms_digest
+rb_job ms_toml
+rb_pin ms_after
+end
+
+fn ms_prepare to void
+rb_abs 3
+rb_abs 2
+rb_dir
+rb_job ri_saved
+rb_dir
+ri_copy ms_lookup
+rb_pin xo_code
+ms_tar false
+ms_tar true
+rb_job ms_intervals
+xu_emit
+rb_job ms_tables
+rb_new
+rb_pin ms_digest
+ms_apply
+ri_unpack ms_lib ms_lib_sha
+ri_unpack ms_bin ms_bin_sha
+ri_unpack ms_dev ms_dev_sha
+ms_verify
+end

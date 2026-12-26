@@ -1,0 +1,145 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Build inputs. The Rust bootstrap component hashes are taken from
+note Rust 1.101.0 src/stage0 and checked again there at extraction.
+text ri_strip "--strip-components=2"
+text ri_exclude "--exclude=rustc-1.101.0-src/vendor/unicode-ident-1.0.24/src/tables.rs"
+text ri_src "/rustc-1.101.0-src.tar.xz"
+text ri_src_sha "cbf1722005834f9a35d2154c8030a20a948da03c5299d6aa33dbca82ea43a04a"
+text ri_manifest "/rustc-1.101.0-src/src/stage0"
+text ri_date "dist/2026-11-12"
+text ri_rustc "/rustc-1.100.0-aarch64-unknown-linux-gnu.tar.xz"
+text ri_rustc_dir "rustc-1.100.0-aarch64-unknown-linux-gnu/rustc"
+text ri_cargo "/cargo-1.100.0-aarch64-unknown-linux-gnu.tar.xz"
+text ri_cargo_dir "cargo-1.100.0-aarch64-unknown-linux-gnu/cargo"
+text ri_std "/rust-std-1.100.0-aarch64-unknown-linux-gnu.tar.xz"
+text ri_std_dir "rust-std-1.100.0-aarch64-unknown-linux-gnu/rust-std-aarch64-unknown-linux-gnu"
+text ri_lib "/libllvm23.deb"
+text ri_lib_sha "1ba98eb81e42dff8086070cedf06be93f4b3473303c2aa0279f49226ae98a8b5"
+text ri_bin "/llvm-23.deb"
+text ri_bin_sha "04a6d0d7ebfa2264af153f46cd440ff0110b6b984e53d806abb1759dc4c0b89a"
+text ri_dev "/llvm-23-dev.deb"
+text ri_dev_sha "540cd6830b20f1438bb3ce9ea567568febcf5ff5f4894add29779f62cb8ba141"
+text ri_lld "/lld-23.deb"
+text ri_lld_sha "a4f29a66f3fa31d695962519b609c8c217249985f55c0841ba81345866a48a7c"
+text ri_bad "missing stage0 manifest entry"
+text ri_toml1 "change-id = \"ignore\"\n[build]\nbuild = \"aarch64-unknown-linux-gnu\"\nbuild-dir = \""
+text ri_toml2 "/build\"\ncargo = \""
+text ri_toml3 "/stage0/bin/cargo\"\nrustc = \""
+text ri_toml4 "/stage0/bin/rustc\"\nvendor = true\nlocked-deps = true\nfull-bootstrap = true\nsubmodules = false\ndocs = false\noptimized-compiler-builtins = false\n[llvm]\ndownload-ci-llvm = false\nlink-shared = true\n[rust]\ndownload-rustc = false\nlld = false\nllvm-tools = false\noptimize = 1\ndebug = false\nincremental = false\ncodegen-units = 64\ndebuginfo-level = 0\nchannel = \"stable\"\nremap-debuginfo = true\n[target.aarch64-unknown-linux-gnu]\nllvm-config = \""
+text ri_toml5 "/llvm/usr/lib/llvm-23/bin/llvm-config\"\ncc = \"/usr/bin/clang-18\"\ncxx = \"/usr/bin/clang++-18\"\nlinker = \"/usr/bin/clang-18\"\n"
+
+fn ri_config to void
+cb_wb_clr
+cb_wb_tx ri_toml1
+rb_wjob
+cb_wb_tx ri_toml2
+rb_wjob
+cb_wb_tx ri_toml3
+rb_wjob
+cb_wb_tx ri_toml4
+rb_wjob
+cb_wb_tx ri_toml5
+rb_job rb_cfg
+end
+
+fn ri_source to void
+rb_clean false
+cb_av_push_tx ri_tar
+cb_av_push_tx ri_x
+ri_copy ri_src
+rb_pin ri_src_sha
+cb_av_push_pa
+cb_av_push_tx ri_owner
+cb_av_push_tx ri_exclude
+cb_av_push_tx ri_cd
+if not cb_pa_arg 2
+exit 2
+end
+cb_av_push_pa
+rb_run
+rb_job rb_xidr
+xi_make
+rb_job rb_xido
+rb_new
+rb_pin rb_xidsha
+end
+
+fn ri_check file1 view uchar * to void
+rb_job ri_manifest
+if not cb_read_pa
+rb_fail rb_read
+end
+ri_copy file1
+rb_digest
+n = get cb_n 0
+pos1 = ulong 0
+found = false
+while lt pos1 n bound 9223372036854775807
+e = pos1
+while lt e n bound 9223372036854775807
+if eq get cb_rb e 10
+break
+end
+e = add e 1
+end
+p = add pos1 len ri_date
+q = add p len file1
+if eq e add q 65
+if and cb_rb_match_at pos1 ri_date cb_rb_match_at p file1
+if or found ne get cb_rb q 61
+rb_fail ri_bad
+end
+for j ulong 64 bound 64
+if ne get cb_rb add add q 1 j get cb_shex j
+rb_fail rb_hash
+end
+end
+found = true
+end
+end
+pos1 = add e 1
+end
+if not found
+rb_fail ri_bad
+end
+end
+
+fn ri_boot file1 view uchar * component view uchar * to void
+rb_clean false
+cb_av_push_tx ri_tar
+cb_av_push_tx ri_x
+ri_check file1
+cb_av_push_pa
+cb_av_push_tx ri_owner
+cb_av_push_tx ri_strip
+cb_av_push_tx ri_cd
+rb_arg rb_s0
+cb_av_push_tx component
+rb_run
+end
+
+fn ri_prepare to void
+rb_abs 3
+rb_abs 2
+rb_dir
+rb_job ri_saved
+rb_dir
+rb_job rb_s0
+rb_dir
+rb_job rb_bld
+rb_dir
+rb_job rb_cdir
+rb_dir
+ri_source
+ri_boot ri_rustc ri_rustc_dir
+ri_boot ri_std ri_std_dir
+ri_boot ri_cargo ri_cargo_dir
+ri_unpack ri_lib ri_lib_sha
+ri_unpack ri_bin ri_bin_sha
+ri_unpack ri_dev ri_dev_sha
+ri_unpack ri_lld ri_lld_sha
+ri_config
+rb_new
+end

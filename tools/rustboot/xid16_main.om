@@ -1,0 +1,15 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+fn main to int
+if ne argcnt 2
+cb_err xu_usage
+ret 2
+end
+if not cb_pa_arg 1
+ret 1
+end
+xu_emit
+rb_send 1
+ret 0
+end

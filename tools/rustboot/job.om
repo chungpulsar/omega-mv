@@ -1,0 +1,221 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note All paths given to the program are absolute. The job path also occurs
+note in TOML, PATH and argv. Reject unsafe characters instead of escaping
+note one grammar and allowing injection in another.
+text rb_usage "usage: rustboot prepare /new/job /inputs | pack /job /omega | bootstrap|stage1|stage2|stage3|compare /job | xid ranges\n"
+text rb_failed "rustboot: failed "
+text rb_at " at "
+text rb_path "absolute path required (letters, digits, /._-)"
+text rb_create "fresh output required"
+text rb_read "reading input"
+text rb_hash "SHA-256 mismatch"
+text rb_push "environment packet"
+text rb_cmd "child process"
+text rb_io "write"
+text rb_home "HOME="
+text rb_cargo "CARGO_HOME="
+text rb_envpath "PATH="
+text rb_usr "/usr/bin:/bin"
+text rb_lib "LD_LIBRARY_PATH="
+text rb_tool "/llvm/usr/lib/llvm-23/bin:"
+text rb_tool2 "/stage0/bin:/usr/bin:/bin"
+text rb_llvm "/llvm/usr/lib/llvm-23/lib"
+text rb_off "CARGO_NET_OFFLINE=true"
+text rb_cdir "/cargo-home"
+text rb_lang "LC_ALL=C"
+text rb_t "rustboot start_ns "
+text rb_rc "rustboot exit "
+text rb_endtime " end_ns "
+text rb_argv "rustboot argv "
+text rb_root "/rustc-1.101.0-src"
+text rb_xidr "/rustc-1.101.0-src/vendor/unicode-ident-1.0.24/tests/tables/tables.rs"
+text rb_xido "/rustc-1.101.0-src/vendor/unicode-ident-1.0.24/src/tables.rs"
+text rb_xidsha "369c476ba91a39fce55563b692a3f598daf7f026cfe0a3796cfed1102fb3b190"
+text rb_s0 "/stage0"
+text rb_bld "/build"
+text rb_cfg "/bootstrap.toml"
+
+fn rb_fail msg view uchar * to void
+cb_err rb_failed
+cb_err msg
+cb_err rb_at
+cb_wbuf_pa 2
+cb_err cb_nl
+exit 1
+end
+
+fn rb_abs idx ulong to void
+if not cb_pa_arg idx
+exit 2
+end
+if or lt get cb_n 3 2 ne get cb_pa 0 47
+rb_fail rb_path
+end
+for i ulong get cb_n 3 bound 4096
+c = get cb_pa i
+if or and ge c 65 le c 90 and ge c 97 le c 122
+continue
+end
+if or and ge c 48 le c 57 or eq c 95 eq c 45
+continue
+end
+if or eq c 47 eq c 46
+continue
+end
+rb_fail rb_path
+end
+end
+
+fn rb_job suffix view uchar * to void
+if not cb_pa_arg 2
+exit 2
+end
+cb_pa_tx suffix
+end
+
+fn rb_dir to void
+if ne makedir cb_pa 0 get cb_n 3 448 0
+rb_fail rb_create
+end
+end
+
+fn rb_digest to void
+if not cb_sha_file_pa
+rb_fail rb_read
+end
+cb_wbuf_hex 1
+cb_out cb_sp
+cb_wbuf_pa 1
+cb_out cb_nl
+end
+
+fn rb_pin want view uchar * to void
+rb_digest
+if ne len want 64
+rb_fail rb_hash
+end
+for i ulong 64 bound 64
+if ne get cb_shex i get want i
+rb_fail rb_hash
+end
+end
+end
+
+fn rb_send fd int to void
+pos1 = ulong 0
+while lt pos1 get cb_n 1 bound 9223372036854775807
+w = write fd cb_wb pos1 sub get cb_n 1 pos1
+if le w 0
+rb_fail rb_io
+end
+pos1 = add pos1 ulong w
+end
+end
+
+fn rb_new to void
+note Linux O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC.
+fd = fopen cb_pa 0 get cb_n 3 524481 384
+if lt fd 0
+rb_fail rb_create
+end
+rb_send int fd
+if ne fclose int fd 0
+rb_fail rb_io
+end
+end
+
+fn rb_wjob to void
+if not cb_pa_arg 2
+exit 2
+end
+for i ulong get cb_n 3 bound 4096
+cb_wb_ch get cb_pa i
+end
+end
+
+fn rb_env to void
+n = get cb_n 8
+cb_ev_push_env_pa
+if ne get cb_n 8 add n 1
+rb_fail rb_push
+end
+end
+
+fn rb_envjob key view uchar * to void
+if not cb_pb_arg 2
+exit 2
+end
+cb_pa_set key
+cb_pa_add_pb
+end
+
+fn rb_clean building bool to void
+cb_ev_clr
+cb_pa_set rb_lang
+rb_env
+cb_pa_set rb_off
+rb_env
+rb_envjob rb_home
+rb_env
+rb_envjob rb_cargo
+cb_pa_tx rb_cdir
+rb_env
+if building
+rb_envjob rb_envpath
+cb_pa_tx rb_tool
+cb_pa_add_pb
+cb_pa_tx rb_tool2
+rb_env
+rb_envjob rb_lib
+cb_pa_tx rb_llvm
+rb_env
+else
+cb_pa_set rb_envpath
+cb_pa_tx rb_usr
+rb_env
+end
+cb_av_clr
+end
+
+fn rb_logargs to void
+off = ulong 2
+cb_out rb_argv
+for i ulong get cb_n 6 bound 1024
+n = add ulong get cb_av off shl ulong get cb_av add off 1 8
+off = add off 2
+w = write 1 cb_av off n
+if ne w long n
+rb_fail rb_io
+end
+cb_out cb_sp
+off = add off n
+end
+cb_out cb_nl
+end
+
+fn rb_exec fi int fo int fe int to ulong
+rb_logargs
+cb_out rb_t
+cb_wnum 1 ulong realns
+cb_out cb_nl
+rc1 = cb_spawn_fds fi fo fe true
+cb_out rb_rc
+cb_wnum 1 rc1
+cb_out rb_endtime
+cb_wnum 1 ulong realns
+cb_out cb_nl
+ret rc1
+end
+
+fn rb_run to void
+if ne rb_exec -1 -1 -1 0
+rb_fail rb_cmd
+end
+end
+
+fn rb_arg suffix view uchar * to void
+rb_job suffix
+cb_av_push_pa
+end

@@ -1,0 +1,449 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The bootstrap compiler uses unbuffered streams represented by fd + 1.
+note This supports the pinned stage-zero workload, never a general libc.
+note Reject unsupported formats and operations, even on diagnostic paths.
+fn py_emit dst ulong cap ulong pos ulong ch ulong to void
+if lt pos cap
+vr_w add dst pos ch
+end
+end
+
+fn py_digits addr ulong to ulong
+v = ulong 0
+p = addr
+while vc_digit vr_b p bound 16
+v = add mul v 10 sub vr_b p 48
+p = add p 1
+end
+ret v
+end
+
+fn py_format dst ulong cap ulong fmt ulong args ulong to ulong
+p = fmt
+ap = args
+n = ulong 0
+while ne vr_b p 0 bound 9223372036854775807
+c = vr_b p
+p = add p 1
+if ne c 37
+py_emit dst cap n c
+n = add n 1
+continue
+end
+if eq vr_b p 37
+py_emit dst cap n 37
+n = add n 1
+p = add p 1
+continue
+end
+left = false
+zero = false
+hash1 = false
+while true bound 16
+c = vr_b p
+if eq c 45
+left = true
+else
+if eq c 48
+zero = true
+else
+if eq c 35
+hash1 = true
+else
+break
+end
+end
+end
+p = add p 1
+end
+width = ulong 0
+if eq vr_b p 42
+width = vr_trunc vr_q ap 4 1
+if gt width 2147483647
+width = sub 0 width
+left = true
+end
+p = add p 1
+ap = add ap 8
+else
+width = py_digits p
+while vc_digit vr_b p bound 16
+p = add p 1
+end
+end
+prec = not ulong 0
+if eq vr_b p 46
+p = add p 1
+if eq vr_b p 42
+prec = vr_trunc vr_q ap 4 1
+if gt prec 2147483647
+prec = not ulong 0
+end
+p = add p 1
+ap = add ap 8
+else
+prec = py_digits p
+while vc_digit vr_b p bound 16
+p = add p 1
+end
+end
+end
+if or gt width 1048576 and ne prec not ulong 0 gt prec 1048576
+exit 79
+end
+wide = false
+while or eq vr_b p 108 eq vr_b p 122 bound 2
+wide = true
+p = add p 1
+end
+c = vr_b p
+p = add p 1
+x = vr_q ap
+ap = add ap 8
+digits = ulong 1
+divisor = ulong 1
+base = ulong 10
+negative = false
+prefix = ulong 0
+numeric = and ne c 115 ne c 99
+if numeric
+if or eq c 100 eq c 105
+if not wide
+x = vr_trunc x 4 1
+end
+if gt x 9223372036854775807
+negative = true
+x = sub 0 x
+prefix = 1
+end
+else
+if and not wide ne c 112
+x = and x 4294967295
+end
+if or eq or c 32 120 eq c 112
+base = 16
+if or and hash1 ne x 0 eq c 112
+prefix = 2
+end
+else
+if eq c 111
+base = 8
+else
+if ne c 117
+exit 79
+end
+end
+end
+end
+while ge div x divisor base bound 64
+divisor = mul divisor base
+digits = add digits 1
+end
+if and eq x 0 eq prec 0
+digits = 0
+end
+else
+if eq c 115
+if eq x 0
+exit 79
+end
+digits = 0
+while lt digits prec bound 9223372036854775807
+if eq vr_b add x digits 0
+break
+end
+digits = add digits 1
+end
+end
+end
+z = ulong 0
+if and numeric ne prec not ulong 0
+zero = false
+if gt prec digits
+z = sub prec digits
+end
+end
+if and hash1 eq base 8
+if and eq z 0 or ne x 0 eq digits 0
+z = 1
+end
+end
+size1 = add prefix add digits z
+pad = ulong 0
+if gt width size1
+pad = sub width size1
+end
+if not left
+if and zero numeric
+z = add z pad
+else
+for j ulong pad bound 2147483648
+py_emit dst cap n 32
+n = add n 1
+end
+end
+end
+if negative
+py_emit dst cap n 45
+n = add n 1
+end
+if eq prefix 2
+py_emit dst cap n 48
+if eq c 88
+py_emit dst cap add n 1 88
+else
+py_emit dst cap add n 1 120
+end
+n = add n 2
+end
+for j ulong z bound 2147483648
+py_emit dst cap n 48
+n = add n 1
+end
+for j ulong digits bound 9223372036854775807
+ch = and x 255
+if numeric
+d = rem div x divisor base
+divisor = div divisor base
+ch = add d 48
+if ge d 10
+ch = add d 87
+if eq c 88
+ch = sub ch 32
+end
+end
+else
+if eq c 115
+ch = vr_b add x j
+end
+end
+py_emit dst cap n ch
+n = add n 1
+end
+if left
+for j ulong pad bound 2147483648
+py_emit dst cap n 32
+n = add n 1
+end
+end
+end
+if ne cap 0
+last = n
+if ge last cap
+last = sub cap 1
+end
+vr_w add dst last 0
+end
+ret n
+end
+
+fn py_print stream ulong fmt ulong args ulong to ulong
+n = py_format 0 0 fmt args
+buf = vr_malloc add n 1
+m = py_format buf add n 1 fmt args
+r = vl_write sub stream 1 buf m
+drop1 = vr_free buf
+ret r
+end
+
+fn py_read buf ulong size1 ulong cnt ulong stream ulong to ulong
+if eq size1 0
+ret 0
+end
+if gt cnt div VR_LIMIT size1
+exit 78
+end
+n = ulong 0
+lim = mul size1 cnt
+while lt n lim bound 9223372036854775807
+r = vl_read sub stream 1 add buf n sub lim n
+if or eq r 0 eq r not ulong 0
+break
+end
+n = add n r
+end
+ret div n size1
+end
+
+fn py_open name1 ulong flags ulong perm ulong to ulong
+n = vl_pathname name1
+ret vl_error fopen vr_path 0 n int flags int and perm 511
+end
+
+fn py_file name1 ulong mode ulong to ulong
+m = vr_b mode
+if ne vr_b add mode 1 0
+if or ne vr_b add mode 1 98 ne vr_b add mode 2 0
+exit 78
+end
+end
+if eq m 114
+ret add py_open name1 0 0 1
+end
+if eq m 119
+ret add py_open name1 577 438 1
+end
+exit 78
+end
+
+note Operation numbers are the one-based positions in py_names.
+note Clocks and realpath are deliberately unavailable to stage zero.
+fn py_call p ulong op1 ulong to ulong
+a = vr_arg p 0
+b = vr_arg p 1
+c = vr_arg p 2
+d = vr_arg p 3
+ap = zr p 32
+if eq op1 1
+ret vr_leave p vl_write sub b 1 a vr_strlen a
+end
+if eq op1 2
+ret vr_leave p py_print 2 a add ap 8
+end
+if eq op1 3
+ret vr_leave p py_file a b
+end
+if eq op1 4
+ret vr_leave p vl_error fclose vl_fd sub a 1
+end
+if eq op1 5
+ret vr_leave p py_open a b c
+end
+if eq op1 6
+ret vr_leave p vc_strtoi a 0 10 false
+end
+if eq op1 7
+exit int and a 255
+end
+if eq op1 8
+ret vr_leave p py_print a b add ap 16
+end
+if eq op1 9
+while ne vr_b a 0 bound 9223372036854775807
+if ne vr_strchr b vr_b a 0
+ret vr_leave p a
+end
+a = add a 1
+end
+ret vr_leave p 0
+end
+if eq op1 10
+ret vr_leave p py_read a b c d
+end
+if eq op1 11
+if eq b 0
+ret vr_leave p 0
+end
+if gt c div VR_LIMIT b
+exit 78
+end
+nw = vl_write sub d 1 a mul b c
+if eq nw not ulong 0
+ret vr_leave p 0
+end
+ret vr_leave p div nw b
+end
+if or eq op1 12 eq op1 34
+if eq vl_read sub a 1 add p 64 1 1
+ret vr_leave p vr_b add p 64
+end
+ret vr_leave p not ulong 0
+end
+if eq op1 13
+ret vr_leave p py_format a VR_LIMIT b add ap 16
+end
+if eq op1 14
+r = vl_seek sub a 1 b c
+if eq r not ulong 0
+ret vr_leave p r
+end
+ret vr_leave p 0
+end
+if eq op1 15
+ret vr_leave p vl_seek sub a 1 0 1
+end
+if eq op1 16
+if eq vl_write sub b 1 ap 1 1
+ret vr_leave p and a 255
+end
+ret vr_leave p not ulong 0
+end
+if eq op1 17
+ret vr_leave p vl_env a
+end
+if eq op1 19
+ret vr_leave p py_format a b c add ap 24
+end
+if eq op1 20
+ret vr_leave p add a 1
+end
+if eq op1 21
+note fflush is a no-op for streams backed by direct Linux writes.
+ret vr_leave p 0
+end
+if eq op1 22
+note TCC errors are fatal. Do not resume compilation after longjmp.
+exit 1
+end
+if eq op1 23
+ret vr_leave p vl_cwd a b
+end
+if eq op1 24
+ret vr_leave p vl_unlink a
+end
+if eq op1 25
+ret vr_leave p py_format a b c vr_q d
+end
+if eq op1 26
+ret vr_leave p 0
+end
+if eq op1 27
+msg = vr_malloc add len vl_failure 1
+for i ulong len vl_failure bound 256
+vr_w add msg i ulong get vl_failure i
+end
+vr_w add msg len vl_failure 0
+ret vr_leave p msg
+end
+if eq op1 30
+ret vr_leave p vc_ldexp a b
+end
+if and ge op1 31 le op1 33
+note Only decimal integer significands and trailing fractional zeros
+note occur in the inputs compiled with stage zero.
+if or ne b 0 not vc_digit vr_b a
+exit 80
+end
+q = a
+v = f64 0.0
+while vc_digit vr_b q bound 512
+v = add mul v 10.0 f64 sub vr_b q 48
+q = add q 1
+end
+if eq vr_b q 46
+q = add q 1
+while eq vr_b q 48 bound 65536
+q = add q 1
+end
+end
+if ne vr_b q 0
+wr = vl_write 2 a vr_strlen a
+exit 80
+end
+if eq op1 31
+ret vr_leave p ulong bitcast uint f32 v
+end
+ret vr_leave p bitcast ulong v
+end
+if eq op1 35
+if eq vl_seek sub b 1 not ulong 0 1 not ulong 0
+exit 78
+end
+ret vr_leave p a
+end
+if eq op1 37
+ret vr_leave p py_print a b vr_q c
+end
+exit 78
+end

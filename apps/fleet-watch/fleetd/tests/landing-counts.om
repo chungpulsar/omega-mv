@@ -1,0 +1,77 @@
+note SPDX-License-Identifier: MIT
+note Link with Fleet backend modules through landing.om, excluding the server main.
+text lt_base "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+text lt_result "PASS counts 0..1024, mixed rows, truncated input, overflow\n"
+
+fn lt_count off ulong to ulong
+  ret add ulong get lp_data off shl ulong get lp_data add off 1 8
+end
+
+fn lt_rows n ulong local bool to bool
+  put lp_count 0 0
+  put lp_bytes 0 mul n 41
+  if not lp_refs_add lt_base local
+    ret false
+  end
+  lp_stale n
+  if ne get lp_count 0 n
+    ret false
+  end
+  if ne lt_count 4 n
+    ret false
+  end
+  if local
+    ret and eq lt_count 112 n eq lt_count 6 0
+  end
+  ret and eq lt_count 6 n eq lt_count 112 0
+end
+
+fn main to int
+  for i ulong 1025
+    for j ulong 40
+      put lp_rows add mul i 41 j 97
+    end
+    put lp_rows add mul i 41 40 10
+  end
+  for n ulong 1025
+    if not lt_rows n true
+      ret 21
+    end
+    if not lt_rows n false
+      ret 22
+    end
+  end
+  put lp_count 0 0
+  put lp_bytes 0 mul ulong 512 41
+  if not lp_refs_add lt_base false
+    ret 23
+  end
+  if not lp_refs_add lt_base true
+    ret 24
+  end
+  lp_stale 1024
+  if ne lt_count 6 512
+    ret 25
+  end
+  if ne lt_count 112 512
+    ret 26
+  end
+  put lp_bytes 0 41
+  if lp_refs_add lt_base true
+    ret 27
+  end
+  put lp_count 0 0
+  put lp_bytes 0 mul ulong 1025 41
+  if lp_refs_add lt_base true
+    ret 28
+  end
+  put lp_bytes 0 40
+  if lp_refs_add lt_base true
+    ret 29
+  end
+  if ne get lp_count 0 0
+    ret 30
+  end
+  w = write 1 lt_result 0 len lt_result
+  ret 0
+end

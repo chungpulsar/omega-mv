@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+decls tools/rustboot/xid.om
+decls tools/rustboot/job.om
+decls tools/rustboot/archives.om
+decls tools/rustboot/pack.om
+decls tools/rustboot/files.om
+decls tools/rustboot/prepare.om
+decls tools/rustboot/artifacts.om
+decls tools/rustboot/build.om
+decls tools/rustboot/main.om
+raw seed/build/common.om
+body tools/rustboot/xid.om
+body tools/rustboot/job.om
+body tools/rustboot/archives.om
+body tools/rustboot/pack.om
+body tools/rustboot/files.om
+body tools/rustboot/prepare.om
+body tools/rustboot/artifacts.om
+body tools/rustboot/build.om
+body tools/rustboot/main.om

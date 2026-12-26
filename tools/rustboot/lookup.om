@@ -1,0 +1,29 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+
+note The mrustc AArch64 slice contains a pointer and a pair count.
+note A pair is two little-endian u32 values, loaded as one aligned u64.
+note A Rust char is a u32. A bool result is returned in the low byte.
+fn xid_find arg0 ulong pairs view ulong * to bool
+arg0 = and arg0 4294967295
+lo = ulong 0
+hi = len pairs
+while lt lo hi bound 64
+mid = add lo shr sub hi lo 1
+if ge mid len pairs
+ret false
+end
+entry = get pairs mid
+if lt arg0 and entry 4294967295
+hi = mid
+else
+if gt arg0 shr entry 32
+lo = add mid 1
+else
+ret true
+end
+end
+end
+ret false
+end

@@ -1,0 +1,423 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Compare a stage against the separately extracted official distribution.
+note Use upstream UI programs as data. Keep diagnostics and program streams.
+text q_usage "usage: check /new-output /job 1|2|3|4 /reference | check /new-output /seed /source-1.101 /reference-1.90 /llvm20-lib\n"
+text q_exe "/bin/rustc"
+text q_driver "/lib/librustc_driver-0351266e59284122.so"
+text q_llvm "/lib/libLLVM.so.23.1-rust-1.101.0-stable"
+text q_std "/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd-fd80e255fd73c504.rlib"
+text q_ref_sha "962633caff012e0adb81359221143a92bf45c87f4b8b2e4722db303609cce228"
+text q_dr_sha "74ad4935185db57d58f3c8b41e68ebb17c384168916cc5abc2b5ba743c463e91"
+text q_ll_sha "7bccd6968f6de022708b7356deb9ea315280d530a95f72fe3bc80cb07f90efa7"
+text q_std_sha "46ec97a39c00c1ef6d68f8486631c2a5ab39fe131ce56557e650c3a3e4aada12"
+text q_tests "tests/ui/"
+text q_ed "--edition=2021"
+text q_ed18 "--edition=2018"
+text q_ed24 "--edition=2024"
+text q_aux "proc-macro/auxiliary/bang-macro.rs"
+text q_aux_pin "0d47414149a3dd0140ded84eeca02b5b95d32fa9d531c063f439069804926ae7"
+text q_crate "--crate-type=proc-macro"
+text q_extern "--extern"
+text q_ext "bang_macro="
+text q_lib0 "/libcandidate_bang_macro.so"
+text q_lib1 "/libofficial_bang_macro.so"
+text q_macerr ".macroerr"
+text q_macout ".macroout"
+text q_diag "--error-format=short"
+text q_out "-o"
+text q_bin ".bin"
+text q_log ".err"
+text q_stdout ".out"
+text q_runerr ".runerr"
+text q_runout ".runout"
+text q_ref "/official-"
+text q_cand "/candidate-"
+text q_wrong "unexpected status or diagnostic"
+text q_dif "different test output"
+text q_end "rustboot upstream cases matched "
+text q_a "moves/move-arg-2.rs"
+text q_a_pin "c7673f14ac9323937371a9994a3de3c653a8bc26c952ae24bdf17a76ea62a041"
+text q_b "moves/suggest-clone.rs"
+text q_b_pin "7a32b863b8c9c14e75ad0ea0b8c91a174cbe210851b2e281bb0cf087a7dae11d"
+text q_c "generics/generic-newtype-struct.rs"
+text q_c_pin "490d97154cd1b93070277d2b3dfc9efe066100bbdbe7a17adbc412498b80a35a"
+text q_d "generics/type-param-self-reference.rs"
+text q_d_pin "3b2351dc22bf3d324c7b16a3d27a7a2b87b92175377486187ad3406ab8dd1277"
+text q_e "macros/issue-37175.rs"
+text q_e_pin "9c64b479f984b136fdcff5cb575278f0add0972b42fcb398b7f00a4deb83a951"
+text q_f "macros/no-matching-rule.rs"
+text q_f_pin "f053da66b8560f91422c9b865d855eee3eda485c4103965a4a36215c6e3c9a5b"
+text q_g "traits/inheritance/num.rs"
+text q_g_pin "5e3e99af69c49aad32d0a6d4e1c506d7d57731ac679c785136d95180fd9e6600"
+text q_h "traits/issue-43784-supertrait.rs"
+text q_h_pin "530684c19ca16a58664a8cc5bfccefafffa6ca59cb1ce8e116307c4e2b143fab"
+text q_i "unsafe/unsafe-pointer-assignability.rs"
+text q_i_pin "c4d3bcf879ddd930f15a48ea5b631f3bd8d19447edd835deaea0f5f6afe22ffe"
+text q_j "unsafe/unsafe-fn-deref-ptr.rs"
+text q_j_pin "16e020d391de77448df51b1f2a7d456545e80fa90c15fb7a8b48268180a49648"
+text q_k "lifetimes/lifetime-bound-whitespace-13703.rs"
+text q_k_pin "22988066103d728dd13b232bdf9cb044cea0474871ce4fa53172a74913237124"
+text q_l "lifetimes/lifetime-errors/ex1-return-one-existing-name-if-else.rs"
+text q_l_pin "a5083e85017ea7cda1b311603681c08a6ef40ba82c3beab0dbc06cc03c007eec"
+text q_m "lexer/ident_normalization.rs"
+text q_m_pin "5542ace1ed207fd2a3c56f5f8ecc47c9af791c9a3c9d4ff3f882d7147a70fdf6"
+text q_n "lexer/emoji-in-lifetime.rs"
+text q_n_pin "83cb9c4e13568c31be62f306564354010ce2f016cc978ae707ab2588aa9da314"
+text q_o "borrowck/borrowck-loan-vec-content.rs"
+text q_o_pin "09a7fc84556e4b21a3f0bdc699f95bc700baeeef44ce01edbb425dcc63901835"
+text q_p "borrowck/borrowck-local-borrow-with-panic-outlives-fn.rs"
+text q_p_pin "52c5c09b65aa1f47002c61ca7aca2bfb1b27919c29346e8a6e2d38c9dc0f9d42"
+text q_q "const-generics/const-fn-with-const-param.rs"
+text q_q_pin "f590a0353cd027261d50b18233ce34040723ffb1882bd711a3236a9e7b877072"
+text q_r "async-await/multiple-lifetimes/named.rs"
+text q_r_pin "46d19bcdf320e555226dc7078ad6a38a46f316df409ebaf569e9bc1f0c34110c"
+text q_s "async-await/async-closures/type-name.rs"
+text q_s_pin "5b9c27370a65750add80f7f126844dfda970cdb093185e0d8298f94a62cae8dd"
+text q_t "proc-macro/bang-macro.rs"
+text q_t_pin "48d57ca8549343f85b3381aa2461c703f9321f0d340d8b4c357d890b5a7651be"
+text q_a8 "error[E0502]"
+text q_a9 "error[E0597]"
+text q_a1 "error[E0507]"
+text q_a2 "error[E0128]"
+text q_a3 "error: expected expression"
+text q_a4 "error[E0277]"
+text q_a5 "error[E0133]"
+text q_a6 "error[E0621]"
+text q_a7 "error: identifiers cannot contain emoji"
+text q_ok ""
+text q_v "async-await/async-closures/c-fn-ptr-asyncfn.rs"
+text q_v_pin "ed519a96503510c765741ab4df18e01e68a4ab4c012c6436d6d8cf67cafb5ed9"
+text q_u "rfcs/rfc-2457-non-ascii-idents/idents-normalized.rs"
+text q_u_pin "adece9d81c8e2ba0865c13f0b37107ecc27f9367480f68f57e00bcb966ac0837"
+note Compare the no-Rust seed to the official 1.90.0 distribution.
+text q_90driver "/lib/librustc_driver-68c3d348eb8c0b4a.so"
+text q_90llvm "/lib/libLLVM.so.20.1-rust-1.90.0-stable"
+text q_90std "/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd-ff7752a3ef250490.rlib"
+text q_90r "cb5d96f4c51e916fbc4fee5bbd3c3bd5030734f170ef50ec1d0dad0e9e9b9943"
+text q_90d "3c9ed57a6ae269ef01076b9d040093da45de7d397176f6165df2918804cff56f"
+text q_90l "00b4b5280f45f3708d36d966433f17d211e7bee0c585f4a0d7633486e2405ca0"
+text q_90s "bb6c9cfb0d248c18ed6204f629624fa79d2ea62efbe200fce539c00d23cd0c16"
+text q_old_emoji "error[E0762]"
+text q_old "error[E0261]"
+text q_lib20 "/libLLVM.so.20.1"
+text q_ll20 "7f2ea45a4e29e4f10c950248249e20f64ada7e9d61e10f27b8c6f61b12e2c327"
+text q_mrstd "/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd.rlib"
+text q_self "/lib/librustc_driver.so"
+text q_linkstd "/lib/libstd.so"
+text q_mrproc "/lib/rustlib/aarch64-unknown-linux-gnu/lib/libproc_macro.rlib"
+global q_num ulong 3
+
+fn q_official suffix view uchar * to void
+if not cb_pa_arg 4
+exit 2
+end
+cb_pa_tx suffix
+end
+
+fn q_path ref1 bool suffix view uchar * to void
+if not cb_pa_arg 1
+exit 2
+end
+if ref1
+cb_pa_tx q_ref
+else
+cb_pa_tx q_cand
+end
+x = get q_num 0
+if ge x 100
+rb_fail q_wrong
+end
+cb_pa_ch uchar add 48 div x 10
+cb_pa_ch uchar add 48 rem x 10
+cb_pa_tx suffix
+end
+
+fn q_open ref1 bool suffix view uchar * to int
+q_path ref1 suffix
+fd = fopen cb_pa 0 get cb_n 3 524481 384
+if lt fd 0
+rb_fail rb_create
+end
+ret int fd
+end
+
+fn q_equal suffix view uchar * to void
+q_path true suffix
+cb_pb_from_pa
+q_path false suffix
+if not cb_cmp_pa_pb
+rb_fail q_dif
+end
+end
+
+fn q_source file1 view uchar * to void
+cb_pa_set q_tests
+cb_pa_tx file1
+end
+
+fn q_lib ref1 bool to void
+if not cb_pa_arg 1
+exit 2
+end
+if ref1
+cb_pa_tx q_lib1
+else
+cb_pa_tx q_lib0
+end
+end
+
+fn q_command ref1 bool to void
+if ref1
+rb_clean false
+q_official q_exe
+else
+if eq argcnt 6
+rb_clean false
+if not cb_pb_arg 5
+exit 2
+end
+cb_pa_set rb_lib
+cb_pa_add_pb
+rb_env
+rb_job q_exe
+else
+if eq get q_num 1 4
+rb_clean false
+else
+rb_clean true
+end
+rs_file get q_num 1
+end
+end
+cb_av_push_pa
+mode = get q_num 2
+if eq mode 1
+cb_av_push_tx q_ed18
+else
+if eq mode 2
+cb_av_push_tx q_ed24
+else
+cb_av_push_tx q_ed
+end
+end
+cb_av_push_tx q_diag
+end
+
+fn q_derive ref1 bool to void
+q_command ref1
+cb_av_push_tx q_crate
+q_source q_aux
+cb_av_push_pa
+cb_av_push_tx q_out
+q_lib ref1
+cb_av_push_pa
+fd1 = q_open ref1 q_macout
+fd2 = q_open ref1 q_macerr
+if ne rb_exec -1 fd1 fd2 0
+rb_fail q_wrong
+end
+q_lib ref1
+rb_digest
+end
+
+fn q_build ref1 bool file1 view uchar * expected view uchar * to void
+q_command ref1
+if eq get q_num 2 3
+cb_av_push_tx q_extern
+q_lib ref1
+cb_pb_from_pa
+cb_pa_set q_ext
+cb_pa_add_pb
+cb_av_push_pa
+end
+q_source file1
+cb_av_push_pa
+cb_av_push_tx q_out
+q_path ref1 q_bin
+cb_av_push_pa
+fd1 = q_open ref1 q_stdout
+fd2 = q_open ref1 q_log
+status1 = rb_exec -1 fd1 fd2
+if gt len expected 0
+q_path ref1 q_log
+if ne status1 1
+rb_fail q_wrong
+end
+if not cb_file_contains_pa expected
+rb_fail q_wrong
+end
+q_path ref1 q_bin
+if ge cb_file_size_pa 0
+rb_fail q_wrong
+end
+ret
+end
+if ne status1 0
+rb_fail q_wrong
+end
+rb_clean false
+q_path ref1 q_bin
+rb_digest
+cb_av_push_pa
+fd3 = q_open ref1 q_runout
+fd4 = q_open ref1 q_runerr
+if ne rb_exec -1 fd3 fd4 0
+rb_fail q_wrong
+end
+end
+
+fn q_case file1 view uchar * expected view uchar * pin view uchar * to void
+put q_num 0 add get q_num 0 1
+if eq get q_num 2 3
+q_source q_aux
+rb_pin q_aux_pin
+q_derive true
+q_derive false
+q_equal q_macerr
+q_equal q_macout
+end
+q_source file1
+rb_pin pin
+q_build true file1 expected
+q_build false file1 expected
+q_equal q_stdout
+q_equal q_log
+if eq len expected 0
+q_equal q_runout
+q_equal q_runerr
+end
+end
+
+fn q_check_seed to void
+q_official q_exe
+rb_pin q_90r
+q_official q_90driver
+rb_pin q_90d
+q_official q_90llvm
+rb_pin q_90l
+q_official q_90std
+rb_pin q_90s
+rb_abs 5
+cb_pa_tx q_lib20
+rb_pin q_ll20
+rb_job q_exe
+rb_digest
+rb_job q_mrstd
+rb_digest
+rb_job q_mrproc
+if lt cb_file_size_pa 0
+rb_job q_self
+rb_digest
+rb_job q_linkstd
+rb_digest
+rb_job ra_store
+ra_single ra_macro ra_rlib
+end
+rb_digest
+rb_abs 3
+if ne chdir cb_pa 0 get cb_n 3 0
+rb_fail rb_read
+end
+end
+
+note A source-built 1.100 stage0 has its own identity. Bind its manifest
+note and configuration separately from the official binary seed.
+fn q_verify to void
+rb_job nc_input
+if lt cb_file_size_pa 0
+rs_verify
+ret
+end
+put nt_version 0 101
+nc_inputs
+ra_same nc_problem
+rb_job rs_lock
+rb_pin rs_lock_sha
+rb_job rs_block
+rb_pin rs_bsha
+rb_job rb_root
+if ne chdir cb_pa 0 get cb_n 3 0
+rb_fail rb_read
+end
+end
+
+fn main to int
+if and ne argcnt 5 ne argcnt 6
+cb_err q_usage
+ret 2
+end
+rb_abs 4
+rb_abs 2
+rb_abs 1
+rb_dir
+if eq argcnt 6
+q_check_seed
+else
+if not cb_pa_arg 3
+ret 2
+end
+if or ne get cb_n 3 1 or lt get cb_pa 0 49 gt get cb_pa 0 52
+ret 2
+end
+put q_num 1 sub ulong get cb_pa 0 48
+q_official q_exe
+rb_pin q_ref_sha
+q_official q_driver
+rb_pin q_dr_sha
+q_official q_llvm
+rb_pin q_ll_sha
+q_official q_std
+rb_pin q_std_sha
+q_verify
+if eq get q_num 1 4
+ra_pack_check
+else
+ra_check get q_num 1
+end
+end
+q_case q_a q_ok q_a_pin
+q_case q_b q_a1 q_b_pin
+q_case q_c q_ok q_c_pin
+q_case q_d q_a2 q_d_pin
+q_case q_e q_ok q_e_pin
+q_case q_f q_a3 q_f_pin
+q_case q_g q_ok q_g_pin
+q_case q_h q_a4 q_h_pin
+q_case q_i q_ok q_i_pin
+q_case q_j q_a5 q_j_pin
+q_case q_k q_ok q_k_pin
+q_case q_l q_a6 q_l_pin
+note Rust 1.90 rejects normalized lifetime names that 1.101 accepts.
+if eq argcnt 6
+q_case q_m q_old q_m_pin
+q_case q_n q_old_emoji q_n_pin
+else
+q_case q_m q_ok q_m_pin
+q_case q_n q_a7 q_n_pin
+end
+q_case q_o q_a8 q_o_pin
+q_case q_p q_a9 q_p_pin
+q_case q_q q_ok q_q_pin
+put q_num 2 1
+q_case q_r q_ok q_r_pin
+put q_num 2 0
+note The extern fn implements AsyncFn on 1.101.0. The type name
+note assertion in q_s is specific to the newer compiler.
+if eq argcnt 6
+q_case q_v q_a4 q_v_pin
+else
+q_case q_v q_ok q_v_pin
+put q_num 2 2
+q_case q_s q_ok q_s_pin
+end
+put q_num 2 3
+q_case q_t q_ok q_t_pin
+put q_num 2 2
+q_case q_u q_ok q_u_pin
+cb_out q_end
+cb_wnum 1 get q_num 0
+cb_out cb_nl
+ret 0
+end

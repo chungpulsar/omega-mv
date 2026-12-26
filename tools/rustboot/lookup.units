@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+decls tools/rustboot/lookup.om
+decls tools/rustboot/lookup_test.om
+body tools/rustboot/lookup.om
+body tools/rustboot/lookup_test.om

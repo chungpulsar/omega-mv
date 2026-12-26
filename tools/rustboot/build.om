@@ -1,0 +1,174 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note The Rust distribution is bootstrapped by its real Rust build system.
+note Replace the Python downloader/configurator, not rustc or LLVM.
+text rs_boot "bootstrap"
+text rs_s1 "stage1"
+text rs_s2 "stage2"
+text rs_s3 "stage3"
+text rs_exe "/bootstrap/debug/bootstrap"
+text rs_rustc "/stage0/bin/rustc"
+text rs_cargo "/stage0/bin/cargo"
+text rs_llvm "/llvm/usr/lib/llvm-23/bin/llvm-config"
+text rs_sha_r "8fee0134937bac4ab25e3915b64b4103c4338bb76699136d331b3958fecf7279"
+text rs_sha_c "392c317d939102f482142d8058db862c48b27a98e93a95d9ab4ac9661fc32ab4"
+text rs_sha_l "c4da8edd86fb85c1b1f8ca57f85c3cff2c2ac6f20129035d4ced0517aeda6f5e"
+text rs_lock "/rustc-1.101.0-src/Cargo.lock"
+text rs_lock_sha "080fd4f801bd66eac0f2e1ec5de21ccd845ec75063922d35efe7a0203e46fcca"
+text rs_block "/rustc-1.101.0-src/src/bootstrap/Cargo.lock"
+text rs_bsha "db2e6910cc9c916d56398fee8e6ce04a06a04004101379fc702c625fb37938f0"
+text rs_bad "unexpected build configuration"
+text rs_done "stage already complete"
+text rs_prev "missing or changed preceding stage"
+text rs_rust "RUSTC="
+text rs_b "RUSTC_BOOTSTRAP=1"
+text rs_out "CARGO_TARGET_DIR="
+text rs_target "/bootstrap"
+text rs_flags "RUSTFLAGS=-Zallow-features= -Cdebuginfo=0"
+text rs_build "build"
+text rs_frozen "--frozen"
+text rs_manifest "--manifest-path"
+text rs_toml "src/bootstrap/Cargo.toml"
+text rs_root "-Zroot-dir="
+text rs_config "--config"
+text rs_flag_stage "--stage"
+note Request the entire sysroot, including proc_macro and the test harness.
+text rs_std "library"
+text rs_jobs "-j"
+text rs_cpus "8"
+text rs_limited "limited"
+global rs_small ulong 1
+text rs_one "1"
+text rs_two "2"
+text rs_three "3"
+text rs_pre "/build/aarch64-unknown-linux-gnu/stage"
+text rs_end "/bin/rustc"
+text rs_v "-vV"
+text rs_stamp "/built-"
+text rs_ok "rustboot built "
+
+fn rs_verify to void
+ri_config
+ra_same rs_bad
+rb_digest
+rb_job ra_driver0
+rb_pin ra_dsha
+rb_job ra_llvm0
+rb_pin ra_lsha0
+rb_job ra_libname
+rb_pin ra_llsha
+rb_job rb_xido
+rb_pin rb_xidsha
+rb_job rs_lock
+rb_pin rs_lock_sha
+rb_job rs_block
+rb_pin rs_bsha
+rb_job rs_rustc
+rb_pin rs_sha_r
+rb_job rs_cargo
+rb_pin rs_sha_c
+rb_job rs_llvm
+rb_pin rs_sha_l
+rb_job rb_root
+if ne chdir cb_pa 0 get cb_n 3 0
+rb_fail rb_read
+end
+end
+
+fn rs_parallel to void
+cb_av_push_tx rs_jobs
+if eq get rs_small 0 1
+cb_av_push_tx rs_two
+else
+cb_av_push_tx rs_cpus
+end
+end
+
+fn rs_seed to void
+rb_clean true
+rb_envjob rs_rust
+cb_pa_tx rs_rustc
+rb_env
+cb_pa_set rs_b
+rb_env
+rb_envjob rs_out
+cb_pa_tx rs_target
+rb_env
+cb_pa_set rs_flags
+rb_env
+rb_arg rs_cargo
+cb_av_push_tx rs_build
+cb_av_push_tx rs_frozen
+rs_parallel
+cb_av_push_tx rs_manifest
+cb_av_push_tx rs_toml
+rb_envjob rs_root
+cb_pa_tx rb_root
+cb_av_push_pa
+rb_run
+end
+
+fn rs_file rung ulong to void
+if eq rung 0
+rb_job rs_exe
+else
+ra_root rung
+cb_pa_tx rs_end
+end
+end
+
+fn rs_marker rung ulong to void
+rb_job rs_stamp
+cb_pa_ch uchar add 48 rung
+end
+
+fn rs_stage rung ulong to void
+ra_check 0
+if gt rung 1
+ra_check sub rung 1
+end
+rb_clean true
+rb_arg rs_exe
+cb_av_push_tx rs_config
+rb_arg rb_cfg
+rs_parallel
+cb_av_push_tx rs_build
+cb_av_push_tx rs_flag_stage
+if eq rung 1
+cb_av_push_tx rs_one
+else
+if eq rung 2
+cb_av_push_tx rs_two
+else
+cb_av_push_tx rs_three
+end
+end
+cb_av_push_tx rs_std
+rb_run
+rb_clean true
+rs_file rung
+cb_av_push_pa
+cb_av_push_tx rs_v
+rb_run
+end
+
+fn rs_make rung ulong to void
+rb_abs 2
+rs_marker rung
+if ge cb_file_size_pa 0
+rb_fail rs_done
+end
+rs_verify
+if eq rung 0
+rs_seed
+else
+rs_stage rung
+end
+ra_image rung
+rs_marker rung
+rb_new
+cb_out rs_ok
+cb_wnum 1 rung
+cb_out cb_nl
+end

@@ -1,0 +1,191 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Record the executable, the separately loaded compiler implementation,
+note and the Rust standard library. The small bin/rustc alone is insufficient.
+text ra_driver "librustc_driver-"
+text ra_wasm "/lib/rustlib/aarch64-unknown-linux-gnu/bin/wasm-component-ld"
+text ra_link "/lib/rustlib/aarch64-unknown-linux-gnu/bin/self-contained/llvm-bitcode-linker"
+text ra_empty ""
+text ra_meta ".rmeta"
+text ra_lib "/lib/"
+text ra_rustc "/bootstrap/debug/rustc"
+text ra_doc "/bootstrap/debug/rustdoc"
+text ra_libname "/llvm/usr/lib/aarch64-linux-gnu/libLLVM.so.23.1"
+text ra_llsha "ef14a772bb7db727cdab420aa6eb2cc497f821839051e4aa6759763648c85844"
+text ra_driver0 "/stage0/lib/librustc_driver-e7384410888374d8.so"
+text ra_dsha "59ce85c251020dcdf54719b3ebf9554e9480ce732051503ec597e0f4c26b40ca"
+text ra_llvm0 "/stage0/lib/libLLVM.so.23.1-rust-1.100.0-stable"
+text ra_lsha0 "8b48e8c108c0511dd9cc7157fe484f87957c396a5c8511a10148bb21abeed0f3"
+text ra_mismatch "stage2 and stage3 differ"
+text ra_equal "rustboot identical stage2/stage3 names and bytes for rustc, driver, both linkers, std dylib and 26 rlib/rmeta pairs\n"
+
+text ra_gendir "/lib/rustlib/aarch64-unknown-linux-gnu/bin/self-contained"
+global ra_exporting ulong 1
+
+fn ra_root rung ulong to void
+if eq rung 4
+rb_job bp_dist
+ret
+end
+rb_job rs_pre
+cb_pa_ch uchar add 48 rung
+end
+
+note Bootstrap adds compiler-only dependencies to the previous stage.
+note Select the same ordered library and compiler inventory at each rung.
+note Bind the relative path and content to the stage record.
+fn ra_entry rung ulong dir view uchar * prefix1 view uchar * suffix view uchar * compare1 bool to void
+ra_root rung
+first = get cb_n 3
+cb_pa_tx dir
+if gt len prefix1 0
+if eq len suffix 0
+note Building the next compiler installs extra .rmeta files for its
+note dependencies. Bind the metadata to the selected archive's stem.
+ra_single prefix1 ra_rlib
+put cb_n 3 sub get cb_n 3 len ra_rlib
+cb_pa_tx ra_meta
+else
+ra_single prefix1 suffix
+end
+end
+if ne get ra_exporting 0 0
+bp_dest
+bp_tail first
+if or cb_pa_ends ra_rlib cb_pa_ends ra_meta
+bp_copy 384
+else
+bp_copy 448
+end
+ret
+end
+if compare1
+cb_pb_from_pa
+ra_root 2
+for i ulong sub get cb_n 4 first bound 4096
+cb_pa_ch get cb_pb add first i
+end
+if not cb_cmp_pa_pb
+rb_fail ra_mismatch
+end
+ret
+end
+if le cb_file_size_pa 0
+rb_fail ra_amb
+end
+rb_digest
+for i ulong 64 bound 64
+cb_wb_ch get cb_shex i
+end
+cb_wb_ch 32
+for i ulong sub get cb_n 3 first bound 4096
+cb_wb_ch get cb_pa add first i
+end
+cb_wb_ch 10
+end
+
+fn ra_pair r ulong name1 view uchar * c bool to void
+ra_entry r ra_store name1 ra_rlib c
+ra_entry r ra_store name1 ra_empty c
+end
+
+fn ra_files r ulong c bool to void
+ra_entry r rs_end ra_empty ra_empty c
+ra_entry r ra_lib ra_driver ra_so c
+ra_entry r ra_wasm ra_empty ra_empty c
+ra_entry r ra_link ra_empty ra_empty c
+ra_entry r ra_store ra_std ra_so c
+ra_pair r ra_addr c
+ra_pair r ra_adler c
+ra_pair r ra_alloc c
+ra_pair r ra_cfg c
+ra_pair r ra_builtins c
+ra_pair r ra_core c
+ra_pair r ra_opts c
+ra_pair r ra_gimli c
+ra_pair r ra_map c
+ra_pair r ra_libc c
+ra_pair r ra_mem c
+ra_pair r ra_min c
+ra_pair r ra_object c
+ra_pair r ra_abort c
+ra_pair r ra_unwind c
+ra_pair r ra_macro c
+ra_pair r ra_demangle c
+ra_pair r ra_esc c
+ra_pair r ra_wa c
+ra_pair r ra_wc c
+ra_pair r ra_ws c
+ra_pair r ra_std c
+ra_pair r ra_detect c
+ra_pair r ra_sys c
+ra_pair r ra_test c
+ra_pair r ra_un c
+end
+
+fn ra_boot path1 view uchar * to void
+rb_job path1
+rb_digest
+for i ulong 64 bound 64
+cb_wb_ch get cb_shex i
+end
+cb_wb_ch 10
+end
+
+fn ra_image rung ulong to void
+cb_wb_clr
+if eq rung 0
+ra_boot rs_exe
+ra_boot ra_rustc
+ra_boot ra_doc
+else
+ra_files rung false
+end
+end
+
+fn ra_check rung ulong to void
+ra_image rung
+rs_marker rung
+ra_same rs_prev
+end
+
+fn ra_compare to void
+rb_abs 2
+rs_verify
+ra_check 0
+ra_check 1
+ra_check 2
+ra_check 3
+rs_marker 2
+ra_same ra_mismatch
+ra_files 3 true
+cb_out ra_equal
+end
+
+
+fn ra_pack_check to void
+ra_image 4
+rs_marker 3
+ra_same bp_wrong
+rb_job bp_dist
+cb_pa_tx bp_llvm23
+rb_pin ra_llsha
+end
+
+fn ra_pack to void
+ra_compare
+bp_open rb_root bp_doc23
+rb_job bp_dist
+cb_pa_tx ra_gendir
+if not cb_mkdir_p_pa
+rb_fail rb_create
+end
+rb_job ra_libname
+bp_file bp_llvm23 384
+put ra_exporting 0 1
+ra_files 3 false
+put ra_exporting 0 0
+ra_pack_check
+bp_test false
+end

@@ -1,0 +1,210 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Keep one compiler and a matching Cargo for the next source release.
+note For 1.101, pack the fixed stage 3 compiler with the newly built Cargo.
+text np_tree "/build/aarch64-unknown-linux-gnu/stage1/lib/rustlib/aarch64-unknown-linux-gnu"
+text np_target "/dist/lib/rustlib"
+text np_deep "-R"
+text np_diff "/usr/bin/diff"
+text np_compare "-qr"
+text np_prefix "/dist/lib/rustlib/aarch64-unknown-linux-gnu"
+text np_r91 "/rustc-1.91.0-src"
+text np_r92 "/rustc-1.92.0-src"
+text np_r93 "/rustc-1.93.0-src"
+text np_r94 "/rustc-1.94.0-src"
+text np_r95 "/rustc-1.95.0-src"
+text np_r96 "/rustc-1.96.0-src"
+text np_r97 "/rustc-1.97.1-src"
+text np_r98 "/rustc-1.98.0-src"
+text np_r99 "/rustc-1.99.0-src"
+text np_r100 "/rustc-1.100.0-src"
+text np_r101 "/rustc-1.101.0-src"
+
+fn np_begin root1 view uchar * to void
+major = nt_llvm_id nt_id
+if eq major 20
+bp_open root1 bp_doc20
+bc_notices root1
+rb_job nt_llvm
+bp_file bp_llvm20 384
+ret
+end
+if eq major 22
+bp_open root1 nt_22doc
+bc_notices root1
+rb_job nt_22lib
+bp_file nt_22out 384
+ret
+end
+bp_open root1 bp_doc23
+bc_notices root1
+rb_job ra_libname
+bp_file bp_llvm23 384
+end
+
+fn np_start to void
+if eq nt_id 91
+np_begin np_r91
+ret
+end
+if eq nt_id 92
+np_begin np_r92
+ret
+end
+if eq nt_id 93
+np_begin np_r93
+ret
+end
+if eq nt_id 94
+np_begin np_r94
+ret
+end
+if eq nt_id 95
+np_begin np_r95
+ret
+end
+if eq nt_id 96
+np_begin np_r96
+ret
+end
+if eq nt_id 97
+np_begin np_r97
+ret
+end
+if eq nt_id 98
+np_begin np_r98
+ret
+end
+if eq nt_id 99
+np_begin np_r99
+ret
+end
+if eq nt_id 100
+np_begin np_r100
+ret
+end
+if eq nt_id 101
+np_begin np_r101
+ret
+end
+rb_fail nt_wrong
+end
+
+fn np_last to void
+rb_job bp_dist
+cb_pa_tx ra_gendir
+if not cb_mkdir_p_pa
+rb_fail rb_create
+end
+put ra_exporting 0 1
+ra_files 3 false
+put ra_exporting 0 0
+ra_pack_check
+end
+
+fn np_first to void
+rs_file 1
+bp_file bp_r 448
+rb_job nb_first
+first = get cb_n 3
+cb_pa_tx ra_lib
+ra_single ra_driver ra_so
+bp_dest
+bp_tail first
+bp_copy 448
+rb_clean false
+cb_av_push_tx bp_cp
+cb_av_push_tx np_deep
+rb_arg np_tree
+rb_arg np_target
+rb_run
+rb_clean false
+cb_av_push_tx np_diff
+cb_av_push_tx np_compare
+rb_arg np_tree
+rb_arg np_prefix
+rb_run
+cb_wb_clr
+nc_image bp_dist nt_id false false
+rb_job nc_comp
+ra_same bp_wrong
+end
+
+fn np_pack to void
+nb_fresh nc_ready
+nb_card
+ra_same nc_problem
+nb_cargo_card
+ra_same nc_problem
+if eq nt_id 101
+nb_compare
+end
+np_start
+if eq nt_id 101
+np_last
+else
+np_first
+end
+nb_tool
+bp_file bp_c 448
+bc_smoke eq nt_id 101
+cb_wb_clr
+nc_image bp_dist nt_id true true
+rb_job nc_ready
+rb_new
+end
+
+fn main to int
+if eq argcnt 6
+if cb_pa_arg 1
+if cb_pa_eq nb_prepare
+nb_prepare_job
+ret 0
+end
+end
+if cb_pa_arg 5
+if cb_pa_eq rs_limited
+put rs_small 0 1
+end
+end
+end
+if or eq argcnt 5 eq get rs_small 0 1
+nb_verify
+if not cb_pa_arg 1
+ret 2
+end
+if cb_pa_eq rs_boot
+nb_bootstrap
+ret 0
+end
+if cb_pa_eq rs_s1
+nb_first_stage
+ret 0
+end
+if cb_pa_eq nb_get
+nb_cargo
+ret 0
+end
+if cb_pa_eq bp_cmd
+np_pack
+ret 0
+end
+if eq nt_id 101
+if cb_pa_eq rs_s2
+nb_rung 2
+ret 0
+end
+if cb_pa_eq rs_s3
+nb_rung 3
+ret 0
+end
+if cb_pa_eq nb_cmp
+nb_compare
+ret 0
+end
+end
+end
+cb_err nb_usage
+ret 2
+end

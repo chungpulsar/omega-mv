@@ -1,0 +1,310 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+note Follow the existing run_rustc make targets. The first compiler
+note builds std twice, then rustc itself. The new rustc builds its own
+note libraries and runs the sample. Keep both compilers for inspection.
+text mh_std "std"
+text mh_build "rebuild"
+text mh_test "test"
+text mh_stdgoal "output-native/prefix-2/lib/rustlib/aarch64-unknown-linux-gnu/lib/libtest.rlib"
+text mh_buildgoal "output-native/prefix/bin/rustc"
+text mh_testgoal "output-native/prefix/bin/hello_world"
+text mh_cargo "/run_rustc/output-native/prefix-s/bin/cargo"
+text mh_second "/run_rustc/output-native/prefix-2/bin/rustc"
+text mh_stdfile "/run_rustc/output-native/prefix-2/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd.rlib"
+text mh_binary "/run_rustc/output-native/prefix/bin/rustc_binary"
+text mh_prog "/run_rustc/output-native/prefix/bin/hello_world"
+text mh_pre "/run_rustc/output-native/prefix/lib"
+text mh_deps "/run_rustc/output-native/prefix/lib/rustlib/aarch64-unknown-linux-gnu/lib"
+text mh_shared "/libLLVM.so.20.1"
+text mh_driver "/librustc_driver.so"
+text mh_stdlibs "/run_rustc/output-native/prefix-2/lib/rustlib/aarch64-unknown-linux-gnu/lib/"
+text mh_finaldir "/run_rustc/output-native/prefix/lib/rustlib/aarch64-unknown-linux-gnu/lib/"
+text mh_wrapper "/run_rustc/output-native/prefix/bin/rustc"
+text mh_linkstd "/run_rustc/output-native/prefix/lib/libstd.so"
+text mh_libstd "/run_rustc/output-native/prefix/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd.rlib"
+text mh_stamp "/seed-stage-"
+text mh_again "stage already complete"
+text mh_changed "missing or changed source-bootstrap stage"
+text mh_opt "CARGO_PROFILE_RELEASE_OPT_LEVEL=1"
+text mh_units "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=64"
+text mh_deb "CARGO_PROFILE_RELEASE_DEBUG=0"
+
+fn mh_copy src view uchar * dst view uchar * to void
+rb_job src
+cb_pb_from_pa
+rb_job dst
+if not cb_cmp_pa_pb
+rb_fail ms_bad
+end
+rb_digest
+end
+
+note Upstream sets LD_LIBRARY_PATH differently for Cargo and for
+note the final compiler. Pin the same private LLVM in both locations.
+fn mh_install dir view uchar * to void
+rb_job dir
+if not cb_mkdir_p_pa
+rb_fail rb_create
+end
+cb_pa_tx mh_shared
+if lt cb_file_size_pa 0
+cb_pb_from_pa
+rb_job ms_llvm
+if not cb_copy_pa_to_pb 384
+rb_fail rb_create
+end
+cb_pa_pb
+end
+rb_pin ms_llvm_sha
+end
+
+note The upstream libtest.rlib target names a recipe. Cargo actually
+note writes libtest-<hash>.rlib. Record the installed name and bytes.
+fn mh_save to void
+if le cb_file_size_pa 0
+rb_fail mh_changed
+end
+rb_digest
+for j ulong 64 bound 64
+cb_wb_ch get cb_shex j
+end
+cb_wb_ch 32
+for i ulong get cb_n 3 bound 4096
+cb_wb_ch get cb_pa i
+end
+cb_wb_ch 10
+end
+
+fn mh_one path1 view uchar * to void
+rb_job path1
+mh_save
+end
+
+fn mh_libs path1 view uchar * to void
+rb_job path1
+ra_single ra_test ra_rlib
+mh_save
+rb_job path1
+ra_single ra_macro ra_rlib
+mh_save
+end
+
+text mh_final "/run_rustc/output-native/build-std/aarch64-unknown-linux-gnu/release/deps/"
+text mh_std_r "libstd.rlib"
+text mh_std_so "libstd.so"
+text mh_width "libunicode_width-"
+text mh_mit "/LICENCE-MIT"
+text mh_mitdest "/licenses/mrustc-MIT"
+text mh_library "/lib/libstd.so"
+text mh_impl "/lib/librustc_driver.so"
+
+note Bind the entire installed standard library to the final stage.
+note Do not ship the build directory's private compiler dependencies.
+fn mh_part stem view uchar * send1 bool exact1 bool to void
+rb_job mh_final
+first = get cb_n 3
+if exact1
+cb_pa_tx stem
+else
+ra_single stem ra_rlib
+end
+if send1
+bp_dest
+cb_pb_tx ra_store
+bp_tail first
+bp_copy 384
+else
+mh_save
+end
+end
+
+fn mh_exports send1 bool to void
+mh_part ra_alloc send1 false
+mh_part ra_cfg send1 false
+mh_part ra_builtins send1 false
+mh_part ra_core send1 false
+mh_part ra_opts send1 false
+mh_part ra_map send1 false
+mh_part ra_libc send1 false
+mh_part ra_abort send1 false
+mh_part ra_unwind send1 false
+mh_part ra_macro send1 false
+mh_part ra_demangle send1 false
+mh_part ra_esc send1 false
+mh_part ra_wa send1 false
+mh_part ra_wc send1 false
+mh_part ra_ws send1 false
+mh_part mh_std_r send1 true
+mh_part mh_std_so send1 true
+mh_part ra_detect send1 false
+mh_part ra_sys send1 false
+mh_part ra_test send1 false
+mh_part mh_width send1 false
+mh_part ra_un send1 false
+end
+
+fn mh_record stage ulong to void
+rb_job mh_stamp
+cb_pa_ch uchar add 48 stage
+end
+
+fn mh_image stage ulong to void
+rb_job me_orig
+replaced = ge cb_file_size_pa 0
+me_check replaced
+cb_wb_clr
+mh_one me_stamp
+mh_one mb_r
+mh_one mb_c
+mh_one mb_exe
+mh_one mb_prog
+mh_one mb_o
+mh_one mb_rsp
+if replaced
+mh_copy me_bin mb_r
+rb_job me_obj
+rb_pin me_osh
+mh_one me_obj
+mh_one me_rsp
+mh_one me_bin
+else
+mb_absent me_bin
+mb_absent me_obj
+mb_absent me_rsp
+end
+if gt stage 0
+mh_one mh_cargo
+mh_one mh_second
+mh_one mh_stdfile
+mh_libs mh_stdlibs
+end
+if gt stage 1
+mh_one mh_wrapper
+mh_one mh_binary
+mh_one mh_linkstd
+rb_job mh_deps
+cb_pa_tx mh_driver
+mh_save
+end
+if eq stage 3
+mh_one mh_libstd
+mh_libs mh_finaldir
+mh_one mh_prog
+mh_exports false
+end
+mh_record stage
+end
+
+fn mh_fresh stage ulong to void
+mh_record stage
+if ge cb_file_size_pa 0
+rb_fail mh_again
+end
+end
+
+text mh_product "/run_rustc/output-native/build-rustc/aarch64-unknown-linux-gnu/release/rustc-main"
+text mh_product_so "/run_rustc/output-native/build-rustc/aarch64-unknown-linux-gnu/release/librustc_driver.so"
+text mh_libdriver "/run_rustc/output-native/prefix/lib/rustlib/aarch64-unknown-linux-gnu/lib/librustc_driver.so"
+text mh_reused "expected a newly built Rust driver"
+
+fn mh_rebuilt to void
+mh_copy mh_product mh_binary
+mh_copy mh_product_so mh_libdriver
+rb_job mh_second
+cb_pb_from_pa
+rb_job mh_binary
+if cb_cmp_pa_pb
+rb_fail mh_reused
+end
+mb_clean false
+rb_arg mh_wrapper
+cb_av_push_tx mb_ver
+rb_run
+end
+
+fn mh_hello to void
+mh_fresh 0
+mb_absent mb_prog
+mb_mark mb_c
+mb_run_test
+mh_image 0
+rb_new
+end
+
+fn mh_run stage ulong to void
+mh_fresh stage
+mb_in_link
+mh_image sub stage 1
+ra_same mh_changed
+mh_copy mb_r mb_exe
+mh_install mh_pre
+mh_install mh_deps
+if eq stage 2
+mb_absent mh_wrapper
+mb_absent mh_binary
+mb_absent mh_linkstd
+mb_absent mh_libdriver
+end
+if eq stage 3
+mb_absent mh_prog
+mb_absent mh_libstd
+end
+mb_command true
+mb_setting mh_opt
+mb_setting mh_units
+mb_setting mh_deb
+if eq stage 1
+cb_av_push_tx mh_stdgoal
+else
+if eq stage 2
+cb_av_push_tx mh_buildgoal
+else
+cb_av_push_tx mb_ignore
+cb_av_push_tx mh_buildgoal
+cb_av_push_tx mh_testgoal
+end
+end
+rb_run
+if eq stage 1
+mh_copy mb_c mh_cargo
+mh_copy mb_r mh_second
+end
+if eq stage 2
+mh_rebuilt
+end
+if eq stage 3
+mb_clean false
+rb_arg mh_prog
+rb_run
+end
+mh_image sub stage 1
+ra_same mh_changed
+mh_image stage
+rb_new
+end
+
+fn mh_pack to void
+mh_image 3
+ra_same mh_changed
+bp_open ms_source bp_doc20
+bc_notices ms_source
+rb_job mh_mit
+bp_file mh_mitdest 384
+rb_job mh_binary
+bp_file bp_r 448
+rb_job mb_c
+bp_file bp_c 448
+rb_job mh_deps
+cb_pa_tx mh_driver
+bp_file mh_impl 384
+rb_job mh_linkstd
+bp_file mh_library 384
+rb_job ms_llvm
+bp_file bp_llvm20 384
+mh_exports true
+mh_image 3
+ra_same mh_changed
+bc_smoke false
+end

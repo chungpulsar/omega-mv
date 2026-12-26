@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+decls tools/rustboot/xid.om
+decls tools/rustboot/job.om
+decls tools/rustboot/lookup.om
+decls tools/rustboot/xidobj.om
+decls tools/rustboot/xidobj_main.om
+raw seed/build/common.om
+body tools/rustboot/xid.om
+body tools/rustboot/job.om
+body tools/rustboot/lookup.om
+body tools/rustboot/xidobj.om
+body tools/rustboot/xidobj_main.om

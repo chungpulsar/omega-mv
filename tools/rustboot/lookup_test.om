@@ -1,0 +1,20 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+
+
+global xt_data ulong 3
+fn main to int
+put xt_data 0 or shl ulong 57 32 48
+put xt_data 1 or shl ulong 90 32 65
+put xt_data 2 or shl ulong 1114111 32 1114108
+for i ulong 1114112 bound 1114112
+want = or or and ge i 48 le i 57 and ge i 65 le i 90 ge i 1114108
+if ne xid_find or i shl ulong 1 40 xt_data want
+ret 1
+end
+end
+if ne argcnt 1
+ret 2
+end
+ret 0
+end
