@@ -113,7 +113,7 @@ note [13]=gpuStopNs [14]=cpuStopNs [15]=activeGpuModel [16]=desiredGpuModel
 text rtBanner "=== OMEGA PURE-OM-2 NON-BLOCKING B=8+ CONCURRENT ROUTER (ZERO SIGPIPE) ===\n"
 text rtListenMsg "Listening on 127.0.0.1:"
 text rtReadyMid1 " -> GPU :"
-text rtReadyMid2 " (Dory2-4B default / Qwen3.6-35B / Glimmer-1.5 / Qwen4, 20m idle unload, VRAM-lock + BOARD.md safe) + CPU :"
+text rtReadyMid2 " (Qwen3.6-35B-W4-MTP default / DeepHat-V1-7B / Dory2-4B / Glimmer-1.5 / Qwen4, 20m idle unload, VRAM-lock + BOARD.md safe) + CPU :"
 text rtReadyEnd " (omega-llm-15.8m-om2)\n"
 text rtLogStart "[omega-router] Spawning Qwen4-35B-A3B NVFP4 GPU backend (non-blocking)...\n"
 text rtLogGlimmerStart "[omega-router] Spawning Muse-Glimmer-1.5-30B NVFP4 GPU backend (non-blocking)...\n"
@@ -158,14 +158,14 @@ text rtLogGrowFail "[omega-router] ALARM slot tables cannot grow past 2^42 slots
 text rtNl "\n"
 text rtHealthReq "GET /health HTTP/1.1\nHost: 127.0.0.1\nConnection: close\n\n"
 
-text rtModelsJson "{\"object\":\"list\",\"data\":[{\"id\":\"dory2-4b\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k1\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k2\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"deephat-v1-7b\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":32768},{\"id\":\"qwen3.6-35b-a3b-w4-mtp\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-w4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-swarm-4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-swarm-8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"muse-glimmer-1.5-30b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8-omgc\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.8-27b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"omega-llm-15.8m-om2\",\"object\":\"model\",\"owned_by\":\"omega-cpu\",\"target\":\"cpu\",\"context_window\":512}]}\n"
+text rtModelsJson "{\"object\":\"list\",\"data\":[{\"id\":\"qwen3.6-35b-a3b-w4-mtp\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-w4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-swarm-4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.6-35b-a3b-swarm-8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"deephat-v1-7b\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":32768},{\"id\":\"dory2-4b\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k1\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k2\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"dory2-4b-k4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":65536},{\"id\":\"muse-glimmer-1.5-30b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-nvfp4\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen4-35b-a3b-fp8-omgc\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"qwen3.8-27b-fp8\",\"object\":\"model\",\"owned_by\":\"omega-gb10-gpu\",\"target\":\"gpu\",\"context_window\":131072},{\"id\":\"omega-llm-15.8m-om2\",\"object\":\"model\",\"owned_by\":\"omega-cpu\",\"target\":\"cpu\",\"context_window\":512}]}\n"
 
 text rtHealthA "{\"status\":\"ok\",\"engine\":\"omega-router\",\"mode\":\"b8-mux\",\"gpu_phase\":\""
 text rtHealthM "\",\"active_gpu_model\":\""
 text rtHealthS "\",\"active_gpu_streams\":"
 text rtHealthB ",\"gpu_pid\":"
 text rtHealthC ",\"cpu_pid\":"
-text rtHealthD ",\"default_model\":\"dory2-4b\",\"target\":\"gpu\"}\n"
+text rtHealthD ",\"default_model\":\"qwen3.6-35b-a3b-w4-mtp\",\"target\":\"gpu\"}\n"
 text rtBodyBadModel "{\"error\":{\"message\":\"unknown model; use default, tier2, dory2-4b, dory2-4b-k1, dory2-4b-k2, dory2-4b-k4, dory2, deephat-v1-7b, deephat, cyber, qwen3.6-35b-a3b-w4-mtp, qwen3.6-35b-a3b-w4, qwen3.6-35b-a3b-fp8, qwen3.6-35b-a3b-swarm-4, qwen3.6-35b-a3b-swarm-8, muse-glimmer-1.5-30b-nvfp4, glimmer, qwen4-35b-a3b-nvfp4, qwen4-35b-a3b-fp8, qwen4-35b-a3b-fp8-omgc, qwen4, q4, atlas, qwen3.8-27b-fp8, qwen38, q38, 27b, or omega-llm-15.8m-om2\",\"type\":\"invalid_request_error\"}}\n"
 
 text phOff "idle"
@@ -2316,12 +2316,15 @@ fn slDispatchChat s ulong cfd int base ulong hdrEnd ulong n ulong to void
     end
     ret
   end
-  wantM = GPU_MOD_DORY2
+  wantM = GPU_MOD_Q36
   if eq mcls 3
     wantM = GPU_MOD_QWEN4
   end
   if eq mcls 4
     wantM = GPU_MOD_Q38
+  end
+  if eq mcls 6
+    wantM = GPU_MOD_DORY2
   end
   if eq mcls 7
     wantM = GPU_MOD_Q36
