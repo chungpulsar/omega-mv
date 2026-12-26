@@ -1,0 +1,636 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note tools/bazinga-coord/bazinga_claim.om -- Pure-OM-2 deterministic TSV claim/dedup checker.
+note Ledger row: repo<TAB>subsystem<TAB>branch<TAB>agent<TAB>status<TAB>updated_utc
+note Commands:
+note   list <ledger>
+note   check <ledger> <repo> <subsystem>
+note   claim <ledger> <repo> <subsystem> <branch> <agent> <updated_utc>
+note   release <ledger> <repo> <subsystem> <branch> <updated_utc>
+note Exit codes: 0=OK/CLEAR, 2=USAGE, 10=CLAIM_CONFLICT, 11=RELEASE_MISS, 12=IO_ERR, 13=OVERFLOW.
+
+text t_list "list"
+text t_check "check"
+text t_claim "claim"
+text t_release "release"
+text t_active "ACTIVE"
+text t_released "RELEASED"
+text t_conflict "CLAIM_CONFLICT"
+text t_clear "CLAIM_CLEAR"
+text t_claim_ok "CLAIM_OK"
+text t_rel_ok "RELEASE_OK"
+text t_rel_miss "RELEASE_MISS"
+text t_usage "usage: bazinga_claim list|check|claim|release ..."
+text t_io_err "ERR io"
+text t_ovf_err "ERR ledger_overflow"
+
+global lbuf uchar 262144
+global llen ulong 1
+global obuf uchar 262144
+global olen ulong 1
+
+global p_cmd uchar 512
+global n_cmd ulong 1
+global p_tmp uchar 512
+global n_tmp ulong 1
+global p_path uchar 1024
+global n_path ulong 1
+global p_repo uchar 512
+global n_repo ulong 1
+global p_sub uchar 512
+global n_sub ulong 1
+global p_branch uchar 512
+global n_branch ulong 1
+global p_agent uchar 512
+global n_agent ulong 1
+global p_utc uchar 512
+global n_utc ulong 1
+
+global f_start ulong 6
+global f_len ulong 6
+
+fn out_byte b uchar to void
+p = get olen 0
+if lt p 262144
+put obuf p b
+put olen 0 add p 1
+end
+end
+
+fn out_text t view uchar * to void
+n = len t
+for i ulong n bound 512
+out_byte get t i
+end
+end
+
+fn out_slice src view uchar * off ulong n ulong to void
+for i ulong n bound 262144
+out_byte get src add off i
+end
+end
+
+fn out_flush fd int to void
+n = get olen 0
+off = ulong 0
+while lt off n bound 1024
+w = write fd obuf off sub n off
+if eq w -4
+continue
+end
+if le w 0
+break
+end
+off = add off ulong w
+end
+put olen 0 0
+end
+
+fn die_msg fd int msg view uchar * rc int to int
+put olen 0 0
+out_text msg
+out_byte 10
+out_flush fd
+ret rc
+end
+
+fn eq_buf_text buf view uchar * n ulong t view uchar * to bool
+tl = len t
+if ne n tl
+ret false
+end
+for i ulong tl bound 512
+if ne get buf i get t i
+ret false
+end
+end
+ret true
+end
+
+fn eq_lbuf_buf off ulong n ulong buf view uchar * bn ulong to bool
+if ne n bn
+ret false
+end
+for i ulong bn bound 512
+if ne get lbuf add off i get buf i
+ret false
+end
+end
+ret true
+end
+
+fn eq_lbuf_text off ulong n ulong t view uchar * to bool
+tl = len t
+if ne n tl
+ret false
+end
+for i ulong tl bound 512
+if ne get lbuf add off i get t i
+ret false
+end
+end
+ret true
+end
+
+fn read_arg_tmp idx ulong to bool
+r = argread idx p_tmp 0 512
+if lt r 1
+ret false
+end
+if ge r 512
+ret false
+end
+for i ulong ulong r bound 512
+c = get p_tmp i
+if or eq c 9 or eq c 10 eq c 13
+ret false
+end
+end
+put n_tmp 0 ulong r
+ret true
+end
+
+fn read_cmd_arg idx ulong to bool
+if not read_arg_tmp idx
+ret false
+end
+n = get n_tmp 0
+for i ulong n bound 512
+put p_cmd i get p_tmp i
+end
+put n_cmd 0 n
+ret true
+end
+
+fn read_repo_arg idx ulong to bool
+if not read_arg_tmp idx
+ret false
+end
+n = get n_tmp 0
+for i ulong n bound 512
+put p_repo i get p_tmp i
+end
+put n_repo 0 n
+ret true
+end
+
+fn read_sub_arg idx ulong to bool
+if not read_arg_tmp idx
+ret false
+end
+n = get n_tmp 0
+for i ulong n bound 512
+put p_sub i get p_tmp i
+end
+put n_sub 0 n
+ret true
+end
+
+fn read_branch_arg idx ulong to bool
+if not read_arg_tmp idx
+ret false
+end
+n = get n_tmp 0
+for i ulong n bound 512
+put p_branch i get p_tmp i
+end
+put n_branch 0 n
+ret true
+end
+
+fn read_agent_arg idx ulong to bool
+if not read_arg_tmp idx
+ret false
+end
+n = get n_tmp 0
+for i ulong n bound 512
+put p_agent i get p_tmp i
+end
+put n_agent 0 n
+ret true
+end
+
+fn read_utc_arg idx ulong to bool
+if not read_arg_tmp idx
+ret false
+end
+n = get n_tmp 0
+for i ulong n bound 512
+put p_utc i get p_tmp i
+end
+put n_utc 0 n
+ret true
+end
+
+fn read_path_arg idx ulong to bool
+r = argread idx p_path 0 1024
+if lt r 1
+ret false
+end
+if ge r 1024
+ret false
+end
+put n_path 0 ulong r
+ret true
+end
+
+fn load_ledger to long
+fd = fopen p_path 0 get n_path 0 0 0
+if lt fd 0
+if eq fd -2
+put llen 0 0
+ret 0
+end
+ret -1
+end
+tot = ulong 0
+while true bound 1024
+if ge tot 262144
+ec = fclose int fd
+ret -2
+end
+r = read int fd lbuf tot sub 262144 tot
+if eq r -4
+continue
+end
+if lt r 0
+ec = fclose int fd
+ret -1
+end
+if eq r 0
+break
+end
+tot = add tot ulong r
+end
+ec = fclose int fd
+put llen 0 tot
+ret 0
+end
+
+fn save_obuf_to_ledger to bool
+fd = fopen p_path 0 get n_path 0 577 420
+if lt fd 0
+ret false
+end
+n = get olen 0
+off = ulong 0
+while lt off n bound 1024
+w = write int fd obuf off sub n off
+if eq w -4
+continue
+end
+if le w 0
+ec = fclose int fd
+ret false
+end
+off = add off ulong w
+end
+rs = fsync int fd
+ec = fclose int fd
+if ne ec 0
+ret false
+end
+ret ge rs 0
+end
+
+fn parse_row ls ulong lend ulong to bool
+fi = ulong 0
+cur = ls
+for i ulong sub lend ls bound 262144
+pos = add ls i
+if eq get lbuf pos 9
+if ge fi 5
+ret false
+end
+put f_start fi cur
+put f_len fi sub pos cur
+fi = add fi 1
+cur = add pos 1
+end
+end
+if ne fi 5
+ret false
+end
+put f_start 5 cur
+put f_len 5 sub lend cur
+ret true
+end
+
+fn row_is_active to bool
+ret eq_lbuf_text get f_start 4 get f_len 4 t_active
+end
+
+fn row_matches_target to bool
+if not eq_lbuf_buf get f_start 0 get f_len 0 p_repo get n_repo 0
+ret false
+end
+if not eq_lbuf_buf get f_start 1 get f_len 1 p_sub get n_sub 0
+ret false
+end
+ret true
+end
+
+fn row_matches_branch to bool
+ret eq_lbuf_buf get f_start 2 get f_len 2 p_branch get n_branch 0
+end
+
+fn find_active_conflict_to_obuf to bool
+tot = get llen 0
+pos = ulong 0
+while lt pos tot bound 262144
+lend = pos
+while lt lend tot bound 262144
+if eq get lbuf lend 10
+break
+end
+lend = add lend 1
+end
+trim = lend
+if gt trim pos
+if eq get lbuf sub trim 1 13
+trim = sub trim 1
+end
+end
+if gt trim pos
+if parse_row pos trim
+if and row_is_active row_matches_target
+put olen 0 0
+out_text t_conflict
+out_byte 9
+out_slice lbuf pos sub trim pos
+out_byte 10
+ret true
+end
+end
+end
+pos = add lend 1
+end
+ret false
+end
+
+fn cmd_list to int
+if ne argcnt 3
+ret die_msg 2 t_usage 2
+end
+if not read_path_arg 2
+ret die_msg 2 t_usage 2
+end
+rc = load_ledger
+if eq rc -2
+ret die_msg 2 t_ovf_err 13
+end
+if lt rc 0
+ret die_msg 2 t_io_err 12
+end
+put olen 0 0
+out_slice lbuf 0 get llen 0
+out_flush 1
+ret 0
+end
+
+fn cmd_check to int
+if ne argcnt 5
+ret die_msg 2 t_usage 2
+end
+if not read_path_arg 2
+ret die_msg 2 t_usage 2
+end
+if not read_repo_arg 3
+ret die_msg 2 t_usage 2
+end
+if not read_sub_arg 4
+ret die_msg 2 t_usage 2
+end
+rc = load_ledger
+if eq rc -2
+ret die_msg 2 t_ovf_err 13
+end
+if lt rc 0
+ret die_msg 2 t_io_err 12
+end
+if find_active_conflict_to_obuf
+out_flush 1
+ret 10
+end
+put olen 0 0
+out_text t_clear
+out_byte 9
+out_slice p_repo 0 get n_repo 0
+out_byte 9
+out_slice p_sub 0 get n_sub 0
+out_byte 10
+out_flush 1
+ret 0
+end
+
+fn append_new_claim_to_obuf to bool
+tot = get llen 0
+add_len = add get n_repo 0 add get n_sub 0 add get n_branch 0 add get n_agent 0 add len t_active add get n_utc 0 7
+if gt add tot add_len 262144
+ret false
+end
+put olen 0 0
+out_slice lbuf 0 tot
+if gt tot 0
+if ne get lbuf sub tot 1 10
+out_byte 10
+end
+end
+out_slice p_repo 0 get n_repo 0
+out_byte 9
+out_slice p_sub 0 get n_sub 0
+out_byte 9
+out_slice p_branch 0 get n_branch 0
+out_byte 9
+out_slice p_agent 0 get n_agent 0
+out_byte 9
+out_text t_active
+out_byte 9
+out_slice p_utc 0 get n_utc 0
+out_byte 10
+ret true
+end
+
+fn cmd_claim to int
+if ne argcnt 8
+ret die_msg 2 t_usage 2
+end
+if not read_path_arg 2
+ret die_msg 2 t_usage 2
+end
+if not read_repo_arg 3
+ret die_msg 2 t_usage 2
+end
+if not read_sub_arg 4
+ret die_msg 2 t_usage 2
+end
+if not read_branch_arg 5
+ret die_msg 2 t_usage 2
+end
+if not read_agent_arg 6
+ret die_msg 2 t_usage 2
+end
+if not read_utc_arg 7
+ret die_msg 2 t_usage 2
+end
+rc = load_ledger
+if eq rc -2
+ret die_msg 2 t_ovf_err 13
+end
+if lt rc 0
+ret die_msg 2 t_io_err 12
+end
+if find_active_conflict_to_obuf
+out_flush 1
+ret 10
+end
+if not append_new_claim_to_obuf
+ret die_msg 2 t_ovf_err 13
+end
+if not save_obuf_to_ledger
+ret die_msg 2 t_io_err 12
+end
+put olen 0 0
+out_text t_claim_ok
+out_byte 9
+out_slice p_repo 0 get n_repo 0
+out_byte 9
+out_slice p_sub 0 get n_sub 0
+out_byte 9
+out_slice p_branch 0 get n_branch 0
+out_byte 9
+out_slice p_agent 0 get n_agent 0
+out_byte 9
+out_text t_active
+out_byte 9
+out_slice p_utc 0 get n_utc 0
+out_byte 10
+out_flush 1
+ret 0
+end
+
+fn cmd_release to int
+if ne argcnt 7
+ret die_msg 2 t_usage 2
+end
+if not read_path_arg 2
+ret die_msg 2 t_usage 2
+end
+if not read_repo_arg 3
+ret die_msg 2 t_usage 2
+end
+if not read_sub_arg 4
+ret die_msg 2 t_usage 2
+end
+if not read_branch_arg 5
+ret die_msg 2 t_usage 2
+end
+if not read_utc_arg 6
+ret die_msg 2 t_usage 2
+end
+rc = load_ledger
+if eq rc -2
+ret die_msg 2 t_ovf_err 13
+end
+if lt rc 0
+ret die_msg 2 t_io_err 12
+end
+put olen 0 0
+tot = get llen 0
+pos = ulong 0
+hit = ulong 0
+while lt pos tot bound 262144
+lend = pos
+while lt lend tot bound 262144
+if eq get lbuf lend 10
+break
+end
+lend = add lend 1
+end
+trim = lend
+if gt trim pos
+if eq get lbuf sub trim 1 13
+trim = sub trim 1
+end
+end
+if gt trim pos
+if parse_row pos trim
+if and row_is_active and row_matches_target row_matches_branch
+out_slice lbuf get f_start 0 get f_len 0
+out_byte 9
+out_slice lbuf get f_start 1 get f_len 1
+out_byte 9
+out_slice lbuf get f_start 2 get f_len 2
+out_byte 9
+out_slice lbuf get f_start 3 get f_len 3
+out_byte 9
+out_text t_released
+out_byte 9
+out_slice p_utc 0 get n_utc 0
+out_byte 10
+hit = add hit 1
+else
+out_slice lbuf pos sub trim pos
+out_byte 10
+end
+else
+out_slice lbuf pos sub trim pos
+out_byte 10
+end
+end
+pos = add lend 1
+end
+if eq hit 0
+put olen 0 0
+out_text t_rel_miss
+out_byte 9
+out_slice p_repo 0 get n_repo 0
+out_byte 9
+out_slice p_sub 0 get n_sub 0
+out_byte 9
+out_slice p_branch 0 get n_branch 0
+out_byte 10
+out_flush 1
+ret 11
+end
+if not save_obuf_to_ledger
+ret die_msg 2 t_io_err 12
+end
+put olen 0 0
+out_text t_rel_ok
+out_byte 9
+out_slice p_repo 0 get n_repo 0
+out_byte 9
+out_slice p_sub 0 get n_sub 0
+out_byte 9
+out_slice p_branch 0 get n_branch 0
+out_byte 9
+out_text t_released
+out_byte 9
+out_slice p_utc 0 get n_utc 0
+out_byte 10
+out_flush 1
+ret 0
+end
+
+fn main to int
+if lt argcnt 2
+ret die_msg 2 t_usage 2
+end
+if not read_cmd_arg 1
+ret die_msg 2 t_usage 2
+end
+if eq_buf_text p_cmd get n_cmd 0 t_list
+ret cmd_list
+end
+if eq_buf_text p_cmd get n_cmd 0 t_check
+ret cmd_check
+end
+if eq_buf_text p_cmd get n_cmd 0 t_claim
+ret cmd_claim
+end
+if eq_buf_text p_cmd get n_cmd 0 t_release
+ret cmd_release
+end
+ret die_msg 2 t_usage 2
+end
