@@ -250,6 +250,7 @@ release-gate 0 0
 omega-router 0 25
 zinga 0 0
 evidentia-v2 0 0
+atlas 0 2
 fleet-watch-server 0 25
 fleet-watch-agent 0 0
 fleet-watch-keygen 0 25
@@ -323,6 +324,7 @@ check_app() {
     cmp -s "$TMP/keep_app" "$dest" || fail "1a $name $target refusal changed --out"
     if [ "$want" -eq 2 ]; then
       case "$name" in
+        atlas) app_diag="omc: atlas requires a64linux or x86linux" ;;
         amd-rdna) app_diag="omc: amd-rdna requires a64linux or x86linux" ;;
         gpu-omtrace|gpu-tilelab) app_diag="omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos" ;;
         *) fail "1a $name $target missing expected platform diagnostic" ;;

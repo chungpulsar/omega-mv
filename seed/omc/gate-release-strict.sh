@@ -16,7 +16,7 @@
 #   Gate 1C: Empty-dir Multi-Vendor GPU targets, developer CLI & driver directives (sm90, sm103,
 #            sm121, gfx942, gfx1201, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
 #            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe|memlend|hailo)
-#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 95-app roster, incl. ommp-morph selftest
+#   Gate 1D: Empty-dir dynamic --build-app catalog (exact app roster, incl. ommp-morph selftest
 #            & live bridge-shlib/bridge-native/bridge-toc), host self-tests & CUDA ET_DYN emitters
 #   Gate 2 : Cross-host standalone binaries (omc-x86_64 via qemu-x86_64 in empty dir + omc-macos + sha256)
 #   Gate 3 : Negative controls & hostile-input refusal suite (>= 12 exact-rc refusals + copy scan)
@@ -609,6 +609,7 @@ EXPECTED_STRICT_APPS=(
   harness-guard harness-law harness-pulse harness-lint harness-cli omega-inspector
   aien-supervise aien-supervise-root aegis-core ipl ipl-landrec release-gate
   omega-router zinga evidentia-v2
+  atlas
   fleet-watch-server fleet-watch-agent fleet-watch-keygen fleet-watch-mirror
   droid-node droid-relay droid-funnel droid-bazinga-bridge
   telepathy-udp telepathy-l2 droid-hub

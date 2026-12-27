@@ -809,105 +809,13 @@ run_mutant "M27_find_traversal_error_gate4" "find traversal error rc=1" \
 chmod 755 "$WORK/m27_repo/locked_dir"
 
 # M28: reject an extra app in a complete roster.
-cat <<'EOF' > "$WORK/m28_catalog_extra.txt"
-Embedded applications:
-  spark-iort-audit     iort audit
-  spark-iort-patch     iort patch
-  spark-bar0-ident     bar0 ident
-  spark-vfio-probe     vfio probe
-  spark-vfio-boot      vfio boot
-  spark-vfio-compute   vfio compute
-  diffusion-gb10       diffusion gb10
-  diffusion-av         diffusion av
-  diffusion-cpu        diffusion cpu
-  omav-tool            omav tool
-  diffusion-parity     diffusion parity
-  llm-gb10             llm gb10
-  gpu-prof             gpu prof
-  gpu-omtrace          gpu omtrace
-  gpu-tilelab          gpu tilelab
-  gpu-dagsim           gpu dagsim
-  libcuda-emit         libcuda emit
-  libcudart-emit       libcudart emit
-  libcublas-emit       libcublas emit
-  libcublaslt-emit     libcublaslt emit
-  rv64-sim             rv64 sim
-  oxir-check           oxir check
-  pjrt-x86-emit        pjrt x86 emit
-  ommp-morph           ommp morph
-  amd-kfd-launch       amd kfd launch
-  amd-rdna             amd rdna host replay and KFD qualification
-  amd-serve            amd serve
-  intel-xe-launch      intel xe launch
-  intel-xe3-launch     intel xe3 launch
-  spirv-val            spirv val
-  spirv-run            spirv run
-  multi-vendor-qual    multi vendor qual
-  bridge-shlib         bridge shlib
-  bridge-native        bridge native
-  bridge-toc           bridge toc
-  omega-mcp            omega mcp
-  agent-maintenance-mcp agent maintenance mcp
-  agent-qa-mcp         agent qa mcp
-  astra-cortex-mcp     astra cortex mcp
-  harness-guard        harness guard
-  harness-law          harness law
-  harness-pulse        harness pulse
-  harness-lint         harness lint
-  harness-cli          harness cli
-  omega-inspector      omega inspector
-  aien-supervise       aien supervise
-  aien-supervise-root  aien supervise root
-  aegis-core           aegis core
-  ipl                  interplane cli
-  ipl-landrec          interplane landrec
-  release-gate         release gate
-  omega-router         omega router
-  zinga                zinga cli
-  evidentia-v2         evidentia v2
-  fleet-watch-server   fleet watch server
-  fleet-watch-agent    fleet watch agent
-  fleet-watch-keygen   fleet watch keygen
-  fleet-watch-mirror   fleet watch mirror
-  droid-node           droid node
-  droid-relay          droid relay
-  droid-funnel         droid funnel
-  droid-bazinga-bridge droid bazinga bridge
-  telepathy-udp        telepathy udp
-  telepathy-l2         telepathy l2
-  droid-hub            droid hub
-  droid-compiler-fresh droid compiler fresh
-  droid-harness-fresh  droid harness fresh
-  droid-mcp-fresh      droid mcp fresh
-  droid-aegis-mirrors  droid aegis mirrors
-  droid-services-sites droid services sites
-  droid-workspace-fresh droid workspace fresh
-  omega-stack-init     omega stack init
-  clr-vm               CLR interpreter
-  ip-shield            ip shield
-  we-the-users         we the users
-  open-humanity-firewall open humanity firewall
-  open-humanity-const-gate open humanity const gate
-  open-humanity-trace  open humanity trace
-  open-humanity-relay  open humanity relay
-  open-humanity-cli    open humanity cli
-  omega-commons        omega commons
-  omega-fhe            omega fhe
-  omega-fhe-check      omega fhe check
-  omega-zk             omega zk
-  aien-provenance      aien provenance
-  halo-zk-blind        halo zk blind
-  halo-pq-crypto       halo pq crypto
-  halo-exit-server     halo exit server
-  halo-exit-client     halo exit client
-  memlend-server       memory server
-  memlend-cli          memory client
-  hailo-sovereign      Hailo bridge
-  omarc                archive
-  omds                 dataset
-  omkc                 crystal
-  extra-bogus-app      unexpected app
-EOF
+catalog_omc="$OMC"
+if [ "$ALLOW_PRE_M8" -eq 1 ]; then
+  catalog_omc="$REPO_ROOT/seed/out/omc"
+fi
+timeout --kill-after=10s 30s "$catalog_omc" --build-app list > "$WORK/m28_catalog_extra.txt"
+bash "$GATE" --check-app-catalog "$WORK/m28_catalog_extra.txt"
+printf "  extra-bogus-app      unexpected app\n" >> "$WORK/m28_catalog_extra.txt"
 run_mutant "M28_extra_unknown_app_in_catalog" "1D --build-app list contains unexpected extra app: extra-bogus-app" \
   --check-app-catalog "$WORK/m28_catalog_extra.txt"
 

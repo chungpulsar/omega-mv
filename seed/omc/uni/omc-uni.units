@@ -354,6 +354,7 @@ source:uapp_u_zg_crb protocol/bazinga/om/zinga/zinga_crumb.om
 source:uapp_u_zg_col protocol/bazinga/om/zinga/zinga_collider.om
 source:uapp_u_zg_main protocol/bazinga/om/zinga/zinga_main.om
 source:uapp_u_ev2 proofs/evidentia/src/evidentia_kernel_v2.om
+source:uapp_u_atlas tools/atlas/panel.om
 source:uapp_u_fw_com apps/fleet-watch/om/common.om
 source:uapp_u_fw_st apps/fleet-watch/om/store.om
 source:uapp_u_fw_heal apps/fleet-watch/om/heal.om
