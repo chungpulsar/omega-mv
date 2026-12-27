@@ -1704,6 +1704,14 @@ fn ud_run to int
     ret ug_run_hsa UC_TGT_GFX1201 get ud_st 4
   end
 
+  if eq get uc_st 1 UC_MODE_BLOOD
+    if gt get uc_st 7 0
+      put ud_st 0 0
+      put ud_st 2 0
+      ret uu_run
+    end
+  end
+
   if ne get uc_st 67 0
     if not ud_read_in_file
       ret 2

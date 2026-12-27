@@ -1,0 +1,628 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# seed/uncol/test_uncol_blood.sh -- Fail-closed verification gate for the Pure Seeded OM-2
+# Blood 0.0.22 UNCOL front end (`seed/omc/uni/uni_blood.om` + Unified Rung-6 `omc --mode blood`).
+# Pure POSIX /bin/sh.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+OMC="${1:-$ROOT/seed/out/omc}"
+case "$OMC" in
+  /*) ;;
+  *) OMC="$PWD/$OMC" ;;
+esac
+
+[ -x "$OMC" ] || { echo "BLOOD_GATE FAIL missing executable compiler: $OMC" >&2; exit 2; }
+
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/blood-gate.XXXXXX")
+trap 'rm -rf "$TMP"' EXIT INT TERM
+cd "$ROOT"
+
+PASS_CNT=0
+NEG_CNT=0
+
+fail() {
+  printf 'BLOOD_GATE FAIL %s\n' "$*" >&2
+  exit 1
+}
+
+pass() {
+  PASS_CNT=$((PASS_CNT + 1))
+  printf 'PASS [blood] %s\n' "$*"
+}
+
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# Stage 1: Symbol hygiene, omega-inspector audit, --print-langs & CLI guards
+# ---------------------------------------------------------------------------
+awk '!/^#/ && NF >= 2 && $1 != "chip-sm121" && $1 !~ /^source:/ && $2 != "seed/omc/uni/uni_blood.om" { print $2 }' \
+  "$ROOT/seed/omc/uni/omc-uni.units" > "$TMP/uni_files.txt"
+awk '/^(fn|const|global|text|struct|layout) / { print $2 }' "$ROOT/seed/omc/uni/uni_blood.om" \
+  | sort -u > "$TMP/bf_syms.txt"
+: > "$TMP/other_syms.txt"
+while IFS= read -r ufile; do
+  [ -f "$ufile" ] || continue
+  awk '/^(fn|const|global|text|struct|layout) / { print $2 }' "$ufile" >> "$TMP/other_syms.txt"
+done < "$TMP/uni_files.txt"
+sort -u "$TMP/other_syms.txt" > "$TMP/other_syms.sorted"
+comm -12 "$TMP/bf_syms.txt" "$TMP/other_syms.sorted" > "$TMP/collisions.txt"
+[ ! -s "$TMP/collisions.txt" ] || fail "1a symbol collisions: $(cat "$TMP/collisions.txt")"
+pass "1a 0 symbol collisions ($(wc -l < "$TMP/bf_syms.txt") bf_/BF_ symbols vs omc-uni.units)"
+
+if command -v omega-inspector >/dev/null 2>&1; then
+  for uf in seed/omc/uni/uni_cli.om seed/omc/uni/uni_dispatch.om seed/omc/uni/uni_uncol.om; do
+    INSP=$(omega-inspector scan "$ROOT/$uf" --strict --json 2>&1) \
+      || fail "1b omega-inspector --strict failed on $uf: $INSP"
+    echo "$INSP" | grep -q '"verdict":"CLEAN"' || fail "1b $uf not CLEAN: $INSP"
+  done
+  INSP_BF=$(omega-inspector scan "$ROOT/seed/omc/uni/uni_blood.om" --json 2>&1) \
+    || fail "1b omega-inspector failed on uni_blood.om: $INSP_BF"
+  echo "$INSP_BF" | grep -q '"verdict":"CLEAN"' || fail "1b uni_blood.om not CLEAN: $INSP_BF"
+  for fld in decl_after_fn unbounded_while reg_over param_over6 nested_new long_ident witt_xor_guard zeon_retry_trap err16_syntax err11_ambig err9_params err25_target; do
+    echo "$INSP_BF" | grep -q "\"${fld}\":0" || fail "1b uni_blood.om ${fld} != 0: $INSP_BF"
+  done
+  pass "1b omega-inspector CLEAN (0 hazards) on uni_blood.om + --strict CLEAN on uni_cli/uni_dispatch/uni_uncol"
+fi
+
+"$OMC" --print-langs > "$TMP/langs.tsv" 2>"$TMP/langs.err" || fail "1c --print-langs failed"
+[ "$(wc -l < "$TMP/langs.tsv")" -eq 11 ] || fail "1c --print-langs expected 11 lines, got $(wc -l < "$TMP/langs.tsv")"
+pass "1c --print-langs preserved at 11 lines (header + 10 langs)"
+
+# CLI negative controls
+rc=0
+"$OMC" --blood-pkg /nonexistent/pkg.blood < /dev/null > "$TMP/neg_cli1.out" 2>"$TMP/neg_cli1.err" || rc=$?
+[ "$rc" -eq 2 ] || fail "1d expected rc=2 for --blood-pkg without --mode blood, got $rc"
+NEG_CNT=$((NEG_CNT + 1))
+
+rc=0
+"$OMC" --mode blood --blood-pkg /nonexistent/pkg.blood < /dev/null > "$TMP/neg_cli2.out" 2>"$TMP/neg_cli2.err" || rc=$?
+[ "$rc" -eq 61 ] || fail "1e expected rc=61 for missing --blood-pkg file, got $rc"
+[ ! -s "$TMP/neg_cli2.out" ] || fail "1e expected empty stdout on refused --blood-pkg"
+NEG_CNT=$((NEG_CNT + 1))
+
+rc=0
+"$OMC" --mode blood -badflag < /dev/null > "$TMP/neg_cli3.out" 2>"$TMP/neg_cli3.err" || rc=$?
+[ "$rc" -eq 2 ] || fail "1f expected rc=2 for unknown -badflag under --mode blood, got $rc"
+NEG_CNT=$((NEG_CNT + 1))
+
+rc=0
+"$OMC" --mode blood "" < /dev/null > "$TMP/neg_cli4.out" 2>"$TMP/neg_cli4.err" || rc=$?
+[ "$rc" -eq 2 ] || fail "1g expected rc=2 for empty positional arg under --mode blood, got $rc"
+NEG_CNT=$((NEG_CNT + 1))
+pass "1d-1g CLI negative controls (4/4 fail-closed, incl. empty-arg guard)"
+
+# ---------------------------------------------------------------------------
+# Stage 2: Blood 0.0.22 feature parity suite (stdin + --emit-om2 + Linux exec)
+# ---------------------------------------------------------------------------
+cat > "$TMP/features.blood" <<'EOF'
+namespace feat
+
+pub const BASE: u64 = 10u64
+
+@derive(Copy, Show)
+pub enum Color { Red, Green, Blue }
+
+pub enum Outcome {
+    Ok { val: u64 },
+    Err { msg: str },
+}
+
+@derive(Copy)
+pub struct Pair {
+    pub x: u64,
+    pub y: u64,
+}
+
+pub struct Counter {
+    pub n: u64,
+}
+
+pub fn Counter.inc(mut c: Counter, d: u64) {
+    c.n += d
+}
+
+pub struct GpuError { pub message: str }
+
+priv fn checked_div(a: u64, b: u64) -> u64 fails { GpuError } {
+    if b == 0u64 {
+        fail GpuError { message: "div0" }
+    }
+    a / b
+}
+
+priv fn add_out(a: u64, mut out: u64) {
+    out += a
+}
+
+priv fn run_all() -> i32 needs { std.sys.Stdio } {
+    // @derive(Copy) value isolation on mutated Copy struct
+    let a = Pair { x: 7u64, y: 11u64 }
+    let b = a
+    b.x = 99u64
+    assert(a.x == 7u64)
+    assert(b.x == 99u64)
+
+    // mut receiver method + mut out-param
+    let ctr = Counter { n: BASE }
+    ctr.inc(5u64)
+    let acc: u64 = 3u64
+    add_out(ctr.n, mut acc)
+
+    // Vec, sort_by, comprehension, slice, for/continue/break
+    let nums: Vec<u64> = [x * 3u64 for x in 0u64..5u64]
+    let s_sum: u64 = 0u64
+    for k in 0u64..=5u64 {
+        if k == 2u64 { continue }
+        if k == 5u64 { break }
+        s_sum += k
+    }
+    let sl = nums[1u64..4u64]
+    assert(sl.len() == 3u64)
+    assert(sl[0u64] == 3u64 && sl[2u64] == 9u64)
+
+    let rev: Vec<u32> = [4u32, 1u32, 3u32, 2u32]
+    std.slice.sort_by(mut rev, |p, q| {
+        if p > q { .Less } else if p < q { .Greater } else { .Equal }
+    })
+    assert(rev[0u64] == 4u32 && rev[3u64] == 1u32)
+
+    // Map<str, u32>
+    let m: Map<str, u32> = Map.new()
+    m.insert("alpha", 42u32)
+    let mv = m.lookup("alpha") ?? 0u32
+    assert(mv == 42u32)
+
+    // Special literal chars (~, ", \, newline) + interpolation + Show
+    let tilde = "a~b\"c\\d"
+    let col = Color.Green
+    let msg = "acc=$acc sum=$s_sum col=${std.text.show(col)} lit=$tilde"
+
+    // match (payload enum, multi-pattern, str, Option)
+    let o1: Outcome = .Ok { val: 77u64 }
+    let ov = match o1 {
+        .Ok { val } => val,
+        .Err { msg: _ } => 0u64,
+    }
+    let mp = match ov {
+        1u64 | 77u64 => 100u64,
+        _ => 0u64,
+    }
+    assert(mp == 100u64)
+
+    // try / catch / fail / ? + let-tuple + let-else + is .Some
+    let qv = try { checked_div(20u64, 0u64)? } catch {
+        GpuError { message } => {
+            assert(message == "div0")
+            55u64
+        }
+    }
+    let (t0, t1) = (12u64, 34u64)
+    let opt: Option<u64> = .Some(t0 + t1)
+    let unwrapped: u64 = 0u64
+    if opt is .Some(v) {
+        unwrapped = v
+    }
+    let .Some(u2) = opt else { return 9i32 }
+    assert(unwrapped == 46u64 && u2 == 46u64)
+
+    // std.bytes.Reader + std.json + std.num
+    let bb = std.bytes.Bytes.new()
+    bb.push_u32_le(0x12345678u32)
+    let rdr = std.bytes.Reader.new(bb.view_of())
+    let .Some(w0) = rdr.u32_le() else { return 8i32 }
+    assert(w0 == 0x12345678u32 && rdr.remaining() == 0u64)
+
+    let jv: Vec<str> = try { std.json.decode("[\"x\",\"y\"]")? } catch { _ => [] }
+    assert(jv.len() == 2u64 && jv[1u64] == "y")
+    let p32 = try { std.num.parse_u32("1234")? } catch { _ => 0u32 }
+    assert(p32 == 1234u32)
+
+    let _ = try { std.sys.Stdio.println("$msg qv=$qv w0=$w0")? } catch { _ => () }
+    0i32
+}
+
+pub fn main() -> i32 needs { std.sys.Stdio } {
+    run_all()
+}
+EOF
+
+"$OMC" --mode blood --emit-om2 < "$TMP/features.blood" > "$TMP/features.om2" 2>"$TMP/feat_emit.err" \
+  || fail "2a --mode blood --emit-om2 failed: $(cat "$TMP/feat_emit.err")"
+head -n 1 "$TMP/features.om2" | grep -qx 'om2' || fail "2a --emit-om2 missing om2 header"
+pass "2a --mode blood --emit-om2 ($(wc -l < "$TMP/features.om2") lines)"
+
+"$OMC" --mode blood --target a64linux --out "$TMP/features.bin" < "$TMP/features.blood" 2>"$TMP/feat_build.err" \
+  || fail "2b --mode blood --target a64linux build failed: $(cat "$TMP/feat_build.err")"
+chmod +x "$TMP/features.bin"
+"$TMP/features.bin" > "$TMP/features.out" 2>"$TMP/features.err" \
+  || fail "2b features.bin exited nonzero: $(cat "$TMP/features.err")"
+EXPECTED_FEAT='acc=18 sum=8 col=Green lit=a~b"c\d qv=55 w0=305419896'
+ACTUAL_FEAT=$(cat "$TMP/features.out")
+[ "$ACTUAL_FEAT" = "$EXPECTED_FEAT" ] \
+  || fail "2b feature output mismatch: got '$ACTUAL_FEAT', expected '$EXPECTED_FEAT'"
+pass "2b Blood 0.0.22 native AArch64 feature suite exact parity ($ACTUAL_FEAT)"
+
+# ---------------------------------------------------------------------------
+# Stage 3: Compile-time zero-.Net capability sealing (negative + positive)
+# ---------------------------------------------------------------------------
+cat > "$TMP/pkg_nonet.blood" <<'EOF'
+package {
+    name: "sealed",
+    entry: "sealed.main",
+    // .Net in comment must NOT grant .Net
+    note_str: ".Net",
+    caps: [.Stdio, .Fs],
+}
+EOF
+
+cat > "$TMP/pkg_withnet.blood" <<'EOF'
+package {
+    name: "netok",
+    entry: "netok.main",
+    caps: [.Stdio, .Net],
+}
+EOF
+
+cat > "$TMP/use_sys_net.blood" <<'EOF'
+namespace sealed
+pub fn main() -> i32 {
+    let _ = std.sys.Net.connect("127.0.0.1")
+    0i32
+}
+EOF
+
+cat > "$TMP/use_std_net.blood" <<'EOF'
+namespace sealed
+pub fn main() -> i32 {
+    let _ = std.net.Tcp.open("127.0.0.1")
+    0i32
+}
+EOF
+
+cat > "$TMP/use_net_ok.blood" <<'EOF'
+namespace netok
+pub fn main() -> i32 {
+    let _ = std.sys.Net.connect("127.0.0.1")
+    0i32
+}
+EOF
+
+rc=0
+"$OMC" --mode blood --blood-pkg "$TMP/pkg_nonet.blood" "$TMP/use_sys_net.blood" --emit-om2 \
+  > "$TMP/n1.out" 2>"$TMP/n1.err" || rc=$?
+[ "$rc" -eq 61 ] || fail "3a expected rc=61 for std.sys.Net without .Net cap, got $rc"
+[ ! -s "$TMP/n1.out" ] || fail "3a expected empty stdout on .Net refusal"
+grep -q "capability .Net is not granted" "$TMP/n1.err" || fail "3a missing .Net diagnostic: $(cat "$TMP/n1.err")"
+NEG_CNT=$((NEG_CNT + 1))
+
+rc=0
+"$OMC" --mode blood --blood-pkg "$TMP/pkg_nonet.blood" "$TMP/use_std_net.blood" --emit-om2 \
+  > "$TMP/n2.out" 2>"$TMP/n2.err" || rc=$?
+[ "$rc" -eq 61 ] || fail "3b expected rc=61 for std.net without .Net cap, got $rc"
+[ ! -s "$TMP/n2.out" ] || fail "3b expected empty stdout on std.net refusal"
+grep -q "capability .Net is not granted" "$TMP/n2.err" || fail "3b missing .Net diagnostic: $(cat "$TMP/n2.err")"
+NEG_CNT=$((NEG_CNT + 1))
+
+rc=0
+"$OMC" --mode blood --emit-om2 < "$TMP/use_sys_net.blood" > "$TMP/n3.out" 2>"$TMP/n3.err" || rc=$?
+[ "$rc" -eq 61 ] || fail "3c expected rc=61 for default-sealed stdin std.sys.Net, got $rc"
+grep -q "capability .Net is not granted" "$TMP/n3.err" || fail "3c missing .Net diagnostic"
+NEG_CNT=$((NEG_CNT + 1))
+
+"$OMC" --mode blood --blood-pkg "$TMP/pkg_withnet.blood" "$TMP/use_net_ok.blood" --emit-om2 \
+  > "$TMP/p1.out" 2>"$TMP/p1.err" || fail "3d expected accept when .Net is in caps: $(cat "$TMP/p1.err")"
+[ -s "$TMP/p1.out" ] || fail "3d expected non-empty OM-2 when .Net is granted"
+pass "3a-3d compile-time .Net sealing (3/3 refused rc=61 incl. comment/string spoof + 1/1 granted)"
+
+# ---------------------------------------------------------------------------
+# Stage 4: Unmodified upstream pkg/gguf v0.0.22 native compilation & parse
+# ---------------------------------------------------------------------------
+GGUF_DIR="$ROOT/examples/macos/omega-vs-blood/upstream_gguf"
+[ -f "$GGUF_DIR/gguf.blood" ] && [ -f "$GGUF_DIR/gguf_kv.blood" ] \
+  || fail "4 missing upstream pkg/gguf files in $GGUF_DIR"
+
+cat > "$TMP/gguf_harness.blood" <<'EOF'
+namespace gguf_check
+
+priv fn push_u64_le(mut b: std.bytes.Bytes, v: u64) {
+    b.push_u32_le((v & 0xFFFFFFFFu64).to_u32())
+    b.push_u32_le((v >> 32u64).to_u32())
+}
+
+priv fn push_gguf_str(mut b: std.bytes.Bytes, s: str) {
+    let raw = std.bytes.of_str(s)
+    push_u64_le(mut b, raw.len())
+    b.push_bytes(raw)
+}
+
+pub fn main() -> i32 needs { std.sys.Stdio } {
+    let b = std.bytes.Bytes.new()
+    // Magic "GGUF"
+    b.push_byte(71u8); b.push_byte(71u8); b.push_byte(85u8); b.push_byte(70u8)
+    b.push_u32_le(3u32)      // version 3
+    push_u64_le(mut b, 0u64) // tensor_count = 0
+    push_u64_le(mut b, 2u64) // kv_count = 2
+    // KV 0: general.architecture = "llama" (type 8 = String)
+    push_gguf_str(mut b, "general.architecture")
+    b.push_u32_le(8u32)
+    push_gguf_str(mut b, "llama")
+    // KV 1: llama.block_count = 28 (type 4 = Uint32)
+    push_gguf_str(mut b, "llama.block_count")
+    b.push_u32_le(4u32)
+    b.push_u32_le(28u32)
+    // Pad to 32-byte alignment
+    while b.len() < 128u64 { b.push_byte(0u8) }
+
+    let raw = b.view_of()
+    let info = gguf.inspect(raw, raw.len())
+    assert(info.is_ok())
+    let arch = gguf.get_str(raw, "general.architecture") ?? "none"
+    let blocks = gguf.get_u32(raw, "llama.block_count") ?? 0u32
+    let z = std.bytes.Bytes.with_capacity(0u64)
+    z.push_byte(7u8)
+    assert(z.len() == 1u64)
+    let .Some(lay) = gguf.block_layout(2u32) else { return 2i32 }
+    assert(arch == "llama" && blocks == 28u32 && lay.elements == 32u64 && lay.bytes == 18u64)
+    let _ = try { std.sys.Stdio.println("gguf_ok arch=$arch blocks=$blocks q4_0=${lay.elements}/${lay.bytes}")? } catch { _ => () }
+    0i32
+}
+EOF
+
+"$OMC" --mode blood --target a64linux "$GGUF_DIR/gguf.blood" "$GGUF_DIR/gguf_kv.blood" "$TMP/gguf_harness.blood" \
+  --out "$TMP/gguf_check.bin" 2>"$TMP/gguf.err" \
+  || fail "4 unmodified pkg/gguf build failed: $(cat "$TMP/gguf.err")"
+chmod +x "$TMP/gguf_check.bin"
+GGUF_OUT=$("$TMP/gguf_check.bin") || fail "4 gguf_check.bin exited nonzero"
+[ "$GGUF_OUT" = "gguf_ok arch=llama blocks=28 q4_0=32/18" ] \
+  || fail "4 gguf_check output mismatch: '$GGUF_OUT'"
+pass "4 unmodified pkg/gguf v0.0.22 native AArch64 parse ($GGUF_OUT)"
+
+# ---------------------------------------------------------------------------
+# Stage 5: Full unmodified blood.cpp + pkg/gguf -> Mach-O arm64 determinism & audit
+# ---------------------------------------------------------------------------
+BCPP_DIR="${BLOOD_CPP_DIR:-}"
+if [ -z "$BCPP_DIR" ] && [ -d "$ROOT/../blood.cpp/src" ] && [ -f "$ROOT/../blood.cpp/src/package.blood" ]; then
+  BCPP_DIR="$ROOT/../blood.cpp"
+fi
+if [ -n "$BCPP_DIR" ] && [ -d "$BCPP_DIR/src" ] && [ -f "$BCPP_DIR/src/package.blood" ]; then
+  if [ -f "$ROOT/examples/macos/omega-vs-blood/UPSTREAM_SHA256.txt" ]; then
+    # Verify unmodified upstream_gguf files match pinned SHA-256 manifest
+    for gname in gguf.blood gguf_kv.blood package.blood; do
+      WANT=$(awk -v f="upstream_gguf/$gname" '$2 == f || $2 ~ ("/" f "$") { print $1; exit }' \
+        "$ROOT/examples/macos/omega-vs-blood/UPSTREAM_SHA256.txt")
+      if [ -n "$WANT" ]; then
+        GOT=$(sha256_file "$GGUF_DIR/$gname")
+        [ "$GOT" = "$WANT" ] || fail "5a upstream_gguf/$gname SHA-256 mismatch: $GOT != $WANT"
+      fi
+    done
+    pass "5a upstream pkg/gguf SHA-256 matches UPSTREAM_SHA256.txt"
+  fi
+
+  "$OMC" --mode blood --target a64macos --blood-pkg "$BCPP_DIR/src/package.blood" \
+    "$BCPP_DIR"/src/*.blood "$GGUF_DIR/gguf.blood" "$GGUF_DIR/gguf_kv.blood" \
+    --out "$TMP/omega_blood_1" 2>"$TMP/bcpp1.err" \
+    || fail "5b full blood.cpp Mach-O build #1 failed: $(cat "$TMP/bcpp1.err")"
+  "$OMC" --mode blood --target a64macos --blood-pkg "$BCPP_DIR/src/package.blood" \
+    "$BCPP_DIR"/src/*.blood "$GGUF_DIR/gguf.blood" "$GGUF_DIR/gguf_kv.blood" \
+    --out "$TMP/omega_blood_2" 2>"$TMP/bcpp2.err" \
+    || fail "5b full blood.cpp Mach-O build #2 failed: $(cat "$TMP/bcpp2.err")"
+
+  SHA1=$(sha256_file "$TMP/omega_blood_1")
+  SHA2=$(sha256_file "$TMP/omega_blood_2")
+  [ "$SHA1" = "$SHA2" ] || fail "5b nondeterministic Mach-O build: $SHA1 != $SHA2"
+  MAC_SZ=$(wc -c < "$TMP/omega_blood_1" | tr -d ' ')
+  MAC_MAG=$(od -An -tx1 -N 4 "$TMP/omega_blood_1" | tr -d ' \n')
+  [ "$MAC_MAG" = "cffaedfe" ] || fail "5b bad Mach-O magic: $MAC_MAG"
+  [ "$MAC_SZ" -lt 335000 ] || fail "5b Mach-O size $MAC_SZ >= 335000 B cap (blood_cpp baseline 667030)"
+
+  # Zero network framework / BSD socket imports in emitted Mach-O
+  if grep -aEq 'CFNetwork|Network\.framework|NSURLSession|libcurl|getaddrinfo' "$TMP/omega_blood_1"; then
+    fail "5c unexpected network symbol/framework string in omega_blood Mach-O"
+  fi
+  pass "5b-5c full unmodified blood.cpp Mach-O arm64 deterministic (${MAC_SZ} B < 335000 B vs 667030 B ref, sha256=${SHA1}, zero network symbols)"
+else
+  printf 'NOTE [blood] 5 skipped: BLOOD_CPP_DIR (%s) not present on this host\n' "$BCPP_DIR"
+fi
+
+# ---------------------------------------------------------------------------
+# Stage 6: Rule 24 Mutation Self-Check (4 plausible compiler mutants in $TMP)
+# ---------------------------------------------------------------------------
+cat > "$TMP/mut_drv.om" <<'EOF'
+fn main to int
+  bf_reset
+  b_ac = ulong argcnt
+  b_ab = new uchar 512 0
+  b_wb = new uchar 4096 0
+  b_mt = new uchar 4 0
+  b_i = ulong 1
+  while lt b_i b_ac bound 64
+    b_al = argread b_i b_ab 0 511
+    if le b_al 0
+      b_i = add b_i 1
+      continue
+    end
+    b_u = ulong b_al
+    if and eq b_u 5 and eq get b_ab 0 45 and eq get b_ab 1 45 and eq get b_ab 2 112 and eq get b_ab 3 107 eq get b_ab 4 103
+      b_i = add b_i 1
+      b_al2 = argread b_i b_ab 0 511
+      if gt b_al2 0
+        if not bf_load_pkg_file b_ab ulong b_al2
+          bf_write_err 2
+          ret int get bf_st 0
+        end
+      end
+      b_i = add b_i 1
+      continue
+    end
+    if not bf_add_file b_ab b_u
+      bf_write_err 2
+      ret int get bf_st 0
+    end
+    b_i = add b_i 1
+  end
+  b_rc = bf_compile_loaded false part b_mt 0 0
+  if ne b_rc 0
+    bf_write_err 2
+    ret int b_rc
+  end
+  b_hl = get bf_hlen 0
+  b_off = ulong 0
+  while lt b_off b_hl bound 1000000
+    b_want = sub b_hl b_off
+    if gt b_want 4096
+      b_want = ulong 4096
+    end
+    b_k = ulong 0
+    while lt b_k b_want bound 4096
+      put b_wb b_k get bf_hdr add b_off b_k
+      b_k = add b_k 1
+    end
+    b_w = write 1 b_wb 0 b_want
+    if le b_w 0
+      ret 2
+    end
+    b_off = add b_off ulong b_w
+  end
+  ret 0
+end
+EOF
+
+build_mut_drv() {
+  msrc="$1"
+  mbin="$2"
+  cat "$msrc" "$TMP/mut_drv.om" | "$OMC" > "$mbin" 2>"$TMP/mut_build.err" \
+    || fail "6 mutant driver build failed: $(cat "$TMP/mut_build.err")"
+  chmod +x "$mbin"
+}
+
+MUT_KILLED=0
+
+# Mutant M1: Bypass .Net sealing in bf_audit_net_caps
+awk '
+  /^fn bf_audit_net_caps to void$/ { in_fn=1; print; next }
+  in_fn && /^  if ne get bf_st 2 0$/ { print "  if true"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m1.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m1.om" && fail "6 M1 sed/awk had no effect"
+build_mut_drv "$TMP/bf_m1.om" "$TMP/drv_m1"
+rc_m1=0
+"$TMP/drv_m1" --pkg "$TMP/pkg_nonet.blood" "$TMP/use_sys_net.blood" > "$TMP/m1.out" 2>"$TMP/m1.err" || rc_m1=$?
+[ "$rc_m1" -ne 61 ] || fail "6 M1 mutant unexpectedly still refused .Net"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M2: Break BF_N_SLICE lowering for buf[a..b]
+awk '
+  /if eq ulong get bf_nk b_idx BF_N_RANGE/ && !done {
+    sub(/if eq ulong get bf_nk b_idx BF_N_RANGE/, "if false")
+    done=1
+  }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m2.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m2.om" && fail "6 M2 awk had no effect"
+build_mut_drv "$TMP/bf_m2.om" "$TMP/drv_m2"
+m2_caught=0
+if "$TMP/drv_m2" "$TMP/features.blood" > "$TMP/m2.om2" 2>"$TMP/m2.err"; then
+  if "$OMC" < "$TMP/m2.om2" > "$TMP/m2.bin" 2>"$TMP/m2c.err"; then
+    chmod +x "$TMP/m2.bin"
+    if ! "$TMP/m2.bin" > "$TMP/m2.out" 2>"$TMP/m2r.err" || [ "$(cat "$TMP/m2.out")" != "$EXPECTED_FEAT" ]; then
+      m2_caught=1
+    fi
+  else
+    m2_caught=1
+  fi
+else
+  m2_caught=1
+fi
+[ "$m2_caught" -eq 1 ] || fail "6 M2 (broken BF_N_SLICE) SURVIVED feature suite!"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M3: Break Base85+LZ77 payload decoding offset in br_b85_lz
+awk '
+  /d = sub c 35\\n/ && !done {
+    sub(/d = sub c 35\\n/, "d = sub c 36\\n")
+    done=1
+  }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m3.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m3.om" && fail "6 M3 awk had no effect"
+build_mut_drv "$TMP/bf_m3.om" "$TMP/drv_m3"
+m3_caught=0
+if "$TMP/drv_m3" "$TMP/features.blood" > "$TMP/m3.om2" 2>"$TMP/m3.err"; then
+  if "$OMC" < "$TMP/m3.om2" > "$TMP/m3.bin" 2>"$TMP/m3c.err"; then
+    chmod +x "$TMP/m3.bin"
+    if ! "$TMP/m3.bin" > "$TMP/m3.out" 2>"$TMP/m3r.err" || [ "$(cat "$TMP/m3.out")" != "$EXPECTED_FEAT" ]; then
+      m3_caught=1
+    fi
+  else
+    m3_caught=1
+  fi
+else
+  m3_caught=1
+fi
+[ "$m3_caught" -eq 1 ] || fail "6 M3 (broken Base85+LZ77 decode) SURVIVED feature suite!"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M4: Break @derive(Copy) value-copy isolation on mutated Copy struct
+awk '
+  /^fn bf_emit_copy_if_needed / { in_fn=1; print; next }
+  in_fn && /if and ne get bf_st_copy b_sid 0 ne get bf_st_mut b_sid 0/ {
+    print "    if false"
+    in_fn=0
+    next
+  }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m4.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m4.om" && fail "6 M4 awk had no effect"
+build_mut_drv "$TMP/bf_m4.om" "$TMP/drv_m4"
+m4_caught=0
+if "$TMP/drv_m4" "$TMP/features.blood" > "$TMP/m4.om2" 2>"$TMP/m4.err"; then
+  if "$OMC" < "$TMP/m4.om2" > "$TMP/m4.bin" 2>"$TMP/m4c.err"; then
+    chmod +x "$TMP/m4.bin"
+    if ! "$TMP/m4.bin" > "$TMP/m4.out" 2>"$TMP/m4r.err" || [ "$(cat "$TMP/m4.out")" != "$EXPECTED_FEAT" ]; then
+      m4_caught=1
+    fi
+  else
+    m4_caught=1
+  fi
+else
+  m4_caught=1
+fi
+[ "$m4_caught" -eq 1 ] || fail "6 M4 (broken @derive(Copy) isolation) SURVIVED feature suite!"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M5: Break explicit br_w header-zero initialization invariant in br_seq_new
+awk '
+  /put br_w add h 1 0\\n/ && !done {
+    sub(/put br_w add h 1 0\\n/, "put br_w add h 1 999999\\n")
+    done=1
+  }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m5.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m5.om" && fail "6 M5 awk had no effect"
+build_mut_drv "$TMP/bf_m5.om" "$TMP/drv_m5"
+m5_caught=0
+if "$TMP/drv_m5" "$GGUF_DIR/gguf.blood" "$GGUF_DIR/gguf_kv.blood" "$TMP/gguf_harness.blood" > "$TMP/m5.om2" 2>"$TMP/m5.err"; then
+  if "$OMC" < "$TMP/m5.om2" > "$TMP/m5.bin" 2>"$TMP/m5c.err"; then
+    chmod +x "$TMP/m5.bin"
+    if ! "$TMP/m5.bin" > "$TMP/m5.out" 2>"$TMP/m5r.err" || [ "$(cat "$TMP/m5.out")" != "gguf_ok arch=llama blocks=28 q4_0=32/18" ]; then
+      m5_caught=1
+    fi
+  else
+    m5_caught=1
+  fi
+else
+  m5_caught=1
+fi
+[ "$m5_caught" -eq 1 ] || fail "6 M5 (broken br_seq_new header-init invariant) SURVIVED gguf suite!"
+MUT_KILLED=$((MUT_KILLED + 1))
+pass "6 Rule 24 mutation self-check (${MUT_KILLED}/5 mutants caught: M1 .Net-bypass, M2 slice-break, M3 b85-lz77-decode, M4 copy-elision, M5 seq-header-init)"
+
+printf 'BLOOD_GATE PASS checks=%d neg_controls=%d mutants_caught=%d/5\n' "$PASS_CNT" "$NEG_CNT" "$MUT_KILLED"

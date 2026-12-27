@@ -700,12 +700,97 @@ fn uu_dispatch_om2 u_tgt ulong to int
   ret rz_omc_main
 end
 
+fn uu_blood_load_stdin to bool
+  u_in = get ud_st 0
+  u_fi = get bf_fcnt 0
+  u_st0 = get bf_slen 0
+  if not bf_ens_src add add u_st0 u_in 2
+    ret false
+  end
+  u_j = ulong 0
+  while lt u_j u_in bound 9223372036854775807
+    put bf_src add u_st0 u_j get ud_in u_j
+    u_j = add u_j 1
+  end
+  u_end = add u_st0 u_in
+  put bf_src u_end 10
+  u_end = add u_end 1
+  put bf_fstart u_fi u_st0
+  put bf_fend u_fi u_end
+  put bf_fns u_fi 0
+  put bf_fcnt 0 add u_fi 1
+  put bf_slen 0 u_end
+  ret true
+end
+
+fn uu_blood_load_inputs to int
+  u_bp = new uchar 1024 0
+  if ne get uc_st 72 0
+    u_pl = get uc_st 73
+    for u_bi ulong u_pl bound 1024
+      put u_bp u_bi get uc_bpkg u_bi
+    end
+    if not bf_load_pkg_file u_bp u_pl
+      bf_write_err 2
+      ret int get bf_st 0
+    end
+  end
+  u_pc = get uc_st 7
+  if gt u_pc 0
+    for u_pi ulong u_pc bound 256
+      u_al0 = argread get uc_pos u_pi u_bp 0 1024
+      if le u_al0 0
+        u_w0 = write 2 uu_e_io 0 len uu_e_io
+        ret 2
+      end
+      if not bf_add_file u_bp ulong u_al0
+        bf_write_err 2
+        ret int get bf_st 0
+      end
+    end
+    ret 0
+  end
+  if not uu_blood_load_stdin
+    bf_write_err 2
+    ret int get bf_st 0
+  end
+  ret 0
+end
+
+fn uu_run_blood u_tgt ulong to int
+  bf_reset
+  u_lrc = uu_blood_load_inputs
+  if ne u_lrc 0
+    ret u_lrc
+  end
+  u_brc = bf_compile_loaded eq u_tgt UC_TGT_A64MACOS bf_src_metal_macos
+  if ne u_brc BF_OK
+    bf_write_err 2
+    ret int u_brc
+  end
+  u_bl = get bf_hlen 0
+  if not uf_ens_out add u_bl 1
+    u_w1 = write 2 uu_e_source 0 len uu_e_source
+    ret int UF_RC_REFUSE
+  end
+  u_k = ulong 0
+  while lt u_k u_bl bound 9223372036854775807
+    put uf_out u_k get bf_hdr u_k
+    u_k = add u_k 1
+  end
+  put uf_olen 0 u_bl
+  ret uu_dispatch_om2 u_tgt
+end
+
 fn uu_run to int
   if ne get ud_st 2 0
     u_w0 = write 2 uu_e_io 0 len uu_e_io
     ret 2
   end
   u_tgt = get uc_st 0
+  if eq get uc_st 1 UC_MODE_BLOOD
+    ret uu_run_blood u_tgt
+  end
   uu_set_target_name u_tgt
   u_lang = uu_mode_to_lang get uc_st 1
   if ne get uc_st 45 0

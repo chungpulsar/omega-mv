@@ -57,6 +57,7 @@ const UC_MODE_CUSTOM ulong 20
 const UC_MODE_FSHARP ulong 21
 const UC_MODE_CSHARP ulong 22
 const UC_MODE_DEW ulong 23
+const UC_MODE_BLOOD ulong 24
 
 const UC_MOD_NONE ulong 0
 const UC_MOD_BUNDLE ulong 1
@@ -146,9 +147,12 @@ note  68 = in_file_len (length of path in uc_in_file)
 note  69 = has_build_os (0/1 for --build-os <profile|list>)
 note  70 = build_os_len (length of profile name in uc_os)
 note  71 = has_disk_img (0/1 for --disk-img)
+note  72 = has_blood_pkg (0/1 for --blood-pkg <path>)
+note  73 = blood_pkg_len (length of path in uc_bpkg)
 global uc_st ulong 80
 global uc_pos ulong 256
 global uc_out uchar 1024
+global uc_bpkg uchar 1024
 global uc_cache uchar 1024
 global uc_chip uchar 64
 global uc_chips uchar 1024
@@ -215,6 +219,7 @@ text uc_f_arch_verify "--arch-verify"
 text uc_f_aegis_gate "--aegis-gate"
 text uc_f_tier "--tier"
 text uc_f_repo "--repo"
+text uc_f_blood_pkg "--blood-pkg"
 
 text uc_tr_docs "docs"
 text uc_tr_core "core"
@@ -273,6 +278,7 @@ text uc_m_fs "fs"
 text uc_m_csharp "csharp"
 text uc_m_cs "cs"
 text uc_m_dew "dew"
+text uc_m_blood "blood"
 
 text uc_c_bundle "bundle"
 text uc_c_key "key"
@@ -283,9 +289,9 @@ text uc_e_arg "omc: unknown flag or argument\n"
 text uc_e_tgt "omc: invalid or missing --target value (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
 text uc_e_tgt_pfx "omc: unsupported --target '"
 text uc_e_tgt_sfx "' (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
-text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|custom)\n"
+text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|blood|custom)\n"
 text uc_e_mode_pfx "omc: unsupported --mode '"
-text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|custom)\n"
+text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|blood|custom)\n"
 text uc_e_out "omc: missing or invalid --out path\n"
 text uc_e_cache "omc: missing or invalid --cache path\n"
 text uc_e_chip "omc: missing or invalid --chip value\n"
@@ -324,6 +330,8 @@ text uc_e_repo "omc: missing or invalid --repo directory\n"
 text uc_e_aegis_req "omc: --tier and --repo require --aegis-gate\n"
 text uc_e_in_dup "omc: multiple input files specified\n"
 text uc_e_in_mix "omc: positional .dew input conflicts with --mode, --lang-spec, or --print-langs\n"
+text uc_e_bpkg "omc: missing or invalid --blood-pkg path\n"
+text uc_e_bpkg_mode "omc: --blood-pkg requires --mode blood\n"
 
 fn uc_fail u_msg view uchar * to ulong
   u_w = write 2 u_msg 0 len u_msg
@@ -473,7 +481,7 @@ fn uc_is_oir_target u_tid ulong to bool
 end
 
 fn uc_is_uncol_mode u_m ulong to bool
-  if and ge u_m UC_MODE_C le u_m UC_MODE_DEW
+  if and ge u_m UC_MODE_C le u_m UC_MODE_BLOOD
     ret true
   end
   ret false
@@ -551,6 +559,9 @@ fn uc_parse_mode u_l ulong to ulong
   end
   if uc_eq u_l uc_m_dew
     ret UC_MODE_DEW
+  end
+  if uc_eq u_l uc_m_blood
+    ret UC_MODE_BLOOD
   end
   ret 99
 end
@@ -1194,6 +1205,26 @@ fn uc_take_repo u_idx ulong u_ac ulong to ulong
   ret UC_OK
 end
 
+fn uc_take_bpkg u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_bpkg
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_bpkg
+  end
+  u_vl = ulong u_vl0
+  if gt u_vl 1024
+    ret uc_fail uc_e_bpkg
+  end
+  for u_i ulong u_vl bound 1024
+    put uc_bpkg u_i get uc_arg u_i
+  end
+  put uc_st 72 1
+  put uc_st 73 u_vl
+  ret UC_OK
+end
+
 note uc_try_ir_flag: returns 0=not matched, 1=matched 1-arg bool flag, 2=matched 2-arg val flag, 99=error
 fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
   if uc_eq u_l uc_f_chip
@@ -1390,6 +1421,12 @@ fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
     end
     ret 2
   end
+  if uc_eq u_l uc_f_blood_pkg
+    if ne uc_take_bpkg add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
   ret 0
 end
 
@@ -1536,6 +1573,11 @@ fn uc_validate_flags to ulong
       ret uc_fail uc_e_uncol_tile
     end
   end
+  if ne get uc_st 72 0
+    if ne get uc_st 1 UC_MODE_BLOOD
+      ret uc_fail uc_e_bpkg_mode
+    end
+  end
   if eq get uc_st 50 0
     if or ne get uc_st 56 0 gt get uc_st 55 1
       ret uc_fail uc_e_tb_multi
@@ -1645,6 +1687,16 @@ fn uc_parse to ulong
         ret uc_fail uc_e_in_dup
       end
       uc_store_in_file u_l
+      u_i = add u_i 1
+      continue
+    end
+    if and eq get uc_st 1 UC_MODE_BLOOD ne get uc_arg 0 45
+      u_bpc = get uc_st 7
+      if ge u_bpc 256
+        ret uc_fail uc_e_arg
+      end
+      put uc_pos u_bpc u_i
+      put uc_st 7 add u_bpc 1
       u_i = add u_i 1
       continue
     end
