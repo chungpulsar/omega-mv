@@ -126,6 +126,8 @@ source:u_chips_tsv seed/ng/target/chips.tsv
 raw seed/uncol/uncol_front.om
 raw seed/uncol/uncol_dynlink.om
 raw seed/uncol/rust_stream.om
+raw-a64linux seed/uncol/rust_parallel.om
+raw-other seed/uncol/rust_serial.om
 source:bf_src_metal_macos seed/uncol/blood_metal_macos.om
 raw seed/omc/uni/uni_blood.om
 raw seed/omc/uni/uni_dispatch.om

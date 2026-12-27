@@ -73,6 +73,8 @@ text t_hdr_host "om2 stack256 oom\n"
 text t_mode_core "omc-core"
 text t_mode_host "omc-host"
 text t_mode_og "omgc-core"
+text t_mode_a64only "raw-a64linux"
+text t_mode_elsehost "raw-other"
 text t_fn_val "fn ir_valb "
 text t_fn_val_new "fn omc_ir_valb_orig "
 text t_fn_stmtcall "fn ir_stmtcall "
@@ -2143,6 +2145,18 @@ fn run_manifest to int
     end
     if man_eq m0 ml t_mode_example
       mode = ulong 9
+    end
+    if man_eq m0 ml t_mode_a64only
+      if not or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux
+        continue
+      end
+      mode = ulong 0
+    end
+    if man_eq m0 ml t_mode_elsehost
+      if or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux
+        continue
+      end
+      mode = ulong 0
     end
     if man_eq m0 ml t_mode_tile
       mode = ulong 2

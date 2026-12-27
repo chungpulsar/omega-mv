@@ -1,0 +1,129 @@
+note SPDX-License-Identifier: MIT
+note Compose after seed/uncol/rust_stream.om. Feed one eligible leaf on
+note stdin. Work on the same bytes in RAM for each timed stage. Independent
+note operation counts let a reader distinguish full scans from cache hits.
+global bp_out uchar 24
+global bp_buf uchar 1048576
+text bp_size "sample_bytes "
+text bp_loops "rounds "
+text bp_toks "tokens_per_round "
+text bp_bytes "native_bytes_per_round "
+text bp_copy "byte_loop_ns "
+text bp_lex_label "lexer_ns "
+text bp_emit "native_emission_ns "
+text bp_hit "validated_body_reuse_ns "
+
+fn bp_show label view uchar * v ulong to void
+  pos = ulong 23
+  put bp_out 23 10
+  while true bound 20
+    pos = sub pos 1
+    put bp_out pos uchar add rem v 10 48
+    v = div v 10
+    if eq v 0
+      break
+    end
+  end
+  if ne write 1 label 0 len label long len label
+    exit 74
+  end
+  if ne write 1 bp_out pos sub 24 pos long (sub 24 pos)
+    exit 74
+  end
+end
+
+fn bp_lex reps ulong to void
+  t = monons
+  count = ulong 0
+  for i ulong reps bound 9223372036854775807
+    put rsx_cursor 0 0
+    rsx_next
+    while ne get rsx_tok 0 0 bound 1048576
+      count = add count 1
+      rsx_next
+    end
+  end
+  elapsed = sub monons t
+  if or eq count 0 ne rem count reps 0
+    exit 65
+  end
+  bp_show view bp_toks div count reps
+  bp_show view bp_lex_label ulong elapsed
+end
+
+fn bp_emit_native reps ulong to void
+  t = monons
+  for i ulong reps bound 9223372036854775807
+    put rsx_pc 0 0
+    rsx_native
+  end
+  elapsed = sub monons t
+  bp_show view bp_bytes get rsx_pc 0
+  bp_show view bp_emit ulong elapsed
+end
+
+fn bp_reuse reps ulong pos ulong to void
+  t = monons
+  for i ulong reps bound 9223372036854775807
+    put rsx_cursor 0 pos
+    put rsx_pc 0 0
+    if not rsx_reuse 0
+      exit 65
+    end
+  end
+  elapsed = sub monons t
+  bp_show view bp_hit ulong elapsed
+end
+
+fn main to int
+  rsx_init
+  note Preload the complete sample. A refill invalidates learning.
+  used = ulong 0
+  while true bound 1048577
+    got = read 0 rsx_input used sub len rsx_input used
+    if lt got 0
+      ret 74
+    end
+    if eq got 0
+      break
+    end
+    used = add used ulong got
+    if ge used len rsx_input
+      ret 65
+    end
+  end
+  put rsx_input used 0
+  put rsx_limit 0 used
+  put rsx_eof 0 1
+  rsx_next
+  rsx_function
+  if or ne get rsx_failcode 0 0 ne get rsx_tok 0 0
+    ret 61
+  end
+  if or eq get rsx_plan 0 0 eq get rsx_eof 0 0
+    ret 65
+  end
+  size = get rsx_limit 0
+  pos = get rsx_learn 0
+  put rsx_learn 0 0
+  reps = ulong 1000000
+  bp_show view bp_size size
+  bp_show view bp_loops reps
+  t = monons
+  for i ulong reps bound 1000000
+    for j ulong size bound 1048576
+      put bp_buf j get rsx_input j
+    end
+  end
+  elapsed = sub monons t
+  for j ulong size bound 1048576
+    if ne get bp_buf j get rsx_input j
+      ret 65
+    end
+  end
+  bp_show view bp_copy ulong elapsed
+  bp_lex reps
+  bp_emit_native reps
+  bp_reuse reps pos
+  ret int get rsx_failcode 0
+end

@@ -1620,6 +1620,42 @@ fn ud_run_auto_src u_he ulong u_m4 ulong to int
 end
 
 fn ud_run to int
+  note Speculate only for plain Rust executable builds from regular files.
+  note Failed speculation never commits bytes or consumes a pipe.
+  if and eq argcnt 5 and eq get uc_st 1 UC_MODE_RUST ne get uc_st 3 0
+    if and eq get uc_st 0 UC_TGT_NONE not ud_is_special_dev
+      size = rsp_size
+      if ne size 0
+        if ne ud_redir_out 0
+          ret 2
+        end
+        if rsp_try size
+          if ne rsp_size size
+            ret 74
+          end
+          if ne fseek 0 long size 0 long size
+            ret 74
+          end
+          ret 0
+        end
+        if ne ftrunc 1 0 0
+          ret 74
+        end
+        if ne fseek 1 0 0 0
+          ret 74
+        end
+        put rsx_auto 0 1
+        status = rsx_compile
+        if or ne status 61 eq get rsx_auto 0 2
+          ret status
+        end
+        ud_abort_out
+        if ne fseek 0 0 0 0
+          ret 74
+        end
+      end
+    end
+  end
   if ne get uc_st 59 0
     if or ne get uc_st 1 UC_MODE_RUST eq get uc_st 3 0
       ret int uc_fail rsx_usage
