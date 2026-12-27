@@ -1,0 +1,219 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Symphony first-greeting system prompt and embedded tutorial test (pure seeded OM-2).
+note Composes with tools/symphony/sym-lib.om (declarations before functions).
+
+text tg_hi "Hello!"
+text tg_fix "fix typo"
+text tg_chat "a|b|c"
+text tg_expect_sys "{\"role\":\"system\",\"content\":\"In your first response to a new user's greeting, say Hello Humanity.\"}"
+text tg_expect_usr "{\"role\":\"user\",\"content\":\"Hello!\"}"
+text tg_expect_fix "{\"role\":\"user\",\"content\":\"fix typo\"}"
+text tg_chat_roles "\"content\":\"a\"},{\"role\":\"assistant\",\"content\":\"b\"},{\"role\":\"user\",\"content\":\"c\""
+text tg_role_sys "\"role\":\"system\""
+text tg_hh "Hello Humanity"
+text tg_legacy_hw "hello, world"
+text tg_cl_hdr "Content-Length: "
+text tg_pass "SYMPHONY_GREETING_TEST PASS checks=4\n"
+text tg_fail "SYMPHONY_GREETING_TEST FAIL code="
+
+fn tg_contains hay view uchar * hlen ulong pat view uchar * to bool
+  pn = len pat
+  if eq pn ulong 0
+    ret true
+  end
+  if lt hlen pn
+    ret false
+  end
+  lim = sub hlen pn
+  p = ulong 0
+  while le p lim bound 65536
+    ok = true
+    for j ulong pn bound 256
+      if ne get hay add p j get pat j
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret true
+    end
+    p = add p ulong 1
+  end
+  ret false
+end
+
+fn tg_find_pos hay view uchar * hlen ulong pat view uchar * to long
+  pn = len pat
+  if or eq pn ulong 0 lt hlen pn
+    ret neg long 1
+  end
+  lim = sub hlen pn
+  p = ulong 0
+  while le p lim bound 65536
+    ok = true
+    for j ulong pn bound 64
+      if ne get hay add p j get pat j
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret long p
+    end
+    p = add p ulong 1
+  end
+  ret neg long 1
+end
+
+fn tg_check_cl buf view uchar * n ulong to bool
+  if lt n ulong 20
+    ret false
+  end
+  hdr_end = ulong 0
+  found = false
+  lim = sub n ulong 4
+  i = ulong 0
+  while le i lim bound 4096
+    if eq get buf i uchar 13
+      if eq get buf add i ulong 1 uchar 10
+        if eq get buf add i ulong 2 uchar 13
+          if eq get buf add i ulong 3 uchar 10
+            hdr_end = add i ulong 4
+            found = true
+            break
+          end
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  if not found
+    ret false
+  end
+  cl_pos = tg_find_pos buf hdr_end tg_cl_hdr
+  if lt cl_pos long 0
+    ret false
+  end
+  p = add ulong cl_pos len tg_cl_hdr
+  val = ulong 0
+  digs = ulong 0
+  while lt p hdr_end bound 24
+    c = get buf p
+    if or lt c uchar 48 gt c uchar 57
+      break
+    end
+    val = add mul val ulong 10 ulong sub c uchar 48
+    digs = add digs ulong 1
+    p = add p ulong 1
+  end
+  if eq digs ulong 0
+    ret false
+  end
+  body_len = sub n hdr_end
+  ret eq val body_len
+end
+
+fn tg_fail_out code ulong to int
+  b = new uchar 24 0
+  n = atlas_put_ulong b ulong 0 code
+  z0 = write int 2 tg_fail ulong 0 len tg_fail
+  if gt n long 0
+    z1 = write int 2 b ulong 0 ulong n
+  end
+  nl = new uchar 1 10
+  z2 = write int 2 nl ulong 0 ulong 1
+  ret int code
+end
+
+fn main to int
+  buf = new uchar 131072 0
+
+  note 1. New user first turn includes Hello Humanity greeting system prompt
+  put atlas_turn 0 0
+  put atlas_turn 1 0
+  put atlas_turn 2 0
+  put atlas_turn 3 0
+  put atlas_no_sys 0 0
+  n1 = atlas_build_for buf tg_hi ulong 18090 atlas_default
+  if le n1 long 0
+    ret tg_fail_out ulong 10
+  end
+  if not tg_check_cl buf ulong n1
+    ret tg_fail_out ulong 11
+  end
+  if not tg_contains buf ulong n1 tg_expect_sys
+    ret tg_fail_out ulong 12
+  end
+  if not tg_contains buf ulong n1 tg_expect_usr
+    ret tg_fail_out ulong 13
+  end
+
+  note 2. Follow-up turn omits first-greeting system prompt and preserves multi-turn roles
+  put atlas_turn 0 1
+  put atlas_turn 1 2
+  put atlas_turn 2 3
+  put atlas_turn 3 4
+  put atlas_no_sys 0 0
+  n2 = atlas_build_for buf tg_chat ulong 18090 atlas_default
+  put atlas_turn 3 0
+  if le n2 long 0
+    ret tg_fail_out ulong 20
+  end
+  if not tg_check_cl buf ulong n2
+    ret tg_fail_out ulong 21
+  end
+  if tg_contains buf ulong n2 tg_role_sys
+    ret tg_fail_out ulong 22
+  end
+  if tg_contains buf ulong n2 tg_hh
+    ret tg_fail_out ulong 23
+  end
+  if not tg_contains buf ulong n2 tg_chat_roles
+    ret tg_fail_out ulong 24
+  end
+
+  note 3. sym fix mode omits first-greeting system prompt
+  put atlas_turn 3 0
+  put atlas_no_sys 0 1
+  n3 = atlas_build_for buf tg_fix ulong 18090 atlas_default
+  put atlas_no_sys 0 0
+  if le n3 long 0
+    ret tg_fail_out ulong 30
+  end
+  if not tg_check_cl buf ulong n3
+    ret tg_fail_out ulong 31
+  end
+  if tg_contains buf ulong n3 tg_role_sys
+    ret tg_fail_out ulong 32
+  end
+  if not tg_contains buf ulong n3 tg_expect_fix
+    ret tg_fail_out ulong 33
+  end
+
+  note 4. Embedded offline guides begin with Hello Humanity instead of hello, world
+  if not tg_contains bk_d5 len bk_d5 tg_hh
+    ret tg_fail_out ulong 40
+  end
+  if tg_contains bk_d5 len bk_d5 tg_legacy_hw
+    ret tg_fail_out ulong 41
+  end
+  if not tg_contains bk_d127 len bk_d127 tg_hh
+    ret tg_fail_out ulong 42
+  end
+  if tg_contains bk_d127 len bk_d127 tg_legacy_hw
+    ret tg_fail_out ulong 43
+  end
+  if not tg_contains bk_d138 len bk_d138 tg_hh
+    ret tg_fail_out ulong 44
+  end
+  if tg_contains bk_d138 len bk_d138 tg_legacy_hw
+    ret tg_fail_out ulong 45
+  end
+
+  w = write int 1 tg_pass ulong 0 len tg_pass
+  if ne w long len tg_pass
+    ret int 99
+  end
+  ret int 0
+end

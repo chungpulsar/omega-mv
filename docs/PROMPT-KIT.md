@@ -50,7 +50,7 @@ Use the local Omega 2.1.0 candidate. After publication, you can also clone https
    - x86-64 Linux or WSL 2: seed/out/omc-x86_64 (check seed/out/omc-x86_64.sha256, prepend `target x86linux`)
 2. Verify the compiler SHA-256 before running anything. Stop if it does not match.
 3. Compile and run all 5 starter lessons into a temp directory:
-   - si/harness/examples/hello.om (expect "hello, world", exit 0)
+   - si/harness/examples/hello.om (expect "Hello Humanity", exit 0)
    - si/harness/examples/arrays.om (expect sum 204, length 8, last square 64, exit 0)
    - si/harness/examples/contracts_ok.om (expect silent, exit 0)
    - si/harness/examples/contract_requires.om (expect "before", then exit 109)

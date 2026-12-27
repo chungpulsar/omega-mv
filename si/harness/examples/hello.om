@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note hello: the smallest complete program. A text is a read-only uchar array
-text msg "hello, world\n"
+text msg "Hello Humanity\n"
 fn main to int
 k = write 1 msg 0 len msg
 if ne k long len msg

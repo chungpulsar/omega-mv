@@ -261,7 +261,9 @@ def request_shape(o):
     names = [t["function"]["name"] for t in b.get("tools", [])]
     return (r["path"] == "/v1/chat/completions" and b.get("model") == "mock-1" and b.get("stream") is True
             and names == ["read_file", "write_file", "run_command", "http_fetch"]
-            and b["messages"][0]["role"] == "system" and b["messages"][-1] == {"role": "user", "content": "hi"})
+            and b["messages"][0]["role"] == "system"
+            and "In your first response to a new user's greeting, say Hello Humanity." in b["messages"][0]["content"]
+            and b["messages"][-1] == {"role": "user", "content": "hi"})
 
 
 def session_lines(n):
@@ -307,8 +309,8 @@ def cases(port):
     fetch = "127.0.0.1:%d" % port
     S = ["-p", "hi", "--session", "s.jsonl"]
     return [
-        C("plain-sse", [sse_text("Hello", ", world")], S, 0,
-          [has("Hello, world"), nposts(1), request_shape, bearer_sent, no_key_leak, session_lines(2)]),
+        C("plain-sse", [sse_text("Hello", " Humanity")], S, 0,
+          [has("Hello Humanity"), nposts(1), request_shape, bearer_sent, no_key_leak, session_lines(2)]),
         C("plain-json", [("json", {"choices": [{"index": 0, "message": {"role": "assistant", "content": "json reply"},
                                                  "finish_reason": "stop"}]})], S, 0, [has("json reply"), nposts(1)]),
         C("read-file", [sse_calls([("read_file", '{"path":"notes.txt"}')]), sse_text("done")], S, 0,
@@ -438,6 +440,7 @@ MUTANTS = [
     ("exit-kills-child-only", "r = killpid neg pid 9", "r = killpid pid 9"),
     ("timeout-kills-child-only", "r = killpid neg int pid 9\nif eq get gnum 23 0", "r = killpid int pid 9\nif eq get gnum 23 0"),
     ("eof-taken-as-exit", "if eq n 0\nret agwaitc dl\nend", "if eq n 0\nret false\nend"),
+    ("greeting-prompt-removed", "In your first response to a new user's greeting, say Hello Humanity. ", ""),
 ]
 
 

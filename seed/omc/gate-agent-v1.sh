@@ -320,7 +320,9 @@ grep -Fq '"mode_spellings":[' "$TMP/agent.json" || fail "2b missing mode_spellin
 grep -Fq '"diagnostic_source_sha256":"' "$TMP/agent.json" || fail "2b missing diagnostic_source_sha256"
 grep -Fq '"cache_binding":{' "$TMP/agent.json" || fail "2b missing cache_binding"
 grep -Fq 'sha256(executable)' "$TMP/agent.json" || fail "2b missing sha256(executable) cache key"
-grep -Fq '"expected":{"stdout":"hello, world\n","exit":0}' "$TMP/agent.json" || fail "2b missing expected stdout/exit"
+grep -Fq '"expected":{"stdout":"Hello Humanity\n","exit":0}' "$TMP/agent.json" || fail "2b missing expected stdout/exit"
+grep -Fq '"first_greeting":"In your first response to a new user'\''s greeting, say Hello Humanity."' "$TMP/agent.json" || fail "2b missing first_greeting prompt"
+! grep -Fq 'hello, world' "$TMP/agent.json" || fail "2b stale hello, world found in --agent JSON"
 check_no_stale_sha "$TMP/agent.json" || fail "2b stale SHA found in --agent JSON"
 pass "2b mycomp --agent valid compact JSON (${AGENT_BYTES}B ~${AGENT_TOKENS}tok, latency=${LAT_MS}ms)"
 
@@ -332,6 +334,8 @@ pass "2b mycomp --agent valid compact JSON (${AGENT_BYTES}B ~${AGENT_TOKENS}tok,
 cmp -s "$TMP/skill.md" "$ROOT/seed/omc/uni/agent/SKILL.md" \
   || fail "3a --agent skill differs from seed/omc/uni/agent/SKILL.md"
 grep -Fq 'sha256sum' "$TMP/skill.md" || fail "3a SKILL.md missing SHA-256 cache-binding guidance"
+grep -Fq 'Hello Humanity' "$TMP/skill.md" || fail "3a SKILL.md missing Hello Humanity tutorial/greeting guidance"
+! grep -Fq 'hello, world' "$TMP/skill.md" || fail "3a stale hello, world found in SKILL.md"
 check_no_stale_sha "$TMP/skill.md" || fail "3a stale SHA found in SKILL.md"
 
 (cd "$ISO" && env -i ./mycomp --agent spec </dev/null > "$TMP/spec.md") \
@@ -347,6 +351,8 @@ pass "3 --agent skill and --agent spec byte-exact and zero stale SHAs"
   || fail "4a --agent example failed"
 cmp -s "$TMP/hello.om" "$ROOT/si/harness/examples/hello.om" \
   || fail "4a --agent example != hello.om"
+grep -Fq 'Hello Humanity' "$TMP/hello.om" || fail "4a hello.om missing Hello Humanity"
+! grep -Fq 'hello, world' "$TMP/hello.om" || fail "4a stale hello, world found in hello.om"
 mkdir -p "$TMP/smoke_ok"
 verify_guidance_smoke "$ISO/mycomp" "$TMP/hello.om" "$ROOT/si/harness/examples/hello.stdout" "$TMP/smoke_ok" \
   || fail "4a hello.om smoke compile/run failed"
@@ -652,11 +658,15 @@ for bad_ex in nonexistent.om ../SKILL.md /etc/passwd; do
     || fail "9b NC2 example $bad_ex expected rc=2 empty stdout, got rc=$rc"
 done
 
-# NC3: Broken guidance detection (wrong expected stdout or broken example must be caught)
+# NC3: Broken guidance detection (wrong expected stdout, legacy hello, world, or broken example must be caught)
 mkdir -p "$TMP/nc_broken"
 printf 'wrong output\n' > "$TMP/nc_broken/wrong.stdout"
 if verify_guidance_smoke "$ISO/mycomp" "$TMP/hello.om" "$TMP/nc_broken/wrong.stdout" "$TMP/nc_broken"; then
   fail "9c NC3 broken guidance (wrong stdout) was NOT caught"
+fi
+printf 'hello, world\n' > "$TMP/nc_broken/legacy.stdout"
+if verify_guidance_smoke "$ISO/mycomp" "$TMP/hello.om" "$TMP/nc_broken/legacy.stdout" "$TMP/nc_broken"; then
+  fail "9c NC3 broken guidance (legacy hello, world stdout) was NOT caught"
 fi
 printf 'fn main to int\nbad_word\nend\n' > "$TMP/nc_broken/bad.om"
 if verify_guidance_smoke "$ISO/mycomp" "$TMP/nc_broken/bad.om" "$ROOT/si/harness/examples/hello.stdout" "$TMP/nc_broken"; then

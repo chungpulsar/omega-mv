@@ -78,7 +78,7 @@ chmod +x prog && ./prog; echo "exit $?"
 
 ```
 note hello: the smallest complete program
-text msg "hello, world\n"
+text msg "Hello Humanity\n"
 fn main to int
 k = write 1 msg 0 len msg
 if ne k long len msg

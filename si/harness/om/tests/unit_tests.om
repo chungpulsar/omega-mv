@@ -107,6 +107,8 @@ text ut_msg_pass19 "PASS u2_om2_primer_and_vcand_schema\n"
 text ut_msg_pass20 "PASS u2_extract_code_fence\n"
 text ut_msg_pass21 "PASS r2_lflf_hdr_embedded_tc_and_i64_bounds\n"
 text ut_msg_pass22 "PASS web_os_epoch_append_and_webgate_exec\n"
+text ut_msg_pass23 "PASS first_greeting_hello_humanity_prompts\n"
+text ut_t23_greet "In your first response to a new user's greeting, say Hello Humanity."
 text ut_t21_lflf "HTTP/1.1 200 OK\nContent-Type: text/event-stream\n\ndata: hi\n\n"
 text ut_t21_jtc "<tool_call>{\"name\":\"write_file\",\"arguments\":{\"content\":\"keep </tool_call> literal\"}}</tool_call>AFTER_J"
 text ut_t21_jtc_exp "{\"name\":\"write_file\",\"arguments\":{\"content\":\"keep </tool_call> literal\"}}"
@@ -193,7 +195,7 @@ text ut_msg_fail4a "FAIL chunked_decode\n"
 text ut_msg_fail4b "FAIL sse_lines_hdrs\n"
 text ut_msg_fail4c "FAIL tag_sm\n"
 text ut_msg_fail4d "FAIL tag_sm_compact_xml\n"
-text ut_msg_all_ok "UNIT_TESTS_PASS (22/22)\n"
+text ut_msg_all_ok "UNIT_TESTS_PASS (23/23)\n"
 text ut_msg_fail "UNIT_TESTS_FAIL\n"
 
 fn ut_eq a view uchar * alen ulong b view uchar * blen ulong to bool
@@ -2073,6 +2075,19 @@ fn ut_test_web_os_helpers to bool
   ret ut_contains_g_shell ut_w_wg_stat
 end
 
+fn ut_test_first_greeting_prompt to bool
+  if ge len t_sys_code ulong 2048
+    ret false
+  end
+  if ge len t_sys_math ulong 2048
+    ret false
+  end
+  if not ut_slice_contains t_sys_code len t_sys_code ut_t23_greet
+    ret false
+  end
+  ret ut_slice_contains t_sys_math len t_sys_math ut_t23_greet
+end
+
 fn main to int
   el_ms = new ulong 1 0
   if not ut_test_json_escape_unescape
@@ -2187,6 +2202,11 @@ fn main to int
     ret 22
   end
   w = write 1 ut_msg_pass22 0 len ut_msg_pass22
+  if not ut_test_first_greeting_prompt
+    w = write 2 ut_msg_fail 0 len ut_msg_fail
+    ret 23
+  end
+  w = write 1 ut_msg_pass23 0 len ut_msg_pass23
   w = write 1 ut_msg_all_ok 0 len ut_msg_all_ok
   ret 0
 end

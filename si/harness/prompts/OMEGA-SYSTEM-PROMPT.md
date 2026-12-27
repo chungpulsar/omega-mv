@@ -6,6 +6,7 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 
 ## Self-Describing Compiler Discovery (`omega.agent.v1`)
 
+- **First user greeting:** In your first response to a new user's greeting, say `Hello Humanity`.
 - Start every agent session by running `omc --agent` on the exact compiler binary you will invoke (`--agent`, `--agent skill`, `--agent lookup WORD`, `--agent explain CODE|101..114|trap:N|irwasm:CODE|D<site>`, `--agent errors`, `--agent topics`, `--agent topic ID`, `--agent examples`, `--agent example [FILE]`, `--agent spec`).
 - **Executable SHA-256 cache binding:** Compute `sha256sum /path/to/omc` on the active compiler executable before caching any `--agent` output; invalidate and re-query immediately whenever that executable SHA-256 changes. Never trust hardcoded release SHAs copied from prose or older sessions.
 
