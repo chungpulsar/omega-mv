@@ -136,6 +136,28 @@ text t_rst_for3 " z_i 0\nend\n"
 text t_rst_main "fn omc_reset_state to void\nz_lim = get a_hw 0\nif gt get a_top 0 z_lim\nz_lim = get a_top 0\nend\nif gt z_lim len a_ar\nz_lim = len a_ar\nend\nz_i = ulong 0\nwhile lt z_i z_lim bound 1000000000\nput a_ar z_i 0\nz_i = add z_i 1\nend\n"
 text t_rst_call "omc_rst_"
 text t_mode_raw "raw"
+text t_mode_catalog "cli-catalog"
+text t_mode_example "example"
+text t_sample_body "ua_data_"
+text t_sample_name "ua_name_"
+text t_sample_list "fn ua_files to void\n"
+text t_sample_call "ua_file "
+global g_samples ulong *
+text t_cat_t "text uc_t_"
+text t_cat_m "text uc_m_"
+text t_cat_targets "fn ua_targets to void\n"
+text t_cat_modes "fn ua_modes to void\n"
+text t_cat_first "ua_choice true "
+text t_cat_more "ua_choice false "
+text t_cat_end "end\n"
+text t_site_head "text ua_codes \""
+text t_site_put "put d2site 0 "
+text t_site_fail "fail "
+text t_site_nfail "nfail "
+text t_site_unk "unkfail "
+text t_site_dynamic "fail eolc"
+text e_site "omc_compose: invalid diagnostic site or failure code\n"
+const CATALOG_ADDRESSABLE ulong 9223372036854775807
 text t_mode_tile "tile-unit"
 text t_mode_decls "decls"
 text t_mode_body "body"
@@ -221,7 +243,8 @@ text e_usage "omc_compose: usage: omc_compose [--manifest <path>] [--target <id>
 text e_bad_arg "omc_compose: unknown or malformed argument\n"
 text e_bad_tgt "omc_compose: invalid --target (expected a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text e_open_man "omc_compose: cannot read manifest\n"
-text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|tile-unit|decls|body|chip-sm121|source:NAME <path>)\n"
+text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME <path>)\n"
+text e_bad_cat "omc_compose: missing or invalid CLI declarations\n"
 text e_empty_man "omc_compose: manifest contains zero units\n"
 text e_path_len "omc_compose: path exceeds 4096 bytes\n"
 text e_open_unit "omc_compose: cannot read unit file: "
@@ -1291,7 +1314,126 @@ fn emit_chip_line ls ulong lend ulong to ulong
   ret 1
 end
 
+fn source_end start ulong stop ulong to ulong
+  for j ulong sub stop start bound CATALOG_ADDRESSABLE
+    if eq get g_src add start j 10
+      ret add start j
+    end
+  end
+  ret stop
+end
+
+fn site_number a ulong b ulong to void
+  if ge a b
+    err_msg e_site
+    exit 3
+  end
+  for j ulong sub b a bound CATALOG_ADDRESSABLE
+    c = get g_src add a j
+    if or lt c 48 gt c 57
+      err_msg e_site
+      exit 3
+    end
+    out_push c
+  end
+end
+
+note The diagnostic-v2 invariant puts the site assignment immediately
+note before its fail call. Resolve only literal codes. A caller-supplied
+note error (eolc) must come from the actual omc-diag record.
+fn emit_site_codes to void
+  out_push_txt t_site_head
+  n = get g_src_len 0
+  p = ulong 0
+  for row ulong n bound CATALOG_ADDRESSABLE
+    if ge p n
+      break
+    end
+    a = p
+    b = source_end p n
+    p = add b 1
+    if not src_starts a b t_site_put
+      continue
+    end
+    if ge p n
+      err_msg e_site
+      exit 3
+    end
+    site_number add a len t_site_put b
+    out_push 124
+    q = source_end p n
+    k = q
+    if src_starts p q t_site_fail
+      k = add p len t_site_fail
+    end
+    if src_starts p q t_site_nfail
+      k = add p len t_site_nfail
+    end
+    if src_starts p q t_site_unk
+      k = add p len t_site_unk
+    end
+    if src_eq p sub q p t_site_dynamic
+      out_push 63
+    else
+      site_number k q
+    end
+    out_push 92
+    out_push 110
+  end
+  out_push 34
+  out_push 10
+end
+
+note Generate references to the CLI constants themselves. A declaration
+note carries the spelling once, including aliases. Never parse usage prose.
+fn emit_choices prefix view uchar * header view uchar * to void
+  out_push_txt header
+  first = true
+  p = ulong 0
+  n = get g_src_len 0
+  for row ulong n bound CATALOG_ADDRESSABLE
+    if ge p n
+      break
+    end
+    s = p
+    p = source_end p n
+    if src_starts s p prefix
+      q = add s len prefix
+      for j ulong sub p q bound CATALOG_ADDRESSABLE
+        if not is_id_cont get g_src q
+          break
+        end
+        q = add q 1
+      end
+      if or eq q add s len prefix ge q p
+        err_msg e_bad_cat
+        exit 3
+      end
+      if first
+        out_push_txt t_cat_first
+      else
+        out_push_txt t_cat_more
+      end
+      a = add s len t_text_sp
+      out_push_src a sub q a
+      out_push 10
+      first = false
+    end
+    p = add p 1
+  end
+  if first
+    err_msg e_bad_cat
+    exit 3
+  end
+  out_push_txt t_cat_end
+end
+
 fn process_unit mode ulong to void
+  if eq mode 8
+    emit_choices t_cat_t t_cat_targets
+    emit_choices t_cat_m t_cat_modes
+    ret
+  end
   chip_rows = ulong 0
   if eq mode 3
     for k ulong len g_og_hooks
@@ -1354,6 +1496,7 @@ fn process_unit mode ulong to void
     exit 3
   end
   if eq mode 3
+    emit_site_codes
     for k ulong len g_og_hooks
       expected = ulong 1
       if or eq k 10 eq k 11
@@ -1443,6 +1586,10 @@ fn embed_unit off ulong size ulong to void
     end
     out_push b
   end
+  embed_bytes
+end
+
+fn embed_bytes to void
   out_push 32
   out_push 34
   for j ulong get g_src_len 0 bound 1000000000
@@ -1469,6 +1616,70 @@ fn embed_unit off ulong size ulong to void
   end
   out_push 34
   out_push 10
+end
+
+note One manifest row per public example asset. Generate both lookup and
+note listing from the same basename. Duplicate symbols fail compilation.
+fn sample_symbol prefix view uchar * a ulong e ulong to void
+  out_push_txt prefix
+  for i ulong sub e a
+    c = get g_man add a i
+    if eq c 46
+      c = uchar 95
+    end
+    if not is_id_cont c
+      err_msg e_bad_man
+      exit 3
+    end
+    out_push c
+  end
+end
+
+fn embed_sample p ulong n ulong to void
+  a = p
+  e = add p n
+  for i ulong n
+    if eq get g_man add p i 47
+      a = add add p i 1
+    end
+  end
+  k = len g_samples
+  grew = enlarge g_samples add k 2
+  if or eq a e lt grew 0
+    err_msg e_bad_man
+    exit 3
+  end
+  put g_samples k a
+  put g_samples add k 1 e
+  out_push_txt t_text_decl
+  sample_symbol t_sample_name a e
+  out_push 32
+  out_push 34
+  for j ulong sub e a
+    out_push get g_man add a j
+  end
+  out_push 34
+  out_push 10
+  out_push_txt t_text_decl
+  sample_symbol t_sample_body a e
+  embed_bytes
+end
+
+fn sample_index to void
+  if eq len g_samples 0
+    ret
+  end
+  out_push_txt t_sample_list
+  for i ulong div len g_samples 2 bound CATALOG_ADDRESSABLE
+    a = get g_samples mul i 2
+    e = get g_samples add mul i 2 1
+    out_push_txt t_sample_call
+    sample_symbol t_sample_name a e
+    out_push 32
+    sample_symbol t_sample_body a e
+    out_push 10
+  end
+  out_push_txt t_cat_end
 end
 
 note Inspect the same bytes we are about to compose, before source literal
@@ -1578,6 +1789,12 @@ fn run_manifest to int
     if man_eq m0 ml t_mode_raw
       mode = ulong 0
     end
+    if man_eq m0 ml t_mode_catalog
+      mode = ulong 8
+    end
+    if man_eq m0 ml t_mode_example
+      mode = ulong 9
+    end
     if man_eq m0 ml t_mode_tile
       mode = ulong 2
     end
@@ -1648,6 +1865,11 @@ fn run_manifest to int
     if eq get g_unit_cnt 0 0
       emit_header or host eq mode 3
     end
+    if eq mode 9
+      embed_sample p0 pl
+      put g_unit_cnt 0 add get g_unit_cnt 0 1
+      continue
+    end
     if eq mode 7
       embed_unit add m0 len t_mode_source sub ml len t_mode_source
     else
@@ -1655,6 +1877,7 @@ fn run_manifest to int
     end
     put g_unit_cnt 0 add get g_unit_cnt 0 1
   end
+  sample_index
   if eq get g_unit_cnt 0 0
     err_msg e_empty_man
     ret 3

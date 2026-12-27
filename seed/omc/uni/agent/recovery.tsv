@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton
+# Compiler code, repair. The compiler supplies the meaning from d2means.
+1	Check that stdin is readable. Redirect the source file into omc.
+2	Check the output path, free space and write permissions. Use a fresh file.
+3	Check spelling, declaration order, field names and the selected mode. Look up the word before using it.
+4	Supply the missing operand on this line. Count operands from the innermost prefix expression out.
+5	Remove trailing operands or put the next statement on a new line.
+6	Check the literal and suffix. Use decimal integers or lowercase 0x hex in OM-2.
+7	Match operand, parameter and return types. Convert explicitly, for example add long x long y.
+8	Choose an in-range value or widen the type before the operation.
+9	Check the enclosing block, dialect and target. Put break and continue inside a loop.
+10	Rename the second declaration or reuse the first binding.
+11	Give the literal a type. Replace x = 5 with x = int 5.
+12	Reduce simultaneously live values. Split the function or shorten variable lifetimes.
+13	Shorten the identifier within the limit for this mode and declaration.
+14	Prepend usage to a copy to inspect arena use. Check OMC_MEMORY_MAX and reduce nesting or split the unit.
+15	Close the innermost open block with end. Check the function terminator too.
+16	Check spelling and prefix order. Use --agent lookup to check whether a binding is reserved.
+17	Move reachable work before the terminating statement or remove the unreachable line.
+18	Return the declared type on every reachable path, including the fallthrough case.
+19	Access a global by name inside the function. Pass distinct local arrays to separate parameters.
+20	Use a writable local or edit parameter. Copy read-only input before modifying it.
+21	Use a zero-based index strictly below the array length.
+22	Close the double quote on this line. Valid escapes include \n, \t, \\ and \".
+23	Check array lengths and storage sizes. Use a runtime pool when a fixed array is too large.
+24	Reduce the code between branch and destination. Extract large blocks into functions.
+25	Check --target, the leading target declaration and the operations supported by that backend.
+26	Check the environment and use a valid decimal byte limit for OMC_MEMORY_MAX.
+27	Initialize every fresh element before reading or forwarding the array.
+28	Move seal into the declared constructor and check the abstract type's holds clause.
+29	Put layouts before functions. Check offsets, element sizes and counts for overlap or overrun.
+30	Put contracts at the start of the function or loop body. Use supported pure expressions in OM-2.
+# Native program exit, trap name and cause, repair. Explicit trap N can also produce these statuses.
+101	OVERFLOW: signed arithmetic overflow	Check operand ranges and widen before doing the arithmetic.
+102	DIV0: zero divisor	Guard the divisor before div or rem.
+103	BOUNDS: invalid index, slice or checked argument	Check the index and length in a separate if before access. Check argcnt before argread.
+104	LOOP_BOUND: iteration bound exceeded	Check that the loop advances and derive a sufficient bound from its input.
+105	CAST: conversion outside the destination range	Check the range before converting or keep a wider type.
+106	OOM: stack or allocation failure	Inspect recursion depth and local storage. Reduce stack use.
+107	SHIFT: shift or rotate distance outside the word width	Check that the distance is nonnegative and below the bit width.
+108	RUNTIME: runtime invariant failed	Inspect ownership, handles and explicit trap 8 sites.
+109	REQUIRES: precondition failed	Check arguments at the caller against the function's requires clause.
+110	ENSURES: postcondition or invariant failed	Check return values, loop invariants and abstract type obligations.
+111	ARENA_FULL: arena capacity exhausted	Inspect allocation lifetimes, arena size and explicit trap 11 sites.
+112	STALE: handle generation mismatch	Check handle lifetime and explicit trap 12 sites.
+113	POOL_FULL: no free slot	Check slot release, pool growth and explicit trap 13 sites.
+114	RETIRED: only retired slots remain	Check pool generations and explicit trap 14 sites.

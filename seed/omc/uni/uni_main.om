@@ -170,6 +170,22 @@ fn ug_compat_cli to bool
 end
 
 fn main to int
+  if gt argcnt 1
+    u_arg = argread 1 uc_arg 0 len uc_arg
+    if gt u_arg 0
+      if uc_eq ulong u_arg ua_flag
+        u_query = ua_query
+        if eq u_query 0
+          mflush
+        end
+        ret u_query
+      end
+      if and eq argcnt 2 uc_eq ulong u_arg og_help
+        ua_put ua_help
+        mflush
+      end
+    end
+  end
   if uarc_is_archive_cli
     ret uarc_run
   end

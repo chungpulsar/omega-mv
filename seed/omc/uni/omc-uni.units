@@ -5,6 +5,8 @@
 #   omgc-core : host stack, private RV64 calls and W^X lowering
 #   chip-sm121: embed the checked target row for the omgc compatibility CLI
 #   source:NAME: embed the named source as a literal for program generation
+#   cli-catalog: emit agent queries from the CLI's target and mode declarations
+#   example   : embed a public teaching file by basename, including its test fixtures
 #   raw       : embed Pure OM-2 library or entry unit (strips bare om2 directive lines)
 #   tile-unit : embed gpu/tile/encoder/xe unit with collision-free cu_ short-name transforms
 omgc-core seed/omc/omc.om
@@ -440,4 +442,41 @@ raw seed/omc/uni/uni_apps.om
 source:osf_lib seed/omc/uni/soft_fma.om
 raw seed/omc/uni/soft_route.om
 raw seed/omc/uni/uni_tarball.om
+source:ua_skill seed/omc/uni/agent/SKILL.md
+source:ua_spec docs/one_layer/OMEGESE.md
+source:ua_recovery seed/omc/uni/agent/recovery.tsv
+example si/harness/examples/arrays.expect
+example si/harness/examples/arrays.om
+example si/harness/examples/arrays.stdout
+example si/harness/examples/checked_conv.expect
+example si/harness/examples/checked_conv.om
+example si/harness/examples/checked_conv.stdout
+example si/harness/examples/err07_type_mismatch.expect
+example si/harness/examples/err07_type_mismatch.om
+example si/harness/examples/err15_missing_end.expect
+example si/harness/examples/err15_missing_end.om
+example si/harness/examples/for_bound.expect
+example si/harness/examples/for_bound.om
+example si/harness/examples/functions.expect
+example si/harness/examples/functions.om
+example si/harness/examples/functions.stdout
+example si/harness/examples/hello.expect
+example si/harness/examples/hello.om
+example si/harness/examples/hello.stdout
+example si/harness/examples/loops.expect
+example si/harness/examples/loops.om
+example si/harness/examples/loops.stdout
+example si/harness/examples/mistake_infix.expect
+example si/harness/examples/mistake_infix.om
+example si/harness/examples/om2_tour.expect
+example si/harness/examples/om2_tour.om
+example si/harness/examples/om2_tour.stdout
+example si/harness/examples/trap3_bounds.expect
+example si/harness/examples/trap3_bounds.om
+example si/harness/examples/trap3_bounds.stdout
+example si/harness/examples/trap4_loop.expect
+example si/harness/examples/trap4_loop.om
+example si/harness/examples/trap4_loop.stdout
+cli-catalog seed/omc/uni/uni_cli.om
+raw seed/omc/uni/uni_agent.om
 raw seed/omc/uni/uni_main.om

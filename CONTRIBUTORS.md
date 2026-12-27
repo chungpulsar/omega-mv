@@ -5,6 +5,7 @@ Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AI
 
 | Model | What it did |
 |---|---|
+| Codex (under Drake Stapleton’s direction) | Added offline agent guidance, executable examples and diagnostic lookup to the unified compiler. |
 | Codex (under Drake Stapleton’s direction) | Replaced recursive omc-cc parsing with explicit stacks and added nested C differential checks and mutation tests. |
 | Codex (under Drake Stapleton’s direction) | Bounded compiler loops, clarified OM-2 unit modes, split large functions and corrected Inspector parsing of struct parameters. |
 | Codex (under Drake Stapleton’s direction) | Added an experimental streaming scalar Rust front end with shared native AArch64 bodies and per-function operand records. |

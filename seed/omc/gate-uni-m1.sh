@@ -423,6 +423,86 @@ neg_rc=0
 [ ! -e "$TMP/p3_nocl.bin" ] || fail "3f failed frontend unexpectedly created --out file"
 pass "3f negative control --out untouched on frontend failure (rc=$neg_rc)"
 
+# 3g. Test the public agent interface with only the executable present.
+mkdir "$TMP/agent"
+cp "$OMC" "$TMP/agent/omc"
+(
+  cd "$TMP/agent"
+  env -i ./omc --help </dev/null > ../agent.help
+  grep -Fq -- '--agent' ../agent.help || exit 1
+  env -i ./omc --agent </dev/null > ../agent.json
+  grep -Fq '"schema":"omega.agent.v1"' ../agent.json || exit 1
+  grep -Fq "\"$(uname -s)-$(uname -m)\":\"$HOST_TGT\"" ../agent.json || exit 1
+  env -i ./omc --agent skill > ../agent.md
+  cmp ../agent.md "$ROOT/seed/omc/uni/agent/SKILL.md"
+  env -i ./omc --agent spec > ../agent.spec
+  cmp ../agent.spec "$ROOT/docs/one_layer/OMEGESE.md"
+  env -i ./omc --agent example > ../agent.om
+  cmp ../agent.om "$ROOT/si/harness/examples/hello.om"
+  env -i ./omc --agent examples > ../agent.files
+  sed -n 's@^example si/harness/examples/@@p' "$ROOT/seed/omc/uni/omc-uni.units" > ../agent.want
+  cmp ../agent.files ../agent.want
+  while IFS= read -r asset; do
+    env -i ./omc --agent example "$asset" > ../asset
+    cmp ../asset "$ROOT/si/harness/examples/$asset"
+  done < ../agent.files
+  rc=0
+  ./omc --agent example ../agent.md > ../invalid 2> ../refusal || rc=$?
+  [ "$rc" = 2 ] && [ ! -s ../invalid ] || exit 1
+  env -i ./omc --target "$HOST_TGT" --out ../hello < ../agent.om
+  env -i ./omc --agent errors > ../agent.jsonl
+  while IFS='|' read -r ns code status fixture meaning; do
+    [ "$ns" = omc ] || continue
+    [ "$status" != unused ] || continue
+    ./omc --agent explain "$code" > ../agent.row
+    grep -Fq "\"kind\":\"compiler\",\"code\":$code," ../agent.row || exit 1
+    grep -Fq "\"meaning\":\"$meaning\",\"fix\":\"" ../agent.row || exit 1
+    grep -Fqx -f ../agent.row ../agent.jsonl || exit 1
+  done < "$ROOT/seed/omc/error-codes.reg"
+  printf 'fn main to int\nx = 5\nret sub x 5\nend\n' > ../broken.om
+  rc=0
+  env -i OMC_DIAGNOSTICS=2 ./omc --target "$HOST_TGT" --out ../bad < ../broken.om 2> ../diag || rc=$?
+  [ "$rc" = 11 ] && [ ! -e ../bad ] || exit 1
+  site=$(sed -n 's/^omc-diag 2 .*site=\(D[0-9]*\) .*/\1/p' ../diag)
+  pin=$(sed -n 's/^omc-diag 2 .*compiler_source_sha256=\([0-9a-f]*\) .*/\1/p' ../diag)
+  [ -n "$site" ] && [ -n "$pin" ] || exit 1
+  grep -Fq "\"diagnostic_source_sha256\":\"$pin\"" ../agent.json || exit 1
+  ./omc --agent explain "$site" > ../site
+  grep -Fq "\"code\":$rc," ../site || exit 1
+  grep -Fq 'x = int 5' ../site || exit 1
+  sed 's/x = 5/x = int 5/' ../broken.om > ../fixed.om
+  ./omc --target "$HOST_TGT" --out ../fixed < ../fixed.om
+  # A caller-selected code or a reused site cannot identify one repair.
+  awk '/^put d2site 0 [0-9]+$/ { id=$4; if (getline != 1) exit 1
+    if ($2 !~ /^[0-9]+$/ || (id in code && code[id] != $2)) ambiguous[id]=1
+    code[id]=$2
+  } END { for (id in ambiguous) print "D" id }' "$ROOT/seed/omc/omc.om" > ../ambiguous
+  while IFS= read -r site; do
+    ./omc --agent explain "$site" > ../site
+    grep -Fq '"code":null' ../site || exit 1
+  done < ../ambiguous
+  ./omc --agent explain 103 > ../bounds
+  grep -Fq '"kind":"trap","exit":103,' ../bounds || exit 1
+  ./omc --agent lookup rotl > ../keyword
+  grep -Fq '"keyword_scope":"om2"' ../keyword || exit 1
+  ./omc --agent topic 9.4 > ../arrays
+  grep -Fq '### 9.4 Arrays' ../arrays || exit 1
+  for bad in 0 11x 011 -1 D D999999; do
+    rc=0
+    ./omc --agent explain "$bad" > ../invalid 2> ../refusal || rc=$?
+    [ "$rc" = 2 ] && [ ! -s ../invalid ] && [ -s ../refusal ] || exit 1
+  done
+  rc=0
+  ./omc --agent skill --out forbidden > ../invalid 2> ../refusal || rc=$?
+  [ "$rc" = 2 ] && [ ! -s ../invalid ] && [ ! -e forbidden ] || exit 1
+)
+chmod +x "$TMP/hello"
+chmod +x "$TMP/fixed"
+run_expect_rc "$TMP/fixed" 0 "3g agent repair" "$TMP/fixed.out"
+run_expect_rc "$TMP/hello" 0 "3g embedded example" "$TMP/hello.out"
+cmp si/harness/examples/hello.stdout "$TMP/hello.out" || fail "3g embedded example stdout"
+pass "3g offline agent instructions, example, diagnostics and negative controls"
+
 # ---------------------------------------------------------------------------
 # 4. om-mod / OMMD01 bundle, key, seal, verify directly through $OMC
 #    + negative controls (1-bit artifact tamper, 1-bit manifest tamper,
