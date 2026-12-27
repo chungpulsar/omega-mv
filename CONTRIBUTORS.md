@@ -16,6 +16,7 @@ Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AI
 | Codex (under Drake Stapleton’s direction) | Built the three Omega 2.1.0 candidate compilers from the Wave 3 sources, synchronized release pins and ran Spark host qualification. |
 | Codex (under Drake Stapleton’s direction) | Restored standalone macOS harness compilation, checked target-prefixed MIT headers, added instruction checks for AArch64 fusion, and corrected archive control reporting and the memlend test launcher. |
 | Codex (under Drake Stapleton’s direction) | Built the Atlas terminal dashboard and its standalone Omega compiler target. |
+| Codex and Gemini Neon High (under Drake Stapleton’s direction) | Reviewed Atlas and added a quiet status summary with priority ordering and navigation tests. |
 | Codex (under Drake Stapleton’s direction) | Integrated the Wave 3 AArch64 optimizations, archive tools, Rust and C compiler work and AEGIS breadcrumbs with the MIT release on next. |
 | Codex (under Drake Stapleton’s direction) | Consolidated Wave 2 on next, reconciled embedded application IDs and target checks, and verified deterministic archive packaging against the trial compilers. |
 | Codex (under Drake Stapleton’s direction) | Added the shared Aienux OMML01 lender and borrower, Pi 5 and Spark EFI companions, and host and QEMU network checks. |

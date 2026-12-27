@@ -95,7 +95,7 @@ text feed "http://127.0.0.1:18620/"
 text svc "/.local/bin/aien-supervise"
 text status "status"
 text hp "HOME=/"
-text cards "<a href=\"/device/"
+text cards "<h3><a href=\"/device/"
 text reading "<div class=\"mv\">"
 text badge "<span class=\"badge "
 text last "Last sample: "
@@ -128,7 +128,33 @@ text mesh "  MESH PEER  /    presence only"
 text noagent "  No utilization feed for this peer."
 text ferror "  No fleet feed. Spark is available locally."
 text derror "  No matching local supervisor records."
-text keys "  F fleet   D droids   S Spark   R reload   Q quit"
+text keys " F Fleet D Droids V Services S Spark R Reload Q Quit"
+text detailkeys "  B Back    R Refresh    Q Quit"
+text hosts "  Hosts "
+text robots "  Droids "
+text others "  Other "
+text flagcount " check"
+text inactivecount " on"
+text upcount " up"
+text seenrecords " ready"
+text unknown "?"
+text waiting "waiting "
+text halted "stopped "
+text running "running "
+text goodrun " healthy=1"
+text success " last=exit:0"
+text norun " last=-"
+text readybadge "ONLINE<"
+text notice "    Last result  "
+text checkrun "    Running without a healthy report"
+text loadname "    CPU / load  "
+text lastfield " last="
+text attention " ! "
+note Buckets are monitored hosts, droids and other supervised services.
+global totals ulong 3
+global flagsnow ulong 3
+global parked ulong 3
+global priority ulong 7
 text point "  Select a row for details."
 text right " > "
 text cpu "  CPU / load     "
@@ -903,10 +929,56 @@ num pct
 ch 37
 end
 end
+fn overview to void
+row 2
+for group ulong 3
+esc faint
+if eq group 0
+emitstr hosts
+end
+if eq group 1
+emitstr robots
+end
+if eq group 2
+emitstr others
+end
+if eq get totals group 0
+esc gold
+emitstr unknown
+continue
+end
+if gt get flagsnow group 0
+esc gold
+num get flagsnow group
+emitstr flagcount
+continue
+end
+if gt get parked group 0
+num sub get totals group get parked group
+ch 47
+num get totals group
+emitstr inactivecount
+continue
+end
+esc aqua
+num get totals group
+if eq group 0
+emitstr upcount
+else
+emitstr seenrecords
+end
+end
+esc reset
+end
 fn rendercard p ulong kind ulong idx ulong to void
 row add 5 mul idx 2
+if eq get priority idx 0
+esc gold
+emitstr attention
+else
 esc purple
 emitstr right
+end
 esc white
 if lt kind 3
 showdata p 60 26
@@ -918,12 +990,39 @@ v = search p statekey
 if lt kind 3
 v = add 1 scanuntil search p badge 62
 end
-esc gold
+esc faint
 size = get viewstate 1
+if eq get priority idx 0
+esc gold
+else
 if or datamatch size v active datamatch size v online
 esc aqua
 end
+end
 showdata v 32 15
+if eq get priority idx 0
+row add 6 mul idx 2
+esc gold
+if eq kind 1
+emitstr loadname
+showdata search p reading 60 28
+end
+if eq kind 3
+e = scanuntil p 10
+if datamatch e v running
+emitstr checkrun
+ret
+end
+emitstr notice
+x = search p lastfield
+if lt x e
+showdata x 32 26
+else
+emitstr unavailable
+end
+end
+ret
+end
 if eq kind 1
 row add 6 mul idx 2
 esc faint
@@ -932,18 +1031,34 @@ emitstr sysusage
 showdata search p reading 60 28
 end
 end
-fn addcard p ulong kind ulong to void
+fn addcard p ulong kind ulong rank ulong to void
 base = mul get viewstate 2 7
 j = get viewstate 3
 if and ge j base lt j add base 7
 idx = sub j base
 put lines idx p
 put kinds idx kind
+put priority idx rank
 rendercard p kind idx
 end
 put viewstate 3 add j 1
 end
-fn machines to void
+fn tally group ulong rank ulong to void
+put totals group add 1 get totals group
+if eq rank 0
+put flagsnow group add 1 get flagsnow group
+end
+if eq rank 2
+put parked group add 1 get parked group
+end
+end
+fn resetgroup group ulong to void
+put totals group 0
+put flagsnow group 0
+put parked group 0
+end
+note Pass 3 counts without drawing. Other passes are stable within each rank.
+fn machines pass ulong to void
 n = get viewstate 1
 p = ulong 0
 while lt p n bound 2147483647
@@ -955,9 +1070,29 @@ p = add 1 scanuntil p 62
 if ge p n
 break
 end
-addcard p 1
-p = search p last
-p = search p cards
+stop = search p last
+nextcard = search p cards
+if lt nextcard stop
+stop = sub nextcard len cards
+end
+v = add 1 scanuntil search p badge 62
+rank = ulong 0
+if datamatch stop v readybadge
+rank = 1
+end
+if eq pass 3
+tally 0 rank
+end
+if eq pass rank
+addcard p 1 rank
+end
+if eq nextcard n
+break
+end
+p = sub nextcard len cards
+end
+if ne pass 1
+ret
 end
 p = ulong 0
 while lt p n bound 2147483647
@@ -965,10 +1100,41 @@ p = search p peer
 if ge p n
 break
 end
-addcard p 2
+addcard p 2 1
 end
 end
-fn services to void
+fn containsfield p ulong e ulong term view uchar * to bool
+while lt p e bound 2147483647
+if datamatch e p term
+nextpos = add p len term
+if eq nextpos e
+ret true
+end
+if eq get data nextpos 32
+ret true
+end
+end
+p = add p 1
+end
+ret false
+end
+fn servicerank p ulong e ulong to ulong
+if datamatch e p halted
+ret 2
+end
+if datamatch e p running
+if containsfield p e goodrun
+ret 1
+end
+end
+if datamatch e p waiting
+if or containsfield p e success containsfield p e norun
+ret 1
+end
+end
+ret 0
+end
+fn services pass ulong to void
 p = ulong 0
 n = get viewstate 1
 while lt p n bound 2147483647
@@ -977,12 +1143,47 @@ f = add 1 scanuntil p 32
 if lt f e
 if datamatch e sub f 1 statekey
 yes = or datamatch e p droidkey datamatch e p mind
-if or or yes datamatch e p monitor eq get viewstate 0 3
-addcard p 3
+group = ulong 2
+if or yes datamatch e p monitor
+group = 1
+end
+rank = servicerank add sub f 1 len statekey e
+if eq pass 3
+tally group rank
+end
+if and eq rank pass or eq group 1 eq get viewstate 0 3
+addcard p 3 rank
 end
 end
 end
 p = add e 1
+end
+end
+fn readgroup mode ulong to void
+put ui 8 mode
+size = query root
+put ui 8 0
+put viewstate 1 0
+if gt size 0
+put viewstate 1 sub size 1
+end
+if eq mode 4
+resetgroup 0
+machines 3
+else
+resetgroup 1
+resetgroup 2
+services 3
+end
+end
+fn snapshot to void
+note Leave the visible tab's source in data for paging and drill-down.
+if eq get viewstate 0 1
+readgroup 5
+readgroup 4
+else
+readgroup 4
+readgroup 5
 end
 end
 fn dashboard fetch bool to void
@@ -1001,25 +1202,20 @@ emitstr slabel
 end
 end
 if fetch
-put ui 8 5
-if eq mode 1
-put ui 8 4
+snapshot
 end
-size = query root
-put ui 8 0
-put viewstate 1 0
-if gt size 0
-put viewstate 1 sub size 1
-end
-end
+overview
 put viewstate 3 0
 for i ulong 7
 put kinds i 0
 end
 if eq mode 1
-machines
+machines 0
+machines 1
 else
-services
+services 0
+services 1
+services 2
 end
 row 19
 if eq get viewstate 3 0
@@ -1049,7 +1245,11 @@ esc reset
 emitstr page
 num add get viewstate 2 1
 ch 47
+if eq get viewstate 3 0
+num 1
+else
 num div add 6 get viewstate 3 7
+end
 row 23
 esc faint
 emitstr keys
@@ -1115,6 +1315,7 @@ p = get lines idx
 put viewstate 4 add idx 1
 esc clearall
 navbar
+overview
 row 3
 esc purple
 if eq kind 1
@@ -1165,7 +1366,7 @@ end
 end
 row 23
 esc faint
-emitstr keys
+emitstr detailkeys
 end
 fn switchto mode ulong to void
 put viewstate 0 mode
@@ -1173,6 +1374,7 @@ put viewstate 2 0
 put viewstate 4 0
 put ui 3 0
 if eq mode 0
+snapshot
 refreshjobs
 meter
 else
@@ -1310,6 +1512,7 @@ end
 fn header to void
 esc clearall
 navbar
+overview
 row 3
 esc faint
 emitstr meterlabel
@@ -1418,6 +1621,7 @@ ret
 end
 if eq y 16
 if and ge x 3 le x 11
+snapshot
 refreshjobs
 end
 if and ge x 14 le x 19
@@ -1567,6 +1771,15 @@ ret
 end
 if or eq c 68 eq c 100
 switchto 2
+ret
+end
+if or eq c 86 eq c 118
+switchto 3
+ret
+end
+if and ne get viewstate 4 0 or eq c 66 eq c 98
+put viewstate 4 0
+dashboard false
 ret
 end
 if or eq c 83 eq c 115

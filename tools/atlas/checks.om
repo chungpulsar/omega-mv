@@ -1,0 +1,92 @@
+note SPDX-License-Identifier: MIT
+note Test entry point replaces panel.om main. Use the same parsers and renderers.
+text sampleup "<h3><a href=\"/device/a\">A</a></h3><span class=\"badge ok\">ONLINE</span><div class=\"mv\">8%</div>Last sample: today <a href=\"/device/a\">Open</a>"
+text sampledown "<h3><a href=\"/device/b\">B</a></h3><span class=\"badge warn\">WARN</span><div class=\"mv\">92%</div>Last sample: today"
+text samplewait "droid-idle state=waiting pid=0 last=exit:0 healthy=0"
+text samplefailed "droid-failed state=waiting pid=0 last=exit:1 healthy=0"
+text samplebusy "droid-active state=running pid=99 last=signal:15 healthy=1"
+text sampleodd "other state=running pid=10 healthy=10"
+text samplestop "planned state=stopped last=exit:0 healthy=0"
+text samplemissing "droid-nohealth state=running pid=41"
+text sampleother "service state=running healthy=1"
+fn fixture s view uchar * to void
+n = get viewstate 1
+z = add add n len s 1
+rc = enlarge data z
+if lt rc 0
+exit 90
+end
+for j ulong len s bound 2147483647
+put data add n j get s j
+end
+put data sub z 1 10
+put viewstate 1 z
+end
+fn main to int
+put viewstate 0 1
+put ui 5 24
+for k ulong 8
+fixture sampleup
+end
+fixture sampledown
+machines 3
+dashboard false
+if or ne get totals 0 9 ne get flagsnow 0 1
+ret 11
+end
+if or ne get viewstate 3 9 ne get data get lines 0 66
+ret 12
+end
+switchclick 23 21
+if or ne get kinds 1 1 ne get kinds 2 0
+ret 13
+end
+switchclick 4 5
+if ne get viewstate 4 1
+ret 14
+end
+keypress 98
+if or ne get viewstate 4 0 ne get viewstate 2 1
+ret 15
+end
+put viewstate 0 2
+put viewstate 1 0
+put viewstate 2 0
+for k ulong 8
+fixture samplewait
+end
+fixture samplebusy
+fixture samplefailed
+fixture samplestop
+fixture sampleodd
+fixture samplemissing
+fixture sampleother
+services 3
+dashboard false
+if or ne get flagsnow 1 2 ne get totals 1 11
+ret 16
+end
+if or ne get flagsnow 2 1 ne get parked 2 1
+ret 17
+end
+if not datamatch get viewstate 1 get lines 0 samplefailed
+ret 18
+end
+if not datamatch get viewstate 1 get lines 1 samplemissing
+ret 19
+end
+put viewstate 0 3
+dashboard false
+if or ne get viewstate 3 14 ne get priority 2 0
+ret 20
+end
+put viewstate 1 0
+for k ulong 3
+resetgroup k
+end
+dashboard false
+if or ne get viewstate 3 0 ne get kinds 0 0
+ret 21
+end
+ret 0
+end
