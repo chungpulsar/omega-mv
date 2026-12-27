@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#03070B"/>
+<text x="84" y="93" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="900" letter-spacing="6" text-anchor="start" fill="#FAFCFF" >OMEGA <tspan fill="#37E3F6">1.0</tspan>
+</text>
+<text x="1512" y="89" font-family="Menlo, monospace" font-size="24" font-weight="600" letter-spacing="3" text-anchor="end" fill="#B3C7D5" >HELIX   /   AARCH64 LINUX</text>
+<text x="81" y="199" font-family="Arial, Helvetica, sans-serif" font-size="81" font-weight="900" letter-spacing="-2.6" text-anchor="start" fill="#FAFCFF" >Four paths to the same compiler</text>
+<text x="87" y="302" font-family="Arial, Helvetica, sans-serif" font-size="45" font-weight="800" letter-spacing="-1" text-anchor="start" fill="#37E3F6" >Monk</text>
+<text x="89" y="345" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="start" fill="#B3C7D5" >408 bytes</text>
+<text x="380" y="301" font-family="Arial, Helvetica, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.6" text-anchor="start" fill="#FAFCFF" >16 registers</text>
+<text x="381" y="346" font-family="Menlo, monospace" font-size="30" font-weight="500" letter-spacing="0" text-anchor="start" fill="#37E3F6" >seed0 → hex1 → asm2 → om4</text>
+<path d="M940 313 H994 C1100 313 1080 481 1207 481" stroke="#37E3F6" stroke-linecap="round" stroke-linejoin="round" stroke-width="24" opacity="0.05" fill="none"/>
+<path d="M940 313 H994 C1100 313 1080 481 1207 481" stroke="#37E3F6" stroke-linecap="round" stroke-linejoin="round" stroke-width="12" opacity="0.13" fill="none"/>
+<path d="M940 313 H994 C1100 313 1080 481 1207 481" stroke="#37E3F6" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" opacity="1" fill="none"/>
+<path d="M940 313 H994 C1100 313 1080 481 1207 481" stroke="#FAFCFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" opacity="0.65" fill="none"/>
+<circle cx="940" cy="313" r="8" fill="#37E3F6"/>
+<circle cx="940" cy="313" r="3" fill="#FAFCFF"/>
+<text x="87" y="430" font-family="Arial, Helvetica, sans-serif" font-size="45" font-weight="800" letter-spacing="-1" text-anchor="start" fill="#FFC12C" >Predator</text>
+<text x="89" y="473" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="start" fill="#B3C7D5" >396 bytes</text>
+<text x="380" y="429" font-family="Arial, Helvetica, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.6" text-anchor="start" fill="#FAFCFF" >Stack machine</text>
+<text x="381" y="474" font-family="Menlo, monospace" font-size="30" font-weight="500" letter-spacing="0" text-anchor="start" fill="#FFC12C" >seedB0 → hexB1 → omB2</text>
+<path d="M940 441 H994 C1100 441 1080 497 1207 497" stroke="#FFC12C" stroke-linecap="round" stroke-linejoin="round" stroke-width="24" opacity="0.05" fill="none"/>
+<path d="M940 441 H994 C1100 441 1080 497 1207 497" stroke="#FFC12C" stroke-linecap="round" stroke-linejoin="round" stroke-width="12" opacity="0.13" fill="none"/>
+<path d="M940 441 H994 C1100 441 1080 497 1207 497" stroke="#FFC12C" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" opacity="1" fill="none"/>
+<path d="M940 441 H994 C1100 441 1080 497 1207 497" stroke="#FAFCFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" opacity="0.65" fill="none"/>
+<circle cx="940" cy="441" r="8" fill="#FFC12C"/>
+<circle cx="940" cy="441" r="3" fill="#FAFCFF"/>
+<text x="87" y="558" font-family="Arial, Helvetica, sans-serif" font-size="45" font-weight="800" letter-spacing="-1" text-anchor="start" fill="#CC84FF" >Trickster</text>
+<text x="89" y="601" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="start" fill="#B3C7D5" >404 bytes</text>
+<text x="380" y="557" font-family="Arial, Helvetica, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.6" text-anchor="start" fill="#FAFCFF" >Three-address code</text>
+<text x="381" y="602" font-family="Menlo, monospace" font-size="30" font-weight="500" letter-spacing="0" text-anchor="start" fill="#CC84FF" >seedC0 → asmC1 → omC2</text>
+<path d="M940 569 H994 C1100 569 1080 513 1207 513" stroke="#CC84FF" stroke-linecap="round" stroke-linejoin="round" stroke-width="24" opacity="0.05" fill="none"/>
+<path d="M940 569 H994 C1100 569 1080 513 1207 513" stroke="#CC84FF" stroke-linecap="round" stroke-linejoin="round" stroke-width="12" opacity="0.13" fill="none"/>
+<path d="M940 569 H994 C1100 569 1080 513 1207 513" stroke="#CC84FF" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" opacity="1" fill="none"/>
+<path d="M940 569 H994 C1100 569 1080 513 1207 513" stroke="#FAFCFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" opacity="0.65" fill="none"/>
+<circle cx="940" cy="569" r="8" fill="#CC84FF"/>
+<circle cx="940" cy="569" r="3" fill="#FAFCFF"/>
+<text x="87" y="686" font-family="Arial, Helvetica, sans-serif" font-size="45" font-weight="800" letter-spacing="-1" text-anchor="start" fill="#5DF7AA" >Ascetic</text>
+<text x="89" y="729" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="start" fill="#B3C7D5" >404 bytes</text>
+<text x="380" y="685" font-family="Arial, Helvetica, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.6" text-anchor="start" fill="#FAFCFF" >Bytecode interpreter</text>
+<text x="381" y="730" font-family="Menlo, monospace" font-size="30" font-weight="500" letter-spacing="0" text-anchor="start" fill="#5DF7AA" >seedD0 → hexD1 → omD2_vm</text>
+<path d="M940 697 H994 C1100 697 1080 529 1207 529" stroke="#5DF7AA" stroke-linecap="round" stroke-linejoin="round" stroke-width="24" opacity="0.05" fill="none"/>
+<path d="M940 697 H994 C1100 697 1080 529 1207 529" stroke="#5DF7AA" stroke-linecap="round" stroke-linejoin="round" stroke-width="12" opacity="0.13" fill="none"/>
+<path d="M940 697 H994 C1100 697 1080 529 1207 529" stroke="#5DF7AA" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" opacity="1" fill="none"/>
+<path d="M940 697 H994 C1100 697 1080 529 1207 529" stroke="#FAFCFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" opacity="0.65" fill="none"/>
+<circle cx="940" cy="697" r="8" fill="#5DF7AA"/>
+<circle cx="940" cy="697" r="3" fill="#FAFCFF"/>
+<text x="1362" y="466" font-family="Arial, Helvetica, sans-serif" font-size="92" font-weight="900" letter-spacing="-2" text-anchor="middle" fill="#FAFCFF" >omc</text>
+<text x="1362" y="533" font-family="Arial, Helvetica, sans-serif" font-size="33" font-weight="700" letter-spacing="-0.6" text-anchor="middle" fill="#FAFCFF" >All four match</text>
+<text x="1362" y="580" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="700" letter-spacing="-0.4" text-anchor="middle" fill="#37E3F6" >byte for byte</text>
+<path d="M89 772 H1510" stroke="#2C3F4F" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" opacity="1" fill="none"/>
+<text x="88" y="837" font-family="Arial, Helvetica, sans-serif" font-size="35" font-weight="500" letter-spacing="-0.4" text-anchor="start" fill="#FAFCFF" >In fault tests, Omega rebuilt one damaged strand. With two damaged, it stopped.</text>
+</svg>

@@ -131,7 +131,7 @@ fn ud_read_stdin to void
   put ud_st 2 0
   u_tot = ulong 0
   u_go = true
-  while u_go bound 1000000
+  while u_go bound 9223372036854775807
     ud_ens_in add u_tot 65536
     u_r = read 0 ud_in u_tot 65536
     if lt u_r 0

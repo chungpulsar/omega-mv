@@ -85,15 +85,14 @@ const UF_ERR_SPEC ulong 10
 const UF_ERR_LANG ulong 11
 
 note Safe dynamic growth ceilings
-const UF_MAX_SRC ulong 16777216
 const UF_MAX_OUT ulong 33554432
-const UF_MAX_TOK ulong 1048576
+note Token indices in nodes and function entries use uint. Reserve the sentinel.
+const UF_MAX_TOK ulong 4294967294
 const UF_MAX_NODE ulong 1048576
 const UF_MAX_ARG ulong 1048576
 const UF_MAX_DEPTH ulong 128
 const UF_MAX_SPEC ulong 65536
 const UF_MAX_VARS ulong 256
-const UF_MAX_FNS ulong 256
 const UF_MAX_THMS ulong 256
 const UF_MAX_BLKS ulong 128
 const UF_MAX_ESTK ulong 512
@@ -355,8 +354,8 @@ global uf_spec_buf uchar *
 global uf_spec_len ulong 1
 
 global uf_tkind uchar *
-global uf_tpos uint *
-global uf_tlen uint *
+global uf_tpos ulong *
+global uf_tlen ulong *
 global uf_tline uint *
 
 global uf_nkind uchar *
@@ -469,15 +468,15 @@ global uf_bi_cnt ulong 1
 global uf_bi_tmp ulong 16
 
 note Top-level function signature table (name tok + ret type + arity + 6 param types)
-global uf_fnt_tok uint 256
-global uf_fnt_shadow uint 256
-global uf_fnt_use uint 256
-global uf_fnt_ret uchar 256
-global uf_fnt_ar uchar 256
-global uf_fnt_pty uchar 1536
+global uf_fnt_tok uint *
+global uf_fnt_shadow uint *
+global uf_fnt_use uint *
+global uf_fnt_ret uchar *
+global uf_fnt_ar uchar *
+global uf_fnt_pty uchar *
 note Int and Int64 share a storage type. Retain the signed width per formal.
-global uf_fnt_pfw uchar 1536
-global uf_fnt_pnat uchar 1536
+global uf_fnt_pfw uchar *
+global uf_fnt_pnat uchar *
 
 note Per-function Python/control state: 0=py_signed, 1=emitted_ret, 2=shared_uk_plus1, 3=py_has_ret_val
 global uf_py_fn_st ulong 4
@@ -529,14 +528,14 @@ global uf_lnz_sp ulong 1
 global uf_op_ln ulong 1
 global uf_evp_ln ulong 1
 global uf_var_nat uchar 256
-global uf_fnt_rnat uchar 256
+global uf_fnt_rnat uchar *
 global uf_nat_fn_ret ulong 1
 global uf_lean_decl_ret ulong 1
 global uf_last_nat ulong 1
 global uf_var_fw uchar 256
-global uf_fnt_rfw uchar 256
+global uf_fnt_rfw uchar *
 note A complete power definition. 1 allows exact sign projection, 2 is modular.
-global uf_fnt_pow uchar 256
+global uf_fnt_pow uchar *
 global uf_lean_def_name ulong 1
 global uf_fw_fn_ret ulong 1
 global uf_last_fw ulong 1
@@ -1403,10 +1402,6 @@ fn uf_fail_cur_d u_code ulong u_det view uchar * to void
 end
 
 fn uf_ens_src u_need ulong to bool
-  if gt u_need UF_MAX_SRC
-    uf_fail UF_ERR_CAP 0
-    ret false
-  end
   u_cur = len uf_src
   if le u_need u_cur
     ret true
@@ -1417,9 +1412,6 @@ fn uf_ens_src u_need ulong to bool
   end
   if lt u_nc u_need
     u_nc = u_need
-  end
-  if gt u_nc UF_MAX_SRC
-    u_nc = UF_MAX_SRC
   end
   u_r = enlarge uf_src u_nc
   if lt u_r 0
@@ -2353,8 +2345,8 @@ fn uf_push_tok u_k ulong u_p ulong u_l ulong u_ln ulong to void
   end
   if lt u_cnt len uf_tkind
     put uf_tkind u_cnt uchar u_k
-    put uf_tpos u_cnt uint u_p
-    put uf_tlen u_cnt uint u_l
+    put uf_tpos u_cnt u_p
+    put uf_tlen u_cnt u_l
     put uf_tline u_cnt uint u_ln
     put uf_st 10 add u_cnt 1
   end
@@ -2363,7 +2355,7 @@ end
 fn uf_lex_str u_p ulong u_ln ulong u_qch ulong to ulong
   u_n = get uf_slen 0
   u_q = add u_p 1
-  while lt u_q u_n bound 16777216
+  while lt u_q u_n bound 9223372036854775807
     u_c = uf_byte u_q
     if eq u_c u_qch
       uf_push_tok UF_TK_STR u_p sub add u_q 1 u_p u_ln
@@ -3064,7 +3056,7 @@ end
 
 fn uf_skip_line_cmt u_p ulong to ulong
   u_n = get uf_slen 0
-  while lt u_p u_n bound 16777216
+  while lt u_p u_n bound 9223372036854775807
     if eq uf_byte u_p 10
       ret u_p
     end
@@ -3079,7 +3071,7 @@ fn uf_skip_blk_cmt u_p ulong u_ln ulong u_end0 ulong u_end1 ulong to ulong
   note Rust permits nested block comments. Consume both bytes of each delimiter.
   u_depth = ulong 1
   u_nested = eq get uf_st 3 UF_LANG_RUST
-  while lt add u_q 1 u_n bound 16777216
+  while lt add u_q 1 u_n bound 9223372036854775807
     if u_nested
       if and eq uf_byte u_q 47 eq uf_byte add u_q 1 42
         u_depth = add u_depth 1
@@ -3104,7 +3096,7 @@ end
 fn uf_count_blk_nl u_p ulong u_q ulong to ulong
   u_nl = ulong 0
   u_i = u_p
-  while lt u_i u_q bound 16777216
+  while lt u_i u_q bound 9223372036854775807
     if eq uf_byte u_i 10
       u_nl = add u_nl 1
     end
@@ -3228,7 +3220,7 @@ fn uf_lex to void
   u_pdep = ulong 0
   u_is_ind = eq get uf_ls_flags 0 UF_BS_INDENT
   u_cmt = get uf_ls_flags 1
-  while and lt u_p u_n uf_ok bound 16777216
+  while and lt u_p u_n uf_ok bound 9223372036854775807
     if and u_is_ind and u_at_bol eq u_pdep 0
       u_p = uf_lex_indent u_p u_ln
       u_at_bol = false
@@ -3303,8 +3295,8 @@ fn uf_lex to void
           u_p = uf_lex_str add u_p 1 u_ln u_bq
           if and uf_ok gt get uf_st 10 0
             u_btk = sub get uf_st 10 1
-            put uf_tpos u_btk uint sub ulong get uf_tpos u_btk 1
-            put uf_tlen u_btk uint add ulong get uf_tlen u_btk 1
+            put uf_tpos u_btk sub ulong get uf_tpos u_btk 1
+            put uf_tlen u_btk add ulong get uf_tlen u_btk 1
           end
           continue
         end
@@ -3394,7 +3386,7 @@ fn uf_drop to void
 end
 
 fn uf_skip_nl to void
-  while eq uf_peek UF_TK_NL bound 1048576
+  while eq uf_peek UF_TK_NL bound 4294967295
     uf_drop
   end
 end
@@ -3928,9 +3920,13 @@ fn uf_var_reset to void
     put uf_var_fw u_zi uchar 0
     put uf_var_lmut u_zi uchar 0
     put uf_var_bi u_zi uint 0
-    put uf_fnt_use u_zi uint 0
     put uf_var_bety u_zi uchar 0
     put uf_var_blen u_zi 0
+    u_zi = add u_zi 1
+  end
+  u_zi = ulong 0
+  while lt u_zi get uf_st 15 bound 4294967295
+    put uf_fnt_use u_zi uint 0
     u_zi = add u_zi 1
   end
 end
@@ -4207,7 +4203,7 @@ end
 fn uf_fn_find u_tok ulong to ulong
   u_n = get uf_st 15
   u_i = ulong 0
-  while lt u_i u_n bound 256
+  while lt u_i u_n bound 4294967295
     if uf_tok_same ulong get uf_fnt_tok u_i u_tok
       ret add u_i 1
     end
@@ -4216,21 +4212,76 @@ fn uf_fn_find u_tok ulong to ulong
   ret 0
 end
 
+note Keep function signatures in step as the declaration table grows.
+fn uf_grow_fns u_n ulong to bool
+  if lt u_n len uf_fnt_tok
+    ret true
+  end
+  u_cap = mul 2 add u_n 1
+  u_slots = mul 6 u_cap
+  u_rc = enlarge uf_fnt_shadow u_cap
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_use u_cap
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_ret u_cap
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_ar u_cap
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_rnat u_cap
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_rfw u_cap
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_pow u_cap
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_pty u_slots
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_pfw u_slots
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_pnat u_slots
+  if lt u_rc 0
+    ret false
+  end
+  u_rc = enlarge uf_fnt_tok u_cap
+  if lt u_rc 0
+    ret false
+  end
+  ret true
+end
+
 fn uf_fn_add u_tok ulong u_ret ulong u_ar ulong to ulong
   u_f = uf_fn_find u_tok
   if ne u_f 0
     ret sub u_f 1
   end
   u_n = get uf_st 15
-  if ge u_n UF_MAX_FNS
-    ret 255
+  if not uf_grow_fns u_n
+    uf_fail UF_ERR_CAP uf_cur_line
+    ret 4294967295
   end
   put uf_fnt_tok u_n uint u_tok
   put uf_fnt_shadow u_n 0
   if uf_alias_ident u_tok
     u_fid = uf_alloc_tmp uf_s_gof
     if not uf_ok
-      ret 255
+      ret 4294967295
     end
     put uf_fnt_shadow u_n uint add u_fid 1
   end
@@ -12266,7 +12317,7 @@ note ---- Section 6: Iterative Statement, Loop, and Function Parser ------------
 fn uf_col_of_tok u_idx ulong to ulong
   u_p = uf_tp u_idx
   u_c = ulong 0
-  while gt u_p 0 bound 16777216
+  while gt u_p 0 bound 9223372036854775807
     u_p = sub u_p 1
     if eq uf_byte u_p 10
       ret u_c
@@ -12988,7 +13039,7 @@ fn uf_src_has_ident u_pfx view uchar * u_id ulong to bool
   u_tl = uf_fmt_tname u_pfx u_id
   u_n = get uf_st 10
   u_i = ulong 0
-  while lt u_i u_n bound 1048577
+  while lt u_i u_n bound 4294967295
     if eq uf_tk u_i UF_TK_IDENT
       if eq uf_tl u_i u_tl
         u_p = uf_tp u_i
@@ -13147,7 +13198,7 @@ fn uf_body_mutates_tok u_tok ulong to bool
   u_j = get uf_st 11
   u_dep = ulong 0
   u_go = false
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if eq u_bs UF_BS_INDENT
       if eq u_k UF_TK_INDENT
@@ -13231,7 +13282,7 @@ fn uf_after_body_uses_tok u_tok ulong to bool
   u_go = false
   u_after = false
   u_fl = get uf_ls_len UF_LS_FN_KW
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if not u_after
       if eq u_bs UF_BS_INDENT
@@ -13656,7 +13707,7 @@ fn uf_body_scan_ctrl to ulong
   u_wsub = false
   u_go = false
   u_fl = ulong 0
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if and u_go and eq u_sdep 0 and eq u_dep 1 eq u_k UF_TK_IDENT
       if uf_tok_ls_eq u_j UF_LS_IF_KW
@@ -13868,7 +13919,7 @@ end
 fn uf_py_used_after u_start ulong u_vt ulong to bool
   u_n = get uf_st 10
   u_j = u_start
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_IDENT
       if uf_tok_ls_eq u_j UF_LS_FN_KW
@@ -13888,7 +13939,7 @@ fn uf_py_find_blk_end u_start ulong u_is_if bool to ulong
   u_j = u_start
   u_dep = ulong 0
   u_go = false
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_INDENT
       u_dep = add u_dep 1
@@ -14073,7 +14124,7 @@ end
 fn uf_py_var_needs_int u_vt ulong u_from ulong to bool
   u_n = get uf_st 10
   u_j = u_from
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_IDENT
       if uf_tok_ls_eq u_j UF_LS_FN_KW
@@ -14114,7 +14165,7 @@ fn uf_predecl_py_blk u_start ulong u_is_if bool to void
   end
   u_end = uf_py_find_blk_end u_start u_is_if
   u_j = u_start
-  while lt u_j u_end bound 1048577
+  while lt u_j u_end bound 4294967295
     if eq uf_tk u_j UF_TK_IDENT
       u_is_asg = false
       if lt add u_j 1 u_end
@@ -15351,7 +15402,7 @@ fn uf_py_if_indent u_j ulong u_sub ulong u_n ulong to ulong
 end
 
 fn uf_py_mut_after u_j ulong u_dep ulong u_vt ulong u_n ulong to bool
-  while and lt u_j u_n gt u_dep 0 bound 1048577
+  while and lt u_j u_n gt u_dep 0 bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_INDENT
       u_dep = add u_dep 1
@@ -15383,7 +15434,7 @@ fn uf_py_sub_is_guarded u_fs ulong u_sub ulong u_vt ulong u_kv ulong to bool
   u_dep = ulong 0
   u_gdep = ulong 0
   u_edep = ulong 0
-  while lt u_j u_sub bound 1048577
+  while lt u_j u_sub bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_INDENT
       u_dep = add u_dep 1
@@ -15560,7 +15611,7 @@ fn uf_js_if_lbrace u_j ulong u_n ulong to ulong
 end
 
 fn uf_js_mut_after u_j ulong u_dep ulong u_vt ulong u_n ulong to bool
-  while and lt u_j u_n gt u_dep 0 bound 1048577
+  while and lt u_j u_n gt u_dep 0 bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_LBRACE
       u_dep = add u_dep 1
@@ -15623,7 +15674,7 @@ fn uf_js_sub_is_guarded u_fs ulong u_sub ulong u_vt ulong u_kv ulong to bool
   u_dep = ulong 0
   u_gdep = ulong 0
   u_edep = ulong 0
-  while lt u_j u_sub bound 1048577
+  while lt u_j u_sub bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_LBRACE
       u_dep = add u_dep 1
@@ -15718,7 +15769,7 @@ fn uf_js_scan_mod to void
   u_j = ulong 0
   u_fs = ulong 0
   u_in_m = false
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if or eq u_k UF_TK_MINUSEQ or eq u_k UF_TK_MINUSMINUS eq u_k UF_TK_TILDE
       put uf_py_mod 0 1
@@ -15764,7 +15815,7 @@ fn uf_py_scan_fn u_start ulong to void
   u_j = u_start
   u_dep = ulong 0
   u_go = false
-  while lt u_j u_n bound 1048577
+  while lt u_j u_n bound 4294967295
     u_k = uf_tk u_j
     if eq u_k UF_TK_INDENT
       u_dep = add u_dep 1
@@ -17288,7 +17339,7 @@ fn uf_result_type u_main bool to ulong
 end
 
 fn uf_prescan_sig u_fi ulong u_lp ulong u_is_main bool to void
-  if ge u_fi UF_MAX_FNS
+  if ge u_fi get uf_st 15
     ret
   end
   u_sav = get uf_st 11
@@ -17437,7 +17488,7 @@ fn uf_prescan_lean_ret u_fi ulong u_fn ulong u_ar ulong u_j ulong u_n ulong to v
     u_rt = UF_T_INT
     u_rnat = ulong 0
   end
-  if lt u_fi UF_MAX_FNS
+  if lt u_fi get uf_st 15
     put uf_fnt_ret u_fi uchar u_rt
     put uf_fnt_ar u_fi uchar u_ar
     put uf_fnt_rnat u_fi uchar u_rnat
@@ -17459,10 +17510,10 @@ fn uf_prescan_lean_at u_i ulong u_n ulong to void
   u_j = add u_fn 1
   u_ar = ulong 0
   u_fi = uf_fn_add u_fn UF_T_ULONG 0
-  while and lt u_j u_n eq uf_tk u_j UF_TK_LPAREN bound 1048577
+  while and lt u_j u_n eq uf_tk u_j UF_TK_LPAREN bound 4294967295
     u_j = add u_j 1
     u_p0 = u_ar
-    while and lt u_j u_n eq uf_tk u_j UF_TK_IDENT bound 1048577
+    while and lt u_j u_n eq uf_tk u_j UF_TK_IDENT bound 4294967295
       u_ar = add u_ar 1
       u_j = add u_j 1
     end
@@ -17486,13 +17537,13 @@ fn uf_prescan_lean_at u_i ulong u_n ulong to void
         end
       end
     end
-    while and lt u_j u_n ne uf_tk u_j UF_TK_RPAREN bound 1048577
+    while and lt u_j u_n ne uf_tk u_j UF_TK_RPAREN bound 4294967295
       u_j = add u_j 1
     end
     if lt u_j u_n
       u_j = add u_j 1
     end
-    if lt u_fi UF_MAX_FNS
+    if lt u_fi get uf_st 15
       if ne u_pt UF_T_UNKNOWN
         u_pk = u_p0
         while and lt u_pk u_ar lt u_pk 6 bound 8
@@ -17549,7 +17600,7 @@ fn uf_prescan_c_typedefs to void
   u_n = get uf_st 10
   u_dep = ulong 0
   u_i = ulong 0
-  while and lt u_i u_n uf_ok bound 1048577
+  while and lt u_i u_n uf_ok bound 4294967295
     u_k = uf_tk u_i
     if eq u_k UF_TK_LBRACE
       u_dep = add u_dep 1
@@ -17607,7 +17658,7 @@ fn uf_prescan_fns to void
     uf_prescan_cs_fns
     ret
   end
-  while lt u_i u_n bound 1048577
+  while lt u_i u_n bound 4294967295
     if eq uf_tk u_i UF_TK_IDENT
       if u_is_lean
         uf_prescan_lean_at u_i u_n
@@ -17648,7 +17699,7 @@ note ---- Section 7: CUDA __global__ Compute Kernel Lowerer --------------------
 fn uf_cuda_scan_banned to bool
   u_n = get uf_st 10
   u_i = ulong 0
-  while lt u_i u_n bound 1048577
+  while lt u_i u_n bound 4294967295
     if eq uf_tk u_i UF_TK_IDENT
       if uf_is_banned_tok u_i
         uf_fail UF_ERR_UNSUP ulong get uf_tline u_i
@@ -19878,7 +19929,7 @@ note ---- Section 8: Lean 4 Theorem to Zero-Axiom Evidentia OMEV02 .evp Lowerer 
 fn uf_lean_has_theorem to bool
   u_n = get uf_st 10
   u_i = ulong 0
-  while lt u_i u_n bound 1048577
+  while lt u_i u_n bound 4294967295
     if eq uf_tk u_i UF_TK_IDENT
       if uf_tok_eq u_i uf_kw_theorem
         ret true
@@ -19892,7 +19943,7 @@ end
 fn uf_lean_scan_banned to bool
   u_n = get uf_st 10
   u_i = ulong 0
-  while lt u_i u_n bound 1048577
+  while lt u_i u_n bound 4294967295
     if eq uf_tk u_i UF_TK_IDENT
       if uf_is_banned_tok u_i
         uf_fail UF_ERR_UNSUP ulong get uf_tline u_i
@@ -20505,7 +20556,7 @@ fn uf_emit_helpers to void
   u_fl = ulong 0
   if eq u_lg UF_LANG_PYTHON
     u_i = ulong 0
-    while lt u_i u_n bound 1048577
+    while lt u_i u_n bound 4294967295
       u_k = uf_tk u_i
       if or eq u_k UF_TK_SLASHSLASH eq u_k UF_TK_SSLASHEQ
         u_fl = or u_fl UF_HLP_PY_FDIV
@@ -20532,7 +20583,7 @@ fn uf_emit_helpers to void
   end
   if eq u_lg UF_LANG_JS
     u_i = ulong 0
-    while lt u_i u_n bound 1048577
+    while lt u_i u_n bound 4294967295
       u_k = uf_tk u_i
       if or eq u_k UF_TK_SHL or eq u_k UF_TK_SHR or eq u_k UF_TK_USHR or eq u_k UF_TK_SHLEQ or eq u_k UF_TK_SHREQ eq u_k UF_TK_USHREQ
         u_fl = or u_fl or UF_HLP_JS_INT32 UF_HLP_JS_SHIFT
@@ -21134,7 +21185,7 @@ fn uf_di_commit u_di ulong u_fnt ulong u_rty ulong u_pc ulong to void
   put uf_di_argc u_di uchar u_pc
   put uf_di_cnt 0 add u_di 1
   u_fi = uf_fn_add u_fnt u_rty u_pc
-  if ne u_fi 255
+  if lt u_fi get uf_st 15
     u_m = ulong 0
     while lt u_m u_pc bound 6
       put uf_fnt_pty add mul u_fi 6 u_m uchar get uf_di_ptys add mul u_di 8 u_m
@@ -21479,7 +21530,7 @@ fn uf_prescan_cs_fns to void
   u_n = get uf_st 10
   u_dep = ulong 0
   u_i = ulong 0
-  while and lt u_i u_n uf_ok bound 999999
+  while and lt u_i u_n uf_ok bound 4294967295
     u_k = uf_tk u_i
     if eq u_k UF_TK_LBRACK
       put uf_st 11 u_i
@@ -21813,7 +21864,7 @@ fn uf_fs_prescan_let u_i ulong u_n ulong to ulong
     end
   end
   u_fi = uf_fn_add u_fnt u_rty u_ar
-  if ne u_fi 255
+  if lt u_fi get uf_st 15
     u_k = ulong 0
     while and lt u_k u_ar lt u_k 6 bound 6
       put uf_fnt_pty add mul u_fi 6 u_k uchar get u_ptys u_k
@@ -21828,7 +21879,7 @@ fn uf_prescan_fs_fns to void
   u_n = get uf_st 10
   u_dep = ulong 0
   u_i = ulong 0
-  while and lt u_i u_n uf_ok bound 999999
+  while and lt u_i u_n uf_ok bound 4294967295
     u_k = uf_tk u_i
     if eq u_k UF_TK_INDENT
       u_dep = add u_dep 1
@@ -23323,7 +23374,7 @@ fn uf_rs_pop_vars u_dep ulong to void
 end
 
 fn uf_rs_skip_nl to void
-  while eq uf_peek UF_TK_NL bound 999999
+  while eq uf_peek UF_TK_NL bound 4294967295
     uf_drop
   end
 end
@@ -23331,7 +23382,7 @@ end
 fn uf_rs_needs_ext to bool
   u_n = get uf_st 10
   u_i = ulong 0
-  while lt u_i u_n bound 999999
+  while lt u_i u_n bound 4294967295
     u_k = uf_tk u_i
     if eq u_k UF_TK_HASH
       ret true
@@ -23357,7 +23408,7 @@ end
 fn uf_rs_check_banned to bool
   u_n = get uf_st 10
   u_i = ulong 0
-  while lt u_i u_n bound 999999
+  while lt u_i u_n bound 4294967295
     u_k = uf_tk u_i
     if eq u_k UF_TK_IDENT
       if uf_in_tbl uf_rk_ban_rs uf_tp u_i uf_tl u_i

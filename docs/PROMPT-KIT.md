@@ -9,7 +9,7 @@ Copy any prompt below into Codex, Claude Code, Gemini, Cursor, or any terminal c
 - **Ask for receipts, not claims.** Every prompt below asks for exact commands, exit codes, and SHA-256 digests.
 - **Keep hardware scope separate.** Host CPU tests prove CPU behavior only (`HOST_VERIFIED`). GPU hardware tests require a real GPU and report `NOT_RUN` when no GPU is present.
 - **Stay in Pure Omega.** First-party Omega programs use `.om` and `seed/out/omc` (`omc-macos` on Apple Silicon, `omc-x86_64` on x86-64 Linux). No C compiler, CUDA, ROCm, or Python scaffolding is needed to build Omega code.
-- **Check your compiler digest first.** Compare against `seed/out/omc.sha256` (`be55a389bbfd3291eb6cabc1ca580a73d5fcee73657f6ab99196a077b6a9f31a`), `seed/out/omc-macos.sha256` (`443243cf24d003c8b1833cdf1360df11e4237df4620f85751f0807b6d761dbe0`), or `seed/out/omc-x86_64.sha256` (`80e483eccacde5cdee780b126198407df6434e9cf9756fba8f2f5150b370ec17`).
+- **Check your compiler digest first.** Compare against `seed/out/omc.sha256` (`5a81758014b08dc1216a3fae08fc69707cae93dda58b5738a1e39cdea6cdcc7f`), `seed/out/omc-macos.sha256` (`e0617a170ce855d84991677ee3ad52b3b010b77daaa5b5ad38b23914699b82b6`), or `seed/out/omc-x86_64.sha256` (`c1864254853824ffb12e989845009ee242652d682bccfee55cc13c1393bb40f5`).
 
 ## Prompt index
 
@@ -348,6 +348,7 @@ Run the Pure-OM-2 release governance gate and prepare a verified Omega 2.1.0 rel
 1. Read `si/release/CURRENT.tsv` and `si/release/release_gate.om`.
 2. Run `sh si/release/test_release_gate.sh`. Require `RELEASE_GOVERNANCE_SELFTEST PASS` and check that every negative control was rejected.
 3. Run `sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt`.
+   On Linux ARM64 in a clean checkout, run `sh si/release/test_release_gate.sh --guide` and `sh si/release/test_release_gate.sh --rust-scale`. Extract `build/omega-guide.tar.gz` into an empty folder. Verify its REVISION against the checkout and run `sha256sum -c SHA256SUMS.txt` inside that folder. Open GALLERY.md for the artwork and source prompts.
 4. Confirm `.gitlab-ci.yml` keeps `release-governance-gate` blocking. Before publication follow `si/release/README.md`. Require at least one live pass each on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU for this pipeline and commit.
 5. Run `sh si/release/test_release_gate.sh --publish` in the tag job with its fresh artifacts. Hold publication on any missing or failed result.
 6. Report the exact gate output, negative controls rejected, target results and clean diff status.

@@ -8,9 +8,9 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 
 - Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `12,405,340 B`): `be55a389bbfd3291eb6cabc1ca580a73d5fcee73657f6ab99196a077b6a9f31a`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `12,681,376 B`): `443243cf24d003c8b1833cdf1360df11e4237df4620f85751f0807b6d761dbe0`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,896,269 B`): `80e483eccacde5cdee780b126198407df6434e9cf9756fba8f2f5150b370ec17`
+  - `seed/out/omc` (Linux ARM64, `12,407,212 B`): `5a81758014b08dc1216a3fae08fc69707cae93dda58b5738a1e39cdea6cdcc7f`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `12,681,376 B`): `e0617a170ce855d84991677ee3ad52b3b010b77daaa5b5ad38b23914699b82b6`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,899,341 B`): `c1864254853824ffb12e989845009ee242652d682bccfee55cc13c1393bb40f5`
   - `seed/omc/omc.om` (Rung-5 compiler source, `924,817 B`): `c03c2a8e5b411bda18d36ae216ba98f871964baf190ad819b1796533667e6870`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
@@ -72,5 +72,7 @@ Always run the Pure-OM-2 release governance gate before submitting a release or 
 sh si/release/test_release_gate.sh
 sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt
 ```
+
+On Linux ARM64, use a clean checkout and run `sh si/release/test_release_gate.sh --guide` and `sh si/release/test_release_gate.sh --rust-scale`. Open `GALLERY.md` inside `build/omega-guide.tar.gz`. Compare `REVISION` with the checkout and run `sha256sum -c SHA256SUMS.txt` inside the extracted folder. Historical illustrations describe their original releases. The Rust checks cover typed bindings, large function tables and source boundaries. They do not qualify arbitrary input sizes.
 
 The GitLab CI job `release-governance-gate` checks the release metadata. Before publication require `sh si/release/test_release_gate.sh --publish` with fresh passes on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU. See `si/release/README.md`.

@@ -90,6 +90,77 @@ capture() {
 }
 
 case "${1:-}" in
+  --rust-scale)
+    cd "$ROOT"
+    test "$ARCH" = aarch64
+    sha256sum -c seed/out/omc.sha256
+    # Exercise both table growth and lookups beyond the former last slot.
+    for helpers in 255 256 257; do
+      for called in 1 "$helpers"; do
+        for i in $(seq 1 "$helpers"); do
+          printf 'pub fn helper%s(v: u32) -> u32 { return v; }\n' "$i"
+        done >"$W/test.rs"
+        printf 'pub fn main() -> u8 { let n: u32 = helper%s(12); if n != 12 { return 1; } return 0; }\n' "$called" >>"$W/test.rs"
+        seed/out/omc --mode rust --out "$W/case$helpers-$called" <"$W/test.rs"
+        "$W/case$helpers-$called"
+      done
+    done
+    head -c 1048578 /dev/zero | tr '\000' '\n' >"$W/test.rs"
+    printf 'pub fn main() -> u8 { return 0; }\n' >>"$W/test.rs"
+    seed/out/omc --mode rust --out "$W/blank" <"$W/test.rs"
+    "$W/blank"
+    for size in 16777215 16777216 16777217; do
+      printf 'pub fn main() -> u8 { return 0; }\n' >"$W/test.rs"
+      head -c "$size" /dev/zero | tr '\000' ' ' >>"$W/test.rs"
+      truncate -s "$size" "$W/test.rs"
+      seed/out/omc --mode rust --out "$W/app$size" <"$W/test.rs"
+      "$W/app$size"
+    done
+    printf '@\n' >>"$W/test.rs"
+    rc=0
+    seed/out/omc --mode rust <"$W/test.rs" >"$W/bad" 2>"$W/diagnostic" || rc=$?
+    test "$rc" = 61 && test ! -s "$W/bad" || exit 1
+    grep -q 'syntax error' "$W/diagnostic"
+    echo 'RUST_SCALE PASS'
+    exit 0 ;;
+  --guide)
+    # Package only tracked inputs, with paths relative to the offline guide.
+    cd "$ROOT"
+    test "$ARCH" = aarch64
+    test -z "$(git status --porcelain --untracked-files=no)"
+    test "$(git rev-parse HEAD)" = "${CI_COMMIT_SHA:-$(git rev-parse HEAD)}"
+    sha256sum -c seed/out/omc.sha256
+    bash si/harness/examples/gate.sh seed/out/omc
+    seed/out/omc <si/release/gallery.om >"$W/gallery"
+    chmod +x "$W/gallery"
+    git ls-files -z -- '*.jpg' '*.jpeg' '*.png' '*.svg' '*.webp' '*.gif' >"$W/images"
+    mkdir "$W/guide"
+    "$W/gallery" <"$W/images" >"$W/guide/GALLERY.md"
+    if printf 'partial.png' | "$W/gallery" >/dev/null; then
+      echo 'FAIL accepted incomplete gallery input' >&2
+      exit 1
+    fi
+    git ls-files -z -- LICENSE NOTICE CONTRIBUTORS.md si/release/CURRENT.tsv \
+      docs/handbook docs/PROMPT-KIT.md si/harness/prompts si/harness/examples \
+      'si/harness/skills/*/examples/*' apps/omega-diffusion/img/compiler.tsv \
+      apps/omega-diffusion/docs/MEDIA.md >"$W/text"
+    cat "$W/images" "$W/text" >"$W/paths"
+    xargs -0 sha256sum <"$W/paths" >"$W/guide/SHA256SUMS.txt"
+    tar -cf "$W/files.tar" --null -T "$W/paths"
+    tar -xf "$W/files.tar" -C "$W/guide"
+    git rev-parse HEAD >"$W/guide/REVISION"
+    (
+      cd "$W/guide"
+      test -s apps/omega-diffusion/img/compiler.tsv
+      test -s docs/PROMPT-KIT.md
+      test -s si/harness/prompts/OMEGA-SYSTEM-PROMPT.md
+      sha256sum GALLERY.md REVISION >>SHA256SUMS.txt
+      sha256sum -c --quiet SHA256SUMS.txt
+    )
+    mkdir -p build
+    tar -czf build/omega-guide.tar.gz -C "$W/guide" .
+    echo "GUIDE PASS $(git rev-parse HEAD)"
+    exit 0 ;;
   --capture) test "$#" = 2; capture "$2"; exit 0 ;;
   --workload)
     case "$2" in

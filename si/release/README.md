@@ -50,3 +50,17 @@ from a cache. The jobs rely on trusted runners and GitLab artifact delivery.
 the required jobs against this pipeline and the shipped compiler hashes,
 then runs refusal tests. Running the command without arguments checks
 release metadata only. A dated receipt from another run is historical.
+
+## Offline guide
+
+The Linux ARM64 job builds the guide from the same clean checkout that runs
+the examples. Run `sh si/release/test_release_gate.sh --guide` on that host.
+Extract `build/omega-guide.tar.gz` into an empty directory, compare `REVISION`
+with the source commit, and run `sha256sum -c SHA256SUMS.txt` there.
+Open `GALLERY.md` for the artwork, generation requests, prompts and handbook.
+Earlier artwork keeps its original release labels. The compiler itself comes
+from the verified release. The archive contains reference material only.
+
+The same job runs `sh si/release/test_release_gate.sh --rust-scale` to
+test large source files, function lookup, long newline sequences and
+rejection of an invalid tail. These checks complement the native release jobs.

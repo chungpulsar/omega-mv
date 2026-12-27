@@ -189,11 +189,14 @@ linux-arm64-phase1a:
       mkdir -p build/seed/challenge
       printf "commit_sha=%s\narch=aarch64\nstatus=PASS\n" "$(git rev-parse HEAD)" > build/seed/challenge/aarch64-verdict.tsv
     - sh si/release/test_release_gate.sh --capture linux-arm64
+    - sh si/release/test_release_gate.sh --rust-scale
+    - sh si/release/test_release_gate.sh --guide
   artifacts:
     paths:
       - omc-macos
       - build/seed/challenge/aarch64-verdict.tsv
       - build/release/linux-arm64/
+      - build/omega-guide.tar.gz
     expire_in: 1 day
 
 linux-x86_64-seed-verify:

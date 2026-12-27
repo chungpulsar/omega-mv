@@ -1,0 +1,79 @@
+note SPDX-License-Identifier: MIT
+note Render the tracked, NUL-delimited gallery paths supplied by git ls-files -z.
+om2
+global chunk uchar 8192
+global pathbuf uchar *
+text intro "# Omega artwork\n\n[Agent prompts](docs/PROMPT-KIT.md) · [System prompt](si/harness/prompts/OMEGA-SYSTEM-PROMPT.md) · [Handbook](docs/handbook/README.md) · [Compiler render requests](apps/omega-diffusion/img/compiler.tsv)\n\nHistorical illustrations retain their original labels. See [the release record](si/release/CURRENT.tsv) for the current build.\n\n"
+text begin_image "!["
+text middle "](<"
+text finish ">)\n\n"
+fn emit s view uchar * pos ulong n ulong to void
+  while gt n 0 bound 9223372036854775807
+    k = write 1 s pos n
+    if le k 0
+      exit 2
+    end
+    pos = add pos ulong k
+    n = sub n ulong k
+  end
+end
+fn emit_path pos ulong n ulong to void
+  while gt n 0 bound 9223372036854775807
+    k = write 1 pathbuf pos n
+    if le k 0
+      exit 2
+    end
+    pos = add pos ulong k
+    n = sub n ulong k
+  end
+end
+fn main to int
+  n = ulong 0
+  start = ulong 0
+  any_image = false
+  emit intro 0 len intro
+  while true bound 9223372036854775807
+    got = read 0 chunk 0 len chunk
+    if lt got 0
+      ret 1
+    end
+    if eq got 0
+      break
+    end
+    for i ulong ulong got
+      ch = get chunk i
+      if eq ch 0
+        if eq n start
+          ret 3
+        end
+        emit begin_image 0 len begin_image
+        emit_path start sub n start
+        emit middle 0 len middle
+        emit_path 0 n
+        emit finish 0 len finish
+        any_image = true
+        n = ulong 0
+        start = ulong 0
+      else
+        if or lt ch 32 or eq ch 60 or eq ch 62 or eq ch 91 eq ch 93
+          ret 4
+        end
+        if eq n len pathbuf
+          size = enlarge pathbuf add 256 mul 2 n
+          if lt size 0
+            ret 5
+          end
+        end
+        put pathbuf n ch
+        n = add n 1
+        if eq ch 47
+          start = n
+        end
+      end
+    end
+  end
+  if or ne n 0 not any_image
+    ret 6
+  end
+  ret 0
+end

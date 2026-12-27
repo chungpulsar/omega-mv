@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#03070B"/>
+<text x="84" y="93" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="900" letter-spacing="6" text-anchor="start" fill="#FAFCFF" >OMEGA <tspan fill="#37E3F6">1.0</tspan>
+</text>
+<text x="1512" y="89" font-family="Menlo, monospace" font-size="24" font-weight="600" letter-spacing="3" text-anchor="end" fill="#B3C7D5" >OMEGA FORGE   /   DGX SPARK</text>
+<text x="82" y="198" font-family="Arial, Helvetica, sans-serif" font-size="69" font-weight="900" letter-spacing="-2.6" text-anchor="start" fill="#FAFCFF" >The best checkpoint came at step 20,000</text>
+<text x="88" y="269" font-family="Arial, Helvetica, sans-serif" font-size="35" font-weight="500" letter-spacing="-0.5" text-anchor="start" fill="#B3C7D5" >Omega tested the model on 65,536 tokens it hadn’t trained on. Lower loss is better.</text>
+<path d="M155 350 H1355" stroke="#263844" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" opacity="1" fill="none"/>
+<text x="120" y="359" font-family="Menlo, monospace" font-size="27" font-weight="500" letter-spacing="0" text-anchor="end" fill="#B3C7D5" >8</text>
+<path d="M155 440 H1355" stroke="#263844" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" opacity="1" fill="none"/>
+<text x="120" y="449" font-family="Menlo, monospace" font-size="27" font-weight="500" letter-spacing="0" text-anchor="end" fill="#B3C7D5" >6</text>
+<path d="M155 530 H1355" stroke="#263844" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" opacity="1" fill="none"/>
+<text x="120" y="539" font-family="Menlo, monospace" font-size="27" font-weight="500" letter-spacing="0" text-anchor="end" fill="#B3C7D5" >4</text>
+<path d="M155 620 H1355" stroke="#263844" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" opacity="1" fill="none"/>
+<text x="120" y="629" font-family="Menlo, monospace" font-size="27" font-weight="500" letter-spacing="0" text-anchor="end" fill="#B3C7D5" >2</text>
+<path d="M155 710 H1355" stroke="#263844" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" opacity="1" fill="none"/>
+<text x="120" y="719" font-family="Menlo, monospace" font-size="27" font-weight="500" letter-spacing="0" text-anchor="end" fill="#B3C7D5" >0</text>
+<text x="155" y="755" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="middle" fill="#B3C7D5" >0</text>
+<text x="275" y="755" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="middle" fill="#FFC12C" >20k</text>
+<text x="635" y="755" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="middle" fill="#B3C7D5" >80k</text>
+<text x="1115" y="755" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="middle" fill="#B3C7D5" >160k</text>
+<text x="1355" y="755" font-family="Menlo, monospace" font-size="28" font-weight="500" letter-spacing="0" text-anchor="middle" fill="#B3C7D5" >200k</text>
+<defs>
+<linearGradient id="shade" x2="0" y2="1">
+<stop offset="0" stop-color="#31d6ff" stop-opacity=".32"/>
+<stop offset="1" stop-color="#31d6ff" stop-opacity=".03"/>
+</linearGradient>
+</defs>
+<path fill="url(#shade)" d="M155,335 L179,624 L203,635 L227,637 L251,637 L275,638 L635,610 L1115,563 L1355,553 V710 H155 Z"/>
+<path d="M155,335 L179,624 L203,635 L227,637 L251,637 L275,638 L635,610 L1115,563 L1355,553" stroke="#37E3F6" stroke-linecap="round" stroke-linejoin="round" stroke-width="24" opacity="0.05" fill="none"/>
+<path d="M155,335 L179,624 L203,635 L227,637 L251,637 L275,638 L635,610 L1115,563 L1355,553" stroke="#37E3F6" stroke-linecap="round" stroke-linejoin="round" stroke-width="12" opacity="0.13" fill="none"/>
+<path d="M155,335 L179,624 L203,635 L227,637 L251,637 L275,638 L635,610 L1115,563 L1355,553" stroke="#37E3F6" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" opacity="1" fill="none"/>
+<path d="M155,335 L179,624 L203,635 L227,637 L251,637 L275,638 L635,610 L1115,563 L1355,553" stroke="#FAFCFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" opacity="0.65" fill="none"/>
+<circle cx="155" cy="335" r="8" fill="#37E3F6"/>
+<circle cx="155" cy="335" r="4" fill="#04101C"/>
+<circle cx="179" cy="624" r="8" fill="#37E3F6"/>
+<circle cx="179" cy="624" r="4" fill="#04101C"/>
+<circle cx="203" cy="635" r="8" fill="#37E3F6"/>
+<circle cx="203" cy="635" r="4" fill="#04101C"/>
+<circle cx="227" cy="637" r="8" fill="#37E3F6"/>
+<circle cx="227" cy="637" r="4" fill="#04101C"/>
+<circle cx="251" cy="637" r="8" fill="#37E3F6"/>
+<circle cx="251" cy="637" r="4" fill="#04101C"/>
+<circle cx="275" cy="638" r="14" fill="#FFC12C"/>
+<circle cx="275" cy="638" r="4" fill="#04101C"/>
+<circle cx="635" cy="610" r="8" fill="#37E3F6"/>
+<circle cx="635" cy="610" r="4" fill="#04101C"/>
+<circle cx="1115" cy="563" r="8" fill="#37E3F6"/>
+<circle cx="1115" cy="563" r="4" fill="#04101C"/>
+<circle cx="1355" cy="553" r="8" fill="#37E3F6"/>
+<circle cx="1355" cy="553" r="4" fill="#04101C"/>
+<text x="194" y="370" font-family="Arial, Helvetica, sans-serif" font-size="35" font-weight="700" letter-spacing="-0.5" text-anchor="start" fill="#FAFCFF" >8.342 at initialization</text>
+<text x="1355" y="470" font-family="Arial, Helvetica, sans-serif" font-size="33" font-weight="500" letter-spacing="0" text-anchor="end" fill="#B3C7D5" >Final loss</text>
+<text x="1355" y="518" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="800" letter-spacing="0" text-anchor="end" fill="#37E3F6" >3.493</text>
+<path d="M275 614 V570 L380 465 H415" stroke="#FFC12C" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" opacity="1" fill="none"/>
+<text x="436" y="482" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="800" letter-spacing="0" text-anchor="start" fill="#FFC12C" >1.608</text>
+<text x="436" y="522" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="600" letter-spacing="0" text-anchor="start" fill="#FAFCFF" >Best held-out loss</text>
+<text x="755" y="761" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700" letter-spacing="0" text-anchor="start" fill="#B3C7D5" >
+</text>
+<text x="755" y="808" font-family="Menlo, monospace" font-size="24" font-weight="500" letter-spacing="3" text-anchor="middle" fill="#B3C7D5" >TRAINING STEPS</text>
+<text x="755" y="862" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="600" letter-spacing="0" text-anchor="middle" fill="#FAFCFF" >Omega saved that checkpoint and kept training to step 200,000.</text>
+</svg>

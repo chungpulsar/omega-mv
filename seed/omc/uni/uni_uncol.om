@@ -13,6 +13,7 @@ global uu_st ulong 4
 
 text uu_e_spec "omc: failed to read --lang-spec file\n"
 text uu_e_io "omc: uncol I/O error\n"
+text uu_e_source "omc: uncol source allocation failed\n"
 text uu_e_tgt "omc: unsupported --target for this UNCOL input\n"
 text uu_e_evp "omc: --emit-evp requires Lean 4 theorem input\n"
 text uu_e_evp_tgt "omc: Lean 4 theorem output (.evp) cannot be combined with --target, --emit-om2, --emit-ir, --sem-id, or --cubin\n"
@@ -234,7 +235,7 @@ fn uu_copy_out_to_ud_in to void
   u_n = get uf_olen 0
   ud_ens_in add u_n 1
   u_i = ulong 0
-  while lt u_i u_n bound 100000000
+  while lt u_i u_n bound 9223372036854775807
     put ud_in u_i get uf_out u_i
     u_i = add u_i 1
   end
@@ -721,11 +722,11 @@ fn uu_run to int
   end
   u_in = get ud_st 0
   if not uf_ens_src add u_in 1
-    u_w1 = write 2 uu_e_io 0 len uu_e_io
+    u_w1 = write 2 uu_e_source 0 len uu_e_source
     ret int UF_RC_REFUSE
   end
   u_i = ulong 0
-  while lt u_i u_in bound 100000000
+  while lt u_i u_in bound 9223372036854775807
     put uf_src u_i get ud_in u_i
     u_i = add u_i 1
   end

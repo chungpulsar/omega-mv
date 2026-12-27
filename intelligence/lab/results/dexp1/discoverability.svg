@@ -1,0 +1,302 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1216 896' width='1216' height='896' role='img' aria-labelledby='title desc'><title id='title'>Discoverability by depth and noise</title><desc id='desc'>Counts out of 80 for predictive success and exact recovery. In all depth three and four cells, no program was recovered exactly.</desc><rect width='1216' height='896' fill='#f9f9f5'/><g font-family='DejaVu Sans,sans-serif' fill='#102a32'><text x='40' y='42' font-size='14' font-weight='bold' letter-spacing='2'>OMEGA UNIFIED INTELLIGENCE II    /    DEXP-1    /    CPU DEVELOPMENT</text><text x='40' y='88' font-size='32' font-weight='bold'>Predictive success and exact recovery</text><text x='40' y='121' font-size='16'>Each cell counts successes out of 80 scored tasks. Darker cells indicate more successes.</text>
+<text text-anchor='middle' font-size='15' font-weight='bold' x='62' y='219'>Depth</text>
+<text text-anchor='middle' font-size='15' font-weight='bold' x='127' y='219'>Noise</text>
+<text text-anchor='middle' font-weight='bold' font-size='17' x='62' y='302'>1</text>
+<text text-anchor='middle' font-size='13' x='127' y='251'>0</text>
+<text text-anchor='middle' font-size='13' x='127' y='285'>1 bin</text>
+<text text-anchor='middle' font-size='13' x='127' y='319'>0.25</text>
+<text text-anchor='middle' font-size='13' x='127' y='353'>1.0</text>
+<text text-anchor='middle' font-weight='bold' font-size='17' x='62' y='448'>2</text>
+<text text-anchor='middle' font-size='13' x='127' y='397'>0</text>
+<text text-anchor='middle' font-size='13' x='127' y='431'>1 bin</text>
+<text text-anchor='middle' font-size='13' x='127' y='465'>0.25</text>
+<text text-anchor='middle' font-size='13' x='127' y='499'>1.0</text>
+<text text-anchor='middle' font-weight='bold' font-size='17' x='62' y='594'>3</text>
+<text text-anchor='middle' font-size='13' x='127' y='543'>0</text>
+<text text-anchor='middle' font-size='13' x='127' y='577'>1 bin</text>
+<text text-anchor='middle' font-size='13' x='127' y='611'>0.25</text>
+<text text-anchor='middle' font-size='13' x='127' y='645'>1.0</text>
+<text text-anchor='middle' font-weight='bold' font-size='17' x='62' y='740'>4</text>
+<text text-anchor='middle' font-size='13' x='127' y='689'>0</text>
+<text text-anchor='middle' font-size='13' x='127' y='723'>1 bin</text>
+<text text-anchor='middle' font-size='13' x='127' y='757'>0.25</text>
+<text text-anchor='middle' font-size='13' x='127' y='791'>1.0</text>
+<text text-anchor='middle' font-weight='bold' font-size='17' x='412' y='167'>At least 10% of available gain</text>
+<text text-anchor='middle' font-size='15' font-weight='bold' x='290' y='195'>Reset</text>
+<text text-anchor='middle' font-size='13' x='203' y='219'>0</text>
+<rect x='176' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='251' fill='#ffffff'>80</text>
+<rect x='176' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='285' fill='#ffffff'>80</text>
+<rect x='176' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='319' fill='#ffffff'>80</text>
+<rect x='176' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='353' fill='#ffffff'>80</text>
+<rect x='176' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='397' fill='#ffffff'>80</text>
+<rect x='176' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='431' fill='#ffffff'>80</text>
+<rect x='176' y='445' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='465' fill='#ffffff'>80</text>
+<rect x='176' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='499' fill='#ffffff'>80</text>
+<rect x='176' y='523' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='543' fill='#ffffff'>80</text>
+<rect x='176' y='557' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='577' fill='#ffffff'>59</text>
+<rect x='176' y='591' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='611' fill='#ffffff'>56</text>
+<rect x='176' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='645' fill='#ffffff'>80</text>
+<rect x='176' y='669' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='689'>10</text>
+<rect x='176' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='723'>3</text>
+<rect x='176' y='737' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='757' fill='#ffffff'>50</text>
+<rect x='176' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='203' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-size='13' x='261' y='219'>1/3</text>
+<rect x='234' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='251' fill='#ffffff'>80</text>
+<rect x='234' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='285' fill='#ffffff'>80</text>
+<rect x='234' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='319' fill='#ffffff'>80</text>
+<rect x='234' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='353' fill='#ffffff'>80</text>
+<rect x='234' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='397' fill='#ffffff'>80</text>
+<rect x='234' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='431' fill='#ffffff'>80</text>
+<rect x='234' y='445' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='465' fill='#ffffff'>79</text>
+<rect x='234' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='499' fill='#ffffff'>80</text>
+<rect x='234' y='523' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='543' fill='#ffffff'>80</text>
+<rect x='234' y='557' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='577' fill='#ffffff'>59</text>
+<rect x='234' y='591' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='611' fill='#ffffff'>58</text>
+<rect x='234' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='645' fill='#ffffff'>80</text>
+<rect x='234' y='669' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='689'>15</text>
+<rect x='234' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='723'>1</text>
+<rect x='234' y='737' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='757' fill='#ffffff'>53</text>
+<rect x='234' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='261' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-size='13' x='319' y='219'>2/3</text>
+<rect x='292' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='251' fill='#ffffff'>80</text>
+<rect x='292' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='285' fill='#ffffff'>80</text>
+<rect x='292' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='319' fill='#ffffff'>80</text>
+<rect x='292' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='353' fill='#ffffff'>80</text>
+<rect x='292' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='397' fill='#ffffff'>80</text>
+<rect x='292' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='431' fill='#ffffff'>80</text>
+<rect x='292' y='445' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='465' fill='#ffffff'>80</text>
+<rect x='292' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='499' fill='#ffffff'>80</text>
+<rect x='292' y='523' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='543' fill='#ffffff'>80</text>
+<rect x='292' y='557' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='577' fill='#ffffff'>61</text>
+<rect x='292' y='591' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='611' fill='#ffffff'>55</text>
+<rect x='292' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='645' fill='#ffffff'>80</text>
+<rect x='292' y='669' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='689'>12</text>
+<rect x='292' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='723'>1</text>
+<rect x='292' y='737' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='757' fill='#ffffff'>50</text>
+<rect x='292' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='319' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-size='13' x='377' y='219'>1</text>
+<rect x='350' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='251' fill='#ffffff'>80</text>
+<rect x='350' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='285' fill='#ffffff'>80</text>
+<rect x='350' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='319' fill='#ffffff'>80</text>
+<rect x='350' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='353' fill='#ffffff'>80</text>
+<rect x='350' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='397' fill='#ffffff'>80</text>
+<rect x='350' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='431' fill='#ffffff'>80</text>
+<rect x='350' y='445' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='465' fill='#ffffff'>80</text>
+<rect x='350' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='499' fill='#ffffff'>80</text>
+<rect x='350' y='523' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='543' fill='#ffffff'>79</text>
+<rect x='350' y='557' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='577' fill='#ffffff'>69</text>
+<rect x='350' y='591' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='611' fill='#ffffff'>57</text>
+<rect x='350' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='645' fill='#ffffff'>80</text>
+<rect x='350' y='669' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='689'>13</text>
+<rect x='350' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='723'>2</text>
+<rect x='350' y='737' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='757' fill='#ffffff'>52</text>
+<rect x='350' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='377' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-size='15' font-weight='bold' x='536' y='195'>Reuse</text>
+<text text-anchor='middle' font-size='13' x='449' y='219'>0</text>
+<rect x='422' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='251' fill='#ffffff'>80</text>
+<rect x='422' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='285' fill='#ffffff'>80</text>
+<rect x='422' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='319' fill='#ffffff'>80</text>
+<rect x='422' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='353' fill='#ffffff'>80</text>
+<rect x='422' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='397' fill='#ffffff'>80</text>
+<rect x='422' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='431' fill='#ffffff'>80</text>
+<rect x='422' y='445' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='465' fill='#ffffff'>80</text>
+<rect x='422' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='499' fill='#ffffff'>80</text>
+<rect x='422' y='523' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='543' fill='#ffffff'>80</text>
+<rect x='422' y='557' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='577' fill='#ffffff'>59</text>
+<rect x='422' y='591' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='611' fill='#ffffff'>56</text>
+<rect x='422' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='645' fill='#ffffff'>80</text>
+<rect x='422' y='669' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='689'>10</text>
+<rect x='422' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='723'>3</text>
+<rect x='422' y='737' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='757' fill='#ffffff'>50</text>
+<rect x='422' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='449' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-size='13' x='507' y='219'>1/3</text>
+<rect x='480' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='251' fill='#ffffff'>80</text>
+<rect x='480' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='285' fill='#ffffff'>80</text>
+<rect x='480' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='319' fill='#ffffff'>80</text>
+<rect x='480' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='353' fill='#ffffff'>80</text>
+<rect x='480' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='397' fill='#ffffff'>80</text>
+<rect x='480' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='431' fill='#ffffff'>80</text>
+<rect x='480' y='445' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='465' fill='#ffffff'>79</text>
+<rect x='480' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='499' fill='#ffffff'>80</text>
+<rect x='480' y='523' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='543' fill='#ffffff'>80</text>
+<rect x='480' y='557' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='577' fill='#ffffff'>59</text>
+<rect x='480' y='591' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='611' fill='#ffffff'>58</text>
+<rect x='480' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='645' fill='#ffffff'>80</text>
+<rect x='480' y='669' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='689'>15</text>
+<rect x='480' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='723'>1</text>
+<rect x='480' y='737' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='757' fill='#ffffff'>53</text>
+<rect x='480' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='507' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-size='13' x='565' y='219'>2/3</text>
+<rect x='538' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='251' fill='#ffffff'>80</text>
+<rect x='538' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='285' fill='#ffffff'>80</text>
+<rect x='538' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='319' fill='#ffffff'>80</text>
+<rect x='538' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='353' fill='#ffffff'>80</text>
+<rect x='538' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='397' fill='#ffffff'>80</text>
+<rect x='538' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='431' fill='#ffffff'>80</text>
+<rect x='538' y='445' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='465' fill='#ffffff'>80</text>
+<rect x='538' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='499' fill='#ffffff'>80</text>
+<rect x='538' y='523' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='543' fill='#ffffff'>80</text>
+<rect x='538' y='557' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='577' fill='#ffffff'>61</text>
+<rect x='538' y='591' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='611' fill='#ffffff'>56</text>
+<rect x='538' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='645' fill='#ffffff'>80</text>
+<rect x='538' y='669' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='689'>13</text>
+<rect x='538' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='723'>1</text>
+<rect x='538' y='737' width='54' height='30' rx='3' fill='#398978'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='757' fill='#ffffff'>49</text>
+<rect x='538' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='565' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-size='13' x='623' y='219'>1</text>
+<rect x='596' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='251' fill='#ffffff'>80</text>
+<rect x='596' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='285' fill='#ffffff'>80</text>
+<rect x='596' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='319' fill='#ffffff'>80</text>
+<rect x='596' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='353' fill='#ffffff'>80</text>
+<rect x='596' y='377' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='397' fill='#ffffff'>80</text>
+<rect x='596' y='411' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='431' fill='#ffffff'>80</text>
+<rect x='596' y='445' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='465' fill='#ffffff'>80</text>
+<rect x='596' y='479' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='499' fill='#ffffff'>80</text>
+<rect x='596' y='523' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='543' fill='#ffffff'>80</text>
+<rect x='596' y='557' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='577' fill='#ffffff'>80</text>
+<rect x='596' y='591' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='611' fill='#ffffff'>78</text>
+<rect x='596' y='625' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='645' fill='#ffffff'>80</text>
+<rect x='596' y='669' width='54' height='30' rx='3' fill='#94cdbf'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='689'>34</text>
+<rect x='596' y='703' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='723'>8</text>
+<rect x='596' y='737' width='54' height='30' rx='3' fill='#106153'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='757' fill='#ffffff'>76</text>
+<rect x='596' y='771' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='623' y='791' fill='#ffffff'>80</text>
+<text text-anchor='middle' font-weight='bold' font-size='17' x='930' y='167'>Correct on all 65,536 inputs</text>
+<text text-anchor='middle' font-size='15' font-weight='bold' x='808' y='195'>Reset</text>
+<text text-anchor='middle' font-size='13' x='721' y='219'>0</text>
+<rect x='694' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='251' fill='#ffffff'>80</text>
+<rect x='694' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='285' fill='#ffffff'>80</text>
+<rect x='694' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='319' fill='#ffffff'>80</text>
+<rect x='694' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='353' fill='#ffffff'>80</text>
+<rect x='694' y='377' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='397'>0</text>
+<rect x='694' y='411' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='431'>0</text>
+<rect x='694' y='445' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='465'>0</text>
+<rect x='694' y='479' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='499'>0</text>
+<rect x='694' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='543'>0</text>
+<rect x='694' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='577'>0</text>
+<rect x='694' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='611'>0</text>
+<rect x='694' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='645'>0</text>
+<rect x='694' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='689'>0</text>
+<rect x='694' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='723'>0</text>
+<rect x='694' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='757'>0</text>
+<rect x='694' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='721' y='791'>0</text>
+<text text-anchor='middle' font-size='13' x='779' y='219'>1/3</text>
+<rect x='752' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='251' fill='#ffffff'>80</text>
+<rect x='752' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='285' fill='#ffffff'>80</text>
+<rect x='752' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='319' fill='#ffffff'>80</text>
+<rect x='752' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='353' fill='#ffffff'>80</text>
+<rect x='752' y='377' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='397'>1</text>
+<rect x='752' y='411' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='431'>1</text>
+<rect x='752' y='445' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='465'>1</text>
+<rect x='752' y='479' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='499'>1</text>
+<rect x='752' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='543'>0</text>
+<rect x='752' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='577'>0</text>
+<rect x='752' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='611'>0</text>
+<rect x='752' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='645'>0</text>
+<rect x='752' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='689'>0</text>
+<rect x='752' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='723'>0</text>
+<rect x='752' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='757'>0</text>
+<rect x='752' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='779' y='791'>0</text>
+<text text-anchor='middle' font-size='13' x='837' y='219'>2/3</text>
+<rect x='810' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='251' fill='#ffffff'>80</text>
+<rect x='810' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='285' fill='#ffffff'>80</text>
+<rect x='810' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='319' fill='#ffffff'>80</text>
+<rect x='810' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='353' fill='#ffffff'>80</text>
+<rect x='810' y='377' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='397'>0</text>
+<rect x='810' y='411' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='431'>0</text>
+<rect x='810' y='445' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='465'>0</text>
+<rect x='810' y='479' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='499'>0</text>
+<rect x='810' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='543'>0</text>
+<rect x='810' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='577'>0</text>
+<rect x='810' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='611'>0</text>
+<rect x='810' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='645'>0</text>
+<rect x='810' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='689'>0</text>
+<rect x='810' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='723'>0</text>
+<rect x='810' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='757'>0</text>
+<rect x='810' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='837' y='791'>0</text>
+<text text-anchor='middle' font-size='13' x='895' y='219'>1</text>
+<rect x='868' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='251' fill='#ffffff'>80</text>
+<rect x='868' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='285' fill='#ffffff'>80</text>
+<rect x='868' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='319' fill='#ffffff'>80</text>
+<rect x='868' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='353' fill='#ffffff'>80</text>
+<rect x='868' y='377' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='397'>0</text>
+<rect x='868' y='411' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='431'>0</text>
+<rect x='868' y='445' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='465'>0</text>
+<rect x='868' y='479' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='499'>0</text>
+<rect x='868' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='543'>0</text>
+<rect x='868' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='577'>0</text>
+<rect x='868' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='611'>0</text>
+<rect x='868' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='645'>0</text>
+<rect x='868' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='689'>0</text>
+<rect x='868' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='723'>0</text>
+<rect x='868' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='757'>0</text>
+<rect x='868' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='895' y='791'>0</text>
+<text text-anchor='middle' font-size='15' font-weight='bold' x='1054' y='195'>Reuse</text>
+<text text-anchor='middle' font-size='13' x='967' y='219'>0</text>
+<rect x='940' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='251' fill='#ffffff'>80</text>
+<rect x='940' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='285' fill='#ffffff'>80</text>
+<rect x='940' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='319' fill='#ffffff'>80</text>
+<rect x='940' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='353' fill='#ffffff'>80</text>
+<rect x='940' y='377' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='397'>0</text>
+<rect x='940' y='411' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='431'>0</text>
+<rect x='940' y='445' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='465'>0</text>
+<rect x='940' y='479' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='499'>0</text>
+<rect x='940' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='543'>0</text>
+<rect x='940' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='577'>0</text>
+<rect x='940' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='611'>0</text>
+<rect x='940' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='645'>0</text>
+<rect x='940' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='689'>0</text>
+<rect x='940' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='723'>0</text>
+<rect x='940' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='757'>0</text>
+<rect x='940' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='967' y='791'>0</text>
+<text text-anchor='middle' font-size='13' x='1025' y='219'>1/3</text>
+<rect x='998' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='251' fill='#ffffff'>80</text>
+<rect x='998' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='285' fill='#ffffff'>80</text>
+<rect x='998' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='319' fill='#ffffff'>80</text>
+<rect x='998' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='353' fill='#ffffff'>80</text>
+<rect x='998' y='377' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='397'>1</text>
+<rect x='998' y='411' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='431'>1</text>
+<rect x='998' y='445' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='465'>1</text>
+<rect x='998' y='479' width='54' height='30' rx='3' fill='#c9e6de'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='499'>1</text>
+<rect x='998' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='543'>0</text>
+<rect x='998' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='577'>0</text>
+<rect x='998' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='611'>0</text>
+<rect x='998' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='645'>0</text>
+<rect x='998' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='689'>0</text>
+<rect x='998' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='723'>0</text>
+<rect x='998' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='757'>0</text>
+<rect x='998' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1025' y='791'>0</text>
+<text text-anchor='middle' font-size='13' x='1083' y='219'>2/3</text>
+<rect x='1056' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='251' fill='#ffffff'>80</text>
+<rect x='1056' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='285' fill='#ffffff'>80</text>
+<rect x='1056' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='319' fill='#ffffff'>80</text>
+<rect x='1056' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='353' fill='#ffffff'>80</text>
+<rect x='1056' y='377' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='397'>0</text>
+<rect x='1056' y='411' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='431'>0</text>
+<rect x='1056' y='445' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='465'>0</text>
+<rect x='1056' y='479' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='499'>0</text>
+<rect x='1056' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='543'>0</text>
+<rect x='1056' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='577'>0</text>
+<rect x='1056' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='611'>0</text>
+<rect x='1056' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='645'>0</text>
+<rect x='1056' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='689'>0</text>
+<rect x='1056' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='723'>0</text>
+<rect x='1056' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='757'>0</text>
+<rect x='1056' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1083' y='791'>0</text>
+<text text-anchor='middle' font-size='13' x='1141' y='219'>1</text>
+<rect x='1114' y='231' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='251' fill='#ffffff'>80</text>
+<rect x='1114' y='265' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='285' fill='#ffffff'>80</text>
+<rect x='1114' y='299' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='319' fill='#ffffff'>80</text>
+<rect x='1114' y='333' width='54' height='30' rx='3' fill='#003e37'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='353' fill='#ffffff'>80</text>
+<rect x='1114' y='377' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='397'>0</text>
+<rect x='1114' y='411' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='431'>0</text>
+<rect x='1114' y='445' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='465'>0</text>
+<rect x='1114' y='479' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='499'>0</text>
+<rect x='1114' y='523' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='543'>0</text>
+<rect x='1114' y='557' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='577'>0</text>
+<rect x='1114' y='591' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='611'>0</text>
+<rect x='1114' y='625' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='645'>0</text>
+<rect x='1114' y='669' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='689'>0</text>
+<rect x='1114' y='703' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='723'>0</text>
+<rect x='1114' y='737' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='757'>0</text>
+<rect x='1114' y='771' width='54' height='30' rx='3' fill='#e8edeb'/><text text-anchor='middle' font-size='15' font-weight='bold' x='1141' y='791'>0</text>
+<text x='40' y='839' font-size='15'>Shared slots vary from 0 to 1 within each arm. Noise is the standard deviation before quantization.</text><text x='40' y='865' font-size='15'>20 paired sequences per cell. Each task allows 20,000 evaluations and 1,024 passive observations.</text></g></svg>

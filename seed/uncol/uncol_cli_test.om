@@ -98,7 +98,7 @@ fn uc_t_read_stdin to bool
   put uf_slen 0 0
   u_tot = ulong 0
   u_go = true
-  while u_go bound 1000000
+  while u_go bound 9223372036854775807
     if not uf_ens_src add u_tot 65536
       ret false
     end
