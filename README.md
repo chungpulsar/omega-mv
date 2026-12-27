@@ -124,6 +124,14 @@ switch direct        4.507     4.507   347.21    33.37     4.537   PASS
 
 This Omega 2.1.0 run used NVIDIA GB10 and Qwen4-35B-A3B Q8_0. Other jobs shared the GPU. The [first run](docs/evidence/qwen-auto-210-20261227/first/terminal.txt) had two driver allocation warnings. Both runs are in the [measurement record](docs/evidence/qwen-auto-210-20261227/README.md). See the [decision rule and its limits](tools/qwen-auto/README.md#decision-rule).
 
+<details>
+<summary>GPU checks for the terminal run above</summary>
+
+Every row covers a full model request. The driver logged no new Xid errors or allocation warnings during this run. The size below comes from the server’s model metadata. GPU memory use varies with the serving configuration.
+
+`FULL_WORKLOAD_GPU_PASS, workload_kind=transformer, tensor_bytes=59982224896, XID_DELTA=0`
+</details>
+
 ---
 
 ## Inside the Monorepo
