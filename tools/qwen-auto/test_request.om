@@ -73,6 +73,78 @@ ret 34
 end
 ret 0
 end
+note A modal deep score is already loaded. A tool session or a client
+note policy must keep sole control of its own messages.
+fn qaNoSteer src view uchar * tab edit uint * to bool
+if not qaAcceptTest src tab
+ret false
+end
+qaMethod src tab
+ret eq get qStat qaGuided 0
+end
+fn qaTestTurns tab edit uint * buf edit uchar * to int
+if not qaAcceptTest qaFollow tab
+ret 51
+end
+qaPredict qaFollow tab
+if not and qaContains qPrior qaContains qNow
+ret 52
+end
+if not and qaContains qaOldText qaContains qaLatestText
+ret 53
+end
+if qaContains qaDoneText
+ret 54
+end
+n = qaEcho buf
+if not qaTestParse view part buf 0 n tab
+ret 55
+end
+if not qaAcceptTest qaFollow tab
+ret 56
+end
+qaMethod qaFollow tab
+if ne get qStat qaGuided 1
+ret 57
+end
+qaAnswer qaFollow tab
+if not and qaContains qNote qaContains qaDoneText
+ret 58
+end
+if or qaContains qPrior qaContains qNow
+ret 59
+end
+n = qaEcho buf
+if not qaTestParse view part buf 0 n tab
+ret 60
+end
+qaKey qMessages
+if ne js_nkids tab qaField view part buf 0 n tab 0 4
+ret 61
+end
+if not qaNoSteer qaToolList tab
+ret 62
+end
+if not qaNoSteer qaLegacyList tab
+ret 63
+end
+if not qaNoSteer qaTurnPolicy tab
+ret 64
+end
+if not qaNoSteer qaTurnTools tab
+ret 65
+end
+if not qaNoSteer qaTurnData tab
+ret 66
+end
+if not qaNoSteer qaTurnTwo tab
+ret 67
+end
+if not qaNoSteer qaTurnRepeat tab
+ret 68
+end
+ret 0
+end
 fn main to int
 tab = new uint 4096 0
 buf = new uchar 8192 0
@@ -96,6 +168,10 @@ ret 15
 end
 if ne get qStat qaTokens 49
 ret 15
+end
+follow = qaTestTurns tab buf
+if ne follow 0
+ret follow
 end
 if not qaAcceptTest qaTestIn tab
 ret 16

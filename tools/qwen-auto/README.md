@@ -5,7 +5,7 @@ Send a normal chat request. Qwen estimates its own need for extra work, then the
 
 ## Start
 
-Use a native Linux AArch64 build of the compiler pinned by `si/release/CURRENT.tsv` and `seed/out/omc.sha256`. Run the following commands from the repository root in Bash. Use a fresh output directory for each run. The example assumes a Qwen4-35B-A3B Q8_0 llama-server listening on loopback on port 18475 with alias `qwen4-35b-a3b-q8_0`, a Jinja chat template, support for reasoning budgets, and post-sampling probabilities. The A, B and C token IDs must be 32, 33 and 34 in that order. Check them with the backend tokenizer after changing weights.
+Use a native Linux AArch64 build of the compiler pinned by `si/release/CURRENT.tsv` and `seed/out/omc.sha256`. Run the following commands from the repository root in Bash. Use a fresh output directory for each run. The example assumes a Qwen4-35B-A3B Q8_0 llama-server listening on loopback on port 18476 with alias `qwen4-35b-a3b-q8_0`, a Jinja chat template, support for reasoning budgets, and post-sampling probabilities. The A, B and C token IDs must be 32, 33 and 34 in that order. Check them with the backend tokenizer after changing weights.
 
 ```bash
 set -eo pipefail
@@ -17,7 +17,7 @@ omc=$PWD/seed/out/omc
   cat tools/qwen-auto/state.om seed/json/json.om seed/net/{http,notls}.om
   cat tools/qwen-auto/{policy,request,decision,server}.om
 } | "$omc" --out "$out/auto"
-"$out/auto" 18477 18475
+"$out/auto" 18477 18476
 ```
 
 The first port is the gateway, the second is the answer server. Both are IPv4 loopback only. Use trusted local clients. Leave remote access and authentication to a separate deployment. Start a fresh shell to send a request.
@@ -40,7 +40,7 @@ A client that sends legacy effort fields still gets automatic reasoning. This en
 
 ## Decision rule
 
-The scoring prompt asks Qwen to classify this turn as a direct answer, a short check or substantial reasoning. It sees the current and previous user turns, or the current user turn and the latest tool or assistant response. If there is no user turn it sees an excerpt of the message array. For long inputs it reads the beginning and end of each excerpt, with a window that grows logarithmically. URLs in multimodal input are replaced by a marker in the estimate. This can miss difficulty hidden in an image, system instructions, or the middle of a document. The solver gets the originals.
+The scoring prompt asks Qwen to classify this turn as a direct answer, a short check or substantial reasoning. On a follow-up it marks the previous user request as context and asks Qwen to judge the current one. The solver still sees the whole conversation. On a tool turn the estimate uses the initiating user request and the latest tool or assistant response. If there is no user turn it sees an excerpt of the message array. For long inputs it reads the beginning and end of each excerpt, with a window that grows logarithmically. URLs in multimodal input are replaced by a marker in the estimate. This can miss difficulty hidden in an image, system instructions, or the middle of a document. The solver gets the originals.
 
 The estimator uses temperature one, equal positive logit biases and the three post-sampling scores. It checks the labels and total mass, and ignores which token was sampled. Write the nonnegative weights as `a, b, c` in order of increasing effort. A step too little work costs three units and a step too much costs one. This is an explicit preference for avoiding underthinking. For possible actions 0, 1 and 2, the weighted losses are
 
@@ -58,7 +58,7 @@ Adjacent differences are `a − 3(b+c)` and `a+b − 3c`. The second is at least
 | Otherwise 4c ≤ S | Allow up to 512 reasoning tokens. |
 | Otherwise | Allow up to 2048 reasoning tokens. |
 
-A second estimate may suggest a method. It applies only to a single user message, never over a client system policy or tool history. With equal costs for a class mismatch, the best classification is the one with the largest weight. The second estimate runs when that class is unique, agrees with the chosen effort and calls for thinking. When the asymmetric cost selects extra time as a precaution, the model gets the time without a second estimate.
+A second estimate may suggest a method. It applies to a single user message or a plain conversation of alternating user and assistant text ending in a user request. A client policy, declared tools, a function list or a tool history precludes this added message. With equal costs for a class mismatch, the best classification is the one with the largest weight. The second estimate runs when that class is unique, agrees with the chosen effort and calls for thinking. When the asymmetric cost selects extra time as a precaution, the model gets the time without a second estimate.
 
 For this estimate let `p, x, y` denote Qwen's scores for natural behavior, systematic calculation and code. Omitting a useful hint costs one unit. Adding an inappropriate one costs another three units. The possible losses are
 
@@ -109,4 +109,4 @@ As a failing control, change the gap `k` on the right of `Eff.directCheck` to `(
 
 ## Operational limits
 
-The HTTP reader uses the pinned host compiler's 4 MiB frame less 64 bytes for spills. A separate frame holds the JSON token tape. Very large requests can hit either bound before filling the model's context. The backend owns the context window. Requests occupy child processes until their connections finish. On a single inference slot a scoring call can displace an earlier prompt cache, particularly between tool calls. The gateway itself does no compiling or validation of generated code. Use a sandbox and a compiler-aware client for code changes.
+The HTTP reader uses the pinned host compiler's 4 MiB frame less 64 bytes for spills. A separate frame holds the JSON token tape. Very large requests can hit either bound before filling the model's context. The backend owns the context window. Requests occupy child processes until their connections finish. The estimator asks the backend to reuse matching prompt prefixes. One inference slot may lose the previous answer prefix to the estimate. Two slots can keep separate prefixes for the estimate and the answer, but parallel requests can still evict them. A shared context is a single token pool. Concurrent workloads can substantially increase latency. The gateway itself does no compiling or validation of generated code. Use a sandbox and a compiler-aware client for code changes.

@@ -193,18 +193,20 @@ end
 if eq current jsnone
 qaMessage src tab arr
 else
-qaByte 91
-if eq latest current
-if ne prevUser jsnone
+if and eq latest current ne prevUser jsnone
+qaAppend qPrior
 qaMessage src tab prevUser
-qaByte 44
-end
+qaAppend qNow
+qaMessage src tab latest
 else
+qaByte 91
+if ne latest current
 qaMessage src tab current
 qaByte 44
 end
 qaMessage src tab latest
 qaByte 93
+end
 end
 if eq get qStat qaCalls 2
 qaAppend qMethodEnd
@@ -294,20 +296,54 @@ put qStat qaLimit ceiling
 ret true
 end
 
-note Add a method hint only for standalone user questions. In particular
-note never insert a system message over a client policy or tool history.
+note Only ordinary conversation may get a method hint. A follow-up must
+note alternate user and assistant text, with no tools or client policy.
+fn qaPlain src view uchar * tab view uint * arr ulong to bool
+qaKey qTools
+if ne qaField src tab 0 jsnone
+ret false
+end
+qaKey qFunctions
+if ne qaField src tab 0 jsnone
+ret false
+end
+n = js_nkids tab arr
+if eq rem n 2 0
+ret false
+end
+msg = js_first tab arr
+for i ulong n
+qaKey qRole
+role = qaField src tab msg
+if ne js_type tab role jsstr
+ret false
+end
+if eq rem i 2 0
+if not qaName src js_off tab role qUser
+ret false
+end
+else
+if not qaName src js_off tab role qAssistant
+ret false
+end
+end
+if gt n 1
+if ne js_nkids tab msg 2
+ret false
+end
+qaKey qContent
+if ne js_type tab qaField src tab msg jsstr
+ret false
+end
+end
+msg = js_enext tab msg
+end
+ret true
+end
 fn qaMethod src view uchar * tab view uint * to void
 put qStat qaGuided 0
 arr = get qStat qaMsgs
-if ne js_nkids tab arr 1
-ret
-end
-qaKey qRole
-role = qaField src tab js_first tab arr
-if ne js_type tab role jsstr
-ret
-end
-if not qaName src js_off tab role qUser
+if not qaPlain src tab arr
 ret
 end
 if qaHint get qStat qaDecision get qStat 0 get qStat 1 get qStat 2
