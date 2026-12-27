@@ -123,6 +123,7 @@ source:umx_src_hs_vdma aienux/pi5/hailo_sovereign/src/hailo_vdma.om
 source:u_chips_tsv seed/ng/target/chips.tsv
 raw seed/uncol/uncol_front.om
 raw seed/uncol/uncol_dynlink.om
+raw seed/uncol/rust_stream.om
 raw seed/omc/uni/uni_dispatch.om
 raw seed/omc/uni/uni_ir.om
 raw seed/omc/uni/uni_dialects.om

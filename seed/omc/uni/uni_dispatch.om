@@ -1475,6 +1475,18 @@ fn ud_run_cubin_gate to int
 end
 
 fn ud_run to int
+  if ne get uc_st 59 0
+    if or ne get uc_st 1 UC_MODE_RUST eq get uc_st 3 0
+      ret int uc_fail rsx_usage
+    end
+    if or ne argcnt 6 ud_is_special_dev
+      ret int uc_fail rsx_usage
+    end
+    if ne ud_redir_out 0
+      ret 2
+    end
+    ret rsx_compile
+  end
   if ne get uc_st 50 0
     ret utb_run
   end

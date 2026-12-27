@@ -5,6 +5,7 @@ Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AI
 
 | Model | What it did |
 |---|---|
+| Codex (under Drake Stapleton’s direction) | Added an experimental streaming scalar Rust front end with shared native AArch64 bodies and per-function operand records. |
 | Codex (under Drake Stapleton’s direction) | Created the standalone compiler diagrams and kingfisher gallery with Omega Diffusion on DGX Spark. The [render requests](apps/omega-diffusion/img/compiler.tsv) reproduce the source images. |
 | Codex (under Drake Stapleton’s direction) | Built the three Omega 2.1.0 candidate compilers from the Wave 3 sources, synchronized release pins and ran Spark host qualification. |
 | Codex (under Drake Stapleton’s direction) | Restored standalone macOS harness compilation, checked target-prefixed MIT headers, added instruction checks for AArch64 fusion, and corrected archive control reporting and the memlend test launcher. |

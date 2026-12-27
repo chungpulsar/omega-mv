@@ -9,7 +9,7 @@ Copy any prompt below into Codex, Claude Code, Gemini, Cursor, or any terminal c
 - **Ask for receipts, not claims.** Every prompt below asks for exact commands, exit codes, and SHA-256 digests.
 - **Keep hardware scope separate.** Host CPU tests prove CPU behavior only (`HOST_VERIFIED`). GPU hardware tests require a real GPU and report `NOT_RUN` when no GPU is present.
 - **Stay in Pure Omega.** First-party Omega programs use `.om` and `seed/out/omc` (`omc-macos` on Apple Silicon, `omc-x86_64` on x86-64 Linux). No C compiler, CUDA, ROCm, or Python scaffolding is needed to build Omega code.
-- **Check your compiler digest first.** Compare against `seed/out/omc.sha256` (`5a81758014b08dc1216a3fae08fc69707cae93dda58b5738a1e39cdea6cdcc7f`), `seed/out/omc-macos.sha256` (`e0617a170ce855d84991677ee3ad52b3b010b77daaa5b5ad38b23914699b82b6`), or `seed/out/omc-x86_64.sha256` (`c1864254853824ffb12e989845009ee242652d682bccfee55cc13c1393bb40f5`).
+- **Check your compiler digest first.** Compare against `seed/out/omc.sha256` (`09f453995e5e8d28bb4cefcb7ca5f852271bd4047bebf5d2e42c5ec06b5b45de`), `seed/out/omc-macos.sha256` (`7c0327c5857330d51e1dec15a1128a09398d1002eac921a64d1661569de9674a`), or `seed/out/omc-x86_64.sha256` (`8b79ded3190d40df147778fe33142759d98dd2f9269af3324c9e6f62b4a9c15b`).
 
 ## Prompt index
 
@@ -374,3 +374,5 @@ Read `docs/SPARK-GPU-DRIVER.md` and `docs/COMPATIBILITY.md` and run the Omega 2.
 ```
 
 **What your agent should show back:** Identical `SEMANTIC_ID`, passing empty-directory `--build-app` selftests, passing `--host-only` Spark examples + cubin/disasm checks, and honest `HOST_VERIFIED` vs `NOT_RUN` scope.
+
+For large scalar Rust inputs on Linux ARM64, try `seed/out/omc --mode rust --stream --out app < input.rs`. This experimental mode reads standard input once and writes a Linux ARM64 executable. Define helpers before calling them. It supports a limited subset of Rust. Run `sh si/release/test_release_gate.sh --rust-scale` to check both normal and streaming modes.

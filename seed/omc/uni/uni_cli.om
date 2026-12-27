@@ -126,6 +126,7 @@ note  55 = tgt_cnt (0..17 distinct targets in uc_tgts)
 note  56 = tgt_multi_seen (1 if comma or multiple --target passed)
 note  57 = bundle_cnt (0..16 --bundle-file entries)
 note  58 = tgt_dup_seen (1 if duplicate target appeared in --target)
+note  59 = streaming Rust to Linux AArch64
 global uc_st ulong 64
 global uc_pos ulong 256
 global uc_out uchar 1024
@@ -159,6 +160,7 @@ text uc_f_cert "--cert"
 text uc_f_opt "--opt"
 text uc_f_egraph "--egraph"
 text uc_f_semid "--sem-id"
+text uc_f_stream "--stream"
 text uc_f_emit_om2 "--emit-om2"
 text uc_f_n "--n"
 text uc_f_fn "--fn"
@@ -1092,6 +1094,10 @@ fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
   end
   if uc_eq u_l uc_f_semid
     put uc_st 19 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_stream
+    put uc_st 59 1
     ret 1
   end
   if uc_eq u_l uc_f_emit_om2

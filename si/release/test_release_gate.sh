@@ -94,6 +94,21 @@ case "${1:-}" in
     cd "$ROOT"
     test "$ARCH" = aarch64
     sha256sum -c seed/out/omc.sha256
+    # Exercise the stream parser across input refills and retain a good output on error.
+    printf 'pub fn triple(x: u32) -> u32 { return x * 3; }\n' >"$W/feed.rs"
+    head -c 1048578 /dev/zero | tr '\000' ' ' >>"$W/feed.rs"
+    printf 'pub fn main() -> u8 { let n: u32 = triple(17); if n != 51 { return 1; }; return 0; }\n' >>"$W/feed.rs"
+    seed/out/omc --mode rust --stream --out "$W/good" <"$W/feed.rs"
+    "$W/good"
+    sha256sum "$W/good" >"$W/before"
+    sed 's/!= 51/!= 52/' "$W/feed.rs" >"$W/changed.rs"
+    seed/out/omc --mode rust --stream --out "$W/changed" <"$W/changed.rs"
+    rc=0
+    "$W/changed" || rc=$?
+    test "$rc" = 1
+    printf 'pub fn broken(' >>"$W/feed.rs"
+    if seed/out/omc --mode rust --stream --out "$W/good" <"$W/feed.rs"; then exit 1; fi
+    sha256sum -c "$W/before"
     # Exercise both table growth and lookups beyond the former last slot.
     for helpers in 255 256 257; do
       for called in 1 "$helpers"; do
