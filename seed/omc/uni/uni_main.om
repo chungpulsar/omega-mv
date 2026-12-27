@@ -183,6 +183,7 @@ fn main to int
   u_ret = ud_run
   if eq u_ret 0
     if ne ud_commit_out 0
+      rsx_mdiscard
       ret 2
     end
   else

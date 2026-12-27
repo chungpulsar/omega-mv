@@ -1480,7 +1480,7 @@ fn ud_run to int
       ret int uc_fail rsx_usage
     end
     if ne get uc_st 55 0
-      if and ne get uc_st 0 UC_TGT_X86LINUX ne get uc_st 0 UC_TGT_A64LINUX
+      if and ne get uc_st 0 UC_TGT_A64MACOS and ne get uc_st 0 UC_TGT_X86LINUX ne get uc_st 0 UC_TGT_A64LINUX
         ret int uc_fail rsx_usage
       end
       if ne argcnt 8
@@ -1497,7 +1497,7 @@ fn ud_run to int
     if ne ud_redir_out 0
       ret 2
     end
-    ret rsx_compile
+    ret rsx_run
   end
   if ne get uc_st 50 0
     ret utb_run

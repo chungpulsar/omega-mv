@@ -90,6 +90,59 @@ capture() {
 }
 
 case "${1:-}" in
+  --rust-stream-native)
+    # A host test for a freshly built compiler, separate from release admission.
+    case "$(uname -sm)" in
+      'Linux x86_64') target=x86linux; compiler=$ROOT/seed/out/omc-x86_64 ;;
+      'Linux aarch64') target=a64linux; compiler=$ROOT/seed/out/omc ;;
+      'Darwin arm64') target=a64macos; compiler=$ROOT/seed/out/omc-macos ;;
+      *) echo 'unsupported stream host' >&2; exit 2 ;;
+    esac
+    compiler=${2:-$compiler}
+    digest "$compiler"
+    cat >"$W/sample.rs" <<'RS'
+pub fn scale(x: u32) -> u32 { return ((x * 7 + 3) ^ 2) % 47; }
+pub fn mixed(x: u32) -> u32 { return (((x - 4) / 3) & 7) | 64; }
+pub fn hi(x: u32) -> u32 { return x + 65536 + 1 + 2 + 3 + 4 + 5; }
+pub fn main() -> u8 {
+    if scale(7) != 7 { return 3; };
+    if mixed(16) != 68 { return 4; };
+    if hi(1) != 65552 { return 5; };
+    return 0;
+}
+RS
+    compile_stream() {
+      "$compiler" --mode rust --stream --target "$target" --out "$W/$1" <"$W/$2"
+    }
+    run_stream() {
+      if [ "$target" = a64macos ]; then
+        codesign --verify "$W/$1" && "$W/$1" < "$W/$1.records"
+      else
+        "$W/$1"
+      fi
+    }
+    compile_stream good sample.rs
+    run_stream good
+    digest "$W/good" >"$W/before"
+    sed 's/!= 68/!= 69/' "$W/sample.rs" >"$W/changed.rs"
+    compile_stream changed changed.rs
+    rc=0
+    run_stream changed || rc=$?
+    test "$rc" = 4
+    printf '@\n' >>"$W/sample.rs"
+    rc=0
+    compile_stream bad sample.rs || rc=$?
+    test "$rc" = 61
+    test ! -e "$W/bad" && test ! -e "$W/bad.records" || exit 1
+    if [ "$target" = a64macos ]; then
+      digest "$W/good.records" >>"$W/before"
+      if compile_stream good changed.rs; then exit 1; fi
+    fi
+    digest "$W/good" >"$W/after"
+    if [ "$target" = a64macos ]; then digest "$W/good.records" >>"$W/after"; fi
+    cmp "$W/before" "$W/after"
+    echo "RUST_STREAM_NATIVE PASS $target"
+    exit 0 ;;
   --rust-scale)
     cd "$ROOT"
     test "$ARCH" = aarch64

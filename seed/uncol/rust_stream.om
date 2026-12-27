@@ -27,6 +27,12 @@ global rsx_kw ulong 9
 global rsx_body uchar *
 global rsx_pc ulong 1
 global rsx_disk ulong 1
+global rsx_fd int 1
+global rsx_moffs ulong *
+global rsx_path uchar 1040
+global rsx_created ulong 1
+text rsx_suffix ".records"
+text rsx_merror "omc: cannot create new .records companion file\n"
 global rsx_entry ulong 1
 global rsx_epoch ulong 1
 global rsx_depth ulong 1
@@ -37,7 +43,7 @@ global rsx_head uchar 120
 global rsx_is_main ulong 1
 text rsx_bad "omc: --stream: unsupported or invalid scalar Rust at line "
 text rsx_io "omc: --stream: input, allocation or output error at line "
-text rsx_usage "omc: use --mode rust --stream [--target a64linux|x86linux] --out FILE\n"
+text rsx_usage "omc: use --mode rust --stream [--target a64linux|x86linux|a64macos] --out FILE\n"
 text rsx_kpub "pub"
 text rsx_kfn "fn"
 text rsx_klet "let"
@@ -385,7 +391,7 @@ fn rsx_flush to void
   p = ulong 0
   n = get rsx_pc 0
   while lt p n bound 9223372036854775807
-    r = write 1 rsx_body p sub n p
+    r = write get rsx_fd 0 rsx_body p sub n p
     if le r 0
       rsx_error 74
       ret
@@ -435,7 +441,35 @@ fn rsx_mov2 v ulong to void
   rsx_emit or uint 0xf2e00002 shl uint shr v 48 5
 end
 
+note Darwin invocation
+note Mach-O uses a read-only mapping of the record file on fd 0. Every
+note code address is selected from the signed image. A record contains a
+note one-based template index and never executable bytes. X20 is the data
+note base, X21 the end of the code table, X22 its count, X23 last valid offset.
+fn rsx_minvoke to void
+  note Strip the record address bias, check the read and fetch its index.
+  rsx_emit 0xd1500021
+  rsx_emit 0xeb17003f
+  rsx_emit 0x54000049
+  rsx_emit 0xd4200000
+  rsx_emit 0x8b010281
+  rsx_emit 0xf8408422
+  note Reject zero and indices beyond the signed table.
+  rsx_emit 0xd1000442
+  rsx_emit 0xeb16005f
+  rsx_emit 0x54000043
+  rsx_emit 0xd4200000
+  rsx_emit 0xaa2203e2
+  rsx_emit 0xf8627aa2
+  rsx_emit 0xcb0202a2
+  rsx_emit 0xd63f0040
+end
+
 fn rsx_invoke to void
+  if eq get uc_st 0 UC_TGT_A64MACOS
+    rsx_minvoke
+    ret
+  end
   rsx_emit 0xf8408422
   rsx_emit 0xd63f0040
 end
@@ -734,6 +768,102 @@ fn rsx_native to void
   end
 end
 
+note Darwin output
+note Move each new native template into the existing Mach-O output arena.
+note The record stream itself may be larger than LC_CODE_SIGNATURE.dataoff.
+fn rsx_mcopy start ulong to void
+  p = get oc 0
+  n = sub get rsx_pc 0 start
+  a_ogrow add p n
+  for j ulong n bound 9223372036854775807
+    a_bput 1 add p j get rsx_body add start j
+  end
+  put oc 0 add p n
+  put rsx_pc 0 start
+end
+
+fn rsx_mbody id ulong to void
+  if ge id len rsx_moffs
+    g = enlarge rsx_moffs add mul id 2 64
+    if lt g 0
+      rsx_error 74
+      ret
+    end
+  end
+  put rsx_moffs id get oc 0
+  start = get rsx_pc 0
+  rsx_native
+  if eq get rsx_failcode 0 0
+    rsx_mcopy start
+  end
+end
+
+fn rsx_mentry to void
+  rsx_emit 0x10000015
+  rsx_mov2 get rsx_tn 0
+  rsx_emit 0xaa0203f6
+  rsx_mov2 get rsx_disk 0
+  rsx_emit 0xaa0203f7
+  note Darwin lseek(0, 0, SEEK_END) must equal the compiled record length.
+  rsx_emit 0xd2800000
+  rsx_emit 0xd2800001
+  rsx_emit 0xd2800042
+  rsx_emit 0xd28018f0
+  rsx_emit 0xd4001001
+  rsx_emit 0x54000043
+  rsx_emit 0xd4200000
+  rsx_emit 0xeb17001f
+  rsx_emit 0x54000040
+  rsx_emit 0xd4200000
+  note mmap(NULL, size, PROT_READ, MAP_PRIVATE, 0, 0). No executable mapping.
+  rsx_emit 0xd2800000
+  rsx_emit 0xaa1703e1
+  rsx_emit 0xd2800022
+  rsx_emit 0xd2800043
+  rsx_emit 0xd2800004
+  rsx_emit 0xd2800005
+  rsx_emit 0xd28018b0
+  rsx_emit 0xd4001001
+  rsx_emit 0x54000043
+  rsx_emit 0xd4200000
+  rsx_emit 0xaa0003f4
+  rsx_emit 0xd10022f7
+  rsx_mov2 get rsx_entry 0
+  rsx_emit 0xaa0203e1
+  rsx_minvoke
+  rsx_emit 0xd2800030
+  rsx_emit 0xd4001001
+  rsx_emit 0xd4200000
+end
+
+fn rsx_mfinish to void
+  rsx_flush
+  if ne get rsx_failcode 0 0
+    ret
+  end
+  n = get rsx_tn 0
+  entry = add get oc 0 mul n 8
+  for i ulong n bound 9223372036854775807
+    rsx_data64 sub entry get rsx_moffs sub n i
+  end
+  rsx_mentry
+  if ne get rsx_failcode 0 0
+    ret
+  end
+  rsx_mcopy 0
+  last = get oc 0
+  fl = and add last 16383 not ulong 16383
+  so = add fl 16
+  pages = div add so 4095 4096
+  sl = add 112 mul pages 32
+  a_ogrow sub add so sl 1
+  mhdr fl last 16384 entry sl
+  msig fl so pages sl
+  if eq omc_a_out_orig 1 1 0 add so sl 0
+    rsx_error 74
+  end
+end
+
 note Template entries: hash, op count, starting op, address, next.
 note Hashes only narrow the search. Compare the complete typed operation
 note sequence, including all stack offsets, before sharing native code.
@@ -805,6 +935,11 @@ fn rsx_code to ulong
   put rsx_templates add x 4 get rsx_chains b
   put rsx_chains b x
   put rsx_tn 0 add top 1
+  if eq get uc_st 0 UC_TGT_A64MACOS
+    put rsx_templates add x 3 add top 1
+    rsx_mbody add top 1
+    ret add top 1
+  end
   rsx_native
   ret get rsx_templates add x 3
 end
@@ -1263,6 +1398,10 @@ fn rsx_header p ulong v ulong width ulong to void
 end
 
 fn rsx_finish to void
+  if eq get uc_st 0 UC_TGT_A64MACOS
+    rsx_mfinish
+    ret
+  end
   start = rsx_here
   if eq get uc_st 0 UC_TGT_X86LINUX
     rsx_xentry
@@ -1306,8 +1445,14 @@ end
 note stderr: total functions, compact misses, compact hits, pair threshold
 fn rsx_compile to int
   rsx_init
-  for i ulong 30 bound 30
-    rsx_emit 0
+  if eq get uc_st 0 UC_TGT_A64MACOS
+    a_init
+    put oc 0 16384
+  else
+    put rsx_fd 0 1
+    for i ulong 30 bound 30
+      rsx_emit 0
+    end
   end
   rsx_next
   while ne get rsx_tok 0 0 bound 9223372036854775807
@@ -1328,4 +1473,53 @@ fn rsx_compile to int
     ret rsx_report
   end
   ret 0
+end
+
+note Only create new companion files. Reject an existing path and leave
+note both prior outputs untouched on any failure before commit.
+fn rsx_mopen to bool
+  n = get uc_st 4
+  if gt add n len rsx_suffix len rsx_path
+    ret false
+  end
+  for i ulong n bound 1024
+    put rsx_path i get uc_out i
+  end
+  for i ulong len rsx_suffix bound 16
+    put rsx_path add n i get rsx_suffix i
+  end
+  bytes = add n len rsx_suffix
+  fd = fopen rsx_path 0 bytes 193 292
+  if lt fd 0
+    ret false
+  end
+  put rsx_fd 0 int fd
+  put rsx_created 0 bytes
+  ret true
+end
+
+fn rsx_mdiscard to void
+  n = get rsx_created 0
+  if ne n 0
+    r = unlink rsx_path 0 n
+    put rsx_created 0 0
+  end
+end
+
+fn rsx_run to int
+  if ne get uc_st 0 UC_TGT_A64MACOS
+    ret rsx_compile
+  end
+  if not rsx_mopen
+    ret int uc_fail rsx_merror
+  end
+  result = rsx_compile
+  closed = fclose get rsx_fd 0
+  if or ne result 0 lt closed 0
+    rsx_mdiscard
+    if eq result 0
+      ret 74
+    end
+  end
+  ret result
 end
