@@ -1479,7 +1479,19 @@ fn ud_run to int
     if or ne get uc_st 1 UC_MODE_RUST eq get uc_st 3 0
       ret int uc_fail rsx_usage
     end
-    if or ne argcnt 6 ud_is_special_dev
+    if ne get uc_st 55 0
+      if and ne get uc_st 0 UC_TGT_X86LINUX ne get uc_st 0 UC_TGT_A64LINUX
+        ret int uc_fail rsx_usage
+      end
+      if ne argcnt 8
+        ret int uc_fail rsx_usage
+      end
+    else
+      if ne argcnt 6
+        ret int uc_fail rsx_usage
+      end
+    end
+    if ud_is_special_dev
       ret int uc_fail rsx_usage
     end
     if ne ud_redir_out 0

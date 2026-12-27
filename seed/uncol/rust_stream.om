@@ -37,7 +37,7 @@ global rsx_head uchar 120
 global rsx_is_main ulong 1
 text rsx_bad "omc: --stream: unsupported or invalid scalar Rust at line "
 text rsx_io "omc: --stream: input, allocation or output error at line "
-text rsx_usage "omc: use --mode rust --stream --out FILE for Linux AArch64\n"
+text rsx_usage "omc: use --mode rust --stream [--target a64linux|x86linux] --out FILE\n"
 text rsx_kpub "pub"
 text rsx_kfn "fn"
 text rsx_klet "let"
@@ -489,7 +489,169 @@ fn rsx_epilogue slots ulong to void
   rsx_emit 0xd65f03c0
 end
 
+note AMD64 stream lowering
+note Linux AMD64 private calling convention. EAX carries the u32 result
+note or argument. RSI points past the code address. RBX preserves the
+note operand cursor across calls. Use full 64-bit addresses in every record.
+fn rsx_xinvoke to void
+  note mov rdx,[rsi] / add rsi,8 / call rdx
+  rsx_emit 0x48168b48
+  rsx_emit 0xff08c683
+  rsx_emit 0x909090d2
+end
+
+fn rsx_xbinary op ulong to void
+  note pop rcx, evaluate ecx OP eax into eax
+  if eq op 43
+    rsx_emit 0x90c80159
+    ret
+  end
+  if eq op 45
+    rsx_emit 0x89c12959
+    rsx_emit 0x909090c8
+    ret
+  end
+  if eq op 42
+    rsx_emit 0xc1af0f59
+    ret
+  end
+  if eq op 94
+    rsx_emit 0x90c83159
+    ret
+  end
+  if eq op 38
+    rsx_emit 0x90c82159
+    ret
+  end
+  if eq op 124
+    rsx_emit 0x90c80959
+    ret
+  end
+  note pop rcx / mov esi,eax / mov eax,ecx / xor edx,edx / div esi
+  rsx_emit 0x89c68959
+  rsx_emit 0xf7d231c8
+  if eq op 47
+    rsx_emit 0x909090f6
+  else
+    rsx_emit 0x90d089f6
+  end
+end
+
+fn rsx_xadd amount ulong stack bool to void
+  while gt amount 0 bound 9223372036854775807
+    stride = amount
+    if gt stride 2147483647
+      stride = 2147483640
+    end
+    if stack
+      rsx_emit 0xc4814890
+    else
+      rsx_emit 0xc3814890
+    end
+    rsx_emit uint stride
+    amount = sub amount stride
+  end
+end
+
+fn rsx_xnative to void
+  note push rbx / mov rbx,rsi
+  rsx_emit 0xf3894853
+  slots = ulong 0
+  loc = ulong 0
+  skipdata = ulong 0
+  for i ulong get rsx_ip 0 bound 9223372036854775807
+    if ne get rsx_failcode 0 0
+      ret
+    end
+    op = get rsx_ir i
+    if ge op RSX_LOAD
+      disp = mul sub op RSX_LOAD 8
+      if le disp 127
+        rsx_emit or uint 0x0024448b shl uint disp 24
+      else
+        if le disp 2147483647
+          rsx_emit 0x24848b90
+          rsx_emit uint disp
+        else
+          rsx_emit 0xb9489090
+          rsx_data64 disp
+          rsx_emit 0x900c048b
+        end
+      end
+      continue
+    end
+    if eq op TS_NARROW
+      skipdata = add skipdata 2
+      rsx_emit 0x4803b70f
+      rsx_emit 0x9002c383
+      continue
+    end
+    if eq op RSX_LITERAL
+      skipdata = add skipdata 4
+      rsx_emit 0x8348038b
+      rsx_emit 0x909004c3
+      continue
+    end
+    if eq op RSX_CALL
+      skipdata = add skipdata 8
+      rsx_emit 0x48338b48
+      rsx_emit 0x9008c383
+      rsx_xinvoke
+      continue
+    end
+    if or eq op RSX_PUSH eq op RSX_BIND
+      if eq op RSX_BIND
+        slots = add slots 1
+      end
+      rsx_emit 0x90909050
+      continue
+    end
+    if or eq op RSX_IFEQ eq op RSX_IFNE
+      rsx_emit 0x90c13959
+      if eq op RSX_IFEQ
+        rsx_emit 0x850f9090
+      else
+        rsx_emit 0x840f9090
+      end
+      loc = get rsx_pc 0
+      skipdata = 0
+      rsx_emit 0
+      continue
+    end
+    if eq op RSX_RET
+      rsx_xadd mul slots 8 true
+      rsx_emit 0x9090c35b
+      if ne loc 0
+        delta = sub get rsx_pc 0 add loc 4
+        if gt delta 2147483647
+          rsx_error 61
+          ret
+        end
+        rsx_patch loc uint delta
+        rsx_xadd skipdata false
+        loc = 0
+      end
+      continue
+    end
+    rsx_xbinary op
+  end
+end
+
+fn rsx_xentry to void
+  note movabs rsi,record / call main / mov edi,eax / mov eax,60 / syscall
+  rsx_emit 0xbe489090
+  rsx_data64 get rsx_entry 0
+  rsx_xinvoke
+  rsx_emit 0xb890c789
+  rsx_emit 60
+  rsx_emit 0x9090050f
+end
+
 fn rsx_native to void
+  if eq get uc_st 0 UC_TGT_X86LINUX
+    rsx_xnative
+    ret
+  end
   rsx_emit 0xa9bf7bf3
   rsx_emit 0xaa0103f3
   slots = ulong 0
@@ -1102,18 +1264,26 @@ end
 
 fn rsx_finish to void
   start = rsx_here
-  rsx_mov2 get rsx_entry 0
-  rsx_emit 0xaa0203e1
-  rsx_invoke
-  rsx_emit 0xd2800ba8
-  rsx_emit 0xd4000001
+  if eq get uc_st 0 UC_TGT_X86LINUX
+    rsx_xentry
+  else
+    rsx_mov2 get rsx_entry 0
+    rsx_emit 0xaa0203e1
+    rsx_invoke
+    rsx_emit 0xd2800ba8
+    rsx_emit 0xd4000001
+  end
   rsx_flush
   if ne get rsx_failcode 0 0
     ret
   end
   rsx_header 0 0x00010102464c457f 8
   rsx_header 16 2 2
-  rsx_header 18 183 2
+  if eq get uc_st 0 UC_TGT_X86LINUX
+    rsx_header 18 62 2
+  else
+    rsx_header 18 183 2
+  end
   rsx_header 20 1 4
   rsx_header 24 start 8
   rsx_header 32 64 8
