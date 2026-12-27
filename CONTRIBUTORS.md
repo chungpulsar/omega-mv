@@ -5,6 +5,7 @@ Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AI
 
 | Model | What it did |
 |---|---|
+| Codex (under Drake Stapleton’s direction) | Separated Qwen’s reasoning allowance from its choice of method. Tested the decision on unequal costs, ties, and messages with client tools. |
 | Codex (under Drake Stapleton’s direction) | Added per-response speed readings to the Omega terminal and paired the Qwen Auto timing display with an exact-answer check and a CSV from the same run. Documented the setup with two measured Spark runs and their proof controls. |
 | Codex and Gemini Neon High (under Drake Stapleton’s direction) | Built a portable Qwen Auto starter with synthetic exercises, a native Omega streaming client, offline controls and a comparison guide. |
 | Codex (under Drake Stapleton’s direction) | Built the local Qwen effort selector in seeded Omega, its executable checks and the Evidentia cost comparison proofs. Distinguished new requests from earlier work and tested follow-up answers. |

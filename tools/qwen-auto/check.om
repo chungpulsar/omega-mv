@@ -91,6 +91,21 @@ end
 end
 ret n
 end
+fn qaUniqueLoss q ulong a ulong b ulong c ulong to bool
+note Independently compare the total mismatch weight of all three labels.
+plainLoss = add b c
+checkLoss = add a c
+deepLoss = add a b
+best = checkLoss
+if lt deepLoss best
+best = deepLoss
+end
+ask = and lt best plainLoss ne checkLoss deepLoss
+if eq q 0
+ask = false
+end
+ret eq qaHint q a b c ask
+end
 fn main to int
 if or ne qaPpm qaZero 0 ne qaPpm qaOne 1000000
 ret 10
@@ -113,8 +128,14 @@ end
 if qaHint 2 0 500000 500000
 ret 17
 end
-if qaHint 2 0 640000 360000
+if not qaHint 2 0 640000 360000
 ret 18
+end
+if or qaHint 2 450000 200000 350000 qaHint 2 400000 400000 200000
+ret 27
+end
+if or qaHint 0 0 1000000 0 qaHint 3 0 0 1000000
+ret 28
 end
 if not qaHint 1 300000 500000 200000
 ret 19
@@ -134,19 +155,8 @@ if not qaMethodTests a b c
 ret 26
 end
 cost = qaLoss q a b c
-if qaHint q a b c
-if eq q 0
-ret 20
-end
-weight = c
-otherWeight = b
-if eq q 1
-weight = b
-otherWeight = c
-end
-if or le weight otherWeight le weight a
+if not qaUniqueLoss q a b c
 ret 21
-end
 end
 for j ulong 3
 other = qaLoss j a b c

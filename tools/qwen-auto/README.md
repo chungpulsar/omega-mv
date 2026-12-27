@@ -73,7 +73,11 @@ Adjacent differences are `a − 3(b+c)` and `a+b − 3c`. The second is at least
 | Otherwise 4c ≤ S | Allow up to 512 reasoning tokens. |
 | Otherwise | Allow up to 2048 reasoning tokens. |
 
-A second estimate may suggest a method. It applies to a single user message or a plain conversation of alternating user and assistant text ending in a user request. A client policy, declared tools, a function list or a tool history precludes this added message. With equal costs for a class mismatch, the best classification is the one with the largest weight. The second estimate runs when that class is unique, agrees with the chosen effort and calls for thinking. When the asymmetric cost selects extra time as a precaution, the model gets the time without a second estimate.
+A second estimate can suggest a method. It applies to a single user message or a conversation of alternating user and assistant text ending with a user request. A client policy, declared tools, a function list or a tool history precludes this added message.
+
+Qwen asks which method to use when it has time to think and either reasoning class has the unique largest weight. A tie for first place skips this step. With a unit cost for guessing the wrong class, the losses are `b+c`, `a+c` and `a+b`. A larger weight lowers the corresponding loss by exactly the same amount. The `Eff.directCheck` gap identity below applies with the common term and the two weights being compared. The grid test recomputes all three losses separately.
+
+The most likely class and the cheapest allowance can differ. A routine check may be most likely while the cost of underestimating a difficult task justifies extra time. In that case Qwen still gets to choose its method. The second estimate leaves the allowance unchanged.
 
 For this estimate let `p, x, y` denote Qwen's scores for natural behavior, systematic calculation and code. Omitting a useful hint costs one unit. Adding an inappropriate one costs another three units. The possible losses are
 

@@ -145,6 +145,47 @@ ret 68
 end
 ret 0
 end
+note B has the highest weight. The cost of underestimating C makes the
+note deep allowance optimal. A method estimate must leave the allowance
+note intact and must still respect a tool or system policy.
+fn qaSplitTest tab edit uint * to int
+put qStat qaCalls 1
+if not qaScoresTest qaPrecaution tab
+ret 69
+end
+if not qaAcceptTest qaFollow tab
+ret 70
+end
+qaBudget
+if or ne get qStat qaDecision 2 ne get qStat qaSpend 2048
+ret 71
+end
+if not qaNoSteer qaToolList tab
+ret 72
+end
+if not qaNoSteer qaTurnPolicy tab
+ret 73
+end
+if not qaAcceptTest qaFollow tab
+ret 74
+end
+qaMethod qaFollow tab
+if ne get qStat qaGuided 1
+ret 75
+end
+put qStat qaCalls 2
+put qStat qaGuided 0
+if not qaScoresTest qaSteerProb tab
+ret 76
+end
+if or ne get qStat qaDecision 2 ne get qStat qaSpend 2048
+ret 77
+end
+if ne get qStat qaGuided 2
+ret 78
+end
+ret 0
+end
 fn main to int
 tab = new uint 4096 0
 buf = new uchar 8192 0
@@ -275,6 +316,10 @@ qaMethod qaSmallReq tab
 qaAnswer qaSmallReq tab
 if not qaContains qOffOpt
 ret 28
+end
+follow = qaSplitTest tab
+if ne follow 0
+ret follow
 end
 w = write 1 qaTestPass 0 len qaTestPass
 ret 0

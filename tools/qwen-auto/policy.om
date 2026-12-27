@@ -13,17 +13,15 @@ end
 ret 2
 end
 
-note A budget errs on the side of more time. A method hint instead
-note uses symmetric zero-one classification loss with conservative ties.
-note Give a hint only if the selected action is the unique modal class.
+note A budget errs on the side of more time. The method estimate
+note answers a different question. Ask for a method when either type
+note of reasoning wins uniquely under symmetric classification loss.
+note The selected allowance may be larger as a precaution.
 fn qaHint q ulong a ulong b ulong c ulong to bool
-if eq q 1
-ret and gt b a gt b c
-end
-if eq q 2
-ret and gt c a gt c b
-end
+if and ne q 1 ne q 2
 ret false
+end
+ret or and gt b a gt b c and gt c a gt c b
 end
 
 note A mismatched intervention costs three. Omitting a useful one costs
