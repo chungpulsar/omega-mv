@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note Pure seeded OM-2 M1 Gate for Dory 2.0 4B NVFP4:
 note   1. Math & quantization unit tests (f64 transcendentals, BF16, MXFP8, NVFP4, arch maps)
 note   2. Real 2-shard checkpoint audit (1,382 tensors, finite ws2, 14 loop table rows)

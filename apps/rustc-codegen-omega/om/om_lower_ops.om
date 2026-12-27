@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note apps/rustc-codegen-omega/om/om_lower_ops.om: ORCG01 Opcode Lowering Engine
 note (memory, 8..128-bit integer, checked overflow, bitops, float, casts, atomics, control flow).
 

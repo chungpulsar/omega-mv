@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note Pure seeded OM-2 2-shard safetensors reader & mixed NVFP4/MXFP8/BF16/F32
 note batched linear engine with v4f32 NEON SIMD for Dory 2.0 4B NVFP4.
 

@@ -419,6 +419,29 @@ fn pz_load_demo4_sat to void
   pz_set_2cl ulong 2 long 1 long 3
 end
 
+fn pz_trace_four to long
+  tr = long 0
+  for i ulong 4
+    ai = get pz_g_adj i
+    for j ulong 4
+      if ne and ai shl ulong 1 j ulong 0
+        aj = get pz_g_adj j
+        for k ulong 4
+          if ne and aj shl ulong 1 k ulong 0
+            ak = get pz_g_adj k
+            for l ulong 4
+              if and ne and ak shl ulong 1 l ulong 0 ne and get pz_g_adj l shl ulong 1 i ulong 0
+                tr = add tr long 1
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  ret tr
+end
+
 fn pz_verify_all to ulong
   pz_ensure_mob ulong 4096
   pz_run_demo1_calc
@@ -453,25 +476,7 @@ fn pz_verify_all to ulong
   put pz_g_adj 1 ulong 1
   put pz_g_adj 2 ulong 8
   put pz_g_adj 3 ulong 1
-  tr = long 0
-  for i ulong 4
-    ai = get pz_g_adj i
-    for j ulong 4
-      if ne and ai shl ulong 1 j ulong 0
-        aj = get pz_g_adj j
-        for k ulong 4
-          if ne and aj shl ulong 1 k ulong 0
-            ak = get pz_g_adj k
-            for l ulong 4
-              if and ne and ak shl ulong 1 l ulong 0 ne and get pz_g_adj l shl ulong 1 i ulong 0
-                tr = add tr long 1
-              end
-            end
-          end
-        end
-      end
-    end
-  end
+  tr = pz_trace_four
   if or ne pz_sc_check_n ulong 4 ulong 0 ulong 1 or ne tr long 2 ne pz_zeon_top_blade_4 long 0
     ret ulong 16
   end
@@ -943,7 +948,15 @@ fn pz_scan_walk_params llen ulong pos ulong mode ulong to ulong
         end
       else
         if eq st ulong 2
-          st = ulong 3
+          note A named struct ends a view or edit parameter here (OMEGESE 9.7).
+          note Primitive arrays and out parameters still consume their size token.
+          if and ne is_arr ulong 2 eq ki ulong 999
+            slots = add slots ulong 1
+            is_arr = ulong 0
+            st = ulong 0
+          else
+            st = ulong 3
+          end
         else
           if and ne is_arr ulong 2 and eq tl ulong 1 eq get pz_scan_tok 0 uchar 42
             slots = add slots ulong 2
@@ -1043,9 +1056,38 @@ fn pz_add_local h ulong to void
   put pz_local_count 0 add n 1
 end
 
-fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
-  tl0 = get pz_scan_st 18
-  first_h = pz_tok_fnv tl0
+fn pz_first_assignment first_h ulong to ulong
+  cf = get pz_scan_st 2
+  if lt cf PZ_SCAN_MAX_FNS
+    seen = ulong 0
+    for i ulong get pz_local_count 0 bound 2097152
+      if eq get pz_local_names i first_h
+        seen = ulong 1
+        break
+      end
+    end
+    for i ulong ulong get pz_mob_d 80 bound 16
+      if eq bitcast ulong get pz_mob_d add ulong 64 i first_h
+        seen = ulong 1
+        break
+      end
+    end
+    for i ulong ulong get pz_mob_d 97 bound 16
+      if eq bitcast ulong get pz_mob_d add ulong 81 i first_h
+        seen = ulong 1
+        break
+      end
+    end
+    if eq seen ulong 0
+      pz_add_local first_h
+      put pz_scan_fn_loc cf add get pz_scan_fn_loc cf ulong 1
+      ret ulong 1
+    end
+  end
+  ret ulong 0
+end
+
+fn pz_store_name tl0 ulong to ulong
   t0_pl = tl0
   if gt t0_pl ulong 63
     t0_pl = ulong 63
@@ -1053,10 +1095,16 @@ fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
   for i ulong t0_pl bound 64
     put pz_scan_pnam i get pz_scan_tok i
   end
+  ret t0_pl
+end
+
+fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
+  tl0 = get pz_scan_st 18
+  first_h = pz_tok_fnv tl0
+  t0_pl = pz_store_name tl0
   put pz_scan_st 20 ulong 0
   pz_scan_one_tok tl0 ki0
   idx = ulong 0
-  is_asgn = ulong 0
   lhs_new = ulong 0
   p = tp
   while lt p llen bound 65536
@@ -1069,37 +1117,10 @@ fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
     idx = add idx ulong 1
     if eq idx ulong 1
       if and eq tl ulong 1 eq get pz_scan_tok 0 uchar 61
-        is_asgn = ulong 1
         if pz_ki_res ki0
           pz_err ulong 24 ulong 16 ulong 0 t0_pl ulong 1
         end
-        cf = get pz_scan_st 2
-        if lt cf PZ_SCAN_MAX_FNS
-          seen = ulong 0
-          for i ulong get pz_local_count 0 bound 2097152
-            if eq get pz_local_names i first_h
-              seen = ulong 1
-              break
-            end
-          end
-          for i ulong ulong get pz_mob_d 80 bound 16
-            if eq bitcast ulong get pz_mob_d add ulong 64 i first_h
-              seen = ulong 1
-              break
-            end
-          end
-          for i ulong ulong get pz_mob_d 97 bound 16
-            if eq bitcast ulong get pz_mob_d add ulong 81 i first_h
-              seen = ulong 1
-              break
-            end
-          end
-          if eq seen ulong 0
-            lhs_new = ulong 1
-            pz_add_local first_h
-            put pz_scan_fn_loc cf add get pz_scan_fn_loc cf ulong 1
-          end
-        end
+        lhs_new = pz_first_assignment first_h
       else
         if lt ki0 ulong 102
           pz_err ulong 24 ulong 16 ulong 1 t0_pl ulong 1
@@ -1117,7 +1138,7 @@ fn pz_scan_body_tokens tp ulong llen ulong ki0 ulong to void
         end
       end
     end
-    if and eq idx ulong 2 and ne is_asgn ulong 0 and ne lhs_new ulong 0 not pz_ki_res ki0
+    if and eq idx ulong 2 and ne lhs_new ulong 0 not pz_ki_res ki0
       if pz_is_num_lit tl
         pz_err ulong 25 ulong 11 ulong 2 tl ulong 0
       end
@@ -1279,19 +1300,7 @@ fn pz_scan_check_cycles to void
   end
 end
 
-fn pz_scan_om off ulong n ulong strict ulong to ulong
-  pz_ensure_mob ulong 4096
-  pz_ensure_fn ulong 1024
-  pz_ensure_edge ulong 4096
-  pz_ensure_line ulong 2048
-  for i ulong 32
-    put pz_scan_st i ulong 0
-  end
-  put pz_scan_st 2 PZ_NO_FN
-  if eq n ulong 0
-    ret RC_USAGE
-  end
-  end_off = add off n
+fn pz_scan_headers off ulong end_off ulong to void
   p = off
   while lt p end_off bound 2097152
     p = pz_scan_copy_line p end_off
@@ -1318,6 +1327,22 @@ fn pz_scan_om off ulong n ulong strict ulong to ulong
       end
     end
   end
+end
+
+fn pz_scan_om off ulong n ulong strict ulong to ulong
+  pz_ensure_mob ulong 4096
+  pz_ensure_fn ulong 1024
+  pz_ensure_edge ulong 4096
+  pz_ensure_line ulong 2048
+  for i ulong 32
+    put pz_scan_st i ulong 0
+  end
+  put pz_scan_st 2 PZ_NO_FN
+  if eq n ulong 0
+    ret RC_USAGE
+  end
+  end_off = add off n
+  pz_scan_headers off end_off
   put pz_scan_st 17 ulong 0
   p = off
   while lt p end_off bound 2097152

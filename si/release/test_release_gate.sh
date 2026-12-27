@@ -356,7 +356,7 @@ test -s "$W/custom.om"
 echo "PASS MIT composition and header refusal controls"
 
 { printf 'om2\n'
-  cat "$ROOT/seed/ng/sha256.om" "$ROOT/si/release/release_gate.om"
+  sed '/^om2$/d' "$ROOT/seed/ng/sha256.om" "$ROOT/si/release/release_gate.om"
 } > "$W/gate.om"
 compile_host release_gate < "$W/gate.om"
 run_gate() { run_host "$W/release_gate" "$@"; }

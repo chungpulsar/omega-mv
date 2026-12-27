@@ -478,11 +478,16 @@ end
 end
 end
 
+note Emit most significant digit first without recursive calls.
 fn decimal n ulong to void
-if ge n 10
-decimal div n 10
+scale = ulong 1
+while ge div n scale 10 bound 19
+scale = mul scale 10
 end
-ob uchar add 48 rem n 10
+while ne scale 0 bound 20
+ob uchar add 48 rem div n scale 10
+scale = div scale 10
+end
 end
 
 fn sizerecord to void

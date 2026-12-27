@@ -50,12 +50,12 @@ p=gpu/tile/ptx
 for op in add mul; do
 seed/out/omc --mode cuda --target sm121 --out "$d/$op.probe" <"$p/$op.cu"
 done
-{ echo om2; cat om/encoder/bw_enc_sm121.om "$p"/ir.om "$p"/select.om; } >"$d/select.om"
+{ echo om2; cat om/encoder/bw_enc_sm121.om; sed '/^om2$/d' "$p"/ir.om; cat "$p"/select.om; } >"$d/select.om"
 seed/out/omc --out "$d/select" <"$d/select.om"
 chmod +x "$d/select"
 cat "$d/add.probe" "$d/mul.probe" | "$d/select" >"$d/rules"
 cat "$d/rules"
-{ echo om2; cat om/encoder/bw_enc_sm121.om "$p/ir.om" gpu/spark/cubin_pack.om "$d/rules" "$p/lower.om"; } >"$d/lower.om"
+{ echo om2; cat om/encoder/bw_enc_sm121.om; sed '/^om2$/d' "$p/ir.om"; cat gpu/spark/cubin_pack.om "$d/rules" "$p/lower.om"; } >"$d/lower.om"
 seed/out/omc --out "$d/lower" <"$d/lower.om"
 chmod +x "$d/lower"
 

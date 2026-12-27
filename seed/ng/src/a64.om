@@ -18,81 +18,7 @@ global a_cn ulong 1
 note a_emsg: line 0 the prefix, line k the class of refusal k (a6_die c k n)
 text a_emsg "a64:\n input unreadable\n input too large\n output failed\n bad encoder case at line\n unsupported\n immediate out of range\n branch out of range\n IR refused (exit status = IR.md s11 class) at payload byte\n reserved operand value\n"
 
-note ---- fatal refusal: one stderr line `a64: <message>[ <n>]` and exit code c (nothing on stdout) ----
-fn a6_lst k ulong to ulong
-note byte offset of line k of a_emsg
-i = ulong 0
-j = ulong 0
-while and lt j k lt i len a_emsg bound 4096
-if eq get a_emsg i 10
-j = add j 1
-end
-i = add i 1
-end
-ret i
-end
-
 global a_nbuf uchar 24
-
-fn a6_pnum v ulong to void
-p = ulong 23
-put a_nbuf 23 10
-x = v
-go = true
-while go bound 24
-p = sub p 1
-put a_nbuf p uchar add rem x 10 48
-x = div x 10
-if eq x 0
-go = false
-end
-end
-p = sub p 1
-put a_nbuf p 32
-w = write 2 a_nbuf p sub 24 p
-end
-
-fn a6_die c ulong k ulong n ulong to void
-w = write 2 a_emsg 0 4
-o = a6_lst k
-e = sub a6_lst add k 1 1
-w2 = write 2 a_emsg o sub e o
-if ne n 18446744073709551615
-a6_pnum n
-else
-w3 = write 2 a_emsg 4 1
-end
-exit int c
-end
-
-note ---- output: little-endian words into a_code (arena group a64code, no-caps 2026-11-11; it was a fixed 16 MiB),
-note then all of it to stdout. What bounds the ELF's code is the machine: B and BL reach 2^27 bytes (imm26), so a
-note word at or past 134217728 is `a64: branch out of range` (exit 5) before any output, as omc's AArch64 output
-note stops there; the Mach-O layout keeps its own 16 MiB less 16 KiB (a6_macho). A full arena is ng's arena full.
-fn a6_emitw w ulong to void
-o = get a_cn 0
-if gt add o 4 134217728
-a6_die 5 7 o
-end
-if ne ar_need 29 add o 3 0
-ar_die
-end
-note o is a multiple of 4, so the word is the low or the high half of one arena word (masked: a function's
-note second emission rewrites words of its first)
-x = add get ar_rb 107 shr o 3
-if eq and o 7 0
-put ar_m x or and get ar_m x 18446744069414584320 and w 4294967295
-else
-put ar_m x or and get ar_m x 4294967295 shl and w 4294967295 32
-end
-put a_cn 0 add o 4
-end
-
-fn a6_flush to void
-if eq ar_out 1 107 0 get a_cn 0 0
-a6_die 4 3 18446744073709551615
-end
-end
 
 note ======== encoder: one 32-bit A64 instruction word per form ========
 note A form is a row of the table set by a6_init: base word (the encoding diagram with every operand field 0,
@@ -115,14 +41,6 @@ global a_fkind uchar 256
 global a_nform ulong 1
 
 text a_fnam "addx addw subx subw addsx addsw subsx subsw andx andw orrx orrw eorx eorw andsx bicx ornx mulx mulw smulh umulh sdivx udivx sdivw udivw lslvx lsrvx asrvx rorvx lslvw lsrvw asrvw maddx msubx addxe subsxe addxi addwi subxi subwi addsxi subsxi subswi addswi andxi orrxi eorxi andsxi andwi orrwi eorwi movzx movnx movkx movzw movnw ubfmx sbfmx ubfmw sbfmw extrx cselx csincx csinvx csnegx strb ldrb ldrsbx strh ldrh ldrshx strw ldrw ldrsw strx ldrx strs ldrs strd ldrd strbr ldrbr ldrsbxr strhr ldrhr ldrshxr strwr ldrwr ldrswr strxr ldrxr strsr ldrsr strdr ldrdr stpx ldpx stpxpre ldpxpre stpxpost ldpxpost stpd ldpd b bl bcond cbzx cbnzx cbzw cbnzw tbz tbnz ret br blr svc adr faddd fsubd fmuld fdivd fmaxd fmind fmaxnmd fminnmd fadds fsubs fmuls fdivs fmaxs fmins fmaxnms fminnms fsqrtd fabsd fnegd fmovd fsqrts fabss fnegs fmovs fcmpd fcmps fmaddd fmadds fcvtds fcvtsd fmovxd fmovdx fmovws fmovsw scvtfdx ucvtfdx scvtfsx ucvtfsx fcvtzsxd fcvtzuxd fcvtzsxs fcvtzuxs rorvw fcseld fcsels msrfpcr dup2d strqr strq ldrq ldrqr orr16b dupv4s dupv2d dups dupd fadd4s fadd2d fsub4s fsub2d fmul4s fmul2d fmla4s fmla2d"
-
-fn a6_fset i ulong b ulong k ulong to void
-put a_fbase i b
-put a_fkind i uchar k
-if ge i get a_nform 0
-put a_nform 0 add i 1
-end
-end
 
 note form ids used by the selector (index into a_fnam)
 const a_addx ulong 0
@@ -249,6 +167,192 @@ note a_tbz: TBZ (form 110), used directly with a word distance by the fill tails
 const a_tbz ulong 110
 note a_d0: the move location of d0, the float argument 0 and result register (32 + V0)
 const a_d0 ulong 32
+
+note ======== in-band mode `a64 enc`: one word per case line `NAME a b c d e | expected` ========
+note Lines that are blank or start with `;` are skipped. Operands are decimal (a leading - makes the two's
+note complement) or lowercase 0x hex. A line that names no form or has a bad operand is refused (a6_die 5 4 line).
+global a_cv ulong 8
+
+note ======== back end: ΩIR tables (ir.om) -> AArch64 ELF (seed/ng/a64/DESIGN.md) ========
+note Slice scope: integer scalar functions and exports (the bench-kernel subset grows from here). Allocated registers:
+note x0..x14 (caller-saved) and x19..x27 (callee-saved); scratch x15, x16, x17; x28 holds the stack floor (omc's map:
+note stack 0x10000000..0x10800000, sp starts at the top); x18 retains the Linux entry stack for env words, x29 unused; x30 link. Arguments x0..x7, result x0.
+note A narrow integer lives in its register extended to 64 bits by its type (zero: u8..u32, sign: i8..i32), so 64-bit
+note compares are exact and arithmetic followed by re-extension gives ΩIR's modulo 2^w result (IR.md s7.3).
+note Positions: function parameters are defined at 0; block x starts at a_bst[x] (its parameters are defined there),
+note op o is at a_opos[o] (its operands are read there, its result is defined at a_opos[o] + 1).
+note An interval is one range [a_vs, a_ve] per value, widened over every block where the value is live in or out.
+
+note The per-wire tables (a_vh .. a_nu), the liveness bitsets (a_lin .. a_ldef, blocks x words), the call sites
+note (a_cpc, a_cft) and the branch fixups (a_xpc, a_xfm, a_xa, a_xl: regions 108..111) are arena groups a64val,
+note a64live, a64call and a64fix (src/ir.om ar_*; no-caps 2026-11-11), grown per function and bounded by the arena
+note only: a full arena is `ng: arena full` with the ng-use record, exit 14. They were fixed at 262144 wires and
+note 2097152 liveness words per function and 1048576 call sites (a6_unsup), which calls_524289 (one function,
+note 1048591 wires) passed, and at 262144 fixups per function (a6_unsup), which 270000 checked adds in one function
+note passed. Blocks and positions per function stay IR.md s12's.
+const a_maxb ulong 65536
+const a_maxp ulong 4194304
+
+note a_vln[w] = the length wire of slice value wire w, plus 1 (0: not a slice); a_mal the machine argument list of
+note one call or of the function's parameters (a6_xcall, a6_xpar), a_man its length
+global a_mal ulong 136
+note a_mac: the class of machine argument k (1: f32/f64, in a V register; 0: integer, reference or length wire);
+note a_mab: its ABI place from a6_abi (register location, or 1000 + outgoing slot)
+global a_mac uchar 136
+global a_mab ulong 136
+note a_vf[w] = 1 when wire w holds an f32/f64 value (allocated from V registers, locations 32..63)
+global a_man ulong 1
+global a_bh ulong 65536
+global a_bst ulong 65536
+global a_ben ulong 65536
+global a_bpc ulong 65536
+global a_opos ulong 4194305
+global a_ccnt ulong 4194305
+global a_phd ulong 4194305
+note a_fs (per function): 0 values, 1 blocks, 2 bitset words per block, 3 positions, 4 spill slots, 5 callee-saved
+note mask, 6 has a call, 7 frame bytes, 8 function, 9 liveness changed, 10 trap codes used (mask), 11 saved count,
+note 12 fixups, 13 current block index, 14 E tail sites (0: no accumulator), 15 code offset of the E loop head
+global a_fs ulong 17
+note fusion: use counts by wire; a_skip 0 is the one consumer (cbr or select) a fused compare emitted at its own site,
+note skipped at the consumer's turn in a6_sel after a6_sel's refusals.
+global a_skip ulong 1
+note a_sform: 0 save pairs (STP/LDP, variant A), 1 separate STR/LDR (variant B); `@ng a64 split` selects 1
+global a_sform ulong 1
+note a_tgt: 0 static AArch64 Linux ELF (`@ng a64`, `@ng a64 split`), 1 dynamic arm64 Mach-O for macOS (`@ng a64
+note macho`, save pairs). Mach-O code is position independent: the start code derives the stack floor x28 from
+note its own address (ADR), and a global's address is x28 plus (class 0) or minus (class 1) a constant.
+global a_tgt ulong 1
+note a_bks: the image offset of the sixteen callback entries (a6_back), 0 when the unit has no callback function
+global a_bks ulong 1
+global a_ract ulong 64
+global a_svl ulong 32
+global a_ncl ulong 1
+global a_fpc ulong 65537
+global a_tpc ulong 16
+global a_mvd ulong 64
+global a_mvs ulong 64
+global a_mvn ulong 1
+note E loop shape: tail call sites (call ops), accumulator wire and type
+global a_tco ulong 64
+global a_taw ulong 1
+global a_tat ulong 1
+note memory: alloca ops of the function with their frame offset and zero-filled size (16-byte multiple); global
+note handle -> absolute address (class 0 in the RW pool from 0x10800000, class 1 in the code image); pool bytes
+global a_alo ulong 64
+global a_aof ulong 64
+global a_asz ulong 64
+global a_anum ulong 1
+global a_gtot ulong 1
+
+const a_rorvx ulong 28
+const a_lsrvw ulong 30
+const a_asrvw ulong 31
+const a_rorvw ulong 159
+const a_tbnz ulong 111
+const a_lsbx ulong 82
+const a_strhr ulong 83
+const a_ldrhr ulong 84
+const a_lshx ulong 85
+const a_strwr ulong 86
+const a_ldrwr ulong 87
+const a_lsw ulong 88
+const a_strxr ulong 89
+const a_stpxpo ulong 99
+
+note ---- branch fixups: a label below a_tlab is a block index, a_tlab + c the trap stub of code c. a_tlab is 2^32,
+note above every block index (it was 1000, which a function of 1000 blocks or more reached: the block index was read
+note as a trap code, and 1064 and up shifted by 64, trap 7; found by c2-00308's 513 nested ifs). Every trap branch
+note names its stub as add a_tlab c: ten sites (traps 1, 3, 5 and 6, the prologue's stack check among them) still
+note passed the literal 1000 + c after the change, read as block 1000 + c (b.cc 0, stub never marked) ----
+const a_tlab ulong 4294967296
+note the mode lines of this unit: 0 `@ng a64-enc` (encoder test), 1 `@ng a64` (compile, save pairs), 2 `@ng a64 split`
+note (compile, separate saves)
+text a_tmag "@ng a64-enc"
+text a_tmg1 "@ng a64"
+text a_tmg2 "@ng a64 split"
+text a_tmg3 "@ng a64 macho"
+
+note ---- fatal refusal: one stderr line `a64: <message>[ <n>]` and exit code c (nothing on stdout) ----
+fn a6_lst k ulong to ulong
+note byte offset of line k of a_emsg
+i = ulong 0
+j = ulong 0
+while and lt j k lt i len a_emsg bound 4096
+if eq get a_emsg i 10
+j = add j 1
+end
+i = add i 1
+end
+ret i
+end
+
+fn a6_pnum v ulong to void
+p = ulong 23
+put a_nbuf 23 10
+x = v
+go = true
+while go bound 24
+p = sub p 1
+put a_nbuf p uchar add rem x 10 48
+x = div x 10
+if eq x 0
+go = false
+end
+end
+p = sub p 1
+put a_nbuf p 32
+w = write 2 a_nbuf p sub 24 p
+end
+
+fn a6_die c ulong k ulong n ulong to void
+w = write 2 a_emsg 0 4
+o = a6_lst k
+e = sub a6_lst add k 1 1
+w2 = write 2 a_emsg o sub e o
+if ne n 18446744073709551615
+a6_pnum n
+else
+w3 = write 2 a_emsg 4 1
+end
+exit int c
+end
+
+note ---- output: little-endian words into a_code (arena group a64code, no-caps 2026-11-11; it was a fixed 16 MiB),
+note then all of it to stdout. What bounds the ELF's code is the machine: B and BL reach 2^27 bytes (imm26), so a
+note word at or past 134217728 is `a64: branch out of range` (exit 5) before any output, as omc's AArch64 output
+note stops there; the Mach-O layout keeps its own 16 MiB less 16 KiB (a6_macho). A full arena is ng's arena full.
+fn a6_emitw w ulong to void
+o = get a_cn 0
+if gt add o 4 134217728
+a6_die 5 7 o
+end
+if ne ar_need 29 add o 3 0
+ar_die
+end
+note o is a multiple of 4, so the word is the low or the high half of one arena word (masked: a function's
+note second emission rewrites words of its first)
+x = add get ar_rb 107 shr o 3
+if eq and o 7 0
+put ar_m x or and get ar_m x 18446744069414584320 and w 4294967295
+else
+put ar_m x or and get ar_m x 4294967295 shl and w 4294967295 32
+end
+put a_cn 0 add o 4
+end
+
+fn a6_flush to void
+if eq ar_out 1 107 0 get a_cn 0 0
+a6_die 4 3 18446744073709551615
+end
+end
+
+fn a6_fset i ulong b ulong k ulong to void
+put a_fbase i b
+put a_fkind i uchar k
+if ge i get a_nform 0
+put a_nform 0 add i 1
+end
+end
 
 note the form table. Sections: C6.2.6 ADD, C6.2.458 SUB, C6.2.8 ADDS, C6.2.465 SUBS, C6.2.15 AND, C6.2.302 ORR,
 note C6.2.156 EOR, C6.2.17 ANDS, C6.2.32 BIC, C6.2.300 ORN (shifted register; 32-bit forms clear bit 31)
@@ -751,11 +855,6 @@ fn a6_ew f ulong a ulong b ulong c ulong d ulong e ulong to void
 a6_emitw a6_enc f a b c d e
 end
 
-note ======== in-band mode `a64 enc`: one word per case line `NAME a b c d e | expected` ========
-note Lines that are blank or start with `;` are skipped. Operands are decimal (a leading - makes the two's
-note complement) or lowercase 0x hex. A line that names no form or has a bad operand is refused (a6_die 5 4 line).
-global a_cv ulong 8
-
 fn a6_isws c ulong to bool
 ret or eq c 32 eq c 9
 end
@@ -941,92 +1040,6 @@ a6_flush
 exit 0
 end
 
-
-note ======== back end: ΩIR tables (ir.om) -> AArch64 ELF (seed/ng/a64/DESIGN.md) ========
-note Slice scope: integer scalar functions and exports (the bench-kernel subset grows from here). Allocated registers:
-note x0..x14 (caller-saved) and x19..x27 (callee-saved); scratch x15, x16, x17; x28 holds the stack floor (omc's map:
-note stack 0x10000000..0x10800000, sp starts at the top); x18 retains the Linux entry stack for env words, x29 unused; x30 link. Arguments x0..x7, result x0.
-note A narrow integer lives in its register extended to 64 bits by its type (zero: u8..u32, sign: i8..i32), so 64-bit
-note compares are exact and arithmetic followed by re-extension gives ΩIR's modulo 2^w result (IR.md s7.3).
-note Positions: function parameters are defined at 0; block x starts at a_bst[x] (its parameters are defined there),
-note op o is at a_opos[o] (its operands are read there, its result is defined at a_opos[o] + 1).
-note An interval is one range [a_vs, a_ve] per value, widened over every block where the value is live in or out.
-
-note The per-wire tables (a_vh .. a_nu), the liveness bitsets (a_lin .. a_ldef, blocks x words), the call sites
-note (a_cpc, a_cft) and the branch fixups (a_xpc, a_xfm, a_xa, a_xl: regions 108..111) are arena groups a64val,
-note a64live, a64call and a64fix (src/ir.om ar_*; no-caps 2026-11-11), grown per function and bounded by the arena
-note only: a full arena is `ng: arena full` with the ng-use record, exit 14. They were fixed at 262144 wires and
-note 2097152 liveness words per function and 1048576 call sites (a6_unsup), which calls_524289 (one function,
-note 1048591 wires) passed, and at 262144 fixups per function (a6_unsup), which 270000 checked adds in one function
-note passed. Blocks and positions per function stay IR.md s12's.
-const a_maxb ulong 65536
-const a_maxp ulong 4194304
-
-note a_vln[w] = the length wire of slice value wire w, plus 1 (0: not a slice); a_mal the machine argument list of
-note one call or of the function's parameters (a6_xcall, a6_xpar), a_man its length
-global a_mal ulong 136
-note a_mac: the class of machine argument k (1: f32/f64, in a V register; 0: integer, reference or length wire);
-note a_mab: its ABI place from a6_abi (register location, or 1000 + outgoing slot)
-global a_mac uchar 136
-global a_mab ulong 136
-note a_vf[w] = 1 when wire w holds an f32/f64 value (allocated from V registers, locations 32..63)
-global a_man ulong 1
-global a_bh ulong 65536
-global a_bst ulong 65536
-global a_ben ulong 65536
-global a_bpc ulong 65536
-global a_opos ulong 4194305
-global a_ccnt ulong 4194305
-global a_phd ulong 4194305
-note a_fs (per function): 0 values, 1 blocks, 2 bitset words per block, 3 positions, 4 spill slots, 5 callee-saved
-note mask, 6 has a call, 7 frame bytes, 8 function, 9 liveness changed, 10 trap codes used (mask), 11 saved count,
-note 12 fixups, 13 current block index, 14 E tail sites (0: no accumulator), 15 code offset of the E loop head
-global a_fs ulong 17
-note fusion: use counts by wire; a_skip 0 is the one consumer (cbr or select) a fused compare emitted at its own site,
-note skipped at the consumer's turn in a6_sel after a6_sel's refusals.
-global a_skip ulong 1
-note a_sform: 0 save pairs (STP/LDP, variant A), 1 separate STR/LDR (variant B); `@ng a64 split` selects 1
-global a_sform ulong 1
-note a_tgt: 0 static AArch64 Linux ELF (`@ng a64`, `@ng a64 split`), 1 dynamic arm64 Mach-O for macOS (`@ng a64
-note macho`, save pairs). Mach-O code is position independent: the start code derives the stack floor x28 from
-note its own address (ADR), and a global's address is x28 plus (class 0) or minus (class 1) a constant.
-global a_tgt ulong 1
-note a_bks: the image offset of the sixteen callback entries (a6_back), 0 when the unit has no callback function
-global a_bks ulong 1
-global a_ract ulong 64
-global a_svl ulong 32
-global a_ncl ulong 1
-global a_fpc ulong 65537
-global a_tpc ulong 16
-global a_mvd ulong 64
-global a_mvs ulong 64
-global a_mvn ulong 1
-note E loop shape: tail call sites (call ops), accumulator wire and type
-global a_tco ulong 64
-global a_taw ulong 1
-global a_tat ulong 1
-note memory: alloca ops of the function with their frame offset and zero-filled size (16-byte multiple); global
-note handle -> absolute address (class 0 in the RW pool from 0x10800000, class 1 in the code image); pool bytes
-global a_alo ulong 64
-global a_aof ulong 64
-global a_asz ulong 64
-global a_anum ulong 1
-global a_gtot ulong 1
-
-const a_rorvx ulong 28
-const a_lsrvw ulong 30
-const a_asrvw ulong 31
-const a_rorvw ulong 159
-const a_tbnz ulong 111
-const a_lsbx ulong 82
-const a_strhr ulong 83
-const a_ldrhr ulong 84
-const a_lshx ulong 85
-const a_strwr ulong 86
-const a_ldrwr ulong 87
-const a_lsw ulong 88
-const a_strxr ulong 89
-const a_stpxpo ulong 99
 
 note ---- small accessors ----
 fn a6_wi v ulong to ulong
@@ -1781,12 +1794,6 @@ a6_ew a_ldrx r 31 k 0 0
 end
 end
 
-note ---- branch fixups: a label below a_tlab is a block index, a_tlab + c the trap stub of code c. a_tlab is 2^32,
-note above every block index (it was 1000, which a function of 1000 blocks or more reached: the block index was read
-note as a trap code, and 1064 and up shifted by 64, trap 7; found by c2-00308's 513 nested ifs). Every trap branch
-note names its stub as add a_tlab c: ten sites (traps 1, 3, 5 and 6, the prologue's stack check among them) still
-note passed the literal 1000 + c after the change, read as block 1000 + c (b.cc 0, stub never marked) ----
-const a_tlab ulong 4294967296
 note prologue: sub sp; cmp sp, x28; b.lo trap 6 (before the first store: no write below the floor); saves
 fn a6_pro to void
 f = get a_fs 7
@@ -3342,12 +3349,11 @@ bt = a6_bix a6_arg n 2
 bf = a6_bix a6_arg n 3
 x = a6_bix ulong get i_ob n
 inv = eq bt add x 1
-l = bt
 if inv
-l = bf
+bt = bf
 cc = xor cc 1
 end
-a6_cjump o op cc a b l
+a6_cjump o op cc a b bt
 if not inv
 if ne bf add x 1
 a6_fx a_b 0 bf
@@ -5251,12 +5257,6 @@ end
 put a_cn 0 add c k
 end
 
-note the mode lines of this unit: 0 `@ng a64-enc` (encoder test), 1 `@ng a64` (compile, save pairs), 2 `@ng a64 split`
-note (compile, separate saves)
-text a_tmag "@ng a64-enc"
-text a_tmg1 "@ng a64"
-text a_tmg2 "@ng a64 split"
-text a_tmg3 "@ng a64 macho"
 fn a6_tlen k ulong to ulong
 if eq k 0
 ret len a_tmag
@@ -5418,7 +5418,8 @@ a6_mvfrom ulong get i_ors o 0
 ret
 end
 note The helper is a BL target, so retain D13 even though its body is inline.
-while ne and add get a_cn 0 4 63 0
+note Four-byte words reach the next 64-byte boundary in at most 15 steps.
+while ne and add get a_cn 0 4 63 0 bound 15
 a6_emitw 3573751839
 end
 entry = add get a_cn 0 4

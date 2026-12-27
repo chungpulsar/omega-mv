@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note apps/rustc-codegen-omega/om/om_lower_abi.om: Frame layout, helper memory ops,
 note and exact AAPCS64 FnAbi entry/return/call marshaling for Pure-OM-2 omega-cg.
 

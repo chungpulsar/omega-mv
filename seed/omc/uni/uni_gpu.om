@@ -1,7 +1,8 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note seed/omc/uni/uni_gpu.om: Pure Seeded OM-2 M5 GPU Backend Router for Unified Rung-6 omc.
-note Library unit (no om2 header, no fn main; all top-level symbols prefixed ug_ / UG_, locals u_*).
+note Library unit (no fn main; all top-level symbols prefixed ug_ / UG_, locals u_*).
 note Composes after: omc-core, M1..M4 libs, gpu/tile/* (tile-unit), emit_wgsl (tile-unit),
 note gpu/amd/gfx942/hsaco_lib.om (hs_*), seed/spirv/irspirv_lib.om (sv_*),
 note uni_cli, uni_dispatch, uni_ir, uni_dialects, uni_targets.

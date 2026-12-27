@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note Pure seeded OM-2 exact ByteLevel BPE tokenizer for Dory 2.0 4B NVFP4.
 note Loads tokenizer.json (17,077,484 bytes across two 16 MiB arrays), parses all
 note 1,000 added_tokens, 131,072 vocab entries, and 269,443 BPE merges into O(1) hash

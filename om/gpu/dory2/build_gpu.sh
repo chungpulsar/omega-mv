@@ -24,7 +24,8 @@ echo "BUILT $OUT_DIR/m2_host_audit"
 
 if [ -f "$DIR/tests/m2_gpu_gate.om" ]; then
   sed "s/\\brb\\b/bwRb/g" "$ROOT/om/encoder/bw_enc_sm121.om" > "$OUT_DIR/_bw_enc_sm121.om"
-  cat "$DIR/spec.om" \
+  # Keep the mode at the start of spec.om once across the component units.
+  sed '1b; /^om2$/d' "$DIR/spec.om" \
     "$DIR/safetensors.om" \
     "$DIR/tokenizer.om" \
     "$DIR/cpu_ref.om" \
@@ -45,7 +46,7 @@ fi
 
 if [ -f "$DIR/tests/m6_prefill_gate.om" ]; then
   sed "s/\\brb\\b/bwRb/g" "$ROOT/om/encoder/bw_enc_sm121.om" > "$OUT_DIR/_bw_enc_sm121.om"
-  cat "$DIR/spec.om" \
+  sed '1b; /^om2$/d' "$DIR/spec.om" \
     "$DIR/safetensors.om" \
     "$DIR/tokenizer.om" \
     "$DIR/cpu_ref.om" \

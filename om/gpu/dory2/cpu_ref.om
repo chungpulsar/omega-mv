@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note Pure seeded OM-2 CPU reference forward pass for Dory 2.0 4B NVFP4.
 note Exact 52-layer hybrid: 23 GDP (Householder m=3), 6 NoPE GQA, 23 relu2 MLP,
 note elastic loops k=1..4 with precomputed Dory2LoopTables, seam, and state_update.

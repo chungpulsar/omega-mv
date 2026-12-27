@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 
 note A bounded build can stop after minicargo has saved a crate but
 note before Clang has finished its object. Finish only this deferred

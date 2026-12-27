@@ -7,11 +7,6 @@ text hs_name "note TinyCC source "
 text hs_origin "note Compiler derived from TinyCC 99bb05f00fa6494edb695c2e4df8140ef85e9c0a.\nnote MIT notices cover the Omega runtime. TinyCC keeps the upstream terms below.\n"
 text hp_extra "stdint.h dlfcn.h"
 text py_usage "usage: lift TINYCC_ROOT [--imports|--tokens]\n"
-fn vo_support to void
-cb_wb_tx py_stdio
-cg_endline
-end
-
 text py_main "main"
 text py_cfg "config.h"
 text py_opts "#define TCC_TARGET_ARM64 1\n#define TCC_VERSION \"0.9.28rc\"\n#define CONFIG_TRIPLET \"aarch64-linux-gnu\"\n#define CONFIG_TCC_SEMLOCK 0\n#define CONFIG_TCC_BCHECK 0\n#define CONFIG_TCC_BACKTRACE 0\n#define CONFIG_TCC_STATIC 1\n#define __attribute__(attr)\n#define stdin ((FILE *)1)\n#define stdout ((FILE *)2)\n#define stderr ((FILE *)3)\n#define __FUNCTION__ \"bootstrap\"\n#define __LINE__ 0\n#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_CREAT 64\n#define O_TRUNC 512\n#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n"
@@ -27,6 +22,26 @@ text py_mon "tm_mon"
 text py_y "tm_year"
 text py_sec "tv_sec"
 text py_us "tv_usec"
+note Keep these one-based positions in sync with py_call in stdio.om.
+text py_names "fputs printf fopen fclose open atoi exit fprintf strpbrk fread fwrite fgetc sprintf fseek ftell fputc getenv gettimeofday snprintf fdopen fflush longjmp getcwd unlink vsnprintf setjmp strerror time localtime ldexpl strtof strtold strtod getc ungetc realpath vfprintf"
+text py_ret "ret py_call p "
+
+text py_mode "om2\n"
+fn vo_support to void
+note vr_header already emitted the mode. Require the same mode on the stdio unit.
+n = len py_mode
+if lt len py_stdio n
+exit 70
+end
+for i ulong n
+if ne get py_stdio i get py_mode i
+exit 70
+end
+end
+cb_wb_tx part py_stdio n sub len py_stdio n
+cg_endline
+end
+
 fn py_tag name1 view uchar * to ulong
 sym = hword name1
 ty = httype HT_STRUCT 0 1 0
@@ -48,9 +63,6 @@ htfield tv hword py_sec HT_I64
 htfield tv hword py_us HT_I64
 end
 
-note Keep these one-based positions in sync with py_call in stdio.om.
-text py_names "fputs printf fopen fclose open atoi exit fprintf strpbrk fread fwrite fgetc sprintf fseek ftell fputc getenv gettimeofday snprintf fdopen fflush longjmp getcwd unlink vsnprintf setjmp strerror time localtime ldexpl strtof strtold strtod getc ungetc realpath vfprintf"
-text py_ret "ret py_call p "
 fn vo_import sym ulong to void
 n = ulong 0
 i = ulong 0

@@ -14,6 +14,9 @@ text t_ut_e9_om2 "om2\nfn f9 a view uchar * b view uchar * c view uchar * d ulon
 text t_ut_e25_mac "target a64macos\nom2\nfn main to int\n  p = fork\n  ret 0\nend\n"
 text t_ut_mac_ok "target a64macos\nom2\nfn main to int\n  t = realns\n  s = sleepns ulong 1\n  ret 0\nend\n"
 
+text t_ut_struct "om2\nstruct Pair x ulong end\nfn f m view Pair n ulong dst edit Pair tail view uchar * to ulong\n  ret n\nend\n"
+text t_ut_struct_bad "om2\nstruct Pair x ulong end\nfn f m view Pair ulong int to int\n  ret 1\nend\n"
+text t_ut_struct_wide "om2\nstruct Pair x ulong end\nfn f m edit Pair a view uchar * b view uchar * c view uchar * d view uchar * to int\n  ret 1\nend\n"
 text t_ut_fresh "om2\nfn f a edit uchar 2 fresh k int b edit uchar 64 fresh to int\n  ret k\nend\n"
 text t_ut_fresh_om1 "fn f fresh ulong to ulong\n  ret fresh\nend\n"
 text t_ut_fresh_dup "om2\nfn f a edit uchar 1 fresh fresh to int\n  ret 1\nend\n"
@@ -57,6 +60,21 @@ fn ut_bad_fresh s view uchar * to bool
 end
 
 fn ut_fresh to int
+  n = ut_copy_text t_ut_struct
+  if ne pz_scan_om ulong 0 n ulong 1 RC_OK
+    ret 72
+  end
+  if or ne get pz_scan_fn_ps 0 ulong 5 ne get pz_mob_d 80 long 4
+    ret 73
+  end
+  n = ut_copy_text t_ut_struct_bad
+  if or ne pz_scan_om ulong 0 n ulong 1 RC_RESIDUAL_RETRY ne get pz_scan_st 28 ulong 16
+    ret 74
+  end
+  n = ut_copy_text t_ut_struct_wide
+  if or ne pz_scan_om ulong 0 n ulong 1 RC_RESIDUAL_RETRY ne get pz_scan_st 28 ulong 9
+    ret 75
+  end
   n = ut_copy_text t_ut_fresh
   if ne pz_scan_om ulong 0 n ulong 1 RC_OK
     ret 64

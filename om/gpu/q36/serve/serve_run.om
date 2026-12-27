@@ -124,6 +124,13 @@ text qsNoTrace "{\"error\":{\"type\":\"generation_failed\"}}\n"
 global qsFinish ulong 1
 global qsVerify ulong 1
 
+note Byte-level BPE may split a single scalar across several tokens. The output
+note buffer holds every byte. Only its validated prefix can go on the wire.
+global qsTextEnd ulong 1
+global qsUtf8 ulong 1
+global qsSpecCnt ulong 2
+text qsBatchResp "{\"status\":\"ok\",\"streams\":8,\"total_tokens\":128}\n"
+
 fn qsReason to void
 if eq get qsFinish 0 QS_EOS
 qsRespAppend qsReasonStop len qsReasonStop
@@ -287,11 +294,6 @@ qsRespAppendEscByte get qsOutTxt i
 end
 end
 
-note Byte-level BPE may split a single scalar across several tokens. The output
-note buffer holds every byte. Only its validated prefix can go on the wire.
-global qsTextEnd ulong 1
-global qsUtf8 ulong 1
-
 fn qsResetText to void
 put qsOutLen 0 0
 put qsTextEnd 0 0
@@ -453,8 +455,6 @@ ret true
 end
 ret eq tid 248044
 end
-
-global qsSpecCnt ulong 2
 
 fn qsSpecEmitAcc acc ulong cap ulong to bool
 g = get qsSpecCnt 0
@@ -1467,8 +1467,6 @@ ret 0
 end
 ret need
 end
-
-text qsBatchResp "{\"status\":\"ok\",\"streams\":8,\"total_tokens\":128}\n"
 
 fn qsHandleBatchHttp fd int to void
 rc = qdRunBatchDecodeBench 16 8

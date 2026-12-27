@@ -107,6 +107,15 @@ text engKIdxHd "\"indexer_head_dim\""
 text engKEosId "\"eos_token_id\""
 text engSubSigmoid "sigmoid"
 
+text engSubQwen35 "qwen3_5"
+text engSubQwen4 "qwen4"
+text engSubMoe "moe"
+text engSubDeepseek "deepseek"
+text engSubGemma "gemma"
+text engSubQwen3 "qwen3"
+text engSubFp8 "fp8"
+text engSubModelopt "modelopt"
+
 fn engJoinPath suf view uchar * to ulong
 dlen = get engModelDirLen 0
 for i ulong dlen bound 512
@@ -264,15 +273,6 @@ end
 end
 ret false
 end
-
-text engSubQwen35 "qwen3_5"
-text engSubQwen4 "qwen4"
-text engSubMoe "moe"
-text engSubDeepseek "deepseek"
-text engSubGemma "gemma"
-text engSubQwen3 "qwen3"
-text engSubFp8 "fp8"
-text engSubModelopt "modelopt"
 
 fn engSkipColonWs j0 ulong endPos ulong to ulong
 j = j0

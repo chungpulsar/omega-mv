@@ -106,6 +106,53 @@ global engCurPos ulong 1
 global engKvCacheTok uint 32768
 global engKvCacheLen ulong 1
 
+note Dynamic UVM slab bump allocator (returns 256-byte aligned VA, writes outMap/outOff)
+global engAllocMap long 1
+global engAllocOff ulong 1
+global engMatWVa ulong 1
+global engMatSVa ulong 1
+global engFuseTidW long 4
+global engFuseTidS long 4
+global engFuseN ulong 4
+global engFuseOff ulong 4
+global engFuseSVa ulong 4
+text tNmEmb "embed_tokens.weight"
+text tNmLm "lm_head.weight"
+text tNmFNorm "norm.weight"
+text tNmInNorm "input_layernorm.weight"
+text tNmPostNorm "post_attention_layernorm.weight"
+text tNmQW "self_attn.q_proj.weight"
+text tNmQS "self_attn.q_proj.weight_scale_inv"
+text tNmKW "self_attn.k_proj.weight"
+text tNmKS "self_attn.k_proj.weight_scale_inv"
+text tNmVW "self_attn.v_proj.weight"
+text tNmVS "self_attn.v_proj.weight_scale_inv"
+text tNmOW "self_attn.o_proj.weight"
+text tNmOS "self_attn.o_proj.weight_scale_inv"
+text tNmQNorm "self_attn.q_norm.weight"
+text tNmKNorm "self_attn.k_norm.weight"
+text tNmQB "self_attn.q_proj.bias"
+text tNmKB "self_attn.k_proj.bias"
+text tNmVB "self_attn.v_proj.bias"
+text tNmGdnQkvW "linear_attn.in_proj_qkv.weight"
+text tNmGdnQkvS "linear_attn.in_proj_qkv.weight_scale_inv"
+text tNmGdnZW "linear_attn.in_proj_z.weight"
+text tNmGdnZS "linear_attn.in_proj_z.weight_scale_inv"
+text tNmGdnOutW "linear_attn.out_proj.weight"
+text tNmGdnOutS "linear_attn.out_proj.weight_scale_inv"
+text tNmGdnInA "linear_attn.in_proj_a.weight"
+text tNmGdnInB "linear_attn.in_proj_b.weight"
+text tNmGdnConv "linear_attn.conv1d.weight"
+text tNmGdnAlog "linear_attn.A_log"
+text tNmGdnDt "linear_attn.dt_bias"
+text tNmGdnNorm "linear_attn.norm.weight"
+text tNmGateW "mlp.gate_proj.weight"
+text tNmGateS "mlp.gate_proj.weight_scale_inv"
+text tNmUpW "mlp.up_proj.weight"
+text tNmUpS "mlp.up_proj.weight_scale_inv"
+text tNmDnW "mlp.down_proj.weight"
+text tNmDnS "mlp.down_proj.weight_scale_inv"
+
 fn engPrint s view uchar * to void
 r = write 1 s 0 len s
 end
@@ -432,10 +479,6 @@ end
 ret eq mapget get gbmem 3 0 4 1145324612
 end
 
-note Dynamic UVM slab bump allocator (returns 256-byte aligned VA, writes outMap/outOff)
-global engAllocMap long 1
-global engAllocOff ulong 1
-
 fn engSlabAlloc bytes ulong to ulong
 al = mul div add bytes 255 256 256
 sc = get engSlabCnt 0
@@ -735,14 +778,6 @@ end
 ret va
 end
 
-global engMatWVa ulong 1
-global engMatSVa ulong 1
-global engFuseTidW long 4
-global engFuseTidS long 4
-global engFuseN ulong 4
-global engFuseOff ulong 4
-global engFuseSVa ulong 4
-
 fn engEmitQuantOne idx ulong wVa ulong sVa ulong K ulong to bool
 tidW = ulong get engFuseTidW idx
 dt = get stDtype tidW
@@ -938,43 +973,6 @@ ret false
 end
 ret engPktRun
 end
-
-text tNmEmb "embed_tokens.weight"
-text tNmLm "lm_head.weight"
-text tNmFNorm "norm.weight"
-text tNmInNorm "input_layernorm.weight"
-text tNmPostNorm "post_attention_layernorm.weight"
-text tNmQW "self_attn.q_proj.weight"
-text tNmQS "self_attn.q_proj.weight_scale_inv"
-text tNmKW "self_attn.k_proj.weight"
-text tNmKS "self_attn.k_proj.weight_scale_inv"
-text tNmVW "self_attn.v_proj.weight"
-text tNmVS "self_attn.v_proj.weight_scale_inv"
-text tNmOW "self_attn.o_proj.weight"
-text tNmOS "self_attn.o_proj.weight_scale_inv"
-text tNmQNorm "self_attn.q_norm.weight"
-text tNmKNorm "self_attn.k_norm.weight"
-text tNmQB "self_attn.q_proj.bias"
-text tNmKB "self_attn.k_proj.bias"
-text tNmVB "self_attn.v_proj.bias"
-text tNmGdnQkvW "linear_attn.in_proj_qkv.weight"
-text tNmGdnQkvS "linear_attn.in_proj_qkv.weight_scale_inv"
-text tNmGdnZW "linear_attn.in_proj_z.weight"
-text tNmGdnZS "linear_attn.in_proj_z.weight_scale_inv"
-text tNmGdnOutW "linear_attn.out_proj.weight"
-text tNmGdnOutS "linear_attn.out_proj.weight_scale_inv"
-text tNmGdnInA "linear_attn.in_proj_a.weight"
-text tNmGdnInB "linear_attn.in_proj_b.weight"
-text tNmGdnConv "linear_attn.conv1d.weight"
-text tNmGdnAlog "linear_attn.A_log"
-text tNmGdnDt "linear_attn.dt_bias"
-text tNmGdnNorm "linear_attn.norm.weight"
-text tNmGateW "mlp.gate_proj.weight"
-text tNmGateS "mlp.gate_proj.weight_scale_inv"
-text tNmUpW "mlp.up_proj.weight"
-text tNmUpS "mlp.up_proj.weight_scale_inv"
-text tNmDnW "mlp.down_proj.weight"
-text tNmDnS "mlp.down_proj.weight_scale_inv"
 
 fn engGetU32Wide p ulong to uint
 b0 = uint get engWideBuf p

@@ -177,6 +177,40 @@ text ecPatContent "\"content\""
 text ecPatMaxTok "\"max_tokens\""
 text ecSufTok "/tokenizer.json"
 
+text ecCloseTcTag "</tool_call>"
+text ecKtHead "KTEST kid="
+text ecKtVal " val="
+text ecKtOk " PASS\n"
+text ecKtFail " FAIL\n"
+text ecKtMismatch " MISMATCH row="
+text ecKtTolFail " TOL_FAIL row="
+text ecKtAcc "  KTEST_ACC row0: bf16_x100="
+text ecKtAccW " w4_x100="
+text ecKtAccN " nvfp4_x100="
+text ecKtAccF " fp8_w4_x100="
+text ecKtAccFN " fp8_nvfp4_x100="
+text ecNegSign "-"
+text ecKtMoeGu "  KTEST_MOE_GU row0: w4_x100="
+text ecKtMoeDn "  KTEST_MOE_DN row0: w4_x100="
+text ecKtDump "  NVFP4_DUMP s0="
+text ecKtDumpW0 " w0="
+text ecKtDumpW1 " w1="
+note True Concurrent B=8 Multi-Stream HTTP Batcher for Qwen 3.8 Flash Next
+global ecB8Fd int 8
+global ecB8State ulong 8
+global ecB8Ptoks uint 16384
+global ecB8Plen ulong 8
+global ecB8Pidx ulong 8
+global ecB8Pos ulong 8
+global ecB8Gen ulong 8
+global ecB8Max ulong 8
+global ecB8T0 ulong 8
+global ecB8T1 ulong 8
+global ecB8Txt uchar 131072
+global ecB8TxtLen ulong 8
+global ecB8Stream ulong 8
+global ecB8HdrSent ulong 8
+
 fn ecPrintInspect to void
 engPrint ecKModelType
 r = write 1 engModelType 0 get engModelTypeLen 0
@@ -824,8 +858,6 @@ t1 = ulong monons
 put ecTimings 1 div sub t1 t0 1000000
 ret genCnt
 end
-
-text ecCloseTcTag "</tool_call>"
 
 fn ecGenEndsCloseTc to bool
 gl = get ecGenTextLen 0
@@ -1571,6 +1603,11 @@ end
 ret 1
 end
 
+fn ecReadToolResult j ulong scanEnd ulong to ulong
+o0 = ecAppTokStr 0 ecTrOpen
+pos = ecReadJsonStrLen add j 1 scanEnd o0
+ret pos
+end
 fn ecEncodeMessagesHttp rlen ulong to ulong
 ecFindToolsSpan rlen
 hasTools = gt get ecToolsEnd 0 get ecToolsStart 0
@@ -1614,10 +1651,8 @@ end
 j = ecSkipWsNl add j 1 scanEnd
 if and lt j scanEnd eq get ecReqBuf j 34
 if eq curRole 3
-o0 = ecAppTokStr 0 ecTrOpen
-pos = ecReadJsonStrLen add j 1 scanEnd o0
-o1 = ecAppTokStr get ecMsgOutCnt 0 ecTrClose
-cnt = ecEmitTurn 1 o1 cnt
+pos = ecReadToolResult j scanEnd
+cnt = ecEmitTurn 1 ecAppTokStr get ecMsgOutCnt 0 ecTrClose cnt
 turns = add turns 1
 else
 pos = ecReadJsonStrLen add j 1 scanEnd 0
@@ -1630,8 +1665,7 @@ end
 cnt = ecEmitTurn 0 mlen cnt
 else
 if and hasTools not injectedTools
-tlen0 = ecAppToolsBlock 0
-cnt = ecEmitTurn 0 tlen0 cnt
+cnt = ecEmitTurn 0 ecAppToolsBlock 0 cnt
 injectedTools = true
 pos = ecReadJsonStrLen add j 1 scanEnd 0
 mlen = get ecMsgOutCnt 0
@@ -1967,13 +2001,6 @@ end
 ret 0
 end
 
-text ecKtHead "KTEST kid="
-text ecKtVal " val="
-text ecKtOk " PASS\n"
-text ecKtFail " FAIL\n"
-
-text ecKtMismatch " MISMATCH row="
-
 fn ecReadU32 b view uchar * off ulong to uint
 b0 = uint get b off
 b1 = shl uint get b add off 1 8
@@ -2036,8 +2063,6 @@ ret true
 end
 ret false
 end
-
-text ecKtTolFail " TOL_FAIL row="
 
 fn ecCheckApprox64 refBuf view uchar * gotBuf view uchar * absTol f32 relTol f32 to bool
 for r ulong 64
@@ -2327,13 +2352,6 @@ engPrint ecKtOk
 ret ecKtCheckB8Elem sva slab
 end
 
-text ecKtAcc "  KTEST_ACC row0: bf16_x100="
-text ecKtAccW " w4_x100="
-text ecKtAccN " nvfp4_x100="
-text ecKtAccF " fp8_w4_x100="
-text ecKtAccFN " fp8_nvfp4_x100="
-text ecNegSign "-"
-
 fn ecPrintF32x100 b view uchar * off ulong to void
 w = or or uint get b off shl uint get b add off 1 8 or shl uint get b add off 2 16 shl uint get b add off 3 24
 f = bitcast f32 w
@@ -2470,9 +2488,6 @@ ecPrintF32x100 view nvB 0
 engPrint ecNl
 ret true
 end
-
-text ecKtMoeGu "  KTEST_MOE_GU row0: w4_x100="
-text ecKtMoeDn "  KTEST_MOE_DN row0: w4_x100="
 
 fn ecKtCheckMoeDn sva ulong to bool
 w4B = new uchar 256 0
@@ -2662,10 +2677,6 @@ end
 ret ecKtCheckMoeDn sva
 end
 
-text ecKtDump "  NVFP4_DUMP s0="
-text ecKtDumpW0 " w0="
-text ecKtDumpW1 " w1="
-
 fn ecKtDumpNvfp4 slab long to void
 rw = mapread slab 16777216 engIoBuf 0 64
 w0 = engGetU32Io 0
@@ -2832,22 +2843,6 @@ ret 61
 end
 ret 0
 end
-
-note True Concurrent B=8 Multi-Stream HTTP Batcher for Qwen 3.8 Flash Next
-global ecB8Fd int 8
-global ecB8State ulong 8
-global ecB8Ptoks uint 16384
-global ecB8Plen ulong 8
-global ecB8Pidx ulong 8
-global ecB8Pos ulong 8
-global ecB8Gen ulong 8
-global ecB8Max ulong 8
-global ecB8T0 ulong 8
-global ecB8T1 ulong 8
-global ecB8Txt uchar 131072
-global ecB8TxtLen ulong 8
-global ecB8Stream ulong 8
-global ecB8HdrSent ulong 8
 
 fn ecB8EnsureSseHdr b ulong to void
 if ne get ecB8Stream b 1
@@ -3339,6 +3334,36 @@ ai = add ai 1
 end
 end
 
+fn ecServeHttp to int
+port = get ecPort 0
+lfd = ecListen port
+if lt lfd 0
+bonApuStop
+q4ApuStop
+rc = nvstop
+ret 40
+end
+engPrint ecListenA
+engPrintU port
+engPrint ecListenB
+if eq get q4B8Ready 0 1
+ecServeB8 int lfd
+else
+for conn ulong 1000000
+cfd = accept int lfd 524288
+if ge cfd 0
+ecHandleHttp int cfd
+c0 = fclose int cfd
+end
+end
+end
+c1 = fclose int lfd
+bonApuStop
+q4ApuStop
+rc = nvstop
+ret 0
+end
+
 fn main to int
 engPrint ecBanner
 if lt argcnt 3
@@ -3454,31 +3479,5 @@ rc = nvstop
 ret rrc
 end
 
-port = get ecPort 0
-lfd = ecListen port
-if lt lfd 0
-bonApuStop
-q4ApuStop
-rc = nvstop
-ret 40
-end
-engPrint ecListenA
-engPrintU port
-engPrint ecListenB
-if eq get q4B8Ready 0 1
-ecServeB8 int lfd
-else
-for conn ulong 1000000
-cfd = accept int lfd 524288
-if ge cfd 0
-ecHandleHttp int cfd
-c0 = fclose int cfd
-end
-end
-end
-c1 = fclose int lfd
-bonApuStop
-q4ApuStop
-rc = nvstop
-ret 0
+ret ecServeHttp
 end

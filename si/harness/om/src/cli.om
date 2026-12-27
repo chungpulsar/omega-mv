@@ -902,6 +902,11 @@ fn c_parse_value_flag_d idx ulong argc ulong stepOut edit ulong 1 to long
     put stepOut ulong 0 ulong 2
     ret long 1
   end
+  ret long 0
+end
+
+fn c_parse_value_flag_e idx ulong argc ulong stepOut edit ulong 1 to long
+  ok = new ulong 1 0
   if c_arg_eq idx t_fl_esck
     nl4 = c_arg_read_next idx argc
     if lt nl4 long 0
@@ -949,7 +954,11 @@ fn c_parse_value_flag idx ulong argc ulong stepOut edit ulong 1 to long
   if ne rc long 0
     ret rc
   end
-  ret c_parse_value_flag_d idx argc stepOut
+  rd = c_parse_value_flag_d idx argc stepOut
+  if ne rd long 0
+    ret rd
+  end
+  ret c_parse_value_flag_e idx argc stepOut
 end
 
 fn c_parse_bool_flag_a idx ulong to long

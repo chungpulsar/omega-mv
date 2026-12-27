@@ -67,6 +67,18 @@ text mb_file "rustc-1.90.0-overrides.toml"
 text mb_panic "--panic"
 text mb_style "unwind"
 
+note An interrupted minicargo build script can leave a short transcript
+note which looks current. Keep it for diagnosis before resuming. Refuse
+note to reuse any dependent crate if this guard ran too late.
+text mb_sql "/output-native/cargo-build/build_libsqlite3-sys-0_34_0_H2028c4.txt"
+text mb_static "cargo:rustc-link-lib=static=sqlite3"
+text mb_sqlfile "/output-native/cargo-build/build_libsqlite3-sys-0_34_0_H2028c4/libsqlite3.a"
+text mb_sqlmeta "/output-native/cargo-build/liblibsqlite3_sys-0_34_0_H2028c4.rlib.hir"
+text mb_partial "/archives/sqlite-interrupted.txt"
+text mb_sqlargs "/output-native/cargo-build/cargo_cmd.txt"
+text mb_archive "/libsqlite3.a"
+text mb_unfinished "partial SQLite script output with dependent artifacts or prior interruption"
+
 fn mb_setting item view uchar * to void
 cb_pa_set item
 rb_env
@@ -209,18 +221,6 @@ rb_fail ms_bad
 end
 rb_digest
 end
-
-note An interrupted minicargo build script can leave a short transcript
-note which looks current. Keep it for diagnosis before resuming. Refuse
-note to reuse any dependent crate if this guard ran too late.
-text mb_sql "/output-native/cargo-build/build_libsqlite3-sys-0_34_0_H2028c4.txt"
-text mb_static "cargo:rustc-link-lib=static=sqlite3"
-text mb_sqlfile "/output-native/cargo-build/build_libsqlite3-sys-0_34_0_H2028c4/libsqlite3.a"
-text mb_sqlmeta "/output-native/cargo-build/liblibsqlite3_sys-0_34_0_H2028c4.rlib.hir"
-text mb_partial "/archives/sqlite-interrupted.txt"
-text mb_sqlargs "/output-native/cargo-build/cargo_cmd.txt"
-text mb_archive "/libsqlite3.a"
-text mb_unfinished "partial SQLite script output with dependent artifacts or prior interruption"
 
 fn mb_sql_ok to bool
 rb_job mb_sql

@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note apps/omc-cc/cc_obj.om: Pure-OM-2 OMOBJ001 parser, AArch64 AAPCS64 wrapper/veneer
 note builder (with >6 param spill, data/rodata/bss, weak, indirect calls), and
 note relocatable ELF64 ET_REL + Mach-O 64-bit MH_OBJECT .o emitters.

@@ -15,6 +15,26 @@ global ex2_sh_v uint 8
 global ex2_sh_pad uchar 128
 global ex2_sh_dig uchar 32
 global ex2_hex uchar 64
+const EX1_N ulong 4096
+const EX1_BYTES ulong 16384
+const EX1_POISON uint 3735928559
+global ex1_a uchar 16384
+global ex1_b uchar 16384
+global ex1_c uchar 16384
+global ex1_arg uchar 256
+global ex1_num uchar 32
+global ex1_cerr long 2
+text ex1_f_host "--host-only"
+text ex1_f_run "--run"
+text ex1_s_use "usage: run_vector [--host-only | --run 0|1|2]\n"
+text ex1_s_hok "PTX_VECTOR_HOST_ONLY PASS sass_bytes="
+text ex1_s_h2 " exit_op=1 neg_unopened=PASS has_dev="
+text ex1_s_rok "PTX_VECTOR_RUN PASS n=4079 tail_checked=17 inputs_checked=2 mismatch=0 sass_bytes=512 sm_id="
+text ex1_s_fail "PTX_VECTOR FAIL step="
+text ex1_s_err " err="
+text ex1_s_stg " stage="
+text ex1_s_nl "\n"
+
 fn ex2_hexd x uint to uchar
   if lt x 10
     ret uchar add 48 x
@@ -194,7 +214,6 @@ fn ex2_sha256 buf view uchar * n ulong to void
   end
 end
 
-
 fn matches digest view uchar * to bool
   for j ulong 64 bound 64
     if ne get ex2_hex j get digest j
@@ -203,28 +222,6 @@ fn matches digest view uchar * to bool
   end
   ret true
 end
-
-const EX1_N ulong 4096
-const EX1_BYTES ulong 16384
-const EX1_POISON uint 3735928559
-
-global ex1_a uchar 16384
-global ex1_b uchar 16384
-global ex1_c uchar 16384
-global ex1_arg uchar 256
-global ex1_num uchar 32
-global ex1_cerr long 2
-
-text ex1_f_host "--host-only"
-text ex1_f_run "--run"
-text ex1_s_use "usage: run_vector [--host-only | --run 0|1|2]\n"
-text ex1_s_hok "PTX_VECTOR_HOST_ONLY PASS sass_bytes="
-text ex1_s_h2 " exit_op=1 neg_unopened=PASS has_dev="
-text ex1_s_rok "PTX_VECTOR_RUN PASS n=4079 tail_checked=17 inputs_checked=2 mismatch=0 sass_bytes=512 sm_id="
-text ex1_s_fail "PTX_VECTOR FAIL step="
-text ex1_s_err " err="
-text ex1_s_stg " stage="
-text ex1_s_nl "\n"
 
 fn ex1_wr fd int s view uchar * to void
   p = ulong 0

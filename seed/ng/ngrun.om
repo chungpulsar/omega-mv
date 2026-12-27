@@ -50,6 +50,96 @@ global r_dg uchar 24
 global r_pa uchar 4096
 global rp_cfg ulong 8
 text r_msg "ngrun: unsupported op \n at \nngrun: unsupported host word \nngrun: refused class \nngrun: usage: ngrun FILE.ir [STEPS]\nngrun: cannot read input\nngrun: step limit at \nngrun: access outside storage at \n"
+note ---- confined host-word execution ---------------------------------------------------------------
+note r_cfg: 0 scratch option argument, 1 first program argument, 2 scratch enabled.
+note Virtual descriptors expose only stdio and descriptors created by an interpreted host word.
+global r_cfg ulong 3
+global r_fd long 256
+global r_own uchar 256
+global r_root uchar 4096
+note r_pst: the stat structure of a name opened without following a link; r_pp: /proc/self/fd/N for it.
+global r_pst uchar 128
+global r_pp uchar 32
+text r_ppre "/proc/self/fd/"
+text r_hmsg "ngrun: refused host class "
+text r_hword " word "
+text r_hat " at "
+text r_help "ngrun: usage: ngrun FILE.ir [STEPS] [--scratch NEW-DIR] [-- ARGS...]\n"
+text r_opt0 "--scratch"
+text r_opt1 "--"
+note ---- Stage 2 gated tok-journal & trap-to-cause backwards rewind hook ------------------------------
+note Zero overhead / zero pool allocations when --journal and --rewind are not passed (rp_cfg[0] == 0).
+text rp_opt_j "--journal"
+text rp_opt_r "--rewind"
+text rp_opt_c "--ckpt-every"
+text rp_jmag "OTKJ"
+text rp_jdom "OTKJ1"
+text rp_sh_kiv "1116352408 1899447441 3049323471 3921009573 961987163 1508970993 2453635748 2870763221 3624381080 310598401 607225278 1426881987 1925078388 2162078206 2614888103 3248222580 3835390401 4022224774 264347078 604807628 770255983 1249150122 1555081692 1996064986 2554220882 2821834349 2952996808 3210313671 3336571891 3584528711 113926993 338241895 666307205 773529912 1294757372 1396182291 1695183700 1986661051 2177026350 2456956037 2730485921 2820302411 3259730800 3345764771 3516065817 3600352804 4094571909 275423344 430227734 506948616 659060556 883997877 958139571 1322822218 1537002063 1747873779 1955562222 2024104815 2227730452 2361852424 2428436474 2756734187 3204031479 3329325298 1779033703 3144134277 1013904242 2773480762 1359893119 2600822924 528734635 1541459225"
+
+text rp_msg0 "ngrun-rewind: trap="
+text rp_msg1 " trap_step="
+text rp_msg2 " trap_op="
+text rp_msg3 " trap_blk="
+text rp_msg4 " trap_opidx="
+text rp_msg5 " trap_off="
+text rp_msg6 " ckpt_step="
+text rp_msg7 " ckpt_jumps="
+text rp_msg8 " replay_parity="
+text rp_msg9 "EXACT"
+text rp_msg10 "MISMATCH"
+text rp_msg11 " cause_step="
+text rp_msg12 " cause_tok_seq="
+text rp_msg13 " cause_op="
+text rp_msg14 " cause_blk="
+text rp_msg15 " cause_opidx="
+text rp_msg16 " cause_off="
+text rp_msg17 " cause_val="
+text rp_msg18 " journal_entries="
+
+global rp_sh_k uint 72
+global rp_sh_w uint 64
+global rp_sh_v uint 8
+global rp_sh_h uint 8
+global rp_sh_pad uchar 128
+global rp_sh_dig uchar 32
+global rp_sh_st ulong 2
+global rp_sh_dat uchar 4096
+
+note Live journal state (growable run-time pool, zero cap)
+global rp_jbuf uchar *
+global rp_j_st ulong 4
+global rp_j_lasth uchar 32
+global rp_j_io uchar 4096
+
+note Periodic VM+SLAB checkpoints (growable run-time pools, zero cap)
+global rp_ck_hdr ulong *
+global rp_ck_v ulong *
+global rp_ck_w ulong *
+global rp_ck_m uchar *
+global rp_ck_pm uchar *
+global rp_ck_c ulong *
+global rp_ck_g ulong *
+note rp_ck_st: 0 ck_cnt, 1 v_used, 2 m_used, 3 pm_used, 4 c_used, 5 g_used
+global rp_ck_st ulong 8
+
+note Replay trace window (growable run-time pools)
+global rp_tr_step ulong *
+global rp_tr_op uint *
+global rp_tr_dep ulong *
+global rp_tr_tok ulong *
+global rp_tr_res ulong *
+global rp_tr_mkind uchar *
+global rp_tr_mpool uchar *
+global rp_tr_maddr ulong *
+global rp_tr_msz ulong *
+global rp_tr_mval ulong *
+note rp_tr_st: 0 win_len, 1 cur_tok_seq, 2 parity_ok, 3 ckpt_jumps, 4 first_ck_step,
+note           5 cause_found, 6 cause_step, 7 cause_tok, 8 cause_op, 9 cause_blk,
+note           10 cause_opidx, 11 cause_off, 12 cause_val, 13 trap_vh, 14 trap_val, 15 trap_depth
+global rp_tr_st ulong 16
+note rp_walk: 0 mode(0=ssa,1=mem), 1 cur_vh, 2 cur_dep, 3 tgt_addr, 4 tgt_sz, 5 tgt_pool, 6 done
+global rp_walk ulong 8
+
 note ---- messages ---------------------------------------------------------------------------------
 fn rn_say a ulong b ulong to void
 k = write 2 r_msg a sub b a
@@ -897,14 +987,6 @@ ret or eq x 0 or gt b n gt x sub n b
 end
 ret or gt b n gt x sub n b
 end
-fn rn_check o uint to void
-if rn_ckfail o uint get i_oop o
-if ne get rp_cfg 0 0
-rp_on_trap o get i_oim o
-end
-exit int add 100 get i_oim o
-end
-end
 note ---- memory ------------------------------------------------------------------------------------
 fn rn_ld p ulong n ulong be bool to ulong
 x = ulong 0
@@ -998,6 +1080,30 @@ ret xor old v
 end
 ret v
 end
+fn rn_field op uint o uint to void
+k = uint 1
+if eq op 57
+k = 0
+end
+rt = rn_at o k
+fx = rn_fld rt get i_oim o
+ft = get i_xty fx
+p = add rn_a o k ulong get i_xof fx
+be = eq get i_xor fx 1
+if eq op 57
+rn_r o p
+ret
+end
+if ge ft 32
+rn_uns o
+end
+if eq op 55
+rn_r o rn_ldv ft p be
+ret
+end
+rn_st p ir_tsize ft rn_a o 2 be
+ret
+end
 fn rn_mem o uint op uint to void
 if eq op 52
 rn_r o get r_ga get i_oim o
@@ -1059,27 +1165,7 @@ rn_r o old
 ret
 end
 if and ge op 55 le op 57
-k = uint 1
-if eq op 57
-k = 0
-end
-rt = rn_at o k
-fx = rn_fld rt get i_oim o
-ft = get i_xty fx
-p = add rn_a o k ulong get i_xof fx
-be = eq get i_xor fx 1
-if eq op 57
-rn_r o p
-ret
-end
-if ge ft 32
-rn_uns o
-end
-if eq op 55
-rn_r o rn_ldv ft p be
-ret
-end
-rn_st p ir_tsize ft rn_a o 2 be
+rn_field op o
 ret
 end
 if eq op 58
@@ -1212,12 +1298,6 @@ end
 if eq op 64
 ret rn_call o
 end
-if eq op 65
-if ne get rp_cfg 0 0
-rp_on_trap o get i_oim o
-end
-exit int add 100 get i_oim o
-end
 if eq op 66
 if ne get rp_cfg 0 0
 rp_on_exit 1 rn_a o 1
@@ -1227,16 +1307,23 @@ end
 rn_uns o
 ret 0
 end
-note ---- one op: returns the next op -----------------------------------------------------------------
-fn rn_step o uint to uint
+note Return the next op, or report a trap and keep the faulting op. Only the live driver starts rewind.
+fn rn_step o uint trapped edit uint 1 to uint
 op = uint get i_oop o
 if or lt op 38 eq op 46
 rn_pure o op
 ret get i_onx o
 end
 if and ge op 70 le op 82
-rn_check o
+if rn_ckfail o op
+put trapped 0 1
+ret o
+end
 ret get i_onx o
+end
+if eq op 65
+put trapped 0 1
+ret o
 end
 if and ge op 90 le op 93
 ret get i_onx o
@@ -1358,6 +1445,7 @@ r = fclose int fd
 ret n
 end
 fn main to int
+trapped = new uint 1 0
 rn_opts
 n = rn_load
 c = ir_read 0 n
@@ -1391,30 +1479,19 @@ if ne get rp_cfg 0 0
 rp_before_step o
 end
 put r_s 6 add get r_s 6 1
-o = rn_step o
+o = rn_step o trapped
+if ne get trapped 0 0
+if ne get rp_cfg 0 0
+rp_on_trap o get i_oim o
+end
+exit int add 100 get i_oim o
+end
 if ne get rp_cfg 0 0
 rp_after_step
 end
 end
 ret 0
 end
-note ---- confined host-word execution ---------------------------------------------------------------
-note r_cfg: 0 scratch option argument, 1 first program argument, 2 scratch enabled.
-note Virtual descriptors expose only stdio and descriptors created by an interpreted host word.
-global r_cfg ulong 3
-global r_fd long 256
-global r_own uchar 256
-global r_root uchar 4096
-note r_pst: the stat structure of a name opened without following a link; r_pp: /proc/self/fd/N for it.
-global r_pst uchar 128
-global r_pp uchar 32
-text r_ppre "/proc/self/fd/"
-text r_hmsg "ngrun: refused host class "
-text r_hword " word "
-text r_hat " at "
-text r_help "ngrun: usage: ngrun FILE.ir [STEPS] [--scratch NEW-DIR] [-- ARGS...]\n"
-text r_opt0 "--scratch"
-text r_opt1 "--"
 fn rn_href o uint code int to void
 k = write 2 r_hmsg 0 len r_hmsg
 rn_num ulong code
@@ -2281,79 +2358,6 @@ v = or v shl ulong get r_pm add p j mul j 8
 end
 ret v
 end
-
-note ---- Stage 2 gated tok-journal & trap-to-cause backwards rewind hook ------------------------------
-note Zero overhead / zero pool allocations when --journal and --rewind are not passed (rp_cfg[0] == 0).
-text rp_opt_j "--journal"
-text rp_opt_r "--rewind"
-text rp_opt_c "--ckpt-every"
-text rp_jmag "OTKJ"
-text rp_jdom "OTKJ1"
-text rp_sh_kiv "1116352408 1899447441 3049323471 3921009573 961987163 1508970993 2453635748 2870763221 3624381080 310598401 607225278 1426881987 1925078388 2162078206 2614888103 3248222580 3835390401 4022224774 264347078 604807628 770255983 1249150122 1555081692 1996064986 2554220882 2821834349 2952996808 3210313671 3336571891 3584528711 113926993 338241895 666307205 773529912 1294757372 1396182291 1695183700 1986661051 2177026350 2456956037 2730485921 2820302411 3259730800 3345764771 3516065817 3600352804 4094571909 275423344 430227734 506948616 659060556 883997877 958139571 1322822218 1537002063 1747873779 1955562222 2024104815 2227730452 2361852424 2428436474 2756734187 3204031479 3329325298 1779033703 3144134277 1013904242 2773480762 1359893119 2600822924 528734635 1541459225"
-
-text rp_msg0 "ngrun-rewind: trap="
-text rp_msg1 " trap_step="
-text rp_msg2 " trap_op="
-text rp_msg3 " trap_blk="
-text rp_msg4 " trap_opidx="
-text rp_msg5 " trap_off="
-text rp_msg6 " ckpt_step="
-text rp_msg7 " ckpt_jumps="
-text rp_msg8 " replay_parity="
-text rp_msg9 "EXACT"
-text rp_msg10 "MISMATCH"
-text rp_msg11 " cause_step="
-text rp_msg12 " cause_tok_seq="
-text rp_msg13 " cause_op="
-text rp_msg14 " cause_blk="
-text rp_msg15 " cause_opidx="
-text rp_msg16 " cause_off="
-text rp_msg17 " cause_val="
-text rp_msg18 " journal_entries="
-
-global rp_sh_k uint 72
-global rp_sh_w uint 64
-global rp_sh_v uint 8
-global rp_sh_h uint 8
-global rp_sh_pad uchar 128
-global rp_sh_dig uchar 32
-global rp_sh_st ulong 2
-global rp_sh_dat uchar 4096
-
-note Live journal state (growable run-time pool, zero cap)
-global rp_jbuf uchar *
-global rp_j_st ulong 4
-global rp_j_lasth uchar 32
-global rp_j_io uchar 4096
-
-note Periodic VM+SLAB checkpoints (growable run-time pools, zero cap)
-global rp_ck_hdr ulong *
-global rp_ck_v ulong *
-global rp_ck_w ulong *
-global rp_ck_m uchar *
-global rp_ck_pm uchar *
-global rp_ck_c ulong *
-global rp_ck_g ulong *
-note rp_ck_st: 0 ck_cnt, 1 v_used, 2 m_used, 3 pm_used, 4 c_used, 5 g_used
-global rp_ck_st ulong 8
-
-note Replay trace window (growable run-time pools)
-global rp_tr_step ulong *
-global rp_tr_op uint *
-global rp_tr_dep ulong *
-global rp_tr_tok ulong *
-global rp_tr_res ulong *
-global rp_tr_mkind uchar *
-global rp_tr_mpool uchar *
-global rp_tr_maddr ulong *
-global rp_tr_msz ulong *
-global rp_tr_mval ulong *
-note rp_tr_st: 0 win_len, 1 cur_tok_seq, 2 parity_ok, 3 ckpt_jumps, 4 first_ck_step,
-note           5 cause_found, 6 cause_step, 7 cause_tok, 8 cause_op, 9 cause_blk,
-note           10 cause_opidx, 11 cause_off, 12 cause_val, 13 trap_vh, 14 trap_val, 15 trap_depth
-global rp_tr_st ulong 16
-note rp_walk: 0 mode(0=ssa,1=mem), 1 cur_vh, 2 cur_dep, 3 tgt_addr, 4 tgt_sz, 5 tgt_pool, 6 done
-global rp_walk ulong 8
 
 note ---- inline FIPS 180-4 SHA-256 (mirrors seed/ng/sha256.om) ----
 fn rp_sh_init to void
@@ -3238,6 +3242,7 @@ end
 end
 
 fn rp_replay_window cid ulong stop_step ulong check_trap uint to void
+trapped = new uint 1 0
 o = rp_ck_restore cid
 put rp_tr_st 3 add get rp_tr_st 3 1
 wlen = ulong 0
@@ -3248,7 +3253,10 @@ end
 rp_tr_rec_pre wlen o
 op = uint get i_oop o
 put r_s 6 add get r_s 6 1
-o = rn_step o
+o = rn_step o trapped
+if ne get trapped 0 0
+exit int add 100 get i_oim o
+end
 h = get i_ors uint get rp_tr_op wlen
 rv = ulong 0
 if ne h 0

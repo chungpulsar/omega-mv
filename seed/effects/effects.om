@@ -49,7 +49,7 @@ note ---- output ----
 fn obf to void
 n = get obn 0
 o = ulong 0
-while lt o n
+while lt o n bound 1048576
 r = write 1 ob o sub n o
 if le r 0
 exit 4
@@ -89,7 +89,7 @@ end
 fn od v ulong to void
 x = v
 n = ulong 0
-while ge x 10
+while ge x 10 bound 19
 put dig n uchar add 48 rem x 10
 x = div x 10
 n = add n 1
@@ -633,12 +633,7 @@ end
 end
 ret nc
 end
-fn scantext off ulong fsz ulong ent ulong to int
-put ef 7 off
-nwd = div fsz 4
-if gt nwd 4194304
-ret bad3 16
-end
+fn marktext off ulong nwd ulong to int
 for j ulong 4194304
 if ge j nwd
 break
@@ -678,7 +673,9 @@ end
 put se nr 1
 end
 end
-if ge ent nwd
+ret 0
+end
+fn scanfallback off ulong nwd ulong to int
 for j ulong 4194304
 if ge j nwd
 break
@@ -709,6 +706,27 @@ end
 put ef 2 add get ef 2 nwd
 ret 0
 end
+fn falls off ulong cw ulong w ulong snc ulong to ulong
+fal = ulong 1
+if gt snc 0
+fal = 0
+end
+if eq and w 4227858432 335544320
+fal = 0
+end
+if eq and w 4294966303 3596550144
+fal = 0
+end
+if eq get mk cw 1
+p = r32 add off mul sub cw 1 4
+nr = and shr p 5 65535
+if or eq nr 93 eq nr 94
+fal = 0
+end
+end
+ret fal
+end
+fn scanentry off ulong nwd ulong ent ulong to int
 for j ulong 4194304
 if ge j nwd
 break
@@ -771,23 +789,7 @@ put wq sp t
 sp = add sp 1
 end
 end
-fal = ulong 1
-if gt snc 0
-fal = 0
-end
-if eq and w 4227858432 335544320
-fal = 0
-end
-if eq and w 4294966303 3596550144
-fal = 0
-end
-if eq get mk cw 1
-p = r32 add off mul sub cw 1 4
-nr = and shr p 5 65535
-if or eq nr 93 eq nr 94
-fal = 0
-end
-end
+fal = falls off cw w snc
 nx1 = add cw 1
 if and eq fal 1 ge nx1 nwd
 ret unres cw 29
@@ -802,6 +804,21 @@ end
 end
 put ef 2 add get ef 2 nwd
 ret 0
+end
+fn scantext off ulong fsz ulong ent ulong to int
+put ef 7 off
+nwd = div fsz 4
+if gt nwd 4194304
+ret bad3 16
+end
+status = marktext off nwd
+if ne status 0
+ret status
+end
+if ge ent nwd
+ret scanfallback off nwd
+end
+ret scanentry off nwd ent
 end
 note one program header: -1 not an executable load, 0 scanned, >0 exit code
 fn seg p ulong n ulong to int

@@ -42,6 +42,20 @@ text ck_name6 "/char_lit1"
 text ck_in6 "104348b94044c9bdd3ab3e427c674a18a33129112bd696c0898f0687164c80f7"
 text ck_gold6 "invalid Unicode code point in escape sequence: 0xd800"
 
+note These byte fixtures exercise lookahead across EOF without relying on
+note the host shell's text encoding or adding more files to the input tree.
+text ck_ext ".go"
+text ck_before "/initial-bom"
+text ck_after "/middle-bom"
+text ck_short "/short-tail"
+text ck_quoted "/quoted-tail"
+text ck_badutf "illegal UTF-8 sequence"
+text ck_bomerr "BOM in middle of file"
+note Exact expected text for BOM + x without a final newline
+note TOKEN 279 1: 78
+note TOKEN 59 1
+text ck_x_eof "da5fa1617d4c4c67318d516a290ca6a461ccfd6a16eaf110d6a2306d5ea8126a"
+
 fn ck_fail reason view uchar * to void
 cb_err ck_failed
 cb_err reason
@@ -139,20 +153,6 @@ cb_out ck_pass
 cb_out stem
 cb_out cb_nl
 end
-
-note These byte fixtures exercise lookahead across EOF without relying on
-note the host shell's text encoding or adding more files to the input tree.
-text ck_ext ".go"
-text ck_before "/initial-bom"
-text ck_after "/middle-bom"
-text ck_short "/short-tail"
-text ck_quoted "/quoted-tail"
-text ck_badutf "illegal UTF-8 sequence"
-text ck_bomerr "BOM in middle of file"
-note Exact expected text for BOM + x without a final newline
-note TOKEN 279 1: 78
-note TOKEN 59 1
-text ck_x_eof "da5fa1617d4c4c67318d516a290ca6a461ccfd6a16eaf110d6a2306d5ea8126a"
 
 fn ck_bytes stem view uchar * to int
 ck_path stem ck_ext

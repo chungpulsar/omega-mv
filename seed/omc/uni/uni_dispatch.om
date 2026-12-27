@@ -1,7 +1,8 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note seed/omc/uni/uni_dispatch.om: Pure OM-2 unified stdin/dialect/om-mod dispatcher for Rung-6 omc.
-note Library unit (no om2 header, no fn main; all top-level symbols prefixed ud_ / UD_).
+note Library unit (no fn main; all top-level symbols prefixed ud_ / UD_).
 note Composes after: omc.om (omc-core), sha256_dyn.om, infix_front.om, om_mod_lib.om, uni_cli.om.
 
 note ud_st layout:

@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note apps/omc-cc/cc_cstmt.om: Pure-OM-2 C Expression Parser, Statement Parser, and 2-Pass Top-Level Lowering.
 
 fn cg_parse_struct_init c_sty ulong to ulong

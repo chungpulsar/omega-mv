@@ -118,53 +118,44 @@ fn kv_merge_scr a_off ulong a_cnt ulong b_off ulong b_cnt ulong out_off ulong to
     if ge oc KV_MAX
       ret KV_BAD
     end
-    take_a = ulong 0
-    take_b = ulong 0
+    note Select A (1), B (2), or both (3) for an equal key.
+    take = ulong 0
     if eq i a_cnt
-      take_b = ulong 1
+      take = ulong 2
     else
       if eq j b_cnt
-        take_a = ulong 1
+        take = ulong 1
       else
         ka = frnt_r64 add a_off mul i 16
         kb = frnt_r64 add b_off mul j 16
         if lt ka kb
-          take_a = ulong 1
+          take = ulong 1
         else
           if lt kb ka
-            take_b = ulong 1
+            take = ulong 2
           else
-            take_a = ulong 1
-            take_b = ulong 1
+            take = ulong 3
           end
         end
       end
     end
     dst = add out_off mul oc 16
-    if and eq take_a 1 eq take_b 1
-      k = frnt_r64 add a_off mul i 16
-      va = frnt_r64 add add a_off mul i 16 8
+    if eq take 3
+      vm = frnt_r64 add add a_off mul i 16 8
       vb = frnt_r64 add add b_off mul j 16 8
-      vm = va
       if gt vb vm
         vm = vb
       end
-      frnt_w64 dst k
+      frnt_w64 dst frnt_r64 add a_off mul i 16
       frnt_w64 add dst 8 vm
       i = add i 1
       j = add j 1
     else
-      if eq take_a 1
-        k = frnt_r64 add a_off mul i 16
-        va = frnt_r64 add add a_off mul i 16 8
-        frnt_w64 dst k
-        frnt_w64 add dst 8 va
+      if eq take 1
+        kv_copy_scr add a_off mul i 16 dst 1
         i = add i 1
       else
-        k = frnt_r64 add b_off mul j 16
-        vb = frnt_r64 add add b_off mul j 16 8
-        frnt_w64 dst k
-        frnt_w64 add dst 8 vb
+        kv_copy_scr add b_off mul j 16 dst 1
         j = add j 1
       end
     end
@@ -251,19 +242,7 @@ fn validate_state params_ptr long state_ptr long related_ptr long to long
   ret frnt_result FRNT_KIND_VALIDATE pout 8
 end
 
-note Mandatory Freenet 1.0 export: update_state(params, state, update_data) -> ContractInterfaceResult(kind=2).
-note Parses bincode 1.3 fixint Vec<UpdateData> (0=State, 1=Delta, 2=StateAndDelta).
-fn update_state params_ptr long state_ptr long update_data_ptr long to long
-  p_len = frnt_buf_len params_ptr
-  s_ptr = frnt_buf_start state_ptr
-  s_len = frnt_buf_len state_ptr
-  u_ptr = frnt_buf_start update_data_ptr
-  u_len = frnt_buf_len update_data_ptr
-  cur_cnt = kv_check_magic s_ptr s_len KV_MAG_C
-  if eq cur_cnt KV_BAD
-    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_STATE
-  end
-  kv_load s_ptr cur_cnt KV_SCR_CUR
+fn kv_apply_updates cur_cnt ulong u_ptr ulong u_len ulong to long
   if lt u_len 8
     ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_UPDATE
   end
@@ -353,6 +332,22 @@ fn update_state params_ptr long state_ptr long update_data_ptr long to long
   kv_write_blob add pout 13 KV_MAG_C KV_SCR_CUR cur_cnt
   frnt_w64 add pout add 13 blob_len 0
   ret frnt_result FRNT_KIND_UPDATE pout pay_len
+end
+
+note Mandatory Freenet 1.0 export: update_state(params, state, update_data) -> ContractInterfaceResult(kind=2).
+note Parses bincode 1.3 fixint Vec<UpdateData> (0=State, 1=Delta, 2=StateAndDelta).
+fn update_state params_ptr long state_ptr long update_data_ptr long to long
+  p_len = frnt_buf_len params_ptr
+  s_ptr = frnt_buf_start state_ptr
+  s_len = frnt_buf_len state_ptr
+  u_ptr = frnt_buf_start update_data_ptr
+  u_len = frnt_buf_len update_data_ptr
+  cur_cnt = kv_check_magic s_ptr s_len KV_MAG_C
+  if eq cur_cnt KV_BAD
+    ret frnt_err FRNT_KIND_UPDATE FRNT_ERR_INVALID_STATE
+  end
+  kv_load s_ptr cur_cnt KV_SCR_CUR
+  ret kv_apply_updates cur_cnt u_ptr u_len
 end
 
 note Mandatory Freenet 1.0 export: summarize_state(params, state) -> ContractInterfaceResult(kind=3).

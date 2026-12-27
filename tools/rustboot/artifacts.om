@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 
 note Record the executable, the separately loaded compiler implementation,
 note and the Rust standard library. The small bin/rustc alone is insufficient.

@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note apps/rustc-codegen-omega/om/om_main.om: ORCG01 loader and omega-cg CLI driver.
 note Usage: omega-cg [--target elf|macho] <in.omir> <out.o>
 

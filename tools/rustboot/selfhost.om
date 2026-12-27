@@ -31,6 +31,19 @@ text mh_opt "CARGO_PROFILE_RELEASE_OPT_LEVEL=1"
 text mh_units "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=64"
 text mh_deb "CARGO_PROFILE_RELEASE_DEBUG=0"
 
+text mh_final "/run_rustc/output-native/build-std/aarch64-unknown-linux-gnu/release/deps/"
+text mh_std_r "libstd.rlib"
+text mh_std_so "libstd.so"
+text mh_width "libunicode_width-"
+text mh_mit "/LICENCE-MIT"
+text mh_mitdest "/licenses/mrustc-MIT"
+text mh_library "/lib/libstd.so"
+text mh_impl "/lib/librustc_driver.so"
+text mh_product "/run_rustc/output-native/build-rustc/aarch64-unknown-linux-gnu/release/rustc-main"
+text mh_product_so "/run_rustc/output-native/build-rustc/aarch64-unknown-linux-gnu/release/librustc_driver.so"
+text mh_libdriver "/run_rustc/output-native/prefix/lib/rustlib/aarch64-unknown-linux-gnu/lib/librustc_driver.so"
+text mh_reused "expected a newly built Rust driver"
+
 fn mh_copy src view uchar * dst view uchar * to void
 rb_job src
 cb_pb_from_pa
@@ -90,15 +103,6 @@ rb_job path1
 ra_single ra_macro ra_rlib
 mh_save
 end
-
-text mh_final "/run_rustc/output-native/build-std/aarch64-unknown-linux-gnu/release/deps/"
-text mh_std_r "libstd.rlib"
-text mh_std_so "libstd.so"
-text mh_width "libunicode_width-"
-text mh_mit "/LICENCE-MIT"
-text mh_mitdest "/licenses/mrustc-MIT"
-text mh_library "/lib/libstd.so"
-text mh_impl "/lib/librustc_driver.so"
 
 note Bind the entire installed standard library to the final stage.
 note Do not ship the build directory's private compiler dependencies.
@@ -203,11 +207,6 @@ if ge cb_file_size_pa 0
 rb_fail mh_again
 end
 end
-
-text mh_product "/run_rustc/output-native/build-rustc/aarch64-unknown-linux-gnu/release/rustc-main"
-text mh_product_so "/run_rustc/output-native/build-rustc/aarch64-unknown-linux-gnu/release/librustc_driver.so"
-text mh_libdriver "/run_rustc/output-native/prefix/lib/rustlib/aarch64-unknown-linux-gnu/lib/librustc_driver.so"
-text mh_reused "expected a newly built Rust driver"
 
 fn mh_rebuilt to void
 mh_copy mh_product mh_binary

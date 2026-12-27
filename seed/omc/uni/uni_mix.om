@@ -1,7 +1,8 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note seed/omc/uni/uni_mix.om: Pure Seeded OM-2 Milestone 6 Single-File Mixed Host+GPU Compiler.
-note Library unit (no om2 header, no fn main; all top-level symbols prefixed umx_ / UMX_, locals u_*).
+note Library unit (no fn main; all top-level symbols prefixed umx_ / UMX_, locals u_*).
 note Composes after: omc-core, M1..M5 libs, uni_cli, uni_dispatch, uni_ir, uni_dialects, uni_targets, uni_gpu.
 note
 note Fast-scans regular .om / om2 host units for top-level:

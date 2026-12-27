@@ -4,6 +4,7 @@
 Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AIEN (Artificial Intelligence Engineering Network) and Omegese. The table below credits the AI contributions to the project.
 
 | Model | What it did |
+| Codex (under Drake Stapleton’s direction) | Bounded compiler loops, clarified OM-2 unit modes, split large functions and corrected Inspector parsing of struct parameters. |
 |---|---|
 | Codex (under Drake Stapleton’s direction) | Added an experimental streaming scalar Rust front end with shared native AArch64 bodies and per-function operand records. |
 | Codex (under Drake Stapleton’s direction) | Created the standalone compiler diagrams and kingfisher gallery with Omega Diffusion on DGX Spark. The [render requests](apps/omega-diffusion/img/compiler.tsv) reproduce the source images. |

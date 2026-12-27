@@ -49,6 +49,23 @@ global ce_b ulong *
 global ce_next ulong *
 global ce_sz ulong 1
 
+note Explicit continuation frames shared by the expression and statement
+note parsers. Each parser drains only frames above its own entry depth.
+global cx_frame ulong *
+global cx_sp ulong 1
+const CX_GROUP ulong 12
+const CX_APPLY ulong 13
+const CX_INDEX ulong 14
+const CX_BINARY ulong 15
+const CX_ADDR ulong 16
+const CX_WALK ulong 17
+const CX_RIGHT ulong 18
+const CX_END ulong 19
+const CX_SPACE ulong 20
+const CX_ZERO ulong 21
+const CX_POST ulong 22
+const CX_ARGS ulong 23
+
 fn ce_init to void
 nn = mul 4 add get ct_ix 4 1
 zz = enlarge ce_k nn
@@ -128,23 +145,6 @@ depth = sub depth 1
 end
 end
 end
-
-note Explicit continuation frames shared by the expression and statement
-note parsers. Each parser drains only frames above its own entry depth.
-global cx_frame ulong *
-global cx_sp ulong 1
-const CX_GROUP ulong 12
-const CX_APPLY ulong 13
-const CX_INDEX ulong 14
-const CX_BINARY ulong 15
-const CX_ADDR ulong 16
-const CX_WALK ulong 17
-const CX_RIGHT ulong 18
-const CX_END ulong 19
-const CX_SPACE ulong 20
-const CX_ZERO ulong 21
-const CX_POST ulong 22
-const CX_ARGS ulong 23
 
 fn cx_depth to ulong
 ret get cx_sp 0

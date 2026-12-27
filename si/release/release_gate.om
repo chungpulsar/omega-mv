@@ -1,9 +1,10 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note si/release/release_gate.om: Pure Seeded OM-2 Release Governance Gate.
 note Compose after seed/ng/sha256.om:
-note   { printf 'om2\n'; cat seed/ng/sha256.om si/release/release_gate.om; } | seed/out/omc > release_gate
-note   { printf 'target x86linux\nom2\n'; cat seed/ng/sha256.om si/release/release_gate.om; } | seed/out/omc-x86_64 > release_gate
+note   { printf 'om2\n'; sed '/^om2$/d' seed/ng/sha256.om si/release/release_gate.om; } | seed/out/omc > release_gate
+note   { printf 'target x86linux\nom2\n'; sed '/^om2$/d' seed/ng/sha256.om si/release/release_gate.om; } | seed/out/omc-x86_64 > release_gate
 note Usage: release_gate [repo_root [publication_commit pipeline_digest]]
 note Local checks never issue the four-platform publication result.
 
@@ -552,12 +553,14 @@ fn rg_parse_tsv n ulong to bool
   ret true
 end
 
-fn rg_req_key k view uchar * to long
+fn rg_req_key k view uchar * to ulong
   idx = rg_kv_find k
   if lt idx 0
     rg_fail_msg rg_r_tsv rg_e_key
+    note main checks rg_fail after collecting every missing key, before indexing.
+    ret 0
   end
-  ret idx
+  ret ulong idx
 end
 
 fn rg_tbuf_has pat view uchar * tn ulong to bool
@@ -2529,6 +2532,128 @@ fn hw_check ac ulong mac ulong arm ulong x86 ulong to void
   hw_native rg_hw_x86 x86 rg_hw_x rg_hw_lok
 end
 
+fn rg_check_prompt_kit u_ver ulong u_ser ulong u_tag ulong u_a64 ulong u_mac ulong u_x86 ulong to void
+  note 8a. AGENTS.md
+  an2 = rg_load_tbuf rg_r_agents rg_f_agents
+  if ge an2 0
+    au = ulong an2
+    if and and and rg_tbuf_has_pair_tok rg_m_omega u_ver rg_m_sp_empty au rg_tbuf_has rg_f_tsv au and rg_tbuf_has rg_f_pk au rg_tbuf_has rg_m_rgg au rg_doc_hygiene rg_r_agents au
+      rg_ok_chk
+    else
+      rg_fail_msg rg_r_agents rg_e_txt
+    end
+  end
+
+  note 8b. docs/PROMPT-KIT.md (clone-bound strict checkout tag + all at-tag args match + single authoritative adjacent SHA-256)
+  pkn = rg_load_tbuf rg_r_pk rg_f_pk
+  if ge pkn 0
+    pu = ulong pkn
+    ok = true
+    if or or not rg_tbuf_has_pair_tok rg_m_hdr u_ser rg_m_apk pu not rg_tbuf_has_pair_tok rg_m_v u_ver rg_m_sp_empty pu or not rg_tbuf_has_tag_arg rg_m_clone_tag u_tag pu not rg_tbuf_all_tag_args rg_m_attag_sp u_tag pu
+      rg_fail_msg rg_r_pk rg_e_txt
+      ok = false
+    end
+    pst = rg_merge_row_st rg_tbuf_paren_sha_u rg_f_s_omc u_a64 pu rg_tbuf_paren_sha_u rg_f_s_mac u_mac pu
+    pst = rg_merge_row_st pst rg_tbuf_paren_sha_u rg_f_s_x86 u_x86 pu
+    if not rg_report_row_st rg_r_pk pst
+      ok = false
+    end
+    if or or rg_tbuf_has rg_m_st1 pu rg_tbuf_has rg_m_st2 pu or or rg_tbuf_has rg_m_st3 pu rg_tbuf_has rg_m_st4 pu rg_tbuf_has rg_m_st5 pu
+      rg_fail_msg rg_r_pk rg_e_stale
+      ok = false
+    end
+    if or or rg_tbuf_has rg_m_st6 pu rg_tbuf_has rg_m_st7 pu or rg_tbuf_has rg_m_st8 pu rg_tbuf_has rg_m_st9 pu
+      rg_fail_msg rg_r_pk rg_e_stale
+      ok = false
+    end
+    if not rg_doc_hygiene rg_r_pk pu
+      ok = false
+    end
+    if ok
+      rg_ok_chk
+    end
+  end
+end
+
+fn rg_check_handbook_chapters to void
+  note 8e. docs/handbook/03, 04, 09
+  h3n = rg_load_tbuf rg_r_hb3 rg_f_hb3
+  if ge h3n 0
+    if and and rg_tbuf_has rg_m_short ulong h3n rg_tbuf_has rg_m_argview ulong h3n rg_doc_hygiene rg_r_hb3 ulong h3n
+      rg_ok_chk
+    else
+      rg_fail_msg rg_r_hb3 rg_e_txt
+    end
+  end
+  h4n = rg_load_tbuf rg_r_hb4 rg_f_hb4
+  if ge h4n 0
+    if and rg_tbuf_has rg_m_rgp ulong h4n rg_doc_hygiene rg_r_hb4 ulong h4n
+      rg_ok_chk
+    else
+      rg_fail_msg rg_r_hb4 rg_e_txt
+    end
+  end
+  h9n = rg_load_tbuf rg_r_hb9 rg_f_hb9
+  if ge h9n 0
+    if and rg_tbuf_has rg_m_rgg ulong h9n rg_doc_hygiene rg_r_hb9 ulong h9n
+      rg_ok_chk
+    else
+      rg_fail_msg rg_r_hb9 rg_e_txt
+    end
+  end
+end
+
+fn rg_check_citation u_ver ulong to void
+  note 8g. CITATION.cff (exact version: "<ver>")
+  cn = rg_load_tbuf rg_r_cit rg_f_cit
+  if ge cn 0
+    put linebuf 0 118
+    put linebuf 1 101
+    put linebuf 2 114
+    put linebuf 3 115
+    put linebuf 4 105
+    put linebuf 5 111
+    put linebuf 6 110
+    put linebuf 7 58
+    put linebuf 8 32
+    put linebuf 9 34
+    q_ = ulong 10
+    vo_ = get rg_vo u_ver
+    vl_ = get rg_vl u_ver
+    for i ulong vl_ bound 64
+      put linebuf q_ get rg_kv add vo_ i
+      q_ = add q_ 1
+    end
+    put linebuf q_ 34
+    q_ = add q_ 1
+    found_c = false
+    cnu = ulong cn
+    if ge cnu q_
+      lim_c = add sub cnu q_ 1
+      for i ulong lim_c bound 65536
+        if eq get tbuf i 118
+          okc = true
+          for j ulong q_ bound 128
+            if ne get tbuf add i j get linebuf j
+              okc = false
+              break
+            end
+          end
+          if okc
+            found_c = true
+            break
+          end
+        end
+      end
+    end
+    if and found_c rg_doc_hygiene rg_r_cit cnu
+      rg_ok_chk
+    else
+      rg_fail_msg rg_r_cit rg_e_txt
+    end
+  end
+end
+
 fn main to int
   ac = argcnt
   if gt ac 1
@@ -2552,69 +2677,39 @@ fn main to int
     rg_fail_msg rg_r_tsv rg_e_fmt
     ret 1
   end
-  i_ver = rg_req_key rg_k_ver
-  i_ser = rg_req_key rg_k_ser
-  i_tag = rg_req_key rg_k_tag
-  i_dat = rg_req_key rg_k_dat
-  i_not = rg_req_key rg_k_not
-  i_sum = rg_req_key rg_k_sum
-  i_im0 = rg_req_key rg_k_img0
-  i_im0h = rg_req_key rg_k_img0h
-  i_im0b = rg_req_key rg_k_img0b
-  i_im1 = rg_req_key rg_k_img1
-  i_im1h = rg_req_key rg_k_img1h
-  i_im1b = rg_req_key rg_k_img1b
-  i_im2 = rg_req_key rg_k_img2
-  i_im2h = rg_req_key rg_k_img2h
-  i_im2b = rg_req_key rg_k_img2b
-  i_im3 = rg_req_key rg_k_img3
-  i_im3h = rg_req_key rg_k_img3h
-  i_im3b = rg_req_key rg_k_img3b
-  i_a64 = rg_req_key rg_k_a64
-  i_a64b = rg_req_key rg_k_a64b
-  i_mac = rg_req_key rg_k_mac
-  i_macb = rg_req_key rg_k_macb
-  i_x86 = rg_req_key rg_k_x86
-  i_x86b = rg_req_key rg_k_x86b
-  i_src = rg_req_key rg_k_src
-  i_srcb = rg_req_key rg_k_srcb
-  i_evp = rg_req_key rg_k_evp
-  i_ome = rg_req_key rg_k_ome
-  i_lic = rg_req_key rg_k_lic
-  i_max = rg_req_key rg_k_max
+  u_ver = rg_req_key rg_k_ver
+  u_ser = rg_req_key rg_k_ser
+  u_tag = rg_req_key rg_k_tag
+  u_dat = rg_req_key rg_k_dat
+  u_not = rg_req_key rg_k_not
+  u_sum = rg_req_key rg_k_sum
+  u_im0 = rg_req_key rg_k_img0
+  u_im0h = rg_req_key rg_k_img0h
+  u_im0b = rg_req_key rg_k_img0b
+  u_im1 = rg_req_key rg_k_img1
+  u_im1h = rg_req_key rg_k_img1h
+  u_im1b = rg_req_key rg_k_img1b
+  u_im2 = rg_req_key rg_k_img2
+  u_im2h = rg_req_key rg_k_img2h
+  u_im2b = rg_req_key rg_k_img2b
+  u_im3 = rg_req_key rg_k_img3
+  u_im3h = rg_req_key rg_k_img3h
+  u_im3b = rg_req_key rg_k_img3b
+  u_a64 = rg_req_key rg_k_a64
+  u_a64b = rg_req_key rg_k_a64b
+  u_mac = rg_req_key rg_k_mac
+  u_macb = rg_req_key rg_k_macb
+  u_x86 = rg_req_key rg_k_x86
+  u_x86b = rg_req_key rg_k_x86b
+  u_src = rg_req_key rg_k_src
+  u_srcb = rg_req_key rg_k_srcb
+  u_evp = rg_req_key rg_k_evp
+  u_ome = rg_req_key rg_k_ome
+  u_lic = rg_req_key rg_k_lic
+  u_max = rg_req_key rg_k_max
   if ne get rg_fail 0 0
     ret 1
   end
-  u_ver = ulong i_ver
-  u_ser = ulong i_ser
-  u_tag = ulong i_tag
-  u_dat = ulong i_dat
-  u_not = ulong i_not
-  u_sum = ulong i_sum
-  u_im0 = ulong i_im0
-  u_im0h = ulong i_im0h
-  u_im0b = ulong i_im0b
-  u_im1 = ulong i_im1
-  u_im1h = ulong i_im1h
-  u_im1b = ulong i_im1b
-  u_im2 = ulong i_im2
-  u_im2h = ulong i_im2h
-  u_im2b = ulong i_im2b
-  u_im3 = ulong i_im3
-  u_im3h = ulong i_im3h
-  u_im3b = ulong i_im3b
-  u_a64 = ulong i_a64
-  u_a64b = ulong i_a64b
-  u_mac = ulong i_mac
-  u_macb = ulong i_macb
-  u_x86 = ulong i_x86
-  u_x86b = ulong i_x86b
-  u_src = ulong i_src
-  u_srcb = ulong i_srcb
-  u_evp = ulong i_evp
-  u_ome = ulong i_ome
-  u_lic = ulong i_lic
-  u_max = ulong i_max
   maxb_l = rg_parse_u64 rg_kv get rg_vo u_max get rg_vl u_max
   if le maxb_l 0
     rg_fail_msg rg_r_tsv rg_e_fmt
@@ -2781,47 +2876,7 @@ fn main to int
   rg_check_img u_im2 u_im2h u_im2b maxb
   rg_check_img u_im3 u_im3h u_im3b maxb
 
-  note 8a. AGENTS.md
-  an2 = rg_load_tbuf rg_r_agents rg_f_agents
-  if ge an2 0
-    au = ulong an2
-    if and and and rg_tbuf_has_pair_tok rg_m_omega u_ver rg_m_sp_empty au rg_tbuf_has rg_f_tsv au and rg_tbuf_has rg_f_pk au rg_tbuf_has rg_m_rgg au rg_doc_hygiene rg_r_agents au
-      rg_ok_chk
-    else
-      rg_fail_msg rg_r_agents rg_e_txt
-    end
-  end
-
-  note 8b. docs/PROMPT-KIT.md (clone-bound strict checkout tag + all at-tag args match + single authoritative adjacent SHA-256)
-  pkn = rg_load_tbuf rg_r_pk rg_f_pk
-  if ge pkn 0
-    pu = ulong pkn
-    ok = true
-    if or or not rg_tbuf_has_pair_tok rg_m_hdr u_ser rg_m_apk pu not rg_tbuf_has_pair_tok rg_m_v u_ver rg_m_sp_empty pu or not rg_tbuf_has_tag_arg rg_m_clone_tag u_tag pu not rg_tbuf_all_tag_args rg_m_attag_sp u_tag pu
-      rg_fail_msg rg_r_pk rg_e_txt
-      ok = false
-    end
-    pst = rg_merge_row_st rg_tbuf_paren_sha_u rg_f_s_omc u_a64 pu rg_tbuf_paren_sha_u rg_f_s_mac u_mac pu
-    pst = rg_merge_row_st pst rg_tbuf_paren_sha_u rg_f_s_x86 u_x86 pu
-    if not rg_report_row_st rg_r_pk pst
-      ok = false
-    end
-    if or or rg_tbuf_has rg_m_st1 pu rg_tbuf_has rg_m_st2 pu or or rg_tbuf_has rg_m_st3 pu rg_tbuf_has rg_m_st4 pu rg_tbuf_has rg_m_st5 pu
-      rg_fail_msg rg_r_pk rg_e_stale
-      ok = false
-    end
-    if or or rg_tbuf_has rg_m_st6 pu rg_tbuf_has rg_m_st7 pu or rg_tbuf_has rg_m_st8 pu rg_tbuf_has rg_m_st9 pu
-      rg_fail_msg rg_r_pk rg_e_stale
-      ok = false
-    end
-    if not rg_doc_hygiene rg_r_pk pu
-      ok = false
-    end
-    if ok
-      rg_ok_chk
-    end
-  end
-
+  rg_check_prompt_kit u_ver u_ser u_tag u_a64 u_mac u_x86
   note 8c. si/harness/prompts/OMEGA-SYSTEM-PROMPT.md (single authoritative entry: exact 64-hex SHA-256 + primary bytes together)
   spn = rg_load_tbuf rg_r_sysp rg_f_sysp
   if ge spn 0
@@ -2862,32 +2917,7 @@ fn main to int
     end
   end
 
-  note 8e. docs/handbook/03, 04, 09
-  h3n = rg_load_tbuf rg_r_hb3 rg_f_hb3
-  if ge h3n 0
-    if and and rg_tbuf_has rg_m_short ulong h3n rg_tbuf_has rg_m_argview ulong h3n rg_doc_hygiene rg_r_hb3 ulong h3n
-      rg_ok_chk
-    else
-      rg_fail_msg rg_r_hb3 rg_e_txt
-    end
-  end
-  h4n = rg_load_tbuf rg_r_hb4 rg_f_hb4
-  if ge h4n 0
-    if and rg_tbuf_has rg_m_rgp ulong h4n rg_doc_hygiene rg_r_hb4 ulong h4n
-      rg_ok_chk
-    else
-      rg_fail_msg rg_r_hb4 rg_e_txt
-    end
-  end
-  h9n = rg_load_tbuf rg_r_hb9 rg_f_hb9
-  if ge h9n 0
-    if and rg_tbuf_has rg_m_rgg ulong h9n rg_doc_hygiene rg_r_hb9 ulong h9n
-      rg_ok_chk
-    else
-      rg_fail_msg rg_r_hb9 rg_e_txt
-    end
-  end
-
+  rg_check_handbook_chapters
   note 8f. seed/README.md (single authoritative row per artifact: col 0=artifact, col 1=primary bytes, col 2=exact 64-hex SHA-256)
   srn = rg_load_tbuf rg_r_srd rg_f_srd
   if ge srn 0
@@ -2906,54 +2936,7 @@ fn main to int
     end
   end
 
-  note 8g. CITATION.cff (exact version: "<ver>")
-  cn = rg_load_tbuf rg_r_cit rg_f_cit
-  if ge cn 0
-    put linebuf 0 118
-    put linebuf 1 101
-    put linebuf 2 114
-    put linebuf 3 115
-    put linebuf 4 105
-    put linebuf 5 111
-    put linebuf 6 110
-    put linebuf 7 58
-    put linebuf 8 32
-    put linebuf 9 34
-    q_ = ulong 10
-    vo_ = get rg_vo u_ver
-    vl_ = get rg_vl u_ver
-    for i ulong vl_ bound 64
-      put linebuf q_ get rg_kv add vo_ i
-      q_ = add q_ 1
-    end
-    put linebuf q_ 34
-    q_ = add q_ 1
-    found_c = false
-    cnu = ulong cn
-    if ge cnu q_
-      lim_c = add sub cnu q_ 1
-      for i ulong lim_c bound 65536
-        if eq get tbuf i 118
-          okc = true
-          for j ulong q_ bound 128
-            if ne get tbuf add i j get linebuf j
-              okc = false
-              break
-            end
-          end
-          if okc
-            found_c = true
-            break
-          end
-        end
-      end
-    end
-    if and found_c rg_doc_hygiene rg_r_cit cnu
-      rg_ok_chk
-    else
-      rg_fail_msg rg_r_cit rg_e_txt
-    end
-  end
+  rg_check_citation u_ver
 
   hw_check ulong ac u_mac u_a64 u_x86
   if ne get rg_fail 0 0

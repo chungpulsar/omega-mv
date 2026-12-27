@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note apps/rustc-codegen-omega/om/om_obj.om: Relocatable ELF64 ET_REL (Linux AArch64)
 note and Mach-O 64-bit MH_OBJECT (macOS ARM64) object emitter for omega-cg.
 

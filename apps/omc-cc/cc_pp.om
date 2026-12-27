@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note apps/omc-cc/cc_pp.om: Pure-OM-2 C Preprocessor (-I, -D, -U, #include, #define,
 note #undef, #ifdef/#ifndef/#if/#elif/#else/#endif, #pragma once, #error, builtin std headers).
 

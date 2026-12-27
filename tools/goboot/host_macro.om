@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note Translation unit scoped C macros. Parameters are substituted by tokens.
 note Expansion has its own explicit frame stack to avoid host recursion.
 text hm_defined "defined"

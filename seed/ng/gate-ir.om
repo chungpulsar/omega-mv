@@ -178,6 +178,17 @@ note 16 expected offset (or line), 17 offset present, 18 last child exit, 19 nam
 note 21 expected line length (q_ex), 22..24 fixture fns, blocks, ops, 25 mutant pattern length,
 note 26 generator cursor in b1, 27..29 random runs ended normally, by exit, by a trap, 30 mutant pattern
 note matches, 31 a float mutant's replacement length; q_fk counts failures by message (named kills and controls)
+text q_mp "NGIRGATE PASS part=|/| items=|NGIRGATE PARTS PASS K=|FAIL parts item=| selected=|usage: gate-ir OMC SCRATCH [N/K or parts K N...]| part=|part=|NGIRGATE PARTS FAIL failed=|parts|"
+global q_mpo uint 16
+global q_mpl uint 16
+global q_pg uchar 64
+note q_pt: 0 K (0 = full gate), 1 N, 2 items walked, 3 items selected (proof: listed selections),
+note 4 proof mode, 5 cases selected (proof), 6 cases walked
+global q_pt ulong 8
+note proof mode: q_pl[p] times part p is listed; q_pi[p] and q_pc[p] the items and cases of part p
+global q_pl ulong 65
+global q_pi ulong 65
+global q_pc ulong 65
 note ---- words, output ----------------------------------------------------------------------------
 fn gt_init to void
 w = ulong 0
@@ -230,10 +241,14 @@ gt_c ulong get q_m add s j
 end
 end
 fn gt_num v ulong to void
-if ge v 10
-gt_num div v 10
+scale = ulong 1
+while ge div v scale 10 bound 19
+scale = mul scale 10
 end
-gt_c add 48 rem v 10
+while ne scale 0 bound 20
+gt_c add 48 rem div v scale 10
+scale = div scale 10
+end
 end
 note echo the current case line
 fn gt_line to void
@@ -654,6 +669,9 @@ put q_ma j get q_mv0 j
 put q_mb j get q_mv1 j
 end
 end
+gt_msel_float id
+end
+fn gt_msel_float id ulong to void
 if eq id 20
 put q_n 25 len q_fp0
 put q_n 31 len q_fr0
@@ -704,6 +722,9 @@ for j ulong len q_fr3 bound 128
 put q_mb j get q_fr3 j
 end
 end
+gt_msel_float_ext id
+end
+fn gt_msel_float_ext id ulong to void
 if eq id 27
 put q_n 25 len q_fp7
 put q_n 31 len q_fr7
@@ -754,6 +775,9 @@ for j ulong len q_fr12 bound 128
 put q_mb j get q_fr12 j
 end
 end
+gt_msel_float_tail id
+end
+fn gt_msel_float_tail id ulong to void
 if eq id 33
 put q_n 25 len q_fp13
 put q_n 31 len q_fr13
@@ -996,10 +1020,14 @@ gt_xc ulong get q_m add s j
 end
 end
 fn gt_xnum v ulong to void
-if ge v 10
-gt_xnum div v 10
+scale = ulong 1
+while ge div v scale 10 bound 19
+scale = mul scale 10
 end
-gt_xc add 48 rem v 10
+while ne scale 0 bound 20
+gt_xc add 48 rem div v scale 10
+scale = div scale 10
+end
 end
 note the class name of exit c (10..30), its number otherwise
 fn gt_xcn c ulong to void
@@ -1989,10 +2017,14 @@ end
 gt_fail0 13
 end
 fn gt_pnum v ulong to void
-if ge v 10
-gt_pnum div v 10
+scale = ulong 1
+while ge div v scale 10 bound 19
+scale = mul scale 10
 end
-gt_pc add 48 rem v 10
+while ne scale 0 bound 20
+gt_pc add 48 rem div v scale 10
+scale = div scale 10
+end
 end
 note scratch word w = the unit of `ngrand SEED` (k 0) or of `ngrand tape SCRATCH/kbin.tape` (k 1);
 note stderr to scratch err
@@ -2309,10 +2341,14 @@ gt_gc ulong get q_m add s j
 end
 end
 fn gt_gn v ulong to void
-if ge v 10
-gt_gn div v 10
+scale = ulong 1
+while ge div v scale 10 bound 19
+scale = mul scale 10
 end
-gt_gc add 48 rem v 10
+while ne scale 0 bound 20
+gt_gc add 48 rem div v scale 10
+scale = div scale 10
+end
 end
 fn gt_zero n ulong to void
 for j ulong n bound 16777216
@@ -3441,17 +3477,6 @@ note item, then "NGIRGATE PARTS FAIL failed=F cases=C", exit 1). Otherwise it pr
 note "part=N items=I cases=C" and "NGIRGATE PARTS PASS K=K items=I cases=C" (exit 0): the items of all
 note listed parts are the walk's items, and their cases equal the full gate's cases count.
 note A malformed PART prints the usage line and exits 2. Without PART the gate is the full gate, unchanged.
-text q_mp "NGIRGATE PASS part=|/| items=|NGIRGATE PARTS PASS K=|FAIL parts item=| selected=|usage: gate-ir OMC SCRATCH [N/K or parts K N...]| part=|part=|NGIRGATE PARTS FAIL failed=|parts|"
-global q_mpo uint 16
-global q_mpl uint 16
-global q_pg uchar 64
-note q_pt: 0 K (0 = full gate), 1 N, 2 items walked, 3 items selected (proof: listed selections),
-note 4 proof mode, 5 cases selected (proof), 6 cases walked
-global q_pt ulong 8
-note proof mode: q_pl[p] times part p is listed; q_pi[p] and q_pc[p] the items and cases of part p
-global q_pl ulong 65
-global q_pi ulong 65
-global q_pc ulong 65
 fn gt_pinit to void
 w = ulong 0
 s = ulong 0

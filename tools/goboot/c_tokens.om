@@ -41,6 +41,13 @@ global ct_ix ulong 5
 global ct_state ulong 5
 note ct_state: cursor, total tokens, current line, numeric scratch, spare.
 
+text ct_license "/LICENSE"
+text ct_license_sha "dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d"
+text ct_owner "\nnote The translated scanner derives from Go 1.4 src/cmd/gc/lex.c.\nnote Copyright 2009 The Go Authors. All rights reserved.\nnote The upstream license follows.\n"
+text ct_note "note "
+text ct_zero "0.0"
+text ct_eight "1e8"
+
 fn ct_digest digest view uchar * to bool
 if ne len digest 64
 ret false
@@ -76,10 +83,6 @@ exit 1
 end
 end
 
-text ct_license "/LICENSE"
-text ct_license_sha "dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d"
-text ct_owner "\nnote The translated scanner derives from Go 1.4 src/cmd/gc/lex.c.\nnote Copyright 2009 The Go Authors. All rights reserved.\nnote The upstream license follows.\n"
-text ct_note "note "
 fn ct_notice to void
 note This reuses the input buffer after the last token reference.
 ct_checked ct_license ct_license_sha
@@ -410,8 +413,6 @@ ct_error 13
 ret 0
 end
 
-text ct_zero "0.0"
-text ct_eight "1e8"
 fn ct_uint idx ulong to ulong
 if ct_eq idx ct_zero
 ret 0
