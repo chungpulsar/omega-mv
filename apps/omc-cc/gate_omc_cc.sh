@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # apps/omc-cc/gate_omc_cc.sh -- Full differential, Wave 2 ABI/feature, 7 unmodified
-# Tern C compilation units, fail-closed negative-control, and 6-mutant self-check
+# Tern C compilation units, fail-closed negative-control, and 9-mutant self-check
 # qualification gate for Pure-OM-2 omc-cc (ELF64 ET_REL + Mach-O MH_OBJECT).
 # Note: system cc/ar/ld/python3 are used ONLY as independent read-only test oracles.
 set -eu
@@ -202,6 +202,66 @@ EOF
   out_cc=$("$WORK/run_cc")
   out_omc=$("$WORK/run_omc")
   [ "$out_cc" = "$out_omc" ] || fail "Suite A mismatch: cc=[$out_cc] omc=[$out_omc]"
+
+  # Nested grammar and include resumption. Compile the same fixture with the
+  # host C compiler to check evaluation order, not just parser acceptance.
+  cat > "$WORK/inner.h" <<'EOF'
+#pragma once
+#define FACTOR 3
+#define MULTIPLIER FACTOR
+#define SCALE(x) ((x) * MULTIPLIER)
+EOF
+  cat > "$WORK/outer.h" <<'EOF'
+#include "inner.h"
+#include "inner.h"
+#if !(+4 * (8 - 5) == 12 && (2 < 1 || ~0 < 0)) || 10 / 2 + 3 != 8
+#error conditional_precedence
+#endif
+#define AFTER_INCLUDE 7
+EOF
+  cat > "$WORK/nested.c" <<'EOF'
+#include "outer.h"
+#include <stdint.h>
+enum { START = (int)(2 + 3 * 4), COUNT = (START >> 2) + 1, END };
+typedef struct { uint8_t a[COUNT]; uint8_t b[sizeof(int)]; } Item;
+static int twice(int x) { return x + x; }
+int nested(int x) {
+  int a[4] = {2, 3, 4, 5};
+  int y = (int)sizeof(Item) + END + AFTER_INCLUDE;
+  int z = 0;
+  for (int i = 0; i < 3; ++i) {
+    if (x > i) {
+      if (i == 1) y += twice(twice(i + x));
+      else y += SCALE(a[i]);
+    } else y -= a[2 - i];
+  }
+  do { z++; } while (z < 2);
+  while (z > 0) { --z; y += z; }
+  switch (x) {
+    case 2: { y += 2; } break;
+    case 3: y += 7; break;
+    default: y -= 3; break;
+  }
+  if ((x && ++z) || (x == 0 && (z += 2))) y += z;
+  a[1] += (x == 3 ? (x > 1 ? x : 5) : 2);
+  return y + a[1] + 17 - 5 - 3 + (x * 2 + 1) * 3;
+}
+EOF
+  cat > "$WORK/nested_driver.c" <<'EOF'
+#include <stdio.h>
+int nested(int);
+int main(void) {
+  for (int i = -2; i <= 6; ++i) printf("%d\n", nested(i));
+  return 0;
+}
+EOF
+  "$CC_BIN" -c -O2 "$WORK/nested.c" -o "$WORK/nested.o" || fail "nested parser fixture"
+  cc -O2 "$WORK/nested.c" "$WORK/nested_driver.c" -o "$WORK/nested_ref" || fail "nested host fixture"
+  cc "$WORK/nested_driver.c" "$WORK/nested.o" -o "$WORK/nested_run" || fail "nested link"
+  "$WORK/nested_ref" > "$WORK/nested_expected" || fail "nested reference execution"
+  "$WORK/nested_run" > "$WORK/nested_actual" || fail "nested parser execution"
+  cmp "$WORK/nested_expected" "$WORK/nested_actual" || fail "nested parser result mismatch"
+
 
   # --- Suite B: Wave 2 ABI/feature differential (union, 10 params, fnptr .data reloc, weak, promos, strings) ---
   cat > "$WORK/w2_unit.c" <<'EOF'
@@ -573,7 +633,7 @@ neg_check "varargs_unsup" 'int f(int a, ...) { return a; }'
 neg_check "gt16_params" 'int f(int a1,int a2,int a3,int a4,int a5,int a6,int a7,int a8,int a9,int a10,int a11,int a12,int a13,int a14,int a15,int a16,int a17) { return a1; }'
 neg_check "big_struct_byval" 'struct Big { long a; long b; long c; long d; }; long f(struct Big x) { return x.a; }'
 
-echo "=== 5. Mandatory Mutation Self-Check (6 mutants) ==="
+echo "=== 5. Mandatory Mutation Self-Check (9 mutants) ==="
 HOST_TGT="a64linux"
 UNIT_MAN="apps/omc-cc/omc-cc-linux.units"
 if [ "$OS" = "Darwin" ]; then
@@ -622,4 +682,12 @@ run_mutant "fmov_ret_drop"    "    co_tw32 co_enc_fmov_g2f rt 0 0
 run_mutant "spill_slot_off"   "soff = add 192 mul sub j 5 8"                           "soff = add 192 mul sub j 5 4"
 run_mutant "pp_ifndef_flip"   "c_cond = ge cp_mac_find_fpool c_ms sub c_p c_ms 1024"   "c_cond = lt cp_mac_find_fpool c_ms sub c_p c_ms 1024"
 
-echo "OMC_CC_GATE PASS suites=3 tern_units=7 negative_controls=11 mutants=6/6"
+run_mutant "pp_multiply" "  if eq c_op 60
+    ret mul c_a c_b" "  if eq c_op 60
+    ret add c_a c_b"
+run_mutant "constant_multiply" "  if eq c_op TK_STAR
+    ret mul c_v c_r" "  if eq c_op TK_STAR
+    ret add c_v c_r"
+run_mutant "ternary_rewind" "    cx_set 2 get cf_pos 0" "    cx_set 2 add get cf_pos 0 1"
+
+echo "OMC_CC_GATE PASS suites=3 tern_units=7 negative_controls=11 mutants=9/9"

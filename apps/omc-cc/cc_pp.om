@@ -53,6 +53,12 @@ global cp_ebuf_len ulong 1
 global cp_ifbuf uchar *
 global cp_ifbuf_len ulong 1
 global cp_ifpos ulong 1
+global cp_ops ulong *
+global cp_lhs long *
+global cp_chain ulong *
+note Nested includes preserve caller cursor, end, path ownership and line fuel.
+global cp_pending ulong 2
+global cp_frames ulong *
 
 note Function-like macro call arg slices (max 8 args)
 global cp_arg_off ulong 8
@@ -830,196 +836,201 @@ fn cp_if_eat2 c_a ulong c_b ulong to bool
   ret false
 end
 
-fn cp_if_or to long
-  c_v = cp_if_and
-  while true bound 256
-    if cp_if_eat2 124 124
-      c_r = cp_if_and
-      if or ne c_v 0 ne c_r 0
-        c_v = long 1
-      else
-        c_v = long 0
-      end
-    else
-      break
-    end
+note A pending operator holds its left operand. The tens digit gives precedence.
+note Code 1 delimits a parenthesized operand. Unary operators bind from the right.
+fn cp_if_bin to ulong
+  if cp_if_eat2 124 124
+    ret 10
   end
-  ret c_v
-end
-
-fn cp_if_and to long
-  c_v = cp_if_eq
-  while true bound 256
-    if cp_if_eat2 38 38
-      c_r = cp_if_eq
-      if and ne c_v 0 ne c_r 0
-        c_v = long 1
-      else
-        c_v = long 0
-      end
-    else
-      break
-    end
+  if cp_if_eat2 38 38
+    ret 20
   end
-  ret c_v
-end
-
-fn cp_if_eq to long
-  c_v = cp_if_rel
-  while true bound 256
-    if cp_if_eat2 61 61
-      c_r = cp_if_rel
-      if eq c_v c_r
-        c_v = long 1
-      else
-        c_v = long 0
-      end
-    else
-      if cp_if_eat2 33 61
-        c_r = cp_if_rel
-        if ne c_v c_r
-          c_v = long 1
-        else
-          c_v = long 0
-        end
-      else
-        break
-      end
-    end
+  if cp_if_eat2 61 61
+    ret 30
   end
-  ret c_v
-end
-
-fn cp_if_rel to long
-  c_v = cp_if_add
-  while true bound 256
-    if cp_if_eat2 60 61
-      c_r = cp_if_add
-      if le c_v c_r
-        c_v = long 1
-      else
-        c_v = long 0
-      end
-    else
-      if cp_if_eat2 62 61
-        c_r = cp_if_add
-        if ge c_v c_r
-          c_v = long 1
-        else
-          c_v = long 0
-        end
-      else
-        cp_if_skip
-        c_ch = cp_if_ch
-        if eq c_ch 60
-          put cp_ifpos 0 add get cp_ifpos 0 1
-          c_r = cp_if_add
-          if lt c_v c_r
-            c_v = long 1
-          else
-            c_v = long 0
-          end
-        else
-          if eq c_ch 62
-            put cp_ifpos 0 add get cp_ifpos 0 1
-            c_r = cp_if_add
-            if gt c_v c_r
-              c_v = long 1
-            else
-              c_v = long 0
-            end
-          else
-            break
-          end
-        end
-      end
-    end
+  if cp_if_eat2 33 61
+    ret 31
   end
-  ret c_v
-end
-
-fn cp_if_add to long
-  c_v = cp_if_mul
-  while true bound 256
-    cp_if_skip
-    c_ch = cp_if_ch
-    if eq c_ch 43
-      put cp_ifpos 0 add get cp_ifpos 0 1
-      c_v = add c_v cp_if_mul
-    else
-      if eq c_ch 45
-        put cp_ifpos 0 add get cp_ifpos 0 1
-        c_v = sub c_v cp_if_mul
-      else
-        break
-      end
-    end
+  if cp_if_eat2 60 61
+    ret 40
   end
-  ret c_v
-end
-
-fn cp_if_mul to long
-  c_v = cp_if_unary
-  while true bound 256
-    cp_if_skip
-    c_ch = cp_if_ch
-    if eq c_ch 42
-      put cp_ifpos 0 add get cp_ifpos 0 1
-      c_v = mul c_v cp_if_unary
-    else
-      if eq c_ch 47
-        put cp_ifpos 0 add get cp_ifpos 0 1
-        c_r = cp_if_unary
-        if ne c_r 0
-          c_v = div c_v c_r
-        else
-          c_v = long 0
-        end
-      else
-        break
-      end
-    end
+  if cp_if_eat2 62 61
+    ret 41
   end
-  ret c_v
-end
-
-fn cp_if_unary to long
-  cp_if_skip
   c_ch = cp_if_ch
-  if eq c_ch 33
-    put cp_ifpos 0 add get cp_ifpos 0 1
-    if eq cp_if_unary 0
-      ret 1
-    end
-    ret 0
+  c_op = ulong 0
+  if eq c_ch 60
+    c_op = ulong 42
   end
-  if eq c_ch 45
-    put cp_ifpos 0 add get cp_ifpos 0 1
-    ret neg cp_if_unary
+  if eq c_ch 62
+    c_op = ulong 43
   end
   if eq c_ch 43
-    put cp_ifpos 0 add get cp_ifpos 0 1
-    ret cp_if_unary
+    c_op = ulong 50
   end
-  if eq c_ch 126
-    put cp_ifpos 0 add get cp_ifpos 0 1
-    ret not cp_if_unary
+  if eq c_ch 45
+    c_op = ulong 51
   end
-  ret cp_if_prim
+  if eq c_ch 42
+    c_op = ulong 60
+  end
+  if eq c_ch 47
+    c_op = ulong 61
+  end
+  if ne c_op 0
+    put cp_ifpos 0 add get cp_ifpos 0 1
+  end
+  ret c_op
+end
+
+fn cp_truth c_b bool to long
+  if c_b
+    ret 1
+  end
+  ret 0
+end
+
+fn cp_if_apply c_op ulong c_a long c_b long to long
+  if eq c_op 10
+    ret cp_truth or ne c_a 0 ne c_b 0
+  end
+  if eq c_op 20
+    ret cp_truth and ne c_a 0 ne c_b 0
+  end
+  if eq c_op 30
+    ret cp_truth eq c_a c_b
+  end
+  if eq c_op 31
+    ret cp_truth ne c_a c_b
+  end
+  if eq c_op 40
+    ret cp_truth le c_a c_b
+  end
+  if eq c_op 41
+    ret cp_truth ge c_a c_b
+  end
+  if eq c_op 42
+    ret cp_truth lt c_a c_b
+  end
+  if eq c_op 43
+    ret cp_truth gt c_a c_b
+  end
+  if eq c_op 50
+    ret add c_a c_b
+  end
+  if eq c_op 51
+    ret sub c_a c_b
+  end
+  if eq c_op 60
+    ret mul c_a c_b
+  end
+  if eq c_op 61
+    if eq c_b 0
+      ret 0
+    end
+    ret div c_a c_b
+  end
+  if eq c_op 70
+    ret cp_truth eq c_b 0
+  end
+  if eq c_op 71
+    ret neg c_b
+  end
+  if eq c_op 72
+    ret not c_b
+  end
+  ret c_b
+end
+
+fn cp_if_or to long
+  note Each pushed operator consumes at least one input byte.
+  c_need = add get cp_ifbuf_len 0 1
+  if gt c_need len cp_ops
+    c_grow = enlarge cp_ops c_need
+    if lt c_grow 0
+      trap 11
+    end
+    c_grow = enlarge cp_chain c_need
+    if lt c_grow 0
+      trap 11
+    end
+    c_grow = enlarge cp_lhs c_need
+    if lt c_grow 0
+      trap 11
+    end
+  end
+  c_sp = ulong 0
+  c_want = true
+  c_v = long 0
+  while true bound 9223372036854775807
+    cp_if_skip
+    if c_want
+      c_ch = cp_if_ch
+      c_pre = ulong 0
+      if eq c_ch 40
+        c_pre = ulong 1
+      end
+      if eq c_ch 33
+        c_pre = ulong 70
+      end
+      if eq c_ch 45
+        c_pre = ulong 71
+      end
+      if eq c_ch 126
+        c_pre = ulong 72
+      end
+      if eq c_ch 43
+        c_pre = ulong 73
+      end
+      if ne c_pre 0
+        put cp_ops c_sp c_pre
+        put cp_lhs c_sp 0
+        c_sp = add c_sp 1
+        put cp_ifpos 0 add get cp_ifpos 0 1
+        continue
+      end
+      c_v = cp_if_prim
+      c_want = false
+    end
+    c_op = cp_if_bin
+    c_count = ulong 1
+    while gt c_sp 0 bound 9223372036854775807
+      c_prev = get cp_ops sub c_sp 1
+      if or eq c_prev 1 lt div c_prev 10 div c_op 10
+        break
+      end
+      c_sp = sub c_sp 1
+      if eq div c_prev 10 div c_op 10
+        c_count = add get cp_chain c_sp 1
+      end
+      c_v = cp_if_apply c_prev get cp_lhs c_sp c_v
+    end
+    if ne c_op 0
+      note Each legacy while-true level used its 256th iteration to stop.
+      if ge c_count 256
+        trap 4
+      end
+      put cp_chain c_sp c_count
+      put cp_ops c_sp c_op
+      put cp_lhs c_sp c_v
+      c_sp = add c_sp 1
+      c_want = true
+      continue
+    end
+    if eq c_sp 0
+      ret c_v
+    end
+    c_sp = sub c_sp 1
+    if eq cp_if_ch 41
+      put cp_ifpos 0 add get cp_ifpos 0 1
+    end
+  end
+  ret c_v
 end
 
 fn cp_if_prim to long
   cp_if_skip
   c_ch = cp_if_ch
-  if eq c_ch 40
-    put cp_ifpos 0 add get cp_ifpos 0 1
-    c_v = cp_if_or
-    cp_if_skip
-    if eq cp_if_ch 41
-      put cp_ifpos 0 add get cp_ifpos 0 1
-    end
-    ret c_v
-  end
   if and ge c_ch 48 le c_ch 57
     c_p = get cp_ifpos 0
     c_n = get cp_ifbuf_len 0
@@ -1188,7 +1199,25 @@ fn cp_ebuf_mp_exp c_mo ulong c_ml ulong c_dep ulong to void
   end
   c_p = c_mo
   c_me = add c_mo c_ml
-  while lt c_p c_me bound 1048576
+  note Six is the existing object macro expansion depth. The last pass copies as-is.
+  c_back = new ulong 6 0
+  c_stop = new ulong 6 0
+  c_used = new ulong 6 0
+  c_base = c_dep
+  while true bound 9223372036854775807
+    if ge c_p c_me
+      if eq c_dep c_base
+        ret
+      end
+      c_dep = sub c_dep 1
+      c_p = get c_back c_dep
+      c_me = get c_stop c_dep
+      continue
+    end
+    if ge get c_used c_dep 1048576
+      trap 4
+    end
+    put c_used c_dep add get c_used c_dep 1
     c_ch = get cp_mpool c_p
     if cp_is_id0 c_ch
       c_s0 = c_p
@@ -1204,7 +1233,18 @@ fn cp_ebuf_mp_exp c_mo ulong c_ml ulong c_dep ulong to void
       c_did = false
       if lt c_mi 1024
         if and eq get cp_m_isfn c_mi 0 cp_m_busy_ok c_mi
-          cp_ebuf_mp_exp get cp_m_voff c_mi get cp_m_vlen c_mi add c_dep 1
+          c_at = get cp_m_voff c_mi
+          c_len = get cp_m_vlen c_mi
+          if eq c_dep 5
+            cp_ebuf_mp c_at c_len
+          else
+            put c_back c_dep c_p
+            put c_stop c_dep c_me
+            c_dep = add c_dep 1
+            put c_used c_dep 0
+            c_p = c_at
+            c_me = add c_at c_len
+          end
           c_did = true
         end
       end
@@ -1938,15 +1978,16 @@ fn cp_handle_include c_p ulong c_le ulong to void
     end
     c_pack = cp_clean_raw get cc_src_len 0
     cp_push_path c_flen
-    cp_proc_buf shr c_pack 32 and c_pack 4294967295
-    cp_pop_path
+    put cp_pending 0 c_pack
+    put cp_pending 1 1
     ret
   end
   c_bid = cp_try_builtin_hdr c_ps c_pl
   if ne c_bid 0
     cp_load_builtin_to_src c_bid
     c_pack2 = cp_clean_raw get cc_src_len 0
-    cp_proc_buf shr c_pack2 32 and c_pack2 4294967295
+    put cp_pending 0 c_pack2
+    put cp_pending 1 2
     ret
   end
   cc_eprint cc_t_err_pfx
@@ -2150,7 +2191,27 @@ end
 fn cp_proc_buf c_off ulong c_n ulong to void
   c_end = add c_off c_n
   c_p = c_off
-  while lt c_p c_end bound 1048576
+  c_sp = ulong 0
+  c_lines = ulong 0
+  while true bound 9223372036854775807
+    if ge c_p c_end
+      if eq c_sp 0
+        ret
+      end
+      c_sp = sub c_sp 4
+      c_p = get cp_frames c_sp
+      c_end = get cp_frames add c_sp 1
+      if eq get cp_frames add c_sp 2 1
+        cp_pop_path
+      end
+      c_lines = get cp_frames add c_sp 3
+      cc_pp_ch 10
+      continue
+    end
+    if ge c_lines 1048576
+      trap 4
+    end
+    c_lines = add c_lines 1
     c_ls = c_p
     while and lt c_p c_end ne cp_fp_ch c_p c_end 10 bound 1048576
       c_p = add c_p 1
@@ -2164,7 +2225,27 @@ fn cp_proc_buf c_off ulong c_n ulong to void
       c_q = add c_q 1
     end
     if eq cp_fp_ch c_q c_le 35
+      put cp_pending 1 0
       cp_handle_directive add c_q 1 c_le
+      c_kind = get cp_pending 1
+      if ne c_kind 0
+        if gt add c_sp 4 len cp_frames
+          c_grow = enlarge cp_frames mul 2 add c_sp 4
+          if lt c_grow 0
+            trap 11
+          end
+        end
+        put cp_frames c_sp c_p
+        put cp_frames add c_sp 1 c_end
+        put cp_frames add c_sp 2 c_kind
+        put cp_frames add c_sp 3 c_lines
+        c_sp = add c_sp 4
+        c_range = get cp_pending 0
+        c_p = shr c_range 32
+        c_end = add c_p and c_range 4294967295
+        c_lines = ulong 0
+        continue
+      end
       cc_pp_ch 10
     else
       if cp_is_active

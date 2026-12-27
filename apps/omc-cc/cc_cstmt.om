@@ -3,45 +3,140 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 om2
 note apps/omc-cc/cc_cstmt.om: Pure-OM-2 C Expression Parser, Statement Parser, and 2-Pass Top-Level Lowering.
 
-fn cg_parse_struct_init c_sty ulong to ulong
-  cf_expect TK_LB
+note Evaluation uses a growable stack instead of one native call chain per token.
+note Slot 0 holds the production to resume, slot 1 its argument, slots 2..8
+note its live values. Slots 9..11 hold the speculative assignment checkpoint.
+global cx_stack ulong *
+global cx_state ulong 2
+const CS_STMT ulong 30
+const CS_BLOCK ulong 31
+const CS_THEN ulong 32
+const CS_ELSE ulong 33
+const CS_WHILE ulong 34
+const CS_DO ulong 35
+const CS_FOR ulong 36
+const CS_SWITCH ulong 37
+const CS_CASE ulong 38
+const CS_DEFAULT ulong 39
+const CX_WORDS ulong 12
+const CX_ASSIGN ulong 1
+const CX_COND ulong 2
+const CX_QUESTION ulong 3
+const CX_PROBE_LEFT ulong 4
+const CX_PROBE_RIGHT ulong 5
+const CX_EMIT_LEFT ulong 6
+const CX_EMIT_RIGHT ulong 7
+const CX_EXPR ulong 8
+const CX_BINARY ulong 9
+const CX_RHS ulong 10
+const CX_PREFIX ulong 11
+const CX_APPLY ulong 12
+const CX_ADDR_INDEX ulong 13
+const CX_POSTFIX ulong 14
+const CX_GROUP ulong 15
+const CX_CAST ulong 16
+const CX_ARRAY ulong 17
+const CX_FIELD_ARRAY ulong 18
+const CX_INIT ulong 19
+const CX_VALUE ulong 20
+const CX_NESTED ulong 21
+const CX_CALL ulong 22
+const CX_ARG ulong 23
+const CX_INDEX ulong 24
+const CX_STORE_VAR ulong 25
+const CX_STORE_PTR ulong 26
+const CX_STORE_MEM ulong 27
+const CX_STORE_FIELD ulong 28
+const CX_STORE_INDEX ulong 29
+
+fn cx_get c_slot ulong to ulong
+  ret get cx_stack add get cx_state 0 c_slot
+end
+
+fn cx_set c_slot ulong c_val ulong to void
+  put cx_stack add get cx_state 0 c_slot c_val
+end
+
+fn cx_push c_mode ulong c_arg ulong to void
+  c_sp = add get cx_state 0 CX_WORDS
+  if gt add c_sp CX_WORDS len cx_stack
+    c_rc = enlarge cx_stack mul 2 add c_sp CX_WORDS
+    if lt c_rc 0
+      trap 11
+    end
+  end
+  put cx_state 0 c_sp
+  cx_set 0 c_mode
+  cx_set 1 c_arg
+  if eq c_mode CX_EXPR
+    cx_set 5 0
+    cx_set 6 0
+  end
+end
+
+fn cx_call c_resume ulong c_mode ulong c_arg ulong to void
+  cx_set 0 c_resume
+  cx_push c_mode c_arg
+end
+
+fn cx_return c_res ulong to void
+  put cx_state 1 c_res
+  put cx_state 0 sub get cx_state 0 CX_WORDS
+end
+
+fn cx_init c_pc ulong c_v ulong to void
+  c_sty = cx_get 1
   c_sid = sub c_sty TY_STRUCT_BASE
   c_f0 = get cf_st_f0 c_sid
   c_nf = get cf_st_nf c_sid
-  c_res = cg_new_tmp
-  cg_emit_ref c_res
-  cc_om_str cg_s_eq
-  cc_om_str cg_s_ulong
-  cc_om_str cg_s_z0
-  cc_om_ch 10
+  c_more = true
   c_fi = ulong 0
-  while and ne cf_pk TK_RB ne cf_pk TK_EOF bound 64
-    c_fidx = add c_f0 c_fi
+  c_res = ulong 0
+  if eq c_pc CX_INIT
+    cf_expect TK_LB
+    c_res = cg_new_tmp
+    cg_emit_ref c_res
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_ulong
+    cc_om_str cg_s_z0
+    cc_om_ch 10
+    c_fi = ulong 0
+  else
+    c_res = cx_get 2
+    c_fi = cx_get 3
     if lt c_fi c_nf
+      c_fidx = add c_f0 c_fi
       c_fty = get cf_fl_ty c_fidx
-      c_foff = get cf_fl_off c_fidx
-      c_v = ulong 0
-      if and cf_ty_is_small_struct c_fty eq cf_pk TK_LB
-        c_v = cg_parse_struct_init c_fty
-      else
-        c_v = cg_eval_assign
-        c_vt = get cg_st 4
-        c_v = cg_cast c_v c_vt c_fty
+      if eq c_pc CX_VALUE
+        c_v = cg_cast c_v get cg_st 4 c_fty
       end
-      cg_sfield_write c_res c_foff c_fty c_v
-    else
-      c_ign = cg_eval_assign
+      cg_sfield_write c_res get cf_fl_off c_fidx c_fty c_v
     end
     c_fi = add c_fi 1
-    if eq cf_pk TK_COMMA
+    c_more = eq cf_pk TK_COMMA
+    if c_more
       put cf_pos 0 add get cf_pos 0 1
-    else
-      break
     end
+  end
+  if and c_more and ne cf_pk TK_RB ne cf_pk TK_EOF
+    if ge c_fi 64
+      trap 4
+    end
+    cx_set 2 c_res
+    cx_set 3 c_fi
+    if lt c_fi c_nf
+      c_ty = get cf_fl_ty add c_f0 c_fi
+      if and cf_ty_is_small_struct c_ty eq cf_pk TK_LB
+        cx_call CX_NESTED CX_INIT c_ty
+        ret
+      end
+    end
+    cx_call CX_VALUE CX_ASSIGN 0
+    ret
   end
   cf_expect TK_RB
   put cg_st 4 c_sty
-  ret c_res
+  cx_return c_res
 end
 
 fn cg_dg_find c_tok ulong to ulong
@@ -206,36 +301,7 @@ fn cg_emit_fn_call_name c_fi ulong to void
   end
 end
 
-fn cg_eval_call c_ftok ulong to ulong
-  c_fi = cf_fn_find c_ftok
-  if ge c_fi 1024
-    cf_die_at cf_cur_ln cg_e_unkfn
-  end
-  if ne get cf_fn_bad c_fi 0
-    cf_die_unsup cf_cur_ln cg_e_badext
-  end
-  cf_expect TK_LP
-  c_sp0 = get cg_ca_sp 0
-  if gt add c_sp0 16 128
-    cf_die_at cf_cur_ln cf_e_cap
-  end
-  put cg_ca_sp 0 add c_sp0 16
-  c_na = ulong 0
-  while and ne cf_pk TK_RP ne cf_pk TK_EOF bound 20
-    c_ar = cg_eval_assign
-    c_at = get cg_st 4
-    if ge c_na 16
-      cf_die_at cf_cur_ln cf_e_cap
-    end
-    put cg_ca_ref add c_sp0 c_na c_ar
-    put cg_ca_ty add c_sp0 c_na c_at
-    c_na = add c_na 1
-    if eq cf_pk TK_COMMA
-      put cf_pos 0 add get cf_pos 0 1
-    else
-      break
-    end
-  end
+fn cx_direct c_fi ulong c_sp0 ulong c_na ulong to ulong
   cf_expect TK_RP
   c_np = get cf_fn_np c_fi
   if ne c_na c_np
@@ -302,32 +368,7 @@ fn cg_eval_call c_ftok ulong to ulong
   ret c_res
 end
 
-fn cg_eval_icall c_fpref ulong c_rty ulong to ulong
-  if ne get cg_st 5 0
-    cf_die_unsup cf_cur_ln cg_e_fnptr
-  end
-  cf_expect TK_LP
-  c_sp0 = get cg_ca_sp 0
-  if gt add c_sp0 16 128
-    cf_die_at cf_cur_ln cf_e_cap
-  end
-  put cg_ca_sp 0 add c_sp0 16
-  c_na = ulong 0
-  while and ne cf_pk TK_RP ne cf_pk TK_EOF bound 10
-    c_ar = cg_eval_assign
-    c_at = get cg_st 4
-    if ge c_na 5
-      cf_die_unsup cf_cur_ln cg_e_fnptr
-    end
-    c_u = cg_val_to_u64 c_ar c_at
-    put cg_ca_ref add c_sp0 c_na c_u
-    c_na = add c_na 1
-    if eq cf_pk TK_COMMA
-      put cf_pos 0 add get cf_pos 0 1
-    else
-      break
-    end
-  end
+fn cx_indirect c_fpref ulong c_rty ulong c_sp0 ulong c_na ulong to ulong
   cf_expect TK_RP
   c_raw = cg_new_tmp
   cg_emit_ref c_raw
@@ -352,6 +393,71 @@ fn cg_eval_icall c_fpref ulong c_rty ulong to ulong
   c_res = cg_u64_to_val c_raw c_rty
   put cg_st 4 c_rty
   ret c_res
+end
+
+note Call slots hold target, indirect flag, return type, argument base and count.
+fn cx_arguments c_pc ulong c_ar ulong to void
+  c_indirect = ne cx_get 2 0
+  c_more = true
+  c_sp0 = ulong 0
+  c_na = ulong 0
+  if eq c_pc CX_CALL
+    if c_indirect
+      if ne get cg_st 5 0
+        cf_die_unsup cf_cur_ln cg_e_fnptr
+      end
+    else
+      c_ftok = cx_get 1
+      c_fi = cf_fn_find c_ftok
+      if ge c_fi 1024
+        cf_die_at cf_cur_ln cg_e_unkfn
+      end
+      if ne get cf_fn_bad c_fi 0
+        cf_die_unsup cf_cur_ln cg_e_badext
+      end
+      cx_set 1 c_fi
+    end
+    cf_expect TK_LP
+    c_sp0 = get cg_ca_sp 0
+    if gt add c_sp0 16 128
+      cf_die_at cf_cur_ln cf_e_cap
+    end
+    put cg_ca_sp 0 add c_sp0 16
+    c_na = ulong 0
+    cx_set 4 c_sp0
+  else
+    c_sp0 = cx_get 4
+    c_na = cx_get 5
+    c_at = get cg_st 4
+    if c_indirect
+      if ge c_na 5
+        cf_die_unsup cf_cur_ln cg_e_fnptr
+      end
+      c_u = cg_val_to_u64 c_ar c_at
+      put cg_ca_ref add c_sp0 c_na c_u
+    else
+      if ge c_na 16
+        cf_die_at cf_cur_ln cf_e_cap
+      end
+      put cg_ca_ref add c_sp0 c_na c_ar
+      put cg_ca_ty add c_sp0 c_na c_at
+    end
+    c_na = add c_na 1
+    c_more = eq cf_pk TK_COMMA
+    if c_more
+      put cf_pos 0 add get cf_pos 0 1
+    end
+  end
+  if and c_more and ne cf_pk TK_RP ne cf_pk TK_EOF
+    cx_set 5 c_na
+    cx_call CX_ARG CX_ASSIGN 0
+    ret
+  end
+  if c_indirect
+    cx_return cx_indirect cx_get 1 cx_get 3 c_sp0 c_na
+  else
+    cx_return cx_direct cx_get 1 c_sp0 c_na
+  end
 end
 
 fn cg_eval_sizeof to ulong
@@ -387,12 +493,13 @@ fn cg_eval_sizeof to ulong
   ret cg_emit_u64_const c_sz
 end
 
-fn cg_eval_primary to ulong
+fn cx_primary to void
   c_k = cf_pk
   if or eq c_k TK_NUM eq c_k TK_CHR
     c_idx = get cf_pos 0
     put cf_pos 0 add c_idx 1
-    ret cg_emit_num_lit c_idx
+    put cx_state 1 cg_emit_num_lit c_idx
+    ret
   end
   if eq c_k TK_STR
     if ne get cg_st 5 0
@@ -400,12 +507,14 @@ fn cg_eval_primary to ulong
     end
     c_sk = cg_add_str_lit
     put cg_st 4 add TY_VPTR_BASE TY_U8
-    ret cg_emit_ro_ref c_sk
+    put cx_state 1 cg_emit_ro_ref c_sk
+    ret
   end
   if eq c_k TK_ID
     c_idx = get cf_pos 0
     if cf_tok_is c_idx cf_kw_sizeof
-      ret cg_eval_sizeof
+      put cx_state 1 cg_eval_sizeof
+      ret
     end
     if cf_tok_is c_idx cf_kw_true
       put cf_pos 0 add c_idx 1
@@ -415,7 +524,8 @@ fn cg_eval_primary to ulong
       cc_om_str cg_s_true
       cc_om_ch 10
       put cg_st 4 TY_BOOL
-      ret c_t
+      put cx_state 1 c_t
+      ret
     end
     if cf_tok_is c_idx cf_kw_false
       put cf_pos 0 add c_idx 1
@@ -425,12 +535,14 @@ fn cg_eval_primary to ulong
       cc_om_str cg_s_false
       cc_om_ch 10
       put cg_st 4 TY_BOOL
-      ret c_t
+      put cx_state 1 c_t
+      ret
     end
     if cf_tok_is c_idx cf_kw_null
       put cf_pos 0 add c_idx 1
       put cg_st 4 TY_U64
-      ret cg_emit_u64_const 0
+      put cx_state 1 cg_emit_u64_const 0
+      ret
     end
     c_vi = cg_v_find c_idx
     if lt c_vi 256
@@ -442,7 +554,8 @@ fn cg_eval_primary to ulong
       else
         put cg_st 4 c_vty
       end
-      ret add 100000 c_vi
+      put cx_state 1 add 100000 c_vi
+      ret
     end
     c_gi = cg_dg_find c_idx
     if lt c_gi 256
@@ -452,20 +565,25 @@ fn cg_eval_primary to ulong
       put cg_st 9 TY_U64
       if gt get cdg_arr c_gi 1
         put cg_st 4 add TY_EPTR_BASE c_gty
-        ret c_ga
+        put cx_state 1 c_ga
+        ret
       end
       if and cf_ty_is_struct c_gty not cf_ty_is_small_struct c_gty
         put cg_st 4 add TY_EPTR_BASE c_gty
-        ret c_ga
+        put cx_state 1 c_ga
+        ret
       end
       c_z0 = cg_emit_u64_const 0
       c_val = cg_mem_read c_ga c_z0 c_gty
       put cg_st 4 c_gty
-      ret c_val
+      put cx_state 1 c_val
+      ret
     end
     if eq cf_pka 1 TK_LP
       put cf_pos 0 add c_idx 1
-      ret cg_eval_call c_idx
+      cx_call CX_POSTFIX CX_CALL c_idx
+      cx_set 2 0
+      ret
     end
     c_ei = cf_ec_find c_idx
     if lt c_ei 2048
@@ -478,14 +596,16 @@ fn cg_eval_primary to ulong
       cc_om_i64 get cf_ec_val c_ei
       cc_om_ch 10
       put cg_st 4 TY_I32
-      ret c_t
+      put cx_state 1 c_t
+      ret
     end
     c_fi2 = cf_fn_find c_idx
     if lt c_fi2 1024
       put cf_pos 0 add c_idx 1
       put cg_st 4 TY_OPAQUE
       put cg_st 9 get cf_fn_ret c_fi2
-      ret cg_emit_fn_addr c_fi2
+      put cx_state 1 cg_emit_fn_addr c_fi2
+      ret
     end
     cf_die_at cf_cur_ln cg_e_unkid
   end
@@ -495,35 +615,170 @@ fn cg_eval_primary to ulong
       c_cty = cf_parse_full_type
       cf_expect TK_RP
       if and cf_ty_is_small_struct c_cty eq cf_pk TK_LB
-        ret cg_parse_struct_init c_cty
+        cx_call CX_POSTFIX CX_INIT c_cty
+        ret
       end
-      c_v = cg_eval_unary
-      c_vt = get cg_st 4
-      if eq c_cty TY_VOID
-        put cg_st 4 TY_VOID
-        ret c_v
-      end
-      c_r = cg_cast c_v c_vt c_cty
-      put cg_st 4 c_cty
-      ret c_r
+      cx_set 1 c_cty
+      cx_call CX_CAST CX_PREFIX 0
+      ret
     end
-    c_v = cg_eval_assign
-    cf_expect TK_RP
-    ret c_v
+    cx_call CX_GROUP CX_ASSIGN 0
+    ret
   end
   cf_die_at cf_cur_ln cf_e_syn
-  ret 0
 end
 
-fn cg_eval_postfix to ulong
-  c_ref = cg_eval_primary
+fn cx_field_index c_ref ulong c_foff ulong c_fty ulong c_ai ulong to ulong
+  c_ait = get cg_st 4
+  cf_expect TK_RS
+  c_a64 = cg_cast c_ai c_ait TY_U64
+  c_bit = cg_new_tmp
+  cg_emit_ref c_bit
+  cc_om_str cg_s_eq
+  cc_om_str cg_s_add
+  cc_om_u64 mul c_foff 8
+  cc_om_ch 32
+  cc_om_str cg_s_mul
+  cg_emit_ref c_a64
+  cc_om_ch 32
+  cc_om_u64 mul cf_ty_size c_fty 8
+  cc_om_ch 10
+  c_sh = cg_new_tmp
+  cg_emit_ref c_sh
+  cc_om_str cg_s_eq
+  cc_om_str cg_s_shr
+  cg_emit_ref c_ref
+  cc_om_ch 32
+  cg_emit_ref c_bit
+  cc_om_ch 10
+  c_ref = cg_u64_to_val c_sh c_fty
+  c_ty = c_fty
+  put cg_st 4 c_ty
+  ret c_ref
+end
+
+fn cx_array_index c_ref ulong c_ty ulong c_idx ulong to ulong
+  c_ity = get cg_st 4
+  cf_expect TK_RS
+  c_i64 = cg_cast c_idx c_ity TY_U64
+  c_base = cf_ty_deref c_ty
+  if cf_ty_is_struct c_base
+    c_ssz = cf_ty_size c_base
+    c_boff = cg_new_tmp
+    cg_emit_ref c_boff
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_mul
+    cg_emit_ref c_i64
+    cc_om_ch 32
+    cc_om_u64 c_ssz
+    cc_om_ch 10
+    if eq cf_pk TK_DOT
+      put cf_pos 0 add get cf_pos 0 1
+      c_ftok = get cf_pos 0
+      cf_expect TK_ID
+      c_fi = cf_field_find sub c_base TY_STRUCT_BASE c_ftok
+      if ge c_fi 2048
+        cf_die_at cf_cur_ln cg_e_unkfld
+      end
+      c_fty = get cf_fl_ty c_fi
+      c_foff = get cf_fl_off c_fi
+      if eq c_fty TY_OPAQUE
+        put cg_st 9 get cf_fl_fnret c_fi
+      end
+      if gt c_foff 0
+        c_boff2 = cg_new_tmp
+        cg_emit_ref c_boff2
+        cc_om_str cg_s_eq
+        cc_om_str cg_s_add
+        cg_emit_ref c_boff
+        cc_om_ch 32
+        cc_om_u64 c_foff
+        cc_om_ch 10
+        c_boff = c_boff2
+      end
+      c_ref = cg_mem_read c_ref c_boff c_fty
+      c_ty = c_fty
+      put cg_st 4 c_ty
+      ret c_ref
+    end
+    c_ref = cg_mem_read c_ref c_boff c_base
+    c_ty = c_base
+    put cg_st 4 c_ty
+    ret c_ref
+  end
+  if eq get cg_st 5 0
+    c_esz = cf_ty_size c_base
+    if eq c_esz 0
+      c_esz = ulong 1
+    end
+    c_boff = c_i64
+    if gt c_esz 1
+      c_boff = cg_new_tmp
+      cg_emit_ref c_boff
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_mul
+      cg_emit_ref c_i64
+      cc_om_ch 32
+      cc_om_u64 c_esz
+      cc_om_ch 10
+    end
+    c_ref = cg_mem_read c_ref c_boff c_base
+    c_ty = c_base
+    put cg_st 4 c_ty
+    ret c_ref
+  end
+  c_t = cg_new_tmp
+  cg_emit_ref c_t
+  cc_om_str cg_s_eq
+  if eq c_base TY_BOOL
+    cc_om_str cg_s_cne
+    cc_om_str cg_s_get
+    cg_emit_ref c_ref
+    cc_om_ch 32
+    cg_emit_ref c_i64
+    cc_om_str cg_s_z0
+  else
+    cc_om_str cg_s_get
+    cg_emit_ref c_ref
+    cc_om_ch 32
+    cg_emit_ref c_i64
+  end
+  cc_om_ch 10
+  c_ref = c_t
+  c_ty = c_base
+  put cg_st 4 c_ty
+  ret c_ref
+end
+
+fn cx_postfix c_pc ulong c_ref ulong to void
+  if eq c_pc CX_CAST
+    c_cty = cx_get 1
+    if ne c_cty TY_VOID
+      c_ref = cg_cast c_ref get cg_st 4 c_cty
+    end
+    put cg_st 4 c_cty
+  end
+  if eq c_pc CX_GROUP
+    cf_expect TK_RP
+  end
+  if eq c_pc CX_ARRAY
+    c_ref = cx_array_index cx_get 1 cx_get 2 c_ref
+  end
+  if eq c_pc CX_FIELD_ARRAY
+    c_ref = cx_field_index cx_get 1 cx_get 2 cx_get 3 c_ref
+  end
   c_ty = get cg_st 4
   while true bound 64
+    if ge cx_get 4 64
+      trap 4
+    end
+    cx_set 4 add cx_get 4 1
     c_k = cf_pk
     if eq c_k TK_LP
-      c_ref = cg_eval_icall c_ref get cg_st 9
-      c_ty = get cg_st 4
-      continue
+      cx_call CX_POSTFIX CX_CALL c_ref
+      cx_set 2 1
+      cx_set 3 get cg_st 9
+      ret
     end
     if eq c_k TK_DOT
       put cf_pos 0 add get cf_pos 0 1
@@ -561,33 +816,11 @@ fn cg_eval_postfix to ulong
       if gt get cf_fl_arr c_fi 1
         if eq cf_pk TK_LS
           put cf_pos 0 add get cf_pos 0 1
-          c_ai = cg_eval_assign
-          c_ait = get cg_st 4
-          cf_expect TK_RS
-          c_a64 = cg_cast c_ai c_ait TY_U64
-          c_bit = cg_new_tmp
-          cg_emit_ref c_bit
-          cc_om_str cg_s_eq
-          cc_om_str cg_s_add
-          cc_om_u64 mul c_foff 8
-          cc_om_ch 32
-          cc_om_str cg_s_mul
-          cg_emit_ref c_a64
-          cc_om_ch 32
-          cc_om_u64 mul cf_ty_size c_fty 8
-          cc_om_ch 10
-          c_sh = cg_new_tmp
-          cg_emit_ref c_sh
-          cc_om_str cg_s_eq
-          cc_om_str cg_s_shr
-          cg_emit_ref c_ref
-          cc_om_ch 32
-          cg_emit_ref c_bit
-          cc_om_ch 10
-          c_ref = cg_u64_to_val c_sh c_fty
-          c_ty = c_fty
-          put cg_st 4 c_ty
-          continue
+          cx_set 1 c_ref
+          cx_set 2 c_foff
+          cx_set 3 c_fty
+          cx_call CX_FIELD_ARRAY CX_ASSIGN 0
+          ret
         end
       end
       if eq c_fty TY_OPAQUE
@@ -630,97 +863,10 @@ fn cg_eval_postfix to ulong
     end
     if eq c_k TK_LS
       put cf_pos 0 add get cf_pos 0 1
-      c_idx = cg_eval_assign
-      c_ity = get cg_st 4
-      cf_expect TK_RS
-      c_i64 = cg_cast c_idx c_ity TY_U64
-      c_base = cf_ty_deref c_ty
-      if cf_ty_is_struct c_base
-        c_ssz = cf_ty_size c_base
-        c_boff = cg_new_tmp
-        cg_emit_ref c_boff
-        cc_om_str cg_s_eq
-        cc_om_str cg_s_mul
-        cg_emit_ref c_i64
-        cc_om_ch 32
-        cc_om_u64 c_ssz
-        cc_om_ch 10
-        if eq cf_pk TK_DOT
-          put cf_pos 0 add get cf_pos 0 1
-          c_ftok = get cf_pos 0
-          cf_expect TK_ID
-          c_fi = cf_field_find sub c_base TY_STRUCT_BASE c_ftok
-          if ge c_fi 2048
-            cf_die_at cf_cur_ln cg_e_unkfld
-          end
-          c_fty = get cf_fl_ty c_fi
-          c_foff = get cf_fl_off c_fi
-          if eq c_fty TY_OPAQUE
-            put cg_st 9 get cf_fl_fnret c_fi
-          end
-          if gt c_foff 0
-            c_boff2 = cg_new_tmp
-            cg_emit_ref c_boff2
-            cc_om_str cg_s_eq
-            cc_om_str cg_s_add
-            cg_emit_ref c_boff
-            cc_om_ch 32
-            cc_om_u64 c_foff
-            cc_om_ch 10
-            c_boff = c_boff2
-          end
-          c_ref = cg_mem_read c_ref c_boff c_fty
-          c_ty = c_fty
-          put cg_st 4 c_ty
-          continue
-        end
-        c_ref = cg_mem_read c_ref c_boff c_base
-        c_ty = c_base
-        put cg_st 4 c_ty
-        continue
-      end
-      if eq get cg_st 5 0
-        c_esz = cf_ty_size c_base
-        if eq c_esz 0
-          c_esz = ulong 1
-        end
-        c_boff = c_i64
-        if gt c_esz 1
-          c_boff = cg_new_tmp
-          cg_emit_ref c_boff
-          cc_om_str cg_s_eq
-          cc_om_str cg_s_mul
-          cg_emit_ref c_i64
-          cc_om_ch 32
-          cc_om_u64 c_esz
-          cc_om_ch 10
-        end
-        c_ref = cg_mem_read c_ref c_boff c_base
-        c_ty = c_base
-        put cg_st 4 c_ty
-        continue
-      end
-      c_t = cg_new_tmp
-      cg_emit_ref c_t
-      cc_om_str cg_s_eq
-      if eq c_base TY_BOOL
-        cc_om_str cg_s_cne
-        cc_om_str cg_s_get
-        cg_emit_ref c_ref
-        cc_om_ch 32
-        cg_emit_ref c_i64
-        cc_om_str cg_s_z0
-      else
-        cc_om_str cg_s_get
-        cg_emit_ref c_ref
-        cc_om_ch 32
-        cg_emit_ref c_i64
-      end
-      cc_om_ch 10
-      c_ref = c_t
-      c_ty = c_base
-      put cg_st 4 c_ty
-      continue
+      cx_set 1 c_ref
+      cx_set 2 c_ty
+      cx_call CX_ARRAY CX_ASSIGN 0
+      ret
     end
     if or eq c_k TK_INC eq c_k TK_DEC
       put cf_pos 0 add get cf_pos 0 1
@@ -747,18 +893,11 @@ fn cg_eval_postfix to ulong
     break
   end
   put cg_st 4 c_ty
-  ret c_ref
+  cx_return c_ref
 end
 
-fn cg_eval_unary to ulong
-  c_k = cf_pk
-  if eq c_k TK_PLUS
-    put cf_pos 0 add get cf_pos 0 1
-    ret cg_eval_unary
-  end
+fn cx_apply_prefix c_k ulong c_v ulong to ulong
   if eq c_k TK_MINUS
-    put cf_pos 0 add get cf_pos 0 1
-    c_v = cg_eval_unary
     c_vt = get cg_st 4
     if cf_ty_is_unsigned c_vt
       c_t = cg_new_tmp
@@ -786,8 +925,6 @@ fn cg_eval_unary to ulong
     ret c_t
   end
   if eq c_k TK_TILDE
-    put cf_pos 0 add get cf_pos 0 1
-    c_v = cg_eval_unary
     c_vt = get cg_st 4
     c_t = cg_new_tmp
     cg_emit_ref c_t
@@ -799,8 +936,6 @@ fn cg_eval_unary to ulong
     ret c_t
   end
   if eq c_k TK_BANG
-    put cf_pos 0 add get cf_pos 0 1
-    c_v = cg_eval_unary
     c_vt = get cg_st 4
     c_b = cg_cast c_v c_vt TY_BOOL
     c_t = cg_new_tmp
@@ -813,8 +948,6 @@ fn cg_eval_unary to ulong
     ret c_t
   end
   if or eq c_k TK_INC eq c_k TK_DEC
-    put cf_pos 0 add get cf_pos 0 1
-    c_v = cg_eval_unary
     c_vt = get cg_st 4
     cg_emit_ref c_v
     cc_om_str cg_s_eq
@@ -831,8 +964,7 @@ fn cg_eval_unary to ulong
     ret c_v
   end
   if eq c_k TK_STAR
-    put cf_pos 0 add get cf_pos 0 1
-    c_p = cg_eval_unary
+    c_p = c_v
     c_pt = get cg_st 4
     if eq c_pt TY_OPAQUE
       put cg_st 4 TY_OPAQUE
@@ -866,85 +998,121 @@ fn cg_eval_unary to ulong
     put cg_st 4 c_base
     ret c_t
   end
-  if eq c_k TK_AMP
-    put cf_pos 0 add get cf_pos 0 1
-    c_idx = get cf_pos 0
-    c_vi = cg_v_find c_idx
-    if lt c_vi 256
-      if gt get cg_v_arr c_vi 1
-        put cf_pos 0 add c_idx 1
-        c_vty = get cg_v_ty c_vi
-        c_ref = add 100000 c_vi
-        if and eq cf_pk TK_LS eq get cg_st 5 0
-          put cf_pos 0 add get cf_pos 0 1
-          c_ii = cg_eval_assign
-          c_it = get cg_st 4
-          cf_expect TK_RS
-          c_i64 = cg_cast c_ii c_it TY_U64
-          c_esz = cf_ty_size c_vty
-          c_off = cg_new_tmp
-          cg_emit_ref c_off
-          cc_om_str cg_s_eq
-          cc_om_str cg_s_mul
-          cg_emit_ref c_i64
-          cc_om_ch 32
-          cc_om_u64 c_esz
-          cc_om_ch 10
-          c_ref = cg_mem_addr c_ref c_off
-        end
-        put cg_st 4 add TY_EPTR_BASE c_vty
-        ret c_ref
-      end
-      if and cf_ty_is_ptr get cg_v_ty c_vi and eq cf_pka 1 TK_LS eq get cg_st 5 0
-        put cf_pos 0 add c_idx 2
-        c_ii = cg_eval_assign
-        c_it = get cg_st 4
-        cf_expect TK_RS
-        c_i64 = cg_cast c_ii c_it TY_U64
-        c_base = cf_ty_deref get cg_v_ty c_vi
-        c_esz = cf_ty_size c_base
-        c_off = cg_new_tmp
-        cg_emit_ref c_off
-        cc_om_str cg_s_eq
-        cc_om_str cg_s_mul
-        cg_emit_ref c_i64
-        cc_om_ch 32
-        cc_om_u64 c_esz
-        cc_om_ch 10
-        put cg_st 4 get cg_v_ty c_vi
-        ret cg_mem_addr add 100000 c_vi c_off
-      end
-    end
-    c_gi = cg_dg_find c_idx
-    if lt c_gi 256
-      put cf_pos 0 add c_idx 1
-      c_ga = cg_emit_ga_ref c_gi
-      c_gty = get cdg_ty c_gi
-      if eq cf_pk TK_DOT
-        put cf_pos 0 add get cf_pos 0 1
-        c_ftok = get cf_pos 0
-        cf_expect TK_ID
-        c_fi = cf_field_find sub c_gty TY_STRUCT_BASE c_ftok
-        if ge c_fi 2048
-          cf_die_at cf_cur_ln cg_e_unkfld
-        end
-        c_fo = cg_emit_u64_const get cf_fl_off c_fi
-        put cg_st 4 add TY_EPTR_BASE get cf_fl_ty c_fi
-        ret cg_mem_addr c_ga c_fo
-      end
-      put cg_st 4 add TY_EPTR_BASE c_gty
-      ret c_ga
-    end
-    c_fi3 = cf_fn_find c_idx
-    if lt c_fi3 1024
-      put cf_pos 0 add c_idx 1
-      put cg_st 4 TY_OPAQUE
-      put cg_st 9 get cf_fn_ret c_fi3
-      ret cg_emit_fn_addr c_fi3
-    end
-    cf_die_unsup cf_cur_ln cg_e_addr
+  ret c_v
+end
+
+fn cx_address_index c_ii ulong to ulong
+  c_vi = cx_get 1
+  if gt get cg_v_arr c_vi 1
+    c_ref = add 100000 c_vi
+    c_vty = get cg_v_ty c_vi
+    c_it = get cg_st 4
+    cf_expect TK_RS
+    c_i64 = cg_cast c_ii c_it TY_U64
+    c_esz = cf_ty_size c_vty
+    c_off = cg_new_tmp
+    cg_emit_ref c_off
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_mul
+    cg_emit_ref c_i64
+    cc_om_ch 32
+    cc_om_u64 c_esz
+    cc_om_ch 10
+    c_ref = cg_mem_addr c_ref c_off
+    put cg_st 4 add TY_EPTR_BASE c_vty
+    ret c_ref
   end
-  ret cg_eval_postfix
+  c_it = get cg_st 4
+  cf_expect TK_RS
+  c_i64 = cg_cast c_ii c_it TY_U64
+  c_base = cf_ty_deref get cg_v_ty c_vi
+  c_esz = cf_ty_size c_base
+  c_off = cg_new_tmp
+  cg_emit_ref c_off
+  cc_om_str cg_s_eq
+  cc_om_str cg_s_mul
+  cg_emit_ref c_i64
+  cc_om_ch 32
+  cc_om_u64 c_esz
+  cc_om_ch 10
+  put cg_st 4 get cg_v_ty c_vi
+  ret cg_mem_addr add 100000 c_vi c_off
+end
+
+fn cx_address to void
+  put cf_pos 0 add get cf_pos 0 1
+  c_idx = get cf_pos 0
+  c_vi = cg_v_find c_idx
+  if lt c_vi 256
+    if gt get cg_v_arr c_vi 1
+      put cf_pos 0 add c_idx 1
+      c_vty = get cg_v_ty c_vi
+      c_ref = add 100000 c_vi
+      if and eq cf_pk TK_LS eq get cg_st 5 0
+        put cf_pos 0 add get cf_pos 0 1
+        cx_set 1 c_vi
+        cx_call CX_ADDR_INDEX CX_ASSIGN 0
+        ret
+      end
+      put cg_st 4 add TY_EPTR_BASE c_vty
+      cx_return c_ref
+      ret
+    end
+    if and cf_ty_is_ptr get cg_v_ty c_vi and eq cf_pka 1 TK_LS eq get cg_st 5 0
+      put cf_pos 0 add c_idx 2
+      cx_set 1 c_vi
+      cx_call CX_ADDR_INDEX CX_ASSIGN 0
+      ret
+    end
+  end
+  c_gi = cg_dg_find c_idx
+  if lt c_gi 256
+    put cf_pos 0 add c_idx 1
+    c_ga = cg_emit_ga_ref c_gi
+    c_gty = get cdg_ty c_gi
+    if eq cf_pk TK_DOT
+      put cf_pos 0 add get cf_pos 0 1
+      c_ftok = get cf_pos 0
+      cf_expect TK_ID
+      c_fi = cf_field_find sub c_gty TY_STRUCT_BASE c_ftok
+      if ge c_fi 2048
+        cf_die_at cf_cur_ln cg_e_unkfld
+      end
+      c_fo = cg_emit_u64_const get cf_fl_off c_fi
+      put cg_st 4 add TY_EPTR_BASE get cf_fl_ty c_fi
+      cx_return cg_mem_addr c_ga c_fo
+      ret
+    end
+    put cg_st 4 add TY_EPTR_BASE c_gty
+    cx_return c_ga
+    ret
+  end
+  c_fi3 = cf_fn_find c_idx
+  if lt c_fi3 1024
+    put cf_pos 0 add c_idx 1
+    put cg_st 4 TY_OPAQUE
+    put cg_st 9 get cf_fn_ret c_fi3
+    cx_return cg_emit_fn_addr c_fi3
+    ret
+  end
+  cf_die_unsup cf_cur_ln cg_e_addr
+end
+
+fn cx_prefix to void
+  c_k = cf_pk
+  if eq c_k TK_AMP
+    cx_address
+    ret
+  end
+  if or or eq c_k TK_PLUS eq c_k TK_MINUS or or eq c_k TK_BANG eq c_k TK_TILDE or eq c_k TK_STAR or eq c_k TK_INC eq c_k TK_DEC
+    put cf_pos 0 add get cf_pos 0 1
+    cx_set 1 c_k
+    cx_call CX_APPLY CX_PREFIX 0
+    ret
+  end
+  cx_set 0 CX_POSTFIX
+  cx_set 4 0
+  cx_primary
 end
 
 fn cg_emit_binop c_op ulong c_l ulong c_lt ulong c_r ulong c_rt ulong to ulong
@@ -1052,224 +1220,167 @@ fn cg_emit_binop c_op ulong c_l ulong c_lt ulong c_r ulong c_rt ulong to ulong
   ret c_t
 end
 
-fn cg_eval_mul to ulong
-  c_l = cg_eval_unary
-  c_lt = get cg_st 4
-  while or or eq cf_pk TK_STAR eq cf_pk TK_SLASH eq cf_pk TK_PCT bound 64
-    c_op = cf_pk
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_unary
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop c_op c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
+fn cx_rank c_op ulong to ulong
+  if eq c_op TK_OROR
+    ret 1
   end
-  put cg_st 4 c_lt
-  ret c_l
+  if eq c_op TK_ANDAND
+    ret 2
+  end
+  if eq c_op TK_PIPE
+    ret 3
+  end
+  if eq c_op TK_CARET
+    ret 4
+  end
+  if eq c_op TK_AMP
+    ret 5
+  end
+  if or eq c_op TK_EQEQ eq c_op TK_NEQ
+    ret 6
+  end
+  if or or eq c_op TK_LT eq c_op TK_LE or eq c_op TK_GT eq c_op TK_GE
+    ret 7
+  end
+  if or eq c_op TK_SHL eq c_op TK_SHR
+    ret 8
+  end
+  if or eq c_op TK_PLUS eq c_op TK_MINUS
+    ret 9
+  end
+  if or or eq c_op TK_STAR eq c_op TK_SLASH eq c_op TK_PCT
+    ret 10
+  end
+  ret 0
 end
 
-fn cg_eval_add to ulong
-  c_l = cg_eval_mul
-  c_lt = get cg_st 4
-  while or eq cf_pk TK_PLUS eq cf_pk TK_MINUS bound 64
-    c_op = cf_pk
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_mul
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop c_op c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
+note Emit a short-circuit guard before descending into the right operand.
+fn cx_binary c_pc ulong c_l ulong to void
+  if eq c_pc CX_RHS
+    c_prev = cx_get 2
+    if or eq c_prev TK_ANDAND eq c_prev TK_OROR
+      c_r = c_l
+      c_res = cx_get 3
+      c_rt = get cg_st 4
+      c_rb = cg_cast c_r c_rt TY_BOOL
+      cg_emit_ref c_res
+      cc_om_str cg_s_eq
+      cg_emit_ref c_rb
+      cc_om_ch 10
+      cc_om_str cg_s_end
+      c_l = c_res
+      put cg_st 4 TY_BOOL
+    else
+      c_l = cg_emit_binop c_prev cx_get 3 cx_get 4 c_l get cg_st 4
+    end
   end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_shift to ulong
-  c_l = cg_eval_add
-  c_lt = get cg_st 4
-  while or eq cf_pk TK_SHL eq cf_pk TK_SHR bound 64
-    c_op = cf_pk
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_add
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop c_op c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_rel to ulong
-  c_l = cg_eval_shift
-  c_lt = get cg_st 4
-  while or or eq cf_pk TK_LT eq cf_pk TK_LE or eq cf_pk TK_GT eq cf_pk TK_GE bound 64
-    c_op = cf_pk
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_shift
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop c_op c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_eq to ulong
-  c_l = cg_eval_rel
-  c_lt = get cg_st 4
-  while or eq cf_pk TK_EQEQ eq cf_pk TK_NEQ bound 64
-    c_op = cf_pk
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_rel
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop c_op c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_band to ulong
-  c_l = cg_eval_eq
-  c_lt = get cg_st 4
-  while eq cf_pk TK_AMP bound 64
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_eq
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop TK_AMP c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_bxor to ulong
-  c_l = cg_eval_band
-  c_lt = get cg_st 4
-  while eq cf_pk TK_CARET bound 64
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_band
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop TK_CARET c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_bor to ulong
-  c_l = cg_eval_bxor
-  c_lt = get cg_st 4
-  while eq cf_pk TK_PIPE bound 64
-    put cf_pos 0 add get cf_pos 0 1
-    c_r = cg_eval_bxor
-    c_rt = get cg_st 4
-    c_l = cg_emit_binop TK_PIPE c_l c_lt c_r c_rt
-    c_lt = get cg_st 4
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_land to ulong
-  c_l = cg_eval_bor
-  c_lt = get cg_st 4
-  while eq cf_pk TK_ANDAND bound 64
-    put cf_pos 0 add get cf_pos 0 1
-    c_lb = cg_cast c_l c_lt TY_BOOL
-    c_res = cg_new_tmp
-    cg_emit_ref c_res
-    cc_om_str cg_s_eq
-    cc_om_str cg_s_false
-    cc_om_ch 10
-    cc_om_str cg_s_if
-    cg_emit_ref c_lb
-    cc_om_ch 10
-    c_r = cg_eval_bor
-    c_rt = get cg_st 4
-    c_rb = cg_cast c_r c_rt TY_BOOL
-    cg_emit_ref c_res
-    cc_om_str cg_s_eq
-    cg_emit_ref c_rb
-    cc_om_ch 10
-    cc_om_str cg_s_end
-    c_l = c_res
-    c_lt = TY_BOOL
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_lor to ulong
-  c_l = cg_eval_land
-  c_lt = get cg_st 4
-  while eq cf_pk TK_OROR bound 64
-    put cf_pos 0 add get cf_pos 0 1
-    c_lb = cg_cast c_l c_lt TY_BOOL
-    c_res = cg_new_tmp
-    cg_emit_ref c_res
-    cc_om_str cg_s_eq
-    cc_om_str cg_s_true
-    cc_om_ch 10
-    cc_om_str cg_s_if
-    cc_om_str cg_s_not
-    cg_emit_ref c_lb
-    cc_om_ch 10
-    c_r = cg_eval_land
-    c_rt = get cg_st 4
-    c_rb = cg_cast c_r c_rt TY_BOOL
-    cg_emit_ref c_res
-    cc_om_str cg_s_eq
-    cg_emit_ref c_rb
-    cc_om_ch 10
-    cc_om_str cg_s_end
-    c_l = c_res
-    c_lt = TY_BOOL
-  end
-  put cg_st 4 c_lt
-  ret c_l
-end
-
-fn cg_eval_cond to ulong
-  c_c = cg_eval_lor
-  c_ct = get cg_st 4
-  if ne cf_pk TK_QMARK
-    put cg_st 4 c_ct
-    ret c_c
+  c_op = cf_pk
+  c_rank = cx_rank c_op
+  if lt c_rank cx_get 1
+    cx_return c_l
+    ret
   end
   put cf_pos 0 add get cf_pos 0 1
-  c_cb = cg_cast c_c c_ct TY_BOOL
-  c_pos_a = get cf_pos 0
-  c_om_mark = get cc_om_len 0
-  c_tseq_mark = get cg_st 2
-  c_a0 = cg_eval_assign
-  c_at = get cg_st 4
-  cf_expect TK_COLON
-  c_b0 = cg_eval_cond
-  c_bt = get cg_st 4
-  c_rt = c_at
-  if not cf_ty_is_small_struct c_at
-    c_rt = cg_common_ty c_at c_bt
+  note Each precedence level retains its original 64 operator budget.
+  if ne c_rank cx_get 5
+    cx_set 5 c_rank
+    cx_set 6 0
   end
-  put cc_om_len 0 c_om_mark
-  put cg_st 2 c_tseq_mark
-  put cf_pos 0 c_pos_a
-  c_res = cg_new_tmp
-  cg_emit_ref c_res
-  cc_om_str cg_s_eq
-  cg_emit_zero c_rt
-  cc_om_ch 10
-  cc_om_str cg_s_if
-  cg_emit_ref c_cb
-  cc_om_ch 10
-  c_a = cg_eval_assign
-  c_at2 = get cg_st 4
-  c_ac = cg_cast c_a c_at2 c_rt
-  cg_emit_ref c_res
-  cc_om_str cg_s_eq
-  cg_emit_ref c_ac
-  cc_om_ch 10
-  cf_expect TK_COLON
-  cc_om_str cg_s_else
-  c_b = cg_eval_cond
+  if ge cx_get 6 64
+    trap 4
+  end
+  cx_set 6 add cx_get 6 1
+  cx_set 2 c_op
+  c_lt = get cg_st 4
+  if or eq c_op TK_ANDAND eq c_op TK_OROR
+    c_lb = cg_cast c_l c_lt TY_BOOL
+    c_res = cg_new_tmp
+    cg_emit_ref c_res
+    cc_om_str cg_s_eq
+    if eq c_op TK_ANDAND
+      cc_om_str cg_s_false
+    else
+      cc_om_str cg_s_true
+    end
+    cc_om_ch 10
+    cc_om_str cg_s_if
+    if eq c_op TK_OROR
+      cc_om_str cg_s_not
+    end
+    cg_emit_ref c_lb
+    cc_om_ch 10
+    cx_set 3 c_res
+  else
+    cx_set 3 c_l
+    cx_set 4 c_lt
+  end
+  cx_call CX_RHS CX_EXPR add c_rank 1
+end
+
+note Probe both branches for their common type, rewind emission and parse again.
+fn cx_ternary c_pc ulong c_v ulong to void
+  if eq c_pc CX_QUESTION
+    if ne cf_pk TK_QMARK
+      cx_return c_v
+      ret
+    end
+    put cf_pos 0 add get cf_pos 0 1
+    cx_set 1 cg_cast c_v get cg_st 4 TY_BOOL
+    cx_set 2 get cf_pos 0
+    cx_set 3 get cc_om_len 0
+    cx_set 4 get cg_st 2
+    cx_call CX_PROBE_LEFT CX_ASSIGN 0
+    ret
+  end
+  if eq c_pc CX_PROBE_LEFT
+    cx_set 5 get cg_st 4
+    cf_expect TK_COLON
+    cx_call CX_PROBE_RIGHT CX_COND 0
+    ret
+  end
+  if eq c_pc CX_PROBE_RIGHT
+    c_cb = cx_get 1
+    c_pos_a = cx_get 2
+    c_om_mark = cx_get 3
+    c_tseq_mark = cx_get 4
+    c_at = cx_get 5
+    c_bt = get cg_st 4
+    c_rt = c_at
+    if not cf_ty_is_small_struct c_at
+      c_rt = cg_common_ty c_at c_bt
+    end
+    put cc_om_len 0 c_om_mark
+    put cg_st 2 c_tseq_mark
+    put cf_pos 0 c_pos_a
+    c_res = cg_new_tmp
+    cg_emit_ref c_res
+    cc_om_str cg_s_eq
+    cg_emit_zero c_rt
+    cc_om_ch 10
+    cc_om_str cg_s_if
+    cg_emit_ref c_cb
+    cc_om_ch 10
+    cx_set 6 c_rt
+    cx_set 7 c_res
+    cx_call CX_EMIT_LEFT CX_ASSIGN 0
+    ret
+  end
+  c_rt = cx_get 6
+  c_res = cx_get 7
+  if eq c_pc CX_EMIT_LEFT
+    c_a = c_v
+    c_at2 = get cg_st 4
+    c_ac = cg_cast c_a c_at2 c_rt
+    cg_emit_ref c_res
+    cc_om_str cg_s_eq
+    cg_emit_ref c_ac
+    cc_om_ch 10
+    cf_expect TK_COLON
+    cc_om_str cg_s_else
+    cx_call CX_EMIT_RIGHT CX_COND 0
+    ret
+  end
+  c_b = c_v
   c_bt2 = get cg_st 4
   c_bc = cg_cast c_b c_bt2 c_rt
   cg_emit_ref c_res
@@ -1278,7 +1389,7 @@ fn cg_eval_cond to ulong
   cc_om_ch 10
   cc_om_str cg_s_end
   put cg_st 4 c_rt
-  ret c_res
+  cx_return c_res
 end
 
 fn cg_is_assign_op c_k ulong to bool
@@ -1319,64 +1430,165 @@ fn cg_compound_binop c_k ulong to ulong
   ret TK_SHR
 end
 
-fn cg_try_assign_deref c_save_pos ulong c_save_om ulong c_save_t ulong to bool
-  put cf_pos 0 add c_save_pos 1
-  if eq cf_pk TK_ID
-    c_vi = cg_v_find get cf_pos 0
-    if lt c_vi 256
-      put cf_pos 0 add get cf_pos 0 1
-      if cg_is_assign_op cf_pk
-        c_aop = cf_pk
-        put cf_pos 0 add get cf_pos 0 1
-        c_pty = get cg_v_ty c_vi
-        c_base = cf_ty_deref c_pty
-        c_pref = add 100000 c_vi
-        c_rhs = cg_eval_assign
-        c_rty = get cg_st 4
-        if ne c_aop TK_EQ
-          c_old = ulong 0
-          if or cf_ty_is_struct c_base eq get cg_st 5 0
-            c_z = cg_emit_u64_const 0
-            c_old = cg_mem_read c_pref c_z c_base
-          else
-            c_old = cg_new_tmp
-            cg_emit_ref c_old
-            cc_om_str cg_s_eq
-            cc_om_str cg_s_get
-            cg_emit_ref c_pref
-            cc_om_str cg_s_z0
-            cc_om_ch 10
-          end
-          c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_base c_rhs c_rty
-          c_rty = get cg_st 4
-        end
-        c_val = cg_cast c_rhs c_rty c_base
-        if or cf_ty_is_struct c_base eq get cg_st 5 0
-          c_z2 = cg_emit_u64_const 0
-          cg_mem_write c_pref c_z2 c_base c_val
-        else
-          cc_om_str cg_s_put
-          cg_emit_ref c_pref
-          cc_om_str cg_s_z0
-          cc_om_ch 32
-          cg_emit_ref c_val
-          cc_om_ch 10
-        end
-        put cg_lv 1 c_val
-        put cg_st 4 c_base
-        ret true
-      end
-    end
-  end
-  put cf_pos 0 c_save_pos
-  put cc_om_len 0 c_save_om
-  put cg_st 2 c_save_t
-  ret false
+note Save the lvalue descriptor before parsing its right side. Field offsets
+note are immediate for packed locals and emitted references for memory stores.
+fn cx_store c_pc ulong c_op ulong c_ref ulong c_ty ulong c_offset ulong to bool
+  cx_set 1 c_op
+  cx_set 2 c_ref
+  cx_set 3 c_ty
+  cx_set 4 c_offset
+  cx_call c_pc CX_ASSIGN 0
+  ret true
 end
 
-fn cg_try_assign_index c_vref ulong c_vty ulong to bool
+fn cx_pointer_write c_pref ulong c_base ulong c_aop ulong c_rhs ulong to void
+  c_rty = get cg_st 4
+  if ne c_aop TK_EQ
+    c_old = ulong 0
+    if or cf_ty_is_struct c_base eq get cg_st 5 0
+      c_z = cg_emit_u64_const 0
+      c_old = cg_mem_read c_pref c_z c_base
+    else
+      c_old = cg_new_tmp
+      cg_emit_ref c_old
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_get
+      cg_emit_ref c_pref
+      cc_om_str cg_s_z0
+      cc_om_ch 10
+    end
+    c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_base c_rhs c_rty
+    c_rty = get cg_st 4
+  end
+  c_val = cg_cast c_rhs c_rty c_base
+  if or cf_ty_is_struct c_base eq get cg_st 5 0
+    c_z2 = cg_emit_u64_const 0
+    cg_mem_write c_pref c_z2 c_base c_val
+  else
+    cc_om_str cg_s_put
+    cg_emit_ref c_pref
+    cc_om_str cg_s_z0
+    cc_om_ch 32
+    cg_emit_ref c_val
+    cc_om_ch 10
+  end
+  put cg_lv 1 c_val
+  put cg_st 4 c_base
+end
+
+fn cx_index_write c_vref ulong c_base ulong c_i64 ulong c_aop ulong c_rhs ulong to void
+  c_rty = get cg_st 4
+  if or cf_ty_is_struct c_base eq get cg_st 5 0
+    c_esz = cf_ty_size c_base
+    if eq c_esz 0
+      c_esz = ulong 1
+    end
+    c_boff = c_i64
+    if gt c_esz 1
+      c_boff = cg_new_tmp
+      cg_emit_ref c_boff
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_mul
+      cg_emit_ref c_i64
+      cc_om_ch 32
+      cc_om_u64 c_esz
+      cc_om_ch 10
+    end
+    if ne c_aop TK_EQ
+      c_old = cg_mem_read c_vref c_boff c_base
+      c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_base c_rhs c_rty
+      c_rty = get cg_st 4
+    end
+    c_val = cg_cast c_rhs c_rty c_base
+    cg_mem_write c_vref c_boff c_base c_val
+    put cg_lv 1 c_val
+    put cg_st 4 c_base
+    ret
+  end
+  if ne c_aop TK_EQ
+    c_old = cg_new_tmp
+    cg_emit_ref c_old
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_get
+    cg_emit_ref c_vref
+    cc_om_ch 32
+    cg_emit_ref c_i64
+    cc_om_ch 10
+    c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_base c_rhs c_rty
+    c_rty = get cg_st 4
+  end
+  c_val = cg_cast c_rhs c_rty c_base
+  cc_om_str cg_s_put
+  cg_emit_ref c_vref
+  cc_om_ch 32
+  cg_emit_ref c_i64
+  cc_om_ch 32
+  cg_emit_ref c_val
+  cc_om_ch 10
+  put cg_lv 1 c_val
+  put cg_st 4 c_base
+end
+
+fn cx_write c_pc ulong c_rhs ulong to void
+  c_aop = cx_get 1
+  c_vref = cx_get 2
+  c_vty = cx_get 3
+  c_off = cx_get 4
+  c_rty = get cg_st 4
+  if eq c_pc CX_STORE_PTR
+    cx_pointer_write c_vref c_vty c_aop c_rhs
+    ret
+  end
+  if eq c_pc CX_STORE_INDEX
+    cx_index_write c_vref c_vty c_off c_aop c_rhs
+    ret
+  end
+  if eq c_pc CX_STORE_VAR
+    c_rty = get cg_st 4
+    if ne c_aop TK_EQ
+      c_rhs = cg_emit_binop cg_compound_binop c_aop c_vref c_vty c_rhs c_rty
+      c_rty = get cg_st 4
+    end
+    c_val = cg_cast c_rhs c_rty c_vty
+    cg_emit_ref c_vref
+    cc_om_str cg_s_eq
+    cg_emit_ref c_val
+    cc_om_ch 10
+    put cg_lv 1 c_vref
+    put cg_st 4 c_vty
+    ret
+  end
+  if ne c_aop TK_EQ
+    c_old = ulong 0
+    if eq c_pc CX_STORE_MEM
+      c_old = cg_mem_read c_vref c_off c_vty
+    else
+      c_old = cg_sfield_read c_vref c_off c_vty
+    end
+    c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_vty c_rhs c_rty
+    c_rty = get cg_st 4
+  end
+  c_val = cg_cast c_rhs c_rty c_vty
+  if eq c_pc CX_STORE_MEM
+    cg_mem_write c_vref c_off c_vty c_val
+  else
+    cg_sfield_write c_vref c_off c_vty c_val
+  end
+  put cg_lv 1 c_val
+  put cg_st 4 c_vty
+end
+
+fn cx_index_begin c_vref ulong c_vty ulong to bool
   put cf_pos 0 add get cf_pos 0 1
-  c_idx = cg_eval_assign
+  cx_set 1 c_vref
+  cx_set 2 c_vty
+  cx_call CX_INDEX CX_ASSIGN 0
+  ret true
+end
+
+fn cx_index_end c_idx ulong to bool
+  c_vref = cx_get 1
+  c_vty = cx_get 2
   c_ity = get cg_st 4
   if ne cf_pk TK_RS
     ret false
@@ -1390,58 +1602,7 @@ fn cg_try_assign_index c_vref ulong c_vty ulong to bool
   if cg_is_assign_op cf_pk
     c_aop = cf_pk
     put cf_pos 0 add get cf_pos 0 1
-    c_rhs = cg_eval_assign
-    c_rty = get cg_st 4
-    if or cf_ty_is_struct c_base eq get cg_st 5 0
-      c_esz = cf_ty_size c_base
-      if eq c_esz 0
-        c_esz = ulong 1
-      end
-      c_boff = c_i64
-      if gt c_esz 1
-        c_boff = cg_new_tmp
-        cg_emit_ref c_boff
-        cc_om_str cg_s_eq
-        cc_om_str cg_s_mul
-        cg_emit_ref c_i64
-        cc_om_ch 32
-        cc_om_u64 c_esz
-        cc_om_ch 10
-      end
-      if ne c_aop TK_EQ
-        c_old = cg_mem_read c_vref c_boff c_base
-        c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_base c_rhs c_rty
-        c_rty = get cg_st 4
-      end
-      c_val = cg_cast c_rhs c_rty c_base
-      cg_mem_write c_vref c_boff c_base c_val
-      put cg_lv 1 c_val
-      put cg_st 4 c_base
-      ret true
-    end
-    if ne c_aop TK_EQ
-      c_old = cg_new_tmp
-      cg_emit_ref c_old
-      cc_om_str cg_s_eq
-      cc_om_str cg_s_get
-      cg_emit_ref c_vref
-      cc_om_ch 32
-      cg_emit_ref c_i64
-      cc_om_ch 10
-      c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_base c_rhs c_rty
-      c_rty = get cg_st 4
-    end
-    c_val = cg_cast c_rhs c_rty c_base
-    cc_om_str cg_s_put
-    cg_emit_ref c_vref
-    cc_om_ch 32
-    cg_emit_ref c_i64
-    cc_om_ch 32
-    cg_emit_ref c_val
-    cc_om_ch 10
-    put cg_lv 1 c_val
-    put cg_st 4 c_base
-    ret true
+    ret cx_store CX_STORE_INDEX c_aop c_vref c_base c_i64
   end
   if and eq cf_pk TK_DOT cf_ty_is_struct c_base
     put cf_pos 0 add get cf_pos 0 1
@@ -1468,18 +1629,7 @@ fn cg_try_assign_index c_vref ulong c_vty ulong to bool
         cc_om_ch 32
         cc_om_u64 c_foff
         cc_om_ch 10
-        c_rhs = cg_eval_assign
-        c_rty = get cg_st 4
-        if ne c_aop TK_EQ
-          c_old = cg_mem_read c_vref c_boff c_fty
-          c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_fty c_rhs c_rty
-          c_rty = get cg_st 4
-        end
-        c_val = cg_cast c_rhs c_rty c_fty
-        cg_mem_write c_vref c_boff c_fty c_val
-        put cg_lv 1 c_val
-        put cg_st 4 c_fty
-        ret true
+        ret cx_store CX_STORE_MEM c_aop c_vref c_fty c_boff
       end
     end
   end
@@ -1494,18 +1644,7 @@ fn cg_try_assign_global c_gi ulong to bool
     put cf_pos 0 add get cf_pos 0 1
     c_ga = cg_emit_ga_ref c_gi
     c_z = cg_emit_u64_const 0
-    c_rhs = cg_eval_assign
-    c_rty = get cg_st 4
-    if ne c_aop TK_EQ
-      c_old = cg_mem_read c_ga c_z c_gty
-      c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_gty c_rhs c_rty
-      c_rty = get cg_st 4
-    end
-    c_val = cg_cast c_rhs c_rty c_gty
-    cg_mem_write c_ga c_z c_gty c_val
-    put cg_lv 1 c_val
-    put cg_st 4 c_gty
-    ret true
+    ret cx_store CX_STORE_MEM c_aop c_ga c_gty c_z
   end
   if eq cf_pk TK_DOT
     put cf_pos 0 add get cf_pos 0 1
@@ -1522,25 +1661,31 @@ fn cg_try_assign_global c_gi ulong to bool
         end
         c_fty = get cf_fl_ty c_fi
         c_oref = cg_emit_u64_const get cf_fl_off c_fi
-        c_rhs = cg_eval_assign
-        c_rty = get cg_st 4
-        if ne c_aop TK_EQ
-          c_old = cg_mem_read c_ga c_oref c_fty
-          c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_fty c_rhs c_rty
-          c_rty = get cg_st 4
-        end
-        c_val = cg_cast c_rhs c_rty c_fty
-        cg_mem_write c_ga c_oref c_fty c_val
-        put cg_lv 1 c_val
-        put cg_st 4 c_fty
-        ret true
+        ret cx_store CX_STORE_MEM c_aop c_ga c_fty c_oref
       end
     end
   end
   if eq cf_pk TK_LS
     c_ga = cg_emit_ga_ref c_gi
-    if cg_try_assign_index c_ga add TY_EPTR_BASE c_gty
-      ret true
+    ret cx_index_begin c_ga add TY_EPTR_BASE c_gty
+  end
+  ret false
+end
+
+fn cx_assign_pointer c_save_pos ulong to bool
+  put cf_pos 0 add c_save_pos 1
+  if eq cf_pk TK_ID
+    c_vi = cg_v_find get cf_pos 0
+    if lt c_vi 256
+      put cf_pos 0 add get cf_pos 0 1
+      if cg_is_assign_op cf_pk
+        c_aop = cf_pk
+        put cf_pos 0 add get cf_pos 0 1
+        c_pty = get cg_v_ty c_vi
+        c_base = cf_ty_deref c_pty
+        c_pref = add 100000 c_vi
+        ret cx_store CX_STORE_PTR c_aop c_pref c_base 0
+      end
     end
   end
   ret false
@@ -1548,10 +1693,8 @@ end
 
 fn cg_try_assign to bool
   c_save_pos = get cf_pos 0
-  c_save_om = get cc_om_len 0
-  c_save_t = get cg_st 2
   if eq cf_pk TK_STAR
-    ret cg_try_assign_deref c_save_pos c_save_om c_save_t
+    ret cx_assign_pointer c_save_pos
   end
   if ne cf_pk TK_ID
     ret false
@@ -1560,12 +1703,7 @@ fn cg_try_assign to bool
   if ge c_vi 256
     c_gi = cg_dg_find c_save_pos
     if lt c_gi 256
-      if cg_try_assign_global c_gi
-        ret true
-      end
-      put cf_pos 0 c_save_pos
-      put cc_om_len 0 c_save_om
-      put cg_st 2 c_save_t
+      ret cg_try_assign_global c_gi
     end
     ret false
   end
@@ -1575,20 +1713,7 @@ fn cg_try_assign to bool
   if cg_is_assign_op cf_pk
     c_aop = cf_pk
     put cf_pos 0 add get cf_pos 0 1
-    c_rhs = cg_eval_assign
-    c_rty = get cg_st 4
-    if ne c_aop TK_EQ
-      c_rhs = cg_emit_binop cg_compound_binop c_aop c_vref c_vty c_rhs c_rty
-      c_rty = get cg_st 4
-    end
-    c_val = cg_cast c_rhs c_rty c_vty
-    cg_emit_ref c_vref
-    cc_om_str cg_s_eq
-    cg_emit_ref c_val
-    cc_om_ch 10
-    put cg_lv 1 c_vref
-    put cg_st 4 c_vty
-    ret true
+    ret cx_store CX_STORE_VAR c_aop c_vref c_vty 0
   end
   if eq cf_pk TK_DOT
     put cf_pos 0 add get cf_pos 0 1
@@ -1604,18 +1729,7 @@ fn cg_try_assign to bool
         end
         c_fty = get cf_fl_ty c_fi
         c_foff = get cf_fl_off c_fi
-        c_rhs = cg_eval_assign
-        c_rty = get cg_st 4
-        if ne c_aop TK_EQ
-          c_old = cg_sfield_read c_vref c_foff c_fty
-          c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_fty c_rhs c_rty
-          c_rty = get cg_st 4
-        end
-        c_val = cg_cast c_rhs c_rty c_fty
-        cg_sfield_write c_vref c_foff c_fty c_val
-        put cg_lv 1 c_val
-        put cg_st 4 c_fty
-        ret true
+        ret cx_store CX_STORE_FIELD c_aop c_vref c_fty c_foff
       end
     end
   end
@@ -1635,37 +1749,101 @@ fn cg_try_assign to bool
         c_fty = get cf_fl_ty c_fi
         c_foff = get cf_fl_off c_fi
         c_oref = cg_emit_u64_const c_foff
-        c_rhs = cg_eval_assign
-        c_rty = get cg_st 4
-        if ne c_aop TK_EQ
-          c_old = cg_mem_read c_vref c_oref c_fty
-          c_rhs = cg_emit_binop cg_compound_binop c_aop c_old c_fty c_rhs c_rty
-          c_rty = get cg_st 4
-        end
-        c_val = cg_cast c_rhs c_rty c_fty
-        cg_mem_write c_vref c_oref c_fty c_val
-        put cg_lv 1 c_val
-        put cg_st 4 c_fty
-        ret true
+        ret cx_store CX_STORE_MEM c_aop c_vref c_fty c_oref
       end
     end
   end
   if eq cf_pk TK_LS
-    if cg_try_assign_index c_vref c_vty
-      ret true
-    end
+    ret cx_index_begin c_vref c_vty
   end
-  put cf_pos 0 c_save_pos
-  put cc_om_len 0 c_save_om
-  put cg_st 2 c_save_t
   ret false
 end
 
-fn cg_eval_assign to ulong
-  if cg_try_assign
-    ret get cg_lv 1
+fn cx_assignment c_pc ulong c_v ulong to void
+  if eq c_pc CX_ASSIGN
+    cx_set 9 get cf_pos 0
+    cx_set 10 get cc_om_len 0
+    cx_set 11 get cg_st 2
+    if cg_try_assign
+      ret
+    end
+  else
+    if cx_index_end c_v
+      ret
+    end
   end
-  ret cg_eval_cond
+  put cf_pos 0 cx_get 9
+  put cc_om_len 0 cx_get 10
+  put cg_st 2 cx_get 11
+  cx_set 0 CX_COND
+end
+
+fn cx_run c_mode ulong c_arg ulong to ulong
+  c_bottom = get cx_state 0
+  cx_push c_mode c_arg
+  while gt get cx_state 0 c_bottom bound 9223372036854775807
+    c_pc = cx_get 0
+    c_v = get cx_state 1
+    if or eq c_pc CX_ASSIGN eq c_pc CX_INDEX
+      cx_assignment c_pc c_v
+      continue
+    end
+    if eq c_pc CX_COND
+      cx_call CX_QUESTION CX_EXPR 1
+      continue
+    end
+    if le c_pc CX_EMIT_RIGHT
+      cx_ternary c_pc c_v
+      continue
+    end
+    if eq c_pc CX_EXPR
+      cx_call CX_BINARY CX_PREFIX 0
+      continue
+    end
+    if le c_pc CX_RHS
+      cx_binary c_pc c_v
+      continue
+    end
+    if eq c_pc CX_PREFIX
+      cx_prefix
+      continue
+    end
+    if eq c_pc CX_APPLY
+      cx_return cx_apply_prefix cx_get 1 c_v
+      continue
+    end
+    if eq c_pc CX_ADDR_INDEX
+      cx_return cx_address_index c_v
+      continue
+    end
+    if le c_pc CX_FIELD_ARRAY
+      cx_postfix c_pc c_v
+      continue
+    end
+    if le c_pc CX_NESTED
+      cx_init c_pc c_v
+      continue
+    end
+    if le c_pc CX_ARG
+      cx_arguments c_pc c_v
+      continue
+    end
+    cx_write c_pc c_v
+    cx_return get cg_lv 1
+  end
+  ret get cx_state 1
+end
+
+fn cg_eval_assign to ulong
+  ret cx_run CX_ASSIGN 0
+end
+
+fn cg_eval_cond to ulong
+  ret cx_run CX_COND 0
+end
+
+fn cg_parse_struct_init c_sty ulong to ulong
+  ret cx_run CX_INIT c_sty
 end
 
 fn cg_parse_var_decl to void
@@ -1853,18 +2031,30 @@ fn cg_parse_var_decl to void
   put cg_st 8 0
 end
 
-fn cg_parse_block to void
+note A statement can suspend for a nested statement or block. Expression
+note evaluation uses the stack above this frame and restores its position.
+fn cs_enter_block to void
   cf_expect TK_LB
   put cg_st 3 add get cg_st 3 1
-  while and ne cf_pk TK_RB ne cf_pk TK_EOF bound 65536
-    cg_parse_stmt
+  cx_push CS_BLOCK 0
+end
+
+fn cs_block_next to void
+  if and ne cf_pk TK_RB ne cf_pk TK_EOF
+    if ge cx_get 1 65536
+      trap 4
+    end
+    cx_set 1 add cx_get 1 1
+    cx_push CS_STMT 0
+    ret
   end
   cf_expect TK_RB
   cg_scope_pop
   put cg_st 3 sub get cg_st 3 1
+  cx_return 0
 end
 
-fn cg_parse_switch to void
+fn cs_switch_open to void
   put cf_pos 0 add get cf_pos 0 1
   cf_expect TK_LP
   c_sv = cg_eval_assign
@@ -1881,7 +2071,31 @@ fn cg_parse_switch to void
   cc_om_str cg_s_eq
   cc_om_str cg_s_false
   cc_om_ch 10
-  while and ne cf_pk TK_RB ne cf_pk TK_EOF bound 256
+  cx_push CS_SWITCH c_sv
+  cx_set 2 c_st
+  cx_set 3 c_match
+  cx_set 4 c_brk
+  cx_set 5 0
+end
+
+fn cs_switch_step c_pc ulong to void
+  c_sv = cx_get 1
+  c_st = cx_get 2
+  c_match = cx_get 3
+  c_brk = cx_get 4
+  c_done = or eq cf_pk TK_RB eq cf_pk TK_EOF
+  if eq c_pc CS_SWITCH
+    if c_done
+      cf_expect TK_RB
+      put cg_st 8 0
+      cx_return 0
+      ret
+    end
+    if ge cx_get 5 256
+      trap 4
+    end
+    cx_set 5 add cx_get 5 1
+    cx_set 6 0
     if cf_tok_is get cf_pos 0 cf_kw_case
       put cf_pos 0 add get cf_pos 0 1
       c_cv = cg_eval_cond
@@ -1905,24 +2119,8 @@ fn cg_parse_switch to void
       cc_om_str cg_s_eq
       cc_om_str cg_s_true
       cc_om_ch 10
-      while and ne cf_pk TK_RB and ne cf_pk TK_EOF and not cf_tok_is get cf_pos 0 cf_kw_case not cf_tok_is get cf_pos 0 cf_kw_default bound 1024
-        if cf_tok_is get cf_pos 0 cf_kw_break
-          put cf_pos 0 add get cf_pos 0 1
-          cf_expect TK_SEMI
-          cg_emit_ref c_brk
-          cc_om_str cg_s_eq
-          cc_om_str cg_s_true
-          cc_om_ch 10
-          cg_emit_ref c_match
-          cc_om_str cg_s_eq
-          cc_om_str cg_s_false
-          cc_om_ch 10
-          break
-        end
-        cg_parse_stmt
-      end
-      cc_om_str cg_s_end
-      continue
+      cx_set 0 CS_CASE
+      ret
     end
     if cf_tok_is get cf_pos 0 cf_kw_default
       put cf_pos 0 add get cf_pos 0 1
@@ -1935,25 +2133,111 @@ fn cg_parse_switch to void
       cc_om_str cg_s_eq
       cc_om_str cg_s_true
       cc_om_ch 10
-      while and ne cf_pk TK_RB ne cf_pk TK_EOF bound 1024
-        if cf_tok_is get cf_pos 0 cf_kw_break
-          put cf_pos 0 add get cf_pos 0 1
-          cf_expect TK_SEMI
-          cg_emit_ref c_brk
-          cc_om_str cg_s_eq
-          cc_om_str cg_s_true
-          cc_om_ch 10
-          break
-        end
-        cg_parse_stmt
-      end
-      cc_om_str cg_s_end
-      continue
+      cx_set 0 CS_DEFAULT
+      ret
     end
     cf_die_at cf_cur_ln cf_e_syn
   end
-  cf_expect TK_RB
-  put cg_st 8 0
+  if eq c_pc CS_CASE
+    if or cf_tok_is get cf_pos 0 cf_kw_case cf_tok_is get cf_pos 0 cf_kw_default
+      c_done = true
+    end
+  end
+  if not c_done
+    if ge cx_get 6 1024
+      trap 4
+    end
+    cx_set 6 add cx_get 6 1
+    if not cf_tok_is get cf_pos 0 cf_kw_break
+      cx_push CS_STMT 0
+      ret
+    end
+    put cf_pos 0 add get cf_pos 0 1
+    cf_expect TK_SEMI
+    cg_emit_ref c_brk
+    cc_om_str cg_s_eq
+    cc_om_str cg_s_true
+    cc_om_ch 10
+    if eq c_pc CS_CASE
+      cg_emit_ref c_match
+      cc_om_str cg_s_eq
+      cc_om_str cg_s_false
+      cc_om_ch 10
+    end
+  end
+  cc_om_str cg_s_end
+  cx_set 0 CS_SWITCH
+end
+
+fn cs_after_body c_pc ulong to void
+  c_arg = cx_get 1
+  cx_return 0
+  if eq c_pc CS_THEN
+    c_r1 = get cg_st 8
+    if cf_tok_is get cf_pos 0 cf_kw_else
+      put cf_pos 0 add get cf_pos 0 1
+      cc_om_str cg_s_else
+      put cg_st 8 0
+      cx_push CS_ELSE c_r1
+      cx_push CS_STMT 0
+      ret
+    end
+    cc_om_str cg_s_end
+    put cg_st 8 0
+    ret
+  end
+  if eq c_pc CS_ELSE
+    c_r1 = c_arg
+    c_r2 = get cg_st 8
+    cc_om_str cg_s_end
+    if and ne c_r1 0 ne c_r2 0
+      put cg_st 8 1
+    else
+      put cg_st 8 0
+    end
+    ret
+  end
+  if eq c_pc CS_WHILE
+    cc_om_str cg_s_end
+    put cg_st 8 0
+    ret
+  end
+  if eq c_pc CS_DO
+    if not cf_tok_is get cf_pos 0 cf_kw_while
+      cf_die_at cf_cur_ln cf_e_syn
+    end
+    put cf_pos 0 add get cf_pos 0 1
+    cf_expect TK_LP
+    c_c = cg_eval_assign
+    c_ct = get cg_st 4
+    cf_expect TK_RP
+    cf_expect TK_SEMI
+    c_cb = cg_cast c_c c_ct TY_BOOL
+    cc_om_str cg_s_if
+    cc_om_str cg_s_not
+    cg_emit_ref c_cb
+    cc_om_ch 10
+    cc_om_str cg_s_break
+    cc_om_str cg_s_end
+    cc_om_str cg_s_end
+    put cg_st 8 0
+    ret
+  end
+  if eq c_pc CS_FOR
+    c_spos = c_arg
+    c_has_step = ne c_spos 0
+    c_after_body = get cf_pos 0
+    if c_has_step
+      put cf_pos 0 c_spos
+      c_ig2 = cg_eval_assign
+    end
+    cc_om_str cg_s_end
+    put cf_pos 0 c_after_body
+    cg_scope_pop
+    put cg_st 3 sub get cg_st 3 1
+    put cg_st 8 0
+    ret
+  end
 end
 
 fn cg_parse_stmt to void
@@ -1963,7 +2247,7 @@ fn cg_parse_stmt to void
     ret
   end
   if eq c_k TK_LB
-    cg_parse_block
+    cs_enter_block
     ret
   end
   if or cf_tok_is get cf_pos 0 cf_kw_sassert cf_tok_is get cf_pos 0 cf_kw_sassert2
@@ -2026,22 +2310,8 @@ fn cg_parse_stmt to void
     cg_emit_ref c_cb
     cc_om_ch 10
     put cg_st 8 0
-    cg_parse_stmt
-    c_r1 = get cg_st 8
-    c_r2 = ulong 0
-    if cf_tok_is get cf_pos 0 cf_kw_else
-      put cf_pos 0 add get cf_pos 0 1
-      cc_om_str cg_s_else
-      put cg_st 8 0
-      cg_parse_stmt
-      c_r2 = get cg_st 8
-    end
-    cc_om_str cg_s_end
-    if and ne c_r1 0 ne c_r2 0
-      put cg_st 8 1
-    else
-      put cg_st 8 0
-    end
+    cx_push CS_THEN 0
+    cx_push CS_STMT 0
     ret
   end
   if cf_tok_is get cf_pos 0 cf_kw_while
@@ -2063,9 +2333,8 @@ fn cg_parse_stmt to void
     cc_om_str cg_s_break
     cc_om_str cg_s_end
     put cf_pos 0 c_bpos
-    cg_parse_stmt
-    cc_om_str cg_s_end
-    put cg_st 8 0
+    cx_push CS_WHILE 0
+    cx_push CS_STMT 0
     ret
   end
   if cf_tok_is get cf_pos 0 cf_kw_do
@@ -2073,25 +2342,8 @@ fn cg_parse_stmt to void
     cc_om_str cg_s_while
     cc_om_str cg_s_true
     cc_om_str cg_s_bnd
-    cg_parse_stmt
-    if not cf_tok_is get cf_pos 0 cf_kw_while
-      cf_die_at cf_cur_ln cf_e_syn
-    end
-    put cf_pos 0 add get cf_pos 0 1
-    cf_expect TK_LP
-    c_c = cg_eval_assign
-    c_ct = get cg_st 4
-    cf_expect TK_RP
-    cf_expect TK_SEMI
-    c_cb = cg_cast c_c c_ct TY_BOOL
-    cc_om_str cg_s_if
-    cc_om_str cg_s_not
-    cg_emit_ref c_cb
-    cc_om_ch 10
-    cc_om_str cg_s_break
-    cc_om_str cg_s_end
-    cc_om_str cg_s_end
-    put cg_st 8 0
+    cx_push CS_DO 0
+    cx_push CS_STMT 0
     ret
   end
   if cf_tok_is get cf_pos 0 cf_kw_for
@@ -2148,21 +2400,15 @@ fn cg_parse_stmt to void
       cc_om_str cg_s_end
     end
     put cf_pos 0 c_bpos
-    cg_parse_stmt
-    c_after_body = get cf_pos 0
-    if c_has_step
-      put cf_pos 0 c_spos
-      c_ig2 = cg_eval_assign
+    if not c_has_step
+      c_spos = ulong 0
     end
-    cc_om_str cg_s_end
-    put cf_pos 0 c_after_body
-    cg_scope_pop
-    put cg_st 3 sub get cg_st 3 1
-    put cg_st 8 0
+    cx_push CS_FOR c_spos
+    cx_push CS_STMT 0
     ret
   end
   if cf_tok_is get cf_pos 0 cf_kw_switch
-    cg_parse_switch
+    cs_switch_open
     ret
   end
   if cf_tok_is get cf_pos 0 cf_kw_break
@@ -2186,6 +2432,27 @@ fn cg_parse_stmt to void
   c_ig = cg_eval_assign
   cf_expect TK_SEMI
   put cg_st 8 0
+end
+
+fn cg_parse_block to void
+  cs_enter_block
+  while ne get cx_state 0 0 bound 9223372036854775807
+    c_pc = cx_get 0
+    if eq c_pc CS_STMT
+      cx_return 0
+      cg_parse_stmt
+      continue
+    end
+    if eq c_pc CS_BLOCK
+      cs_block_next
+      continue
+    end
+    if ge c_pc CS_SWITCH
+      cs_switch_step c_pc
+      continue
+    end
+    cs_after_body c_pc
+  end
 end
 
 fn cf_parse_top_typedef to void
