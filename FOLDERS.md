@@ -610,6 +610,10 @@ Loopback gateway for automatic Qwen reasoning. Includes the seeded Omega selecto
 
 Gate 2 tooling for the reservoir (omega#440): in-house zlib inflate and MAT v5 reader, the archived-reference comparison (res_qualify), benchmarks and timing (res_bench), and qualify_reservoir.sh, which writes the content-addressed receipt under evidence/RESERVOIR. No Python; reads the untrusted archive as data only.
 
+## `tools/symphony/`
+
+Symphony (`sym`, embedded `omc sym` and `--build-app sym`), a pure seeded Omega fork of Oh My Pi with offline reference search, 9-language conversion/comparison, Turing-calibrated hive dispatch, local Atlas conversations, and MCP/RPC/ACP protocol support. Retains Oh My Pi MIT notice in `tools/symphony/licenses/oh-my-pi.MIT`.
+
 ## `tools/trit/`
 
 Trinary Doctrine wake-signal tool (`trit`, T-002) in seeded OM-2 sharing `tools/codebook/codebook.om`, with historical Lean 4 proof `proof/TritSignal.lean`, host/daily tests and mutants (`tests/gates/omega-trinary.gate`). See `tools/trit/README.md`.

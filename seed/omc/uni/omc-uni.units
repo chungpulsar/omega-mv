@@ -676,6 +676,9 @@ zsource:uapp_u_ao_ofield protocol/telepathy/src/omega_field_v1_1.om
 zsource:uapp_u_ao_tmac protocol/telepathy/src/telepathy_mac.om
 raw seed/omc/uni/uni_omz.om
 raw seed/omc/uni/uni_apps_os.om
+raw-a64linux tools/symphony/sym-lib.om
+raw-other tools/symphony/sym-host.om
+zsource:uapp_symphony tools/symphony/sym.om
 raw seed/omc/uni/uni_apps.om
 source:osf_lib seed/omc/uni/soft_fma.om
 raw seed/omc/uni/soft_route.om

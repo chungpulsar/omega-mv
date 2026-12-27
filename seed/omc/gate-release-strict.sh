@@ -89,7 +89,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=135
+MIN_APPS=136
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -632,6 +632,7 @@ EXPECTED_STRICT_APPS=(
   aienos-vram aienos-aqm aienos-cortex aienos-cortex-import aienos-mind4d aienos-mind4d-cli
   aienos-evidentia-store aienos-proc aienos-ollm aienos-ollm-gb10 aienos-loom aienos-immortal
   aienos-halo aienos-halo-omsd aienos-edge aienos-omega-field aienos-telepathy-mac
+  sym
 )
 
 verify_app_catalog_file() {
@@ -2347,6 +2348,13 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
     esac
 
     case "$app" in
+      sym)
+        run_t "$app_bin" help > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D sym help failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'Symphony  /  Atlas' "$WORK/apps/${app}.test" \
+          || fail "1D sym missing banner"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
       spark-vfio-boot)
         run_t "$app_bin" --selftest > "$WORK/apps/${app}.test" 2>&1 \
           || fail "1D spark-vfio-boot --selftest failed: $(cat "$WORK/apps/${app}.test")"
