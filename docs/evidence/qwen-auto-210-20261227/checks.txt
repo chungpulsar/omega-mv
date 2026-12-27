@@ -1,0 +1,8 @@
+OMEV02_KERNEL_V2_PASS profile=1 decls=45 slab_merkle_root=dd72806fed844aceecdac51ba64f2bb9e6c7b8400bbbc7b205a46aeac2560f03 payload_sha256=53d9d19da2a502d68d981a87094c6d0deed7a3cfd34405e43bb914a0001fe0ef kernel_sha256=f529495fffc2c00e3f7e34118f60aa0905b4b48687982ec964e0c46b36b99f69 io_mode=pread axiom_mask=0 declared_axioms=NONE
+OMEV02_KERNEL_V2_REJECT rc=76
+OK 501501
+9999998
+OK
+Stream, grade and message isolation checks passed.
+UNIT_TESTS_PASS (22/22)
+Backend ready. Alias, A/B/C token IDs and scoring verified.

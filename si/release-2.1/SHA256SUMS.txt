@@ -2,7 +2,7 @@
 1618676027dd6520719b2ae3aabc255f7120e9873691b7d6f1f333e51b1f511e  NOTICE
 c4cdd93ac70fe25b664c71dff5380032ad3d6b0b4474c43ad4d0edf7c7881fb2  docs/licenses/Apache-2.0-WITH-LLVM-exception.txt
 f3931e72ddc5e6462bdf4bacc62ab26dbbe726db2f8cb79f4464d1f0618be8b5  docs/licenses/omega-bridge-NOTICE.txt
-7963f26af51ca9b59b16c59c95143eb0a0438420b60690f36ceca48eb27e259f  README.md
+9473dfcbf86993b79f9d787fa62de01a4b227f311526f4e456b4a2d255f2f1d4  README.md
 7d923e41e12389b4618d416bfad1463912e999df1ecbc32872e2cc323855da97  docs/releases/v2.1.0.md
 5b217bd51dc0937604d498a897325d068c46666187cd35692388b7e0058ee3af  docs/img/launch/32-Omega-2-0-Hero.jpg
 a89936f76520a8403efd15d33e5228fd1b13876cabaa0bdbf0b798a15913d047  docs/img/launch/33-Omega-2-0-Social.jpg

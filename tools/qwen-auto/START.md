@@ -28,7 +28,7 @@ A rejection on `bad.omev2` is intentional. The proof covers the cost comparisons
 
 ## Optional source build
 
-The starter includes the compiler, gateway and checks for Linux. From a repository checkout, use the current pinned compiler and the commands below. Work from the repository root. On x86-64 the target declaration selects Linux x86-64 explicitly.
+The Linux gateway, chat client, verifier and checks are ready to run. No compiler is needed for them. For a rebuild, run the following from the root of a matching Omega checkout, or from the extracted archive with `OMC` set to the absolute path of the matching Omega compiler. The starter includes compiler checksums. It leaves the compiler and machine settings on your computer. On x86-64 the target declaration selects Linux x86-64 explicitly.
 
 ```bash
 set -euo pipefail
@@ -42,7 +42,9 @@ case "$(uname -m)" in
   *) echo "This starter requires Linux ARM64 or x86-64" >&2
      exit 2 ;;
 esac
-sha256sum --quiet -c "$omc.sha256"
+pin="$omc.sha256"
+omc=${OMC:-$omc}
+test "$(sha256sum "$omc" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$pin")"
 for name in qwen-auto qwen-check test-stream
 do
   {
@@ -75,11 +77,11 @@ done
 printf 'Built in %s\n' "$out"
 ```
 
-In the connection examples, use the printed directory as `bin` if you built from source. The CLI checks an IPv4 loopback port between 1024 and 65535. Each JSON line is limited by the same compiler frame and token tape as an incoming gateway request. Each streamed event must fit the SSE reader’s frame and tape. A larger case is refused. The client does not clip the prompt or the expected answer.
+In the connection examples, use the printed directory as `bin` if you built from source. The optional source build produces the gateway and its streaming and clock checks. The CLI checks an IPv4 loopback port between 1024 and 65535. Each JSON line is limited by the same compiler frame and token tape as an incoming gateway request. Each streamed event must fit the SSE reader’s frame and tape. A larger case is refused. The client does not clip the prompt or the expected answer.
 
 ## Connect a local model
 
-You supply Qwen4-35B-A3B Q8_0 GGUF and a compatible llama-server build. The two example ports are local defaults. Keep the listener on loopback because this gateway has no authentication. If the backend is already running, skip the first terminal and substitute its port below.
+You supply Qwen4-35B-A3B Q8_0 GGUF and a compatible llama-server build. The examples use local ports 8080 and 8081. Keep the listener on loopback because this gateway has no authentication. If the backend is already running, skip the first terminal and substitute its port below.
 
 **Terminal 1** runs the model. Set `QWEN_GGUF` to the first shard of your local weights. The backend must support the model's Jinja template, post-sampling probabilities, logit bias and reasoning budgets. Two slots let the scoring request and answer reuse different prefixes. Set a context size that fits your machine alongside other workloads.
 
@@ -92,7 +94,7 @@ llama-server -m "${QWEN_GGUF:?Set QWEN_GGUF to the first GGUF shard}" \
 **Terminal 2** checks the backend and runs the gateway. The probe verifies the advertised alias, token IDs for A, B and C, and one actual score response. It cannot identify the weights behind an alias.
 
 ```bash
-bin="bin/$(uname -m)"
+bin=${bin:-"bin/$(uname -m)"}
 "$bin/qwen-check" --backend 8080 && "$bin/qwen-auto" 8081 8080
 ```
 
@@ -103,7 +105,7 @@ set -euo pipefail
 curl --fail-with-body -i http://127.0.0.1:8081/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"messages":[{"role":"user","content":"Reply with only READY."}]}'
-bin="bin/$(uname -m)"
+bin=${bin:-"bin/$(uname -m)"}
 out=$(mktemp -d)
 "$bin/qwen-check" --report 8081 < tools/qwen-auto/examples.jsonl > "$out/results.csv"
 printf 'Saved %s\n' "$out/results.csv"
@@ -111,10 +113,11 @@ printf 'Saved %s\n' "$out/results.csv"
 
 Use `--terminal` instead of `--report` and remove the output redirection to show just the table. Omit both flags for CSV only. In report mode the table goes to standard error and the CSV goes to standard output. A failed answer still gets a row and the process exits with status 5. The test client keeps the expected answers local.
 
-Point a chat client at `http://127.0.0.1:8081/v1` with the model ID `qwen4-35b-a3b-q8_0`. Skip the model field for direct HTTP requests if you like. The gateway handles effort fields automatically. If you already have the Omega coding client, an example for a read-only conversation is
+Point a chat client at `http://127.0.0.1:8081/v1` with the model ID `qwen4-35b-a3b-q8_0`. Skip the model field for direct HTTP requests if you like. The gateway handles effort fields automatically. The archive includes the Omega chat client. This example disables tools, tunneling, session files and escalation. Remove `-p` and the quoted prompt to chat interactively.
 
 ```bash
-omega --url http://127.0.0.1:8081 --model qwen4-35b-a3b-q8_0 \
+bin="bin/$(uname -m)"
+"$bin/omega" --url http://127.0.0.1:8081 --model qwen4-35b-a3b-q8_0 \
   --no-session --no-tunnel --no-escalate --no-tools -p 'Reply with only READY.'
 ```
 

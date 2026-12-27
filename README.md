@@ -95,6 +95,35 @@ mkdir -p /tmp/omc-empty && cp "$OMC" /tmp/omc-empty/omc && cd /tmp/omc-empty
 ./omc --print-chips > chips.tsv
 ```
 
+### 4. Serve a model
+
+Qwen chooses how much to reason on each turn. Omega builds the local gateway, timing client and proof tools. A compatible `llama-server` runs the Qwen weights.
+
+Start in the repository root. Follow the [Linux build](tools/qwen-auto/START.md#optional-source-build) and [local setup](tools/qwen-auto/START.md#connect-a-local-model). In a third terminal, set `bin` to the build directory or use the extracted starter as shown below.
+
+```bash
+bin=${bin:-"bin/$(uname -m)"}
+run=$(mktemp -d)
+"$bin/qwen-check" --report 8081 < tools/qwen-auto/examples.jsonl > "$run/results.csv"
+```
+
+**Verified on 2026-12-27 (UTC)** · [Shared Spark run and proof](docs/evidence/qwen-auto-210-20261227/README.md) · [CSV](docs/evidence/qwen-auto-210-20261227/results.csv)
+
+```text
+Case / decision       TTFT   Visible     Read   Decode     Total   Match
+                         s         s    tok/s    tok/s         s
+copy direct         65.694    65.694   173.33     9.43    66.224   PASS
+count check         35.920    36.042   308.02    33.47    36.070   PASS
+exception check      1.224     1.976   215.72    35.72     2.344   PASS
+order check          1.207    15.881   368.89    13.48    16.113   PASS
+recall direct        0.973     0.973   312.89    35.14     1.030   PASS
+switch direct        4.507     4.507   347.21    33.37     4.537   PASS
+```
+
+**TTFT** measures the wait for the first generated text, including reasoning. It includes the decision and queue time. **Visible** ends at the first answer text. **Read** and **Decode** are the backend's prompt and generation rates for the answer call. **Match** checks each answer exactly.
+
+This Omega 2.1.0 run used NVIDIA GB10 and Qwen4-35B-A3B Q8_0. Other jobs shared the GPU. The [first run](docs/evidence/qwen-auto-210-20261227/first/terminal.txt) had two driver allocation warnings. Both runs are in the [measurement record](docs/evidence/qwen-auto-210-20261227/README.md). See the [decision rule and its limits](tools/qwen-auto/README.md#decision-rule).
+
 ---
 
 ## Inside the Monorepo

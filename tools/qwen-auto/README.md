@@ -7,10 +7,12 @@ Send a normal chat request. Qwen estimates its own need for extra work, then the
 
 ## Serve a model
 
+[See a terminal run on Spark](../../README.md#4-serve-a-model) and the [two timing captures, proof replay and controls](../../docs/evidence/qwen-auto-210-20261227/README.md). The examples include queue time under concurrent load.
+
 Use the [three-terminal setup](START.md#connect-a-local-model). Once the gateway is up, run the following from the extracted starter directory. In a source checkout, set `bin` to the directory printed by the [source build](START.md#optional-source-build).
 
 ```bash
-bin="bin/$(uname -m)"
+bin=${bin:-"bin/$(uname -m)"}
 "$bin/qwen-check" --terminal 8081 < tools/qwen-auto/examples.jsonl
 ```
 

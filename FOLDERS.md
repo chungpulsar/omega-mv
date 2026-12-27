@@ -598,6 +598,10 @@ Runner for the DUAL applicability experiment: runs the pre-registered campaign a
 
 C-to-OM retirement check: `parity_check.sh` (run by `make check-retirement`, mk/migration.mk) checks docs/migration/PARITY.tsv against the C a change deletes or replaces, with `cfuncs.awk` listing each C file's external functions. See REVIEW-LESSONS.md "C to OM migration".
 
+## `docs/evidence/qwen-auto-210-20261227/`
+
+Dated shared-GPU chat measurements and replay records. Both runs keep their own terminal output and CSV. The first includes the observed driver warnings.
+
 ## `tools/qwen-auto/`
 
 Loopback gateway for automatic Qwen reasoning. Includes the seeded Omega selector, HTTP relay, portable streaming test client with terminal and CSV output, synthetic starter cases, request and decision tests, and native Evidentia proofs for the loss comparisons.

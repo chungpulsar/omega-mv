@@ -1,0 +1,45 @@
+{
+  "run": "20261227T154845Z-terminal-run2",
+  "revision": "fcd0767e870359467c5930677bead4c96e59c007",
+  "base": "aed435899594e8b9fef88aec5f2363919e5927f1",
+  "omega_version": "2.1.0",
+  "compiler_sha256": "2dd8edff524791cd26405526785537fc2b7265d35934cbc1b2e665447a59682f",
+  "platform": "Linux aarch64",
+  "device": "NVIDIA GB10",
+  "driver": "580.173.02",
+  "model_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+  "model_revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+  "backend": {
+    "model": "qwen4-35b-a3b-q8_0",
+    "total_slots": 2,
+    "build_info": "b0-unknown",
+    "context": 65536
+  },
+  "model_metadata": {
+    "id": "qwen4-35b-a3b-q8_0",
+    "meta": {
+      "vocab_type": 2,
+      "n_vocab": 248320,
+      "n_ctx": 65536,
+      "n_ctx_train": 1048576,
+      "n_embd": 2048,
+      "n_params": 56376690560,
+      "size": 59982224896,
+      "ftype": "Q8_0"
+    }
+  },
+  "engine": "llama.cpp",
+  "scope": "Full Qwen chat requests via the Omega decision gateway. Existing server. Shared GPU.",
+  "command": "qwen-check --report $GATEWAY_PORT < tools/qwen-auto/examples.jsonl > results.csv",
+  "started_utc": "2026-12-27T15:48:52.080443495+00:00",
+  "ended_utc": "2026-12-27T15:50:58.406242210+00:00",
+  "exit": 0,
+  "XID_DELTA": 0,
+  "NV_ERR_NO_MEMORY": 0,
+  "terminal_sha256": "13a085194d9dd2be3f6725222110e9695d3014333538c4b3fda117c750295beb",
+  "csv_sha256": "c5c1b29f65eda07f42db6acaede72729a39feef6679bbe2ddb81ac237878f641",
+  "controls": {
+    "bad_gap_proof_exit": 76,
+    "early_clock_exit": 61
+  }
+}

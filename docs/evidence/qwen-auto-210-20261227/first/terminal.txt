@@ -1,0 +1,8 @@
+Case / decision       TTFT   Visible     Read   Decode     Total   Match
+                         s         s    tok/s    tok/s         s
+copy direct          8.645     8.645    52.55     9.56     9.168   PASS
+count check         30.211    30.323   285.14    35.34    30.353   PASS
+exception check     23.484    26.027    69.73    10.20    27.402   PASS
+order check         35.874    54.046    53.58     9.86    54.310   PASS
+recall direct       10.109    10.109    88.68     8.79    10.337   PASS
+switch direct        8.921     8.921   286.24    32.25     8.952   PASS
