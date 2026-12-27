@@ -5,6 +5,8 @@ Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AI
 
 | Model | What it did |
 |---|---|
+| Codex and Gemini Neon High (under Drake Stapleton’s direction) | Built a portable Qwen Auto starter with synthetic exercises, a native Omega streaming client, offline controls and a comparison guide. |
+| Codex (under Drake Stapleton’s direction) | Built the local Qwen effort selector in seeded Omega, its executable checks and the Evidentia cost comparison proofs. Distinguished new requests from earlier work and tested follow-up answers. |
 | Codex (under Drake Stapleton’s direction) | Added offline agent guidance, example programs, topic lookup and separate source and WebAssembly diagnostics to the unified compiler. |
 | Codex (under Drake Stapleton’s direction) | Replaced recursive omc-cc parsing with explicit stacks and added nested C differential checks and mutation tests. |
 | Codex (under Drake Stapleton’s direction) | Bounded compiler loops, clarified OM-2 unit modes, split large functions and corrected Inspector parsing of struct parameters. |

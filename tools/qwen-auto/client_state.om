@@ -1,0 +1,53 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Standalone acceptance client for a Qwen Auto gateway on IPv4 loopback.
+note Only messages go on the wire. Never print prompts, replies or reasoning.
+global scInput uchar *
+global scGold uchar *
+global scState ulong 15
+const scStart ulong 0
+const scFirst ulong 1
+const scVisible ulong 2
+const scCount ulong 3
+const scStop ulong 4
+const scDone ulong 5
+const scStats ulong 6
+const scMissing ulong 7
+const scMiss ulong 8
+const scFails ulong 9
+const scRows ulong 10
+const scDry ulong 11
+const scGoldLen ulong 12
+const scField ulong 13
+const scN ulong 14
+text scHeader "id,decision,decision_us,decision_calls,decision_prompt_tokens,budget,uncached_tokens,cached_tokens,output_tokens,read_tok_s,decode_tok_s,first_text_us,first_visible_us,total_us,visible_bytes,complete_metrics,correct\n"
+text scUsage "Use qwen-check --lint < examples.jsonl, qwen-check --backend PORT, or qwen-check PORT < examples.jsonl\n"
+text scGood "Backend ready. Alias, A/B/C token IDs and scoring verified.\n"
+text scBadBackend "Backend check failed. Check loopback port, model alias, tokenizer and score support.\n"
+text scBadInput "Expected one case per line with id, messages and expected text. No request sent for this case.\n"
+text scBadStream "Expected a scored gateway event stream ending in stop and [DONE]. Check the port and backend.\n"
+text scBadAnswer "At least one visible answer differed from the expected text.\n"
+text scOkData "Cases valid. No requests sent.\n"
+text scLint "--lint"
+text scBack "--backend"
+text scId "id"
+text scExpected "expected"
+text scReq "{\"temperature\":0,\"stream\":true,\"stream_options\":{\"include_usage\":true},\"messages\":"
+text scData "data"
+text scTerm "[DONE]"
+text scDelta "delta"
+text scThought "reasoning_content"
+text scFinish "finish_reason"
+text scNormal "stop"
+text scTimings "timings"
+text scPrompt "prompt_n"
+text scCached "cache_n"
+text scPred "predicted_n"
+text scRead "prompt_per_second"
+text scGen "predicted_per_second"
+text scNoCounters ",,,,,"
+text scPath "/tokenize"
+text scTokens "tokens"
+text scTokStart "{\"add_special\":false,\"content\":\""
+text scTokEnd "\"}"
+text scTrial "{\"messages\":[{\"role\":\"user\",\"content\":\"Reply only OK.\"}]}"

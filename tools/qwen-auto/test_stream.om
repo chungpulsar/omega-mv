@@ -1,0 +1,163 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note No network. Replay an event stream at every split, including parts
+note of the UTF-8 label and escaped surrogate pairs. Bad controls follow.
+text stCase "{\"id\":\"count\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the symbols.\"}],\"expected\":\"π\\n\\ud83e\\uddea\"}"
+text stReq "{\"temperature\":0,\"stream\":true,\"stream_options\":{\"include_usage\":true},\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the symbols.\"}]}"
+text stWrong "{\"id\":\"count\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the symbols.\"}],\"expected\":\"π\\n\\ud83e\\uddeb\"}"
+text stMalformed "{\"id\":\"bad\",\"messages\":[{\"role\":\"user\"}],\"expected\":\"X\"}"
+text stExtra "{\"id\":\"bad\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}],\"expected\":\"X\",\"private\":\"omit\"}"
+text stControl "{\"id\":\"=row\",\"messages\":[{\"role\":\"user\",\"content\":\"say X\"}],\"expected\":\"X\"}"
+text stA "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n"
+text stB "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"x\"}}]}\n\n"
+text stC "data: {\"choices\":[{\"delta\":{\"content\":\"\\u03c0\\n\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"🧪\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"timings\":{\"cache_n\":0,\"prompt_n\":10,\"predicted_n\":3,\"prompt_per_second\":12.125,\"predicted_per_second\":8}}\n\ndata: [DONE]\n\n"
+text stLimit "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\n"
+text stEnd "data: [DONE]\n\n"
+text stOK "Stream, grade and message isolation checks passed.\n"
+
+fn stClear to void
+for i ulong scFails
+put scState i 0
+end
+qaNew
+end
+
+fn stWire to bool
+if ne get qSize 0 len stReq
+ret false
+end
+for i ulong len stReq
+if ne get qWire i get stReq i
+ret false
+end
+end
+ret true
+end
+
+fn stReplay parts view uchar * split ulong expectMiss ulong to int
+ss = new ulong HSSLEN 0
+bytes = new uchar 4096 0
+stClear
+r = hsseinit ss
+if lt r 0
+ret 20
+end
+if not scFeed stA ss bytes 1000
+ret 21
+end
+if ne get scState scFirst 0
+ret 22
+end
+if not scFeed stB ss bytes 2000
+ret 23
+end
+if ne get scState scVisible 0
+ret 24
+end
+if not scFeed view part parts 0 split ss bytes 3000
+ret 25
+end
+if not scFeed view part parts split sub len parts split ss bytes 4000
+ret 26
+end
+if ne get scState scFirst 2000
+ret 27
+end
+v = get scState scVisible
+if not or eq v 3000 eq v 4000
+ret 28
+end
+if ne get scState scDone 1
+ret 29
+end
+if ne get scState scCount get scState scGoldLen
+ret 30
+end
+if ne get scState scMiss expectMiss
+ret 31
+end
+if ne get scState scStats 1
+ret 32
+end
+if ne get scState scMissing 0
+ret 33
+end
+if scFeed stEnd ss bytes 5000
+ret 34
+end
+ret 0
+end
+
+fn stReject src view uchar * to bool
+ss = new ulong HSSLEN 0
+bytes = new uchar 4096 0
+stClear
+r = hsseinit ss
+ret not scFeed src ss bytes 1000
+end
+
+note Leading JSON whitespace crosses the language's implicit loop bound.
+note This case must pass all the way through the actual line copy.
+fn stLarge to bool
+prefix = ulong 1000001
+n = add prefix len stCase
+rc = enlarge scInput n
+if lt rc 0
+ret false
+end
+for i ulong prefix bound 9223372036854775807
+put scInput i 32
+end
+for j ulong len stCase
+put scInput add prefix j get stCase j
+end
+if not scCopy n
+ret false
+end
+ret stWire
+end
+
+fn main to int
+if not stLarge
+ret 50
+end
+if scBuild stControl
+ret 41
+end
+if scBuild stExtra
+ret 42
+end
+if scBuild stMalformed
+ret 43
+end
+if not scBuild stCase
+ret 44
+end
+if not stWire
+ret 45
+end
+for i ulong add len stC 1
+rc = stReplay stC i 0
+if ne rc 0
+ret rc
+end
+end
+if not scBuild stWrong
+ret 46
+end
+if not stWire
+ret 47
+end
+r = stReplay stC 0 1
+if ne r 0
+ret r
+end
+if not stReject stLimit
+ret 48
+end
+if not stReject stEnd
+ret 49
+end
+scWrite 1 stOK
+ret 0
+end

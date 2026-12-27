@@ -1,0 +1,40 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+fn main to int
+if eq argcnt 3
+if not heq argview 1 scBack
+scError scUsage 2
+end
+p = qaPort 2
+if eq p 0
+scError scUsage 2
+end
+put qPorts 1 p
+if not scBackend
+scError scBadBackend 6
+end
+scWrite 1 scGood
+ret 0
+end
+if ne argcnt 2
+scError scUsage 2
+end
+if heq argview 1 scLint
+put scState scDry 1
+else
+port = qaPort 1
+if eq port 0
+scError scUsage 2
+end
+put qPorts 1 port
+scWrite 1 scHeader
+end
+scCases
+if ne get scState scDry 0
+scWrite 1 scOkData
+end
+if ne get scState scFails 0
+scError scBadAnswer 5
+end
+ret 0
+end

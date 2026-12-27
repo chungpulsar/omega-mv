@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Automatic reasoning for Qwen
 
+Start with [the portable starter](START.md) for a Linux build, a backend check, editable synthetic cases and timing measurements. [Generate fresh synthetic exercises](NEON.md) describes an optional AGY Neon workflow.
+
 Send a normal chat request. Qwen estimates its own need for extra work, then the same local Qwen answers. This program runs on loopback and has no remote model, prompt database, filesystem tool or model weights. It scores effort using one generated token and can spend one more token choosing a method. The backend and your client can have their own logging and session policies.
 
 ## Start
 
-Use a native Linux AArch64 build of the compiler pinned by `si/release/CURRENT.tsv` and `seed/out/omc.sha256`. Run the following commands from the repository root in Bash. Use a fresh output directory for each run. The example assumes a Qwen4-35B-A3B Q8_0 llama-server listening on loopback on port 18476 with alias `qwen4-35b-a3b-q8_0`, a Jinja chat template, support for reasoning budgets, and post-sampling probabilities. The A, B and C token IDs must be 32, 33 and 34 in that order. Check them with the backend tokenizer after changing weights.
+Use a native Linux AArch64 build of the compiler pinned by `si/release/CURRENT.tsv` and `seed/out/omc.sha256`. Run the following commands from the repository root in Bash. Use a fresh output directory for each run. The example assumes a Qwen4-35B-A3B Q8_0 llama-server listening on loopback on port 8080 with alias `qwen4-35b-a3b-q8_0`, a Jinja chat template, support for reasoning budgets, and post-sampling probabilities. The A, B and C token IDs must be 32, 33 and 34 in that order. Check them with the backend tokenizer after changing weights.
 
 ```bash
 set -eo pipefail
@@ -15,15 +17,15 @@ omc=$PWD/seed/out/omc
 {
   printf 'om2\n'
   cat tools/qwen-auto/state.om seed/json/json.om seed/net/{http,notls}.om
-  cat tools/qwen-auto/{policy,request,decision,server}.om
+  cat tools/qwen-auto/{policy,request,decision,server,entry}.om
 } | "$omc" --out "$out/auto"
-"$out/auto" 18477 18476
+"$out/auto" 8081 8080
 ```
 
 The first port is the gateway, the second is the answer server. Both are IPv4 loopback only. Use trusted local clients. Leave remote access and authentication to a separate deployment. Start a fresh shell to send a request.
 
 ```bash
-curl --fail-with-body -i http://127.0.0.1:18477/v1/chat/completions \
+curl --fail-with-body -i http://127.0.0.1:8081/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"messages":[{"role":"user","content":"Give a simple example of a loop invariant."}]}'
 ```

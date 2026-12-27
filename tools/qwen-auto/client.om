@@ -1,0 +1,567 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+fn scWrite fd int s view uchar * to void
+p = ulong 0
+while lt p len s bound 9223372036854775807
+r = write fd s p sub len s p
+if le r 0
+exit 70
+end
+p = add p ulong r
+end
+end
+
+fn scError msg view uchar * code int to void
+scWrite 2 msg
+exit code
+end
+
+fn scLoad src view uchar * tab edit uint * to bool
+r = js_init tab len src jsdcap
+if ne r 0
+ret false
+end
+ret ge js_parse src tab len src 0
+end
+
+fn scAlias src view uchar * tab view uint * to bool
+qaKey scData
+arr = qaField src tab 0
+if ne js_type tab arr jsarr
+ret false
+end
+if ne js_nkids tab arr 1
+ret false
+end
+qaKey scId
+id = qaField src tab js_first tab arr
+if ne js_type tab id jsstr
+ret false
+end
+ret qaName src js_off tab id qName
+end
+
+fn scInspect src view uchar * idx ulong to bool
+tab = new uint 32768 0
+if not scLoad src tab
+ret false
+end
+if eq idx 0
+ret scAlias src tab
+end
+qaKey scTokens
+arr = qaField src tab 0
+if ne js_type tab arr jsarr
+ret false
+end
+if ne js_nkids tab arr 1
+ret false
+end
+ret eq qaNum src tab js_first tab arr add idx 31
+end
+
+fn scPing idx ulong to bool
+cs = new ulong HCSLEN 0
+io = new uchar 131072 0
+body = new uchar 131072 0
+qaNew
+if ne idx 0
+qaAppend scTokStart
+qaByte uchar add 64 idx
+qaAppend scTokEnd
+end
+status = long 0
+if eq idx 0
+status = qaUp cs io qList false
+else
+status = qaUp cs io scPath true
+end
+n = long 0
+if eq status 200
+n = hbodyall cs io body
+end
+r = hclose cs
+if le n 0
+ret false
+end
+ret scInspect view part body 0 ulong n idx
+end
+
+fn scBackend to bool
+for i ulong 4
+if not scPing i
+ret false
+end
+end
+tab = new uint 256 0
+if not scLoad scTrial tab
+ret false
+end
+if not qaAccept scTrial tab
+ret false
+end
+put qStat qaCalls 1
+qaPredict scTrial tab
+ret qaDecide
+end
+
+fn scHeaderVal cs edit ulong 320 io edit uchar 131072 name view uchar * label bool to bool
+idx = hhfind cs io name
+if lt idx 0
+ret false
+end
+p = hhvoff cs ulong idx
+n = hhvlen cs ulong idx
+if eq n 0
+ret false
+end
+if label
+a = heq view part io p n qFast
+b = heq view part io p n qCheck
+c = heq view part io p n qDeep
+if not or a or b c
+ret false
+end
+else
+if not hdigits view part io p n
+ret false
+end
+end
+qaByte 44
+qaAppend view part io p n
+ret true
+end
+
+fn scHeaders cs edit ulong 320 io edit uchar 131072 to bool
+if not scHeaderVal cs io qMode true
+ret false
+end
+if not scHeaderVal cs io qTime false
+ret false
+end
+if not scHeaderVal cs io qCalls false
+ret false
+end
+if not scHeaderVal cs io qCount false
+ret false
+end
+ret scHeaderVal cs io qBudget false
+end
+
+fn scEmitNum src view uchar * tab view uint * num ulong to void
+qaByte 44
+if eq js_type tab num jsnum
+qaEmit src tab num
+else
+put scState scMissing 1
+end
+end
+
+fn scMark idx ulong now ulong to void
+if eq get scState idx 0
+put scState idx now
+end
+end
+
+note Compare UTF-8 bytes online. Escaped and literal text grade identically.
+note Keep only the expected text and a byte count between streamed events.
+fn scOne b uchar gold bool to void
+if gold
+i = get scState scGoldLen
+put scGold i b
+put scState scGoldLen add i 1
+else
+j = get scState scCount
+if ge j get scState scGoldLen
+put scState scMiss 1
+else
+if ne get scGold j b
+put scState scMiss 1
+end
+end
+put scState scCount add j 1
+end
+end
+
+fn scCompare src view uchar * tab view uint * tok ulong gold bool to bool
+bytes = new uchar 4 0
+p = add js_off tab tok 1
+last = sub add js_off tab tok js_span tab tok 1
+while lt p last bound 9223372036854775807
+b = get src p
+if eq b 92
+n = js_sgesc src p bytes 0
+if le n 0
+ret false
+end
+for i ulong ulong n
+scOne get bytes i gold
+end
+p = add p js_elen src p js_ecp src p
+else
+scOne b gold
+p = add p 1
+end
+end
+ret eq p last
+end
+
+fn scText src view uchar * tab view uint * delta ulong now ulong to bool
+qaKey scThought
+t = qaField src tab delta
+if eq t jsnone
+qaKey qReason
+t = qaField src tab delta
+end
+if gt js_slen tab t 0
+scMark scFirst now
+end
+qaKey qContent
+v = qaField src tab delta
+n = js_slen tab v
+if eq n 0
+ret true
+end
+if ne js_type tab v jsstr
+ret false
+end
+scMark scFirst now
+scMark scVisible now
+ret scCompare src tab v false
+end
+
+fn scChunk src view uchar * tab view uint * now ulong to bool
+qaKey scTimings
+tm = qaField src tab 0
+if eq js_type tab tm jsobj
+if ne get scState scStats 0
+ret false
+end
+put scState scStats 1
+qaKey scPrompt
+scEmitNum src tab qaField src tab tm
+qaKey scCached
+scEmitNum src tab qaField src tab tm
+qaKey scPred
+scEmitNum src tab qaField src tab tm
+qaKey scRead
+scEmitNum src tab qaField src tab tm
+qaKey scGen
+scEmitNum src tab qaField src tab tm
+end
+qaKey qChoices
+arr = qaField src tab 0
+if ne js_type tab arr jsarr
+ret false
+end
+if eq js_nkids tab arr 0
+ret true
+end
+if ne js_nkids tab arr 1
+ret false
+end
+if ne get scState scStop 0
+ret false
+end
+msg = js_first tab arr
+qaKey scDelta
+delta = qaField src tab msg
+if ne js_type tab delta jsobj
+ret false
+end
+if not scText src tab delta now
+ret false
+end
+qaKey scFinish
+fin = qaField src tab msg
+if eq js_type tab fin jsstr
+if not qaName src js_off tab fin scNormal
+ret false
+end
+put scState scStop 1
+end
+ret true
+end
+
+fn scPayload src view uchar * now ulong to bool
+if heq src scTerm
+if eq get scState scStop 0
+ret false
+end
+put scState scDone 1
+ret true
+end
+tab = new uint 524288 0
+if not scLoad src tab
+ret false
+end
+ret scChunk src tab now
+end
+
+note A single case and a single stream event each have the gateway's
+note frame and JSON tape boundaries. They never share an allocation.
+fn scFeed bytes view uchar * ss edit ulong 16 ev edit uchar * now ulong to bool
+p = ulong 0
+n = len bytes
+while lt p n bound 9223372036854775807
+used = hssefeed ss ev view part bytes p sub n p
+if le used 0
+ret false
+end
+p = add p ulong used
+if eq get ss HSRDY 1
+if ne get scState scDone 0
+ret false
+end
+if not scPayload view part ev HSDB get ss HSDLEN now
+ret false
+end
+hssenext ss
+end
+end
+ret true
+end
+
+fn scDrain cs edit ulong 320 io edit uchar 131072 ev edit uchar * to bool
+ss = new ulong HSSLEN 0
+block = new uchar 16384 0
+rc = hsseinit ss
+if lt rc 0
+ret false
+end
+while true bound 9223372036854775807
+r = hbodyrd cs io block
+now = ulong monons
+if lt r 0
+ret false
+end
+if eq r 0
+break
+end
+if not scFeed view part block 0 ulong r ss ev now
+ret false
+end
+end
+if ne add get ss HSLINE get ss HSDLEN 0
+ret false
+end
+ret eq get scState scDone 1
+end
+
+fn scReadAll cs edit ulong 320 io edit uchar 131072 to bool
+ev = new uchar qaBodyMax 0
+ret scDrain cs io ev
+end
+
+fn scElapsed t ulong to void
+qaByte 44
+if ne t 0
+qaDec div sub t get scState scStart 1000
+end
+end
+
+fn scResult finish ulong to void
+if eq get scState scStats 0
+put scState scMissing 1
+qaAppend scNoCounters
+end
+scElapsed get scState scFirst
+scElapsed get scState scVisible
+scElapsed finish
+qaByte 44
+n = get scState scCount
+qaDec n
+qaByte 44
+if eq get scState scVisible 0
+put scState scMissing 1
+end
+qaDec sub 1 get scState scMissing
+qaByte 44
+if and eq n get scState scGoldLen eq get scState scMiss 0
+qaByte 49
+else
+qaByte 48
+put scState scFails 1
+end
+qaByte 10
+p = ulong 0
+while lt p get qSize 0 bound 9223372036854775807
+r = write 1 qWire p sub get qSize 0 p
+if le r 0
+exit 70
+end
+p = add p ulong r
+end
+end
+
+fn scRun to void
+cs = new ulong HCSLEN 0
+io = new uchar 131072 0
+for i ulong scFails
+put scState i 0
+end
+put scState scStart ulong monons
+status = qaUp cs io qChat true
+qaNew
+for j ulong get scState scN bound 9223372036854775807
+qaByte get scInput add get scState scField j
+end
+ok = false
+if eq status 200
+if scHeaders cs io
+ok = scReadAll cs io
+end
+end
+finish = ulong monons
+r = hclose cs
+if not ok
+scError scBadStream 4
+end
+scResult finish
+end
+
+note Simple safe IDs in CSV. IDs are local labels. Only messages are sent.
+fn scLabel src view uchar * tab view uint * tok ulong to bool
+if ne js_type tab tok jsstr
+ret false
+end
+n = js_slen tab tok
+if or eq n 0 ne js_span tab tok add 2 n
+ret false
+end
+p = add js_off tab tok 1
+for i ulong n bound 9223372036854775807
+b = get src add p i
+if and ge b 97 le b 122
+continue
+end
+if eq i 0
+ret false
+end
+if and ge b 48 le b 57
+continue
+end
+if not or eq b 95 eq b 45
+ret false
+end
+end
+ret true
+end
+
+fn scValid src view uchar * tab edit uint * to bool
+if not scLoad src tab
+ret false
+end
+if ne js_nkids tab 0 3
+ret false
+end
+qaKey scId
+if not scLabel src tab qaField src tab 0
+ret false
+end
+qaKey scExpected
+expected = qaField src tab 0
+if eq js_slen tab expected 0
+ret false
+end
+if not qaAccept src tab
+ret false
+end
+m = get qStat qaMsgs
+if not qaPlain src tab m
+ret false
+end
+e = js_first tab m
+if ne js_nkids tab e 2
+ret false
+end
+qaKey qContent
+ret eq js_type tab qaField src tab e jsstr
+end
+
+fn scBuild src view uchar * to bool
+tab = new uint 524288 0
+if not scValid src tab
+ret false
+end
+qaKey scId
+id = qaField src tab 0
+qaKey scExpected
+want = qaField src tab 0
+put scState scField add js_off tab id 1
+put scState scN js_slen tab id
+put scState scGoldLen 0
+n = js_slen tab want
+if gt n len scGold
+r = enlarge scGold n
+if lt r 0
+exit 70
+end
+end
+if not scCompare src tab want true
+ret false
+end
+qaNew
+qaAppend scReq
+qaEmit src tab get qStat qaMsgs
+qaByte 125
+ret le get qSize 0 qaBodyMax
+end
+
+fn scCopy n ulong to bool
+buf = new uchar qaBodyMax 0
+for i ulong n bound 9223372036854775807
+put buf i get scInput i
+end
+ret scBuild view part buf 0 n
+end
+
+fn scCase n ulong to void
+if eq n 0
+ret
+end
+if not scCopy n
+scError scBadInput 3
+end
+if eq get scState scDry 0
+scRun
+end
+put scState scRows add 1 get scState scRows
+end
+
+fn scCases to void
+block = new uchar 16384 0
+k = ulong 0
+while true bound 9223372036854775807
+r = read 0 block 0 len block
+if lt r 0
+exit 70
+end
+if eq r 0
+break
+end
+for i ulong ulong r
+b = get block i
+if eq b 10
+scCase k
+k = 0
+else
+if ge k qaBodyMax
+scError scBadInput 3
+end
+if ge k len scInput
+v = enlarge scInput add 4096 mul 2 k
+if lt v 0
+exit 70
+end
+end
+put scInput k b
+k = add k 1
+end
+end
+end
+scCase k
+if eq get scState scRows 0
+scError scBadInput 3
+end
+end
