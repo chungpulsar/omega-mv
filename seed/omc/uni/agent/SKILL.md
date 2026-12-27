@@ -70,6 +70,10 @@ If `code` is null or differs from the emitted code, use the numeric code
 from the record. The site reason is the compiler's registered label and
 can describe just one of several paths.
 
+Read the prefix on stderr. For an `irwasm:` diagnostic, use the backend
+name with its exit status, for example `omc --agent explain irwasm:20`.
+The same number has a different meaning in an `omc:` diagnostic. Use
+`omc --agent errors` for the complete catalog in JSON Lines format.
 CLI usage errors also exit 2. Look for an actual compiler error record before
 interpreting a compiler exit as a source diagnostic. A native program can
 return its own status. If a trap is suspected, use its process status, for
@@ -79,7 +83,8 @@ explicit traps first for 108 and 111 through 114.
 
 ## Ask this binary
 
-Use `omc --agent lookup NAME` for keyword scope and reference excerpts.
+Use `omc --agent lookup NAME` for keyword scope, excerpts and topic IDs.
+Follow the returned `topics` with `omc --agent topic ID` for full context.
 Null means the keyword tables had no entry. Contextual forms can still exist.
 Use `omc --agent topics` for section IDs and `omc --agent topic 9.4` for arrays.
 `omc --agent spec` gives the complete bundled Omegese document, including

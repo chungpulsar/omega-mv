@@ -445,6 +445,7 @@ raw seed/omc/uni/uni_tarball.om
 source:ua_skill seed/omc/uni/agent/SKILL.md
 source:ua_spec docs/one_layer/OMEGESE.md
 source:ua_recovery seed/omc/uni/agent/recovery.tsv
+source:ua_registry seed/omc/error-codes.reg
 example si/harness/examples/arrays.expect
 example si/harness/examples/arrays.om
 example si/harness/examples/arrays.stdout

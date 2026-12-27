@@ -46,3 +46,13 @@
 112	STALE: handle generation mismatch	Check handle lifetime and explicit trap 12 sites.
 113	POOL_FULL: no free slot	Check slot release, pool growth and explicit trap 13 sites.
 114	RETIRED: only retired slots remain	Check pool generations and explicit trap 14 sites.
+# Backend exits overlap source errors. Look up the name in error-codes.reg.
+irwasm:20	Pass OSC IR to --mode oir. For Omega source omit that mode and select --target wasm.
+irwasm:21	Regenerate the IR with this build. Match the wire version to the features in use.
+irwasm:22	Read the complete IR input and verify the producer finished successfully.
+irwasm:23	Check the module size, functions, registers and blocks against the backend limits.
+irwasm:24	Locate the unsupported IR operation. Use a supported equivalent or a suitable target.
+irwasm:25	Check type tags against the selected IR version and WebAssembly backend.
+irwasm:26	Check IR types, register definitions, branch targets and definite assignment.
+irwasm:27	Pass exactly one IR unit. Separate any log text or second unit from the input.
+irwasm:28	Check the IR input stream and the destination for the emitted module.

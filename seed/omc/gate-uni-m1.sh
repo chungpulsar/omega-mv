@@ -452,13 +452,27 @@ cp "$OMC" "$TMP/agent/omc"
   env -i ./omc --target "$HOST_TGT" --out ../hello < ../agent.om
   env -i ./omc --agent errors > ../agent.jsonl
   while IFS='|' read -r ns code status fixture meaning; do
-    [ "$ns" = omc ] || continue
     [ "$status" != unused ] || continue
-    ./omc --agent explain "$code" > ../agent.row
-    grep -Fq "\"kind\":\"compiler\",\"code\":$code," ../agent.row || exit 1
+    case "$ns" in
+      omc) key=$code; kind=compiler ;;
+      irwasm) key=$ns:$code; kind=$ns ;;
+      *) continue ;;
+    esac
+    ./omc --agent explain "$key" > ../agent.row
+    grep -Fq "\"kind\":\"$kind\",\"code\":$code," ../agent.row || exit 1
     grep -Fq "\"meaning\":\"$meaning\",\"fix\":\"" ../agent.row || exit 1
     grep -Fqx -f ../agent.row ../agent.jsonl || exit 1
   done < "$ROOT/seed/omc/error-codes.reg"
+  # The backend and the source language use different meanings for exit 20.
+  rc=0
+  printf bad | ./omc --target wasm --mode oir > ../invalid 2> ../refusal || rc=$?
+  [ "$rc" = 20 ] && [ ! -s ../invalid ] || exit 1
+  grep -Fxq 'irwasm: MAGIC' ../refusal || exit 1
+  ./omc --agent explain "irwasm:$rc" > ../backend
+  grep -Fq '"meaning":"MAGIC"' ../backend || exit 1
+  printf 'fn main to int\nret 0\nend\n' | ./omc --target wasm > ../module
+  printf '\000asm' > ../wasm-header
+  head -c 4 ../module | cmp - ../wasm-header
   printf 'fn main to int\nx = 5\nret sub x 5\nend\n' > ../broken.om
   rc=0
   env -i OMC_DIAGNOSTICS=2 ./omc --target "$HOST_TGT" --out ../bad < ../broken.om 2> ../diag || rc=$?
@@ -485,9 +499,18 @@ cp "$OMC" "$TMP/agent/omc"
   grep -Fq '"kind":"trap","exit":103,' ../bounds || exit 1
   ./omc --agent lookup rotl > ../keyword
   grep -Fq '"keyword_scope":"om2"' ../keyword || exit 1
+  ./omc --agent lookup fma > ../keyword
+  grep -Eq '"topics":\[[^]]*"9\.9"' ../keyword || exit 1
+  ./omc --agent topic 9.9 > ../float
+  grep -Fq '`fma' ../float || exit 1
+  ./omc < "$ROOT/seed/omc/tests/float/neg_fma_x86.om" > ../float.x86
+  [ -s ../float.x86 ] || exit 1
+  rc=0
+  ./omc < "$ROOT/seed/omc/tests/float/neg_fma_x86efi.om" > ../invalid 2> ../refusal || rc=$?
+  [ "$rc" = 9 ] && [ ! -s ../invalid ] || exit 1
   ./omc --agent topic 9.4 > ../arrays
   grep -Fq '### 9.4 Arrays' ../arrays || exit 1
-  for bad in 0 11x 011 -1 D D999999; do
+  for bad in 0 11x 011 -1 D D999999 irwasm: irwasm:020 irwasm:19 irwasm:20x; do
     rc=0
     ./omc --agent explain "$bad" > ../invalid 2> ../refusal || rc=$?
     [ "$rc" = 2 ] && [ ! -s ../invalid ] && [ -s ../refusal ] || exit 1

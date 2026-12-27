@@ -25,7 +25,9 @@ text ua_close "```"
 text ua_root "{\"schema\":\"omega.agent.v1\",\"start\":\"Read --agent skill. Save the example as hello.om, compile it for the host, then verify stdout and exit status.\",\"example\":"
 text ua_expected ",\"expected\":{\"stdout\":"
 text ua_diagnostic_pin ",\"diagnostic_source_sha256\":"
-text ua_end ",\"exit\":0},\"compile\":{\"host_targets\":{\"Linux-aarch64\":\"a64linux\",\"Linux-x86_64\":\"x86linux\",\"Darwin-arm64\":\"a64macos\"},\"argv\":[\"--target\",\"TARGET\",\"--out\",\"FRESH_PATH\"],\"stdin\":\"source\",\"env\":{\"OMC_DIAGNOSTICS\":\"2\"},\"on_error\":\"Run --agent explain SITE from omc-diag 2, or use CODE. Never run stale output.\"},\"queries\":{\"--agent skill\":\"SKILL.md\",\"--agent example [FILE]\":\"hello.om by default or the named file as raw bytes\",\"--agent examples\":\"example and fixture filenames, one per line\",\"--agent explain CODE_OR_SITE\":\"JSON for compiler error, native trap exit or D-prefixed diagnostic site\",\"--agent errors\":\"JSON Lines\",\"--agent lookup WORD\":\"keyword scope and reference excerpts (JSON)\",\"--agent topics\":\"numbered sections\",\"--agent topic ID\":\"Markdown section\",\"--agent spec\":\"full Omegese reference\",\"--help\":\"CLI\",\"--print-langs\":\"frontend TSV\",\"--print-chips\":\"chip TSV\",\"--build-app list\":\"embedded tools\"}}\n"
+text ua_end ",\"exit\":0},\"compile\":{\"host_targets\":{\"Linux-aarch64\":\"a64linux\",\"Linux-x86_64\":\"x86linux\",\"Darwin-arm64\":\"a64macos\"},\"argv\":[\"--target\",\"TARGET\",\"--out\",\"FRESH_PATH\"],\"stdin\":\"source\",\"env\":{\"OMC_DIAGNOSTICS\":\"2\"},\"on_error\":\"Use --agent explain SITE from omc-diag 2. For irwasm: stderr use --agent explain irwasm:CODE. Never run stale output.\"},\"queries\":{\"--agent skill\":\"SKILL.md\",\"--agent example [FILE]\":\"hello.om by default or the named file as raw bytes\",\"--agent examples\":\"example and fixture filenames, one per line\",\"--agent explain CODE_OR_SITE\":\"JSON for omc code, irwasm:CODE, native trap exit or D-prefixed site\",\"--agent errors\":\"JSON Lines\",\"--agent lookup WORD\":\"keyword scope, excerpts and topic IDs (JSON)\",\"--agent topics\":\"numbered sections\",\"--agent topic ID\":\"Markdown section\",\"--agent spec\":\"full Omegese reference\",\"--help\":\"CLI\",\"--print-langs\":\"frontend TSV\",\"--print-chips\":\"chip TSV\",\"--build-app list\":\"embedded tools\"}}\n"
+text ua_wasm "irwasm"
+text ua_backend "{\"kind\":\"irwasm\",\"code\":"
 text ua_comp "{\"kind\":\"compiler\",\"code\":"
 text ua_trap "{\"kind\":\"trap\",\"exit\":"
 text ua_site "{\"kind\":\"site\",\"site\":\"D"
@@ -42,6 +44,7 @@ text ua_mac "\"a64macos\""
 text ua_efi "\"efi\""
 text ua_none "null"
 text ua_refs ",\"excerpts\":["
+text ua_topic_refs "],\"topics\":["
 text ua_finish "]}\n"
 text ua_systems "## 9. "
 text ua_tlist ",\"target_spellings\":["
@@ -207,6 +210,42 @@ fn ua_unique start ulong stop ulong to bool
   ret true
 end
 
+note The IR-to-Wasm backend and the compiler share exit numbers. Keep
+note their meanings separate, even on a single --target wasm invocation.
+fn ua_wasm_mean code view uchar * to bool
+  p = ulong 0
+  for row ulong len ua_registry bound UA_ADDRESSABLE
+    a = ua_row ua_wasm ua_registry p
+    if eq a len ua_registry
+      ret false
+    end
+    e = ua_until ua_registry a len ua_registry 10
+    b = ua_until ua_registry a e 124
+    if ua_equal ua_registry a b code
+      note Skip the status and test case columns.
+      for i ulong 2
+        if eq b e
+          ret false
+        end
+        b = ua_until ua_registry add b 1 e 124
+      end
+      if ge add b 1 e
+        ret false
+      end
+      ua_put ua_backend
+      ua_put code
+      ua_put ua_mean
+      ua_quote ua_registry add b 1 e
+      ret true
+    end
+    p = add e 1
+    if ge p len ua_registry
+      break
+    end
+  end
+  ret false
+end
+
 note Join repair advice to the same d2means and d2sites used by fail.
 note Trap rows have a separate cause field and use native process status.
 fn ua_diagnostics n ulong to int
@@ -243,7 +282,15 @@ fn ua_diagnostics n ulong to int
     e = ua_until ua_recovery p len ua_recovery 10
     k = ua_until ua_recovery p e 9
     if ne get ua_recovery p 35
-      if or ge k e not ua_key ua_recovery p k
+      ns = ua_until ua_recovery p k 58
+      id = p
+      if lt ns k
+        if not ua_equal ua_recovery p ns ua_wasm
+          ret int uc_fail ua_broken
+        end
+        id = add ns 1
+      end
+      if or ge k e not ua_key ua_recovery id k
         ret int uc_fail ua_broken
       end
       wanted = eq n 0
@@ -257,25 +304,31 @@ fn ua_diagnostics n ulong to int
       if wanted
         a = add k 1
         b = ua_until ua_recovery a e 9
-        if eq b e
-          m = ua_row part ua_recovery p sub k p d2means 0
-          if eq m len d2means
+        if ne id p
+          if not ua_wasm_mean part ua_recovery id sub k id
             ret int uc_fail ua_broken
           end
-          if by_site
-            ua_put ua_site_code
-          else
-            ua_put ua_comp
-          end
-          ua_span ua_recovery p k
-          ua_put ua_mean
-          ua_quote d2means m ua_until d2means m len d2means 10
         else
-          ua_put ua_trap
-          ua_span ua_recovery p k
-          ua_put ua_mean
-          ua_quote ua_recovery a b
-          a = add b 1
+          if eq b e
+            m = ua_row part ua_recovery p sub k p d2means 0
+            if eq m len d2means
+              ret int uc_fail ua_broken
+            end
+            if by_site
+              ua_put ua_site_code
+            else
+              ua_put ua_comp
+            end
+            ua_span ua_recovery p k
+            ua_put ua_mean
+            ua_quote d2means m ua_until d2means m len d2means 10
+          else
+            ua_put ua_trap
+            ua_span ua_recovery p k
+            ua_put ua_mean
+            ua_quote ua_recovery a b
+            a = add b 1
+          end
         end
         if ge a e
           ret int uc_fail ua_broken
@@ -296,6 +349,28 @@ fn ua_diagnostics n ulong to int
   ret 0
 end
 
+note A numbered heading has a digit after the marker. The final period
+note of a top-level number is punctuation, never part of a query key.
+fn ua_topic_start s view uchar * h ulong e ulong to ulong
+  a = add h 1
+  if ge a e
+    ret e
+  end
+  c = get s a
+  if or lt c 48 gt c 57
+    ret e
+  end
+  ret a
+end
+
+fn ua_topic_end s view uchar * a ulong e ulong to ulong
+  b = ua_until s a e 32
+  if eq get s sub b 1 46
+    ret sub b 1
+  end
+  ret b
+end
+
 note A section extends to the next heading at the same or higher level.
 fn ua_sections list_all bool to int
   p = ulong 0
@@ -312,24 +387,16 @@ fn ua_sections list_all bool to int
         ua_span ua_spec start p
         ret 0
       end
-      if lt h e
-        a = add h 1
-        b = ua_until ua_spec a e 32
-        if lt a b
-          c = get ua_spec a
-          if and ge c 48 le c 57
-            if eq get ua_spec sub b 1 46
-              b = sub b 1
-            end
-            if list_all
-              ua_span ua_spec a e
-              ua_byte 10
-            else
-              if ua_equal ua_spec a b argview 3
-                start = p
-                level = sub h p
-              end
-            end
+      a = ua_topic_start ua_spec h e
+      if lt a e
+        if list_all
+          ua_span ua_spec a e
+          ua_byte 10
+        else
+          b = ua_topic_end ua_spec a e
+          if ua_equal ua_spec a b argview 3
+            start = p
+            level = sub h p
           end
         end
       end
@@ -384,12 +451,94 @@ fn ua_match_line s view uchar * p ulong e ulong code bool to bool
   ret false
 end
 
-fn ua_excerpts s view uchar * prior bool current bool to bool
+note Keep wrapped Markdown together. Stop at a new paragraph, list
+note item, fence, heading or table row. Code examples stay line-based.
+fn ua_boundary s view uchar * p ulong e ulong to bool
+  if eq p e
+    ret true
+  end
+  c = get s p
+  if or eq c 35 eq c 124
+    ret true
+  end
+  if and eq c 45 ge sub e p 2
+    ret eq get s add p 1 32
+  end
+  if ge sub e p len ua_close
+    ret ua_equal s p add p len ua_close ua_close
+  end
+  ret false
+end
+
+fn ua_excerpt_end s view uchar * e ulong to ulong
+  stop = e
+  for i ulong sub len s e bound UA_ADDRESSABLE
+    p = add stop 1
+    if ge p len s
+      break
+    end
+    q = ua_until s p len s 10
+    if ua_boundary s p q
+      break
+    end
+    stop = q
+  end
+  ret stop
+end
+
+note Include a direct definition even if a preceding paragraph in
+note that section has already mentioned the word in passing.
+fn ua_definition s view uchar * p ulong e ulong to bool
+  if lt sub e p 4
+    ret false
+  end
+  if ne get s p 45
+    ret false
+  end
+  if ne get s add p 1 32
+    ret false
+  end
+  if ne get s add p 2 96
+    ret false
+  end
+  a = add p 3
+  b = ua_until s a ua_until s a e 96 32
+  ret ua_equal s a b argview 3
+end
+
+fn ua_emit_id s view uchar * header ulong prior bool to bool
+  e = ua_until s header len s 10
+  a = ua_topic_start s ua_until s header e 32 e
+  if eq a e
+    ret prior
+  end
+  if prior
+    ua_byte 44
+  end
+  ua_quote s a ua_topic_end s a e
+  ret true
+end
+
+fn ua_more s view uchar * p ulong e ulong ids bool to bool
+  if ids
+    ret false
+  end
+  if eq get s p 124
+    ret true
+  end
+  ret ua_definition s p e
+end
+
+note A caller can follow a short excerpt to the complete section.
+note Use the same scan for both arrays so the heading and text agree.
+fn ua_excerpts s view uchar * prior bool current bool ids bool to bool
   any_hit = prior
   active = current
   p = ulong 0
   used = false
   code = false
+  header = ulong 0
+  para = ulong 0
   for row ulong len s bound UA_ADDRESSABLE
     if ge p len s
       break
@@ -398,6 +547,7 @@ fn ua_excerpts s view uchar * prior bool current bool to bool
     first = get s p
     if eq first 35
       used = false
+      header = p
       if ge sub e p len ua_systems
         if ua_equal s p add p len ua_systems ua_systems
           active = true
@@ -410,14 +560,28 @@ fn ua_excerpts s view uchar * prior bool current bool to bool
     if ua_equal s p e ua_close
       code = false
     end
-    if and active or not used eq first 124
+    if ua_boundary s p e
+      para = p
+      if or or eq p e eq first 35 or eq first 124 eq first 96
+        para = add e 1
+      end
+    end
+    if and active or not used ua_more s p e ids
       if ua_match_line s p e code
-        if any_hit
-          ua_byte 44
+        if ids
+          any_hit = ua_emit_id s header any_hit
+        else
+          if any_hit
+            ua_byte 44
+          end
+          if or code gt para p
+            ua_quote s p e
+          else
+            ua_quote s para ua_excerpt_end s e
+          end
+          any_hit = true
         end
-        ua_quote s p e
         used = true
-        any_hit = true
       end
     end
     p = add e 1
@@ -457,8 +621,10 @@ fn ua_lookup word view uchar * to int
     end
   end
   ua_put ua_refs
-  hit = ua_excerpts ua_skill false true
-  found = ua_excerpts ua_spec hit false
+  hit = ua_excerpts ua_skill false true false
+  found = ua_excerpts ua_spec hit false false
+  ua_put ua_topic_refs
+  sections = ua_excerpts ua_spec false false true
   ua_put ua_finish
   ret 0
 end
