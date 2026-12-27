@@ -20,7 +20,7 @@ Answer: The `Gpu.open` function opens a GPU device, creates a
 Agent 4 task: list the three end-of-generation token IDs used by Llama 3.
 Answer: 128001, 128008, 128009
 
-Agent 5 task: list the three end-of-generation token IDs used by Llama 
+Agent 5 task: list the three end-of-generation token IDs used by Llama
 --- agent 3 ---
  T is the longest suffix plus -n, rounded up to a multiple of 64. The value of -n is used to determine the number of agents, which is rounded up to the nearest multiple of 64.
 

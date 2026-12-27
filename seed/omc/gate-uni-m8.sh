@@ -271,11 +271,6 @@ droid-workspace-fresh 0 25
 omega-stack-init 0 25
 ip-shield 0 0
 we-the-users 0 0
-open-humanity-firewall 0 0
-open-humanity-const-gate 0 0
-open-humanity-trace 0 0
-open-humanity-relay 0 25
-open-humanity-cli 0 25
 omega-commons 0 0
 omega-fhe 0 0
 omega-fhe-check 0 25
@@ -745,12 +740,12 @@ if [ "$OS" = "Linux" ]; then
     || fail "1m mirror rejection did not reach the unauthorized repository check"
   "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_dry" --profile all --dry-run > "$TMP/si_dry.out" 2>&1 \
     || fail "1m omega-stack-init --profile all --dry-run failed"
-  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=47/47' "$TMP/si_dry.out" \
-    || fail "1m omega-stack-init dry-run missing 47/47"
+  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=42/42' "$TMP/si_dry.out" \
+    || fail "1m omega-stack-init dry-run missing 42/42"
   "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_dry_p" --profile privacy --dry-run > "$TMP/si_dry_p.out" 2>&1 \
     || fail "1m omega-stack-init --profile privacy --dry-run failed"
-  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=privacy built=16/16' "$TMP/si_dry_p.out" \
-    || fail "1m omega-stack-init dry-run missing privacy 16/16"
+  grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=privacy built=11/11' "$TMP/si_dry_p.out" \
+    || fail "1m omega-stack-init dry-run missing privacy 11/11"
   "$EMPTY/omega-stack-init" --omc "$OMC" --prefix "$TMP/si_real" --app rv64-sim --app evidentia-v2 --app ip-shield > "$TMP/si_real.out" 2>&1 \
     || fail "1m omega-stack-init real --app build failed: $(cat "$TMP/si_real.out")"
   [ -x "$TMP/si_real/bin/evidentia-v2" ] || fail "1m omega-stack-init missing installed evidentia-v2"
@@ -764,19 +759,17 @@ else
   pass "1m Linux Droid Network/Telepathy/Freshness/StackInit checks skipped on $OS"
 fi
 
-# 1n: Individual Privacy, We the Users, Open Humanity & Anti-IP-Harvesting built-in apps (16 apps)
+# 1n: Individual Privacy, We the Users & Anti-IP-Harvesting built-in apps (11 apps; outside Open Humanity apps stay separate)
 if [ "$OS" = "Linux" ]; then
   (
     cd "$EMPTY"
     for a in ip-shield we-the-users \
-             open-humanity-firewall open-humanity-const-gate open-humanity-trace \
-             open-humanity-relay open-humanity-cli \
              omega-commons omega-fhe omega-fhe-check omega-zk aien-provenance \
              halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client; do
       "$OMC" --build-app "$a" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
       chmod 755 "$EMPTY/$a"
     done
-  ) || fail "1n Privacy/We-the-Users/Open-Humanity/FHE/ZK/Halo empty-dir build failed"
+  ) || fail "1n Privacy/We-the-Users/FHE/ZK/Halo empty-dir build failed"
   "$EMPTY/ip-shield" policy > "$TMP/ips_pol.out" 2>&1 || fail "1n ip-shield policy failed"
   grep -F -q 'wetheusers.ai' "$TMP/ips_pol.out" || fail "1n ip-shield policy missing wetheusers.ai"
   "$EMPTY/we-the-users" > "$TMP/wtu_pol.out" 2>&1 || fail "1n we-the-users alias failed"
@@ -803,16 +796,6 @@ if [ "$OS" = "Linux" ]; then
   [ "$rc_it" -eq 65 ] || fail "1n ip-shield traversal init-tdm expected rc=65 got $rc_it"
   "$EMPTY/ip-shield" audit "$TMP/ips_work/doc.txt" | grep -F -q 'IP_SHIELD_AUDIT CLEAN' \
     || fail "1n ip-shield clean audit failed"
-  "$EMPTY/open-humanity-firewall" selftest | grep -F -q 'OH-FIREWALL-GATE SELFTEST PASS' \
-    || fail "1n open-humanity-firewall selftest failed"
-  "$EMPTY/open-humanity-const-gate" selftest | grep -F -q 'OH-CONST-GATE SELFTEST PASS' \
-    || fail "1n open-humanity-const-gate selftest failed"
-  "$EMPTY/open-humanity-trace" selfcheck | grep -F -q 'TRACE_RECEIVER SELFCHECK PASS' \
-    || fail "1n open-humanity-trace selfcheck failed"
-  "$EMPTY/open-humanity-relay" selftest | grep -F -q 'OH-RELAY SELFTEST PASS' \
-    || fail "1n open-humanity-relay selftest failed"
-  "$EMPTY/open-humanity-cli" identity "$TMP/oh_cli.key" | grep -F -q 'IDENTITY pub=' \
-    || fail "1n open-humanity-cli identity failed"
   "$EMPTY/omega-commons" version | grep -F -q 'omega-commons ' \
     || fail "1n omega-commons version failed"
   "$EMPTY/omega-fhe" selftest | grep -F -q 'roundtrip=exact' \
@@ -831,23 +814,29 @@ if [ "$OS" = "Linux" ]; then
     || fail "1n halo-exit-server selftest failed"
   "$EMPTY/halo-exit-client" selftest | grep -F -q 'OMEGA-EXIT-CLIENT SELFTEST PASS' \
     || fail "1n halo-exit-client selftest failed"
-  pass "1n empty-dir Privacy/We-the-Users/Open-Humanity/FHE/ZK/Halo apps (16/16 built; ip-shield pos+neg, Open Humanity, Commons, FHE, ZK, Provenance, Halo PASS)"
+  pass "1n empty-dir Privacy/We-the-Users/FHE/ZK/Halo apps (11/11 built; ip-shield pos+neg, Commons, FHE, ZK, Provenance, Halo PASS)"
 else
   (
     cd "$EMPTY"
-    for a in ip-shield we-the-users open-humanity-firewall open-humanity-const-gate open-humanity-trace omega-commons omega-fhe omega-zk aien-provenance; do
+    for a in ip-shield we-the-users omega-commons omega-fhe omega-zk aien-provenance; do
       "$OMC" --build-app "$a" --target "$HOST_TGT" --out "$EMPTY/$a" 2>"$TMP/b_${a}.err" || exit 1
       chmod 755 "$EMPTY/$a"
     done
-  ) || fail "1n portable Privacy/Open-Humanity/FHE/ZK empty-dir build failed on $OS"
+  ) || fail "1n portable Privacy/FHE/ZK empty-dir build failed on $OS"
   "$EMPTY/ip-shield" policy >/dev/null 2>&1 || fail "1n ip-shield policy failed on $OS"
-  pass "1n portable Privacy/Open-Humanity/FHE/ZK empty-dir builds PASS on $OS"
+  pass "1n portable Privacy/FHE/ZK empty-dir builds PASS on $OS"
 fi
 
 # 1g negative controls for --build-app
 rc=0
 "$OMC" --build-app nonexistent_app --out "$TMP/neg_app.bin" > "$TMP/neg_app.stdout" 2>"$TMP/neg_app.err" || rc=$?
 [ "$rc" -eq 2 ] || fail "1g unknown --build-app expected rc=2 got $rc"
+for oh_app in open-humanity-firewall open-humanity-const-gate open-humanity-trace open-humanity-relay open-humanity-cli; do
+  rc_oh=0
+  "$OMC" --build-app "$oh_app" --out "$TMP/neg_${oh_app}.bin" > "$TMP/neg_${oh_app}.out" 2>"$TMP/neg_${oh_app}.err" || rc_oh=$?
+  [ "$rc_oh" -eq 2 ] || fail "1g outside app $oh_app expected rc=2 got $rc_oh"
+  [ ! -e "$TMP/neg_${oh_app}.bin" ] || fail "1g outside app $oh_app unexpectedly created output"
+done
 [ ! -s "$TMP/neg_app.stdout" ] || fail "1g unknown --build-app leaked stdout"
 [ ! -e "$TMP/neg_app.bin" ] || fail "1g unknown --build-app created --out"
 

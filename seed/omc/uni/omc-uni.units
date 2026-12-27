@@ -399,17 +399,6 @@ zsource:uapp_u_fr_ws core/droids/freshness/workspace_fresh.om
 zsource:uapp_u_si_init si/release/omega_stack_init.om
 zsource:uapp_u_clr_vm seed/cil/clr_vm.om
 zsource:uapp_u_ip_shield si/privacy/ip_shield.om
-zsource:uapp_u_oh_lib protocol/open-humanity/lib.om
-zsource:uapp_u_oh_sha256 protocol/open-humanity/sha256.om
-zsource:uapp_u_oh_trace protocol/open-humanity/trace_contract.om
-zsource:uapp_u_oh_cgcore protocol/open-humanity/const_gate.om
-zsource:uapp_u_oh_cgcli protocol/open-humanity/const_gate_cli.om
-zsource:uapp_u_oh_fwcore protocol/open-humanity/firewall_core.om
-zsource:uapp_u_oh_fwcli protocol/open-humanity/firewall_cli.om
-zsource:uapp_u_oh_trmain protocol/open-humanity/trace_receiver_main.om
-zsource:uapp_u_oh_rcore protocol/open-humanity/oh_relay_core.om
-zsource:uapp_u_oh_relay protocol/open-humanity/oh_relay.om
-zsource:uapp_u_oh_cli protocol/open-humanity/oh_cli.om
 zsource:uapp_u_cm_main core/commons/src/main.om
 zsource:uapp_u_fhe_rlwe apps/omega-fhe/fhe_rlwe.om
 zsource:uapp_u_fhe_chk apps/omega-fhe/fhe_check.om

@@ -89,7 +89,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=136
+MIN_APPS=131
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -618,8 +618,6 @@ EXPECTED_STRICT_APPS=(
   omega-stack-init
   clr-vm
   ip-shield we-the-users
-  open-humanity-firewall open-humanity-const-gate open-humanity-trace
-  open-humanity-relay open-humanity-cli
   omega-commons omega-fhe omega-fhe-check omega-zk aien-provenance
   halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client
   memlend-server memlend-cli hailo-sovereign
@@ -2659,12 +2657,12 @@ EOF
       omega-stack-init)
         run_t "$app_bin" --omc "$EMPTY/omc" --prefix "$WORK/apps/si_dry" --profile all --dry-run > "$WORK/apps/${app}.test" 2>&1 \
           || fail "1D omega-stack-init --dry-run failed: $(cat "$WORK/apps/${app}.test")"
-        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=47/47' "$WORK/apps/${app}.test" \
-          || fail "1D omega-stack-init missing 47/47 dry-run"
+        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=42/42' "$WORK/apps/${app}.test" \
+          || fail "1D omega-stack-init missing 42/42 dry-run"
         run_t "$app_bin" --omc "$EMPTY/omc" --prefix "$WORK/apps/si_dry_p" --profile privacy --dry-run > "$WORK/apps/${app}.priv.test" 2>&1 \
           || fail "1D omega-stack-init --profile privacy --dry-run failed: $(cat "$WORK/apps/${app}.priv.test")"
-        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=privacy built=16/16' "$WORK/apps/${app}.priv.test" \
-          || fail "1D omega-stack-init missing privacy 16/16 dry-run"
+        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=privacy built=11/11' "$WORK/apps/${app}.priv.test" \
+          || fail "1D omega-stack-init missing privacy 11/11 dry-run"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       ip-shield)
@@ -2679,34 +2677,6 @@ EOF
           || fail "1D we-the-users failed: $(cat "$WORK/apps/${app}.test")"
         grep -F -q 'wetheusers.ai' "$WORK/apps/${app}.test" \
           || fail "1D we-the-users missing wetheusers.ai"
-        APPS_VERIFIED=$((APPS_VERIFIED + 1))
-        ;;
-      open-humanity-firewall)
-        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
-          || fail "1D open-humanity-firewall selftest failed: $(cat "$WORK/apps/${app}.test")"
-        grep -F -q 'OH-FIREWALL-GATE SELFTEST PASS' "$WORK/apps/${app}.test" \
-          || fail "1D open-humanity-firewall missing PASS"
-        APPS_VERIFIED=$((APPS_VERIFIED + 1))
-        ;;
-      open-humanity-const-gate)
-        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
-          || fail "1D open-humanity-const-gate selftest failed: $(cat "$WORK/apps/${app}.test")"
-        grep -F -q 'OH-CONST-GATE SELFTEST PASS' "$WORK/apps/${app}.test" \
-          || fail "1D open-humanity-const-gate missing PASS"
-        APPS_VERIFIED=$((APPS_VERIFIED + 1))
-        ;;
-      open-humanity-trace)
-        run_t "$app_bin" selfcheck > "$WORK/apps/${app}.test" 2>&1 \
-          || fail "1D open-humanity-trace selfcheck failed: $(cat "$WORK/apps/${app}.test")"
-        grep -F -q 'TRACE_RECEIVER SELFCHECK PASS' "$WORK/apps/${app}.test" \
-          || fail "1D open-humanity-trace missing PASS"
-        APPS_VERIFIED=$((APPS_VERIFIED + 1))
-        ;;
-      open-humanity-relay)
-        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
-          || fail "1D open-humanity-relay selftest failed: $(cat "$WORK/apps/${app}.test")"
-        grep -F -q 'OH-RELAY SELFTEST PASS' "$WORK/apps/${app}.test" \
-          || fail "1D open-humanity-relay missing PASS"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       omega-commons)
