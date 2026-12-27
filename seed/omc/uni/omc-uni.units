@@ -446,6 +446,9 @@ source:ua_skill seed/omc/uni/agent/SKILL.md
 source:ua_spec docs/one_layer/OMEGESE.md
 source:ua_recovery seed/omc/uni/agent/recovery.tsv
 source:ua_registry seed/omc/error-codes.reg
+source:ua_words seed/omc/uni/agent/words.tsv
+source:ua_topics seed/omc/uni/agent/topics.tsv
+source:ua_refex seed/omc/uni/agent/examples.tsv
 example si/harness/examples/arrays.expect
 example si/harness/examples/arrays.om
 example si/harness/examples/arrays.stdout

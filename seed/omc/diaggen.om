@@ -31,8 +31,10 @@ text dgput "put d2site 0 "
 text dgfail "fail"
 text dgnfail "nfail"
 text dgunk "unkfail"
+text dgout "outfail"
 text dgnfn "fn nfail "
 text dgufn "fn unkfail "
+text dgofn "fn outfail "
 text dgforward "fail code"
 text dgbad "diaggen: missing, repeated or mismatched diagnostic site at line "
 global dgids ulong *
@@ -328,7 +330,7 @@ j = nl i
 row = add row 1
 p = site_indent i j
 if match p fnhead
-forward = or match p dgnfn match p dgufn
+forward = or match p dgnfn or match p dgufn match p dgofn
 end
 if ne id 0
 if not match i dgput
@@ -340,7 +342,7 @@ end
 id = 0
 expect = true
 else
-if or site_word p j dgfail or site_word p j dgnfail site_word p j dgunk
+if or site_word p j dgfail or site_word p j dgnfail or site_word p j dgunk site_word p j dgout
 if not expect
 if not and forward and eq j add p len dgforward match p dgforward
 site_error row

@@ -155,6 +155,7 @@ text t_site_put "put d2site 0 "
 text t_site_fail "fail "
 text t_site_nfail "nfail "
 text t_site_unk "unkfail "
+text t_site_out "outfail "
 text t_site_dynamic "fail eolc"
 text e_site "omc_compose: invalid diagnostic site or failure code\n"
 const CATALOG_ADDRESSABLE ulong 9223372036854775807
@@ -1379,7 +1380,16 @@ fn emit_site_codes to void
     if src_starts p q t_site_unk
       k = add p len t_site_unk
     end
-    if src_eq p sub q p t_site_dynamic
+    if src_starts p q t_site_out
+      k = add p len t_site_out
+    end
+    is_dyn = false
+    if lt k q
+      if is_id_start get g_src k
+        is_dyn = true
+      end
+    end
+    if is_dyn
       out_push 63
     else
       site_number k q
