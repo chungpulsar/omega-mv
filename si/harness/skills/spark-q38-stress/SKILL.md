@@ -15,7 +15,7 @@ Create a fresh receipt directory. Record the revision, dependency and binary has
 
 ## Run nine checks on silicon
 
-Follow the [GB10 operating procedure](../nvidia-gb10/SKILL.md) for authorization, device ownership and window acquisition. Use exclusive chip and quiet-machine windows for these timings. Record one-second utilization, clocks, temperature and power, each command’s exit code and wall time, and each window’s open and close records. Close the window on failure as well as success.
+Follow the [GB10 operating procedure](../nvidia-gb10/SKILL.md) for open VRAM-only GPU access (treat the GPU just like the CPU: zero reservations, leases, `BOARD.md` claims/releases, or waiting turns). Check available unified memory before starting, record one-second utilization, clocks, temperature, power, any concurrent GPU load, and each command's exit code and wall time.
 
 Execute the following rows sequentially from the tested checkout. Write every JSON result to the fresh receipt directory using an absolute output path.
 
@@ -31,7 +31,7 @@ Execute the following rows sequentially from the tested checkout. Write every JS
 | 2 | `build/gpu_attention_test --split-timing --hd 64 --out "$out/split-64.json"` | Context-1268 split timing |
 | 2 | Repeat with `--hd 128` and a separate receipt | Context-1268 split timing |
 
-Preserve the ten-second gaps after the graph and exact-output runs. Check the actual counters and each mode’s verdict. The attention JSON uses `failed` and a mode-specific `verdict`. An exit code alone cannot establish a match with the prior run. Record a partial run if a window closes early or a row fails.
+Preserve the ten-second gaps after the graph and exact-output runs for NVRM teardown. Check the actual counters and each mode's verdict. The attention JSON uses `failed` and a mode-specific `verdict`. An exit code alone cannot establish a match with the prior run. Record a partial run if a row fails.
 
 ## Compare the receipts
 

@@ -1,0 +1,1492 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note tools/om_autosplit.om: Pure Seeded OM-2 automatic <1 MiB .om splitter,
+note checker, and manifest joiner so omega-inspector never traps rc=104.
+note Build: seed/out/omc < tools/om_autosplit.om > om_autosplit && chmod 755 om_autosplit
+
+const DEF_MAX_BYTES ulong 983040
+const MIN_MAX_BYTES ulong 256
+const MODE_FIX ulong 0
+const MODE_CHECK ulong 1
+const MODE_JOIN ulong 2
+
+const RC_OK int 0
+const RC_OVERSIZE int 1
+const RC_USAGE int 2
+const RC_INDIVISIBLE int 3
+const RC_SYNTAX int 4
+const RC_IO int 5
+
+const MAX_ITEMS ulong 262144
+const MAX_SHARDS ulong 2048
+const MAX_STACK_B ulong 524288
+const MAX_STACK_N ulong 8192
+
+note Dynamic source and output buffers (zero fixed file-size caps)
+global g_src uchar *
+global g_out uchar *
+global g_src_len ulong 1
+global g_out_len ulong 1
+
+note Item span tables: [start, end) byte offsets in g_src
+global g_it_s ulong 262144
+global g_it_e ulong 262144
+global g_it_n ulong 1
+
+note Shard packing tables: shard k owns items [g_sh_s[k], g_sh_e[k])
+global g_sh_s ulong 2048
+global g_sh_e ulong 2048
+global g_sh_b ulong 2048
+global g_sh_n ulong 1
+
+note Worklist stack for non-recursive directory walk (call_cycles=0)
+global g_stk_buf uchar 524288
+global g_stk_off ulong 8192
+global g_stk_len ulong 8192
+global g_stk_top ulong 1
+global g_stk_used ulong 1
+
+note Scratch buffers for CLI, paths, stat, dirents, decimal formatting
+global g_arg uchar 4096
+global g_path uchar 4096
+global g_path_len ulong 1
+global g_wpath uchar 4096
+global g_wpath_len ulong 1
+global g_dir uchar 4096
+global g_dir_len ulong 1
+global g_wdir uchar 4096
+global g_wdir_len ulong 1
+global g_stem uchar 4096
+global g_stem_len ulong 1
+global g_base uchar 4096
+global g_base_len ulong 1
+global g_rbuf uchar 65536
+global g_dent uchar 32768
+global g_stat uchar 128
+global g_num uchar 32
+global g_tok uchar 64
+global g_tok2 uchar 64
+
+note State: [0]=mode [1]=max_bytes [2]=over_cnt [3]=split_cnt [4]=err_code [5]=err_line [6]=hdr_end
+global g_st ulong 16
+
+text t_usage "Usage: om_autosplit [--check|--fix|--join] [--max-bytes N] <path...>\n"
+text t_fl_check "--check"
+text t_fl_fix "--fix"
+text t_fl_join "--join"
+text t_fl_max "--max-bytes"
+text t_fl_help "--help"
+text t_fl_h "-h"
+text t_ext_om ".om"
+text t_ext_units ".units"
+text t_part_mid "_part"
+text t_spdx_om "note SPDX-License-Identifier: MIT\nnote Copyright (c) 2026 Drake Stapleton <drake@aienos.com>\n\n"
+text t_spdx_un "# SPDX-License-Identifier: MIT\n# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>\n"
+text t_ap_pfx "note @autosplit-part "
+text t_over_pfx "OVERSIZE "
+text t_split_pfx "SPLIT "
+text t_arrow " -> "
+text t_files_s " files ("
+text t_b_max " B, max "
+text t_b_end " B)\n"
+text t_err_syn "om_autosplit: syntax error in "
+text t_err_line " (line "
+text t_err_ind "om_autosplit: indivisible top-level item exceeds max-bytes in "
+text t_err_io "om_autosplit: I/O error on "
+text t_err_badmax "om_autosplit: invalid --max-bytes value\n"
+text t_nl "\n"
+text t_sp " "
+text t_rp ")\n"
+
+text t_kw_fn "fn"
+text t_kw_export "export"
+text t_kw_kernel "kernel"
+text t_kw_if "if"
+text t_kw_while "while"
+text t_kw_for "for"
+text t_kw_layout "layout"
+text t_kw_struct "struct"
+text t_kw_end "end"
+text t_kw_note "note"
+text t_kw_om2 "om2"
+text t_kw_target "target"
+text t_kw_driver "driver"
+
+text t_sk_git ".git"
+text t_sk_build "build"
+text t_sk_ev "evidence"
+text t_sk_nm "node_modules"
+
+fn ens_src need ulong to void
+  if ge len g_src need
+    ret
+  end
+  cap = len g_src
+  if eq cap 0
+    cap = ulong 65536
+  end
+  while lt cap need bound 40
+    cap = mul cap 2
+  end
+  er = enlarge g_src cap
+  if ne er 0
+    trap 14
+  end
+end
+
+fn ens_out need ulong to void
+  if ge len g_out need
+    ret
+  end
+  cap = len g_out
+  if eq cap 0
+    cap = ulong 65536
+  end
+  while lt cap need bound 40
+    cap = mul cap 2
+  end
+  er = enlarge g_out cap
+  if ne er 0
+    trap 14
+  end
+end
+
+fn w_all fd int buf view uchar * n ulong to long
+  sent = ulong 0
+  while lt sent n bound 1048576
+    k = write fd buf sent sub n sent
+    if le k long 0
+      ret long -1
+    end
+    sent = add sent ulong k
+  end
+  ret long sent
+end
+
+fn w_str fd int t view uchar * to void
+  k = w_all fd t len t
+end
+
+fn w_path fd int to void
+  pl = get g_path_len 0
+  if gt pl 0
+    k = w_all fd part g_path 0 pl pl
+  end
+end
+
+fn w_ulong fd int v ulong to void
+  if eq v 0
+    put g_num 0 uchar 48
+    k = w_all fd part g_num 0 1 1
+    ret
+  end
+  n = ulong 0
+  x = v
+  while gt x 0 bound 24
+    d = rem x 10
+    put g_num n uchar add d 48
+    x = div x 10
+    n = add n 1
+  end
+  i = ulong 0
+  while lt i div n 2 bound 12
+    j = sub sub n 1 i
+    a = get g_num i
+    b = get g_num j
+    put g_num i b
+    put g_num j a
+    i = add i 1
+  end
+  k = w_all fd part g_num 0 n n
+end
+
+fn eq_arg t view uchar * al ulong to bool
+  if ne al len t
+    ret false
+  end
+  for i ulong al bound 4096
+    if ne get g_arg i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn eq_tok t view uchar * tl ulong to bool
+  if ne tl len t
+    ret false
+  end
+  for i ulong tl bound 64
+    if ne get g_tok i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn eq_tok2 t view uchar * tl ulong to bool
+  if ne tl len t
+    ret false
+  end
+  for i ulong tl bound 64
+    if ne get g_tok2 i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn parse_u64 al ulong to ulong
+  if eq al 0
+    ret ulong 0
+  end
+  v = ulong 0
+  for i ulong al bound 32
+    c = get g_arg i
+    if lt c 48
+      ret ulong 0
+    end
+    if gt c 57
+      ret ulong 0
+    end
+    if gt v ulong 1844674407370955160
+      ret ulong 0
+    end
+    v = add mul v 10 ulong sub c 48
+  end
+  ret v
+end
+
+fn out_reset to void
+  put g_out_len 0 ulong 0
+end
+
+fn out_ch c uchar to void
+  n = get g_out_len 0
+  ens_out add n 1
+  put g_out n c
+  put g_out_len 0 add n 1
+end
+
+fn out_str t view uchar * to void
+  m = len t
+  n = get g_out_len 0
+  ens_out add n m
+  for i ulong m bound 65536
+    put g_out add n i get t i
+  end
+  put g_out_len 0 add n m
+end
+
+fn out_src off ulong m ulong to void
+  n = get g_out_len 0
+  ens_out add n m
+  for i ulong m bound 16777216
+    put g_out add n i get g_src add off i
+  end
+  put g_out_len 0 add n m
+end
+
+fn out_base to void
+  m = get g_base_len 0
+  n = get g_out_len 0
+  ens_out add n m
+  for i ulong m bound 4096
+    put g_out add n i get g_base i
+  end
+  put g_out_len 0 add n m
+end
+
+fn out_ulong v ulong to void
+  if eq v 0
+    out_ch uchar 48
+    ret
+  end
+  cnt = ulong 0
+  x = v
+  while gt x 0 bound 24
+    d = rem x 10
+    put g_num cnt uchar add d 48
+    x = div x 10
+    cnt = add cnt 1
+  end
+  i = cnt
+  while gt i 0 bound 24
+    i = sub i 1
+    out_ch get g_num i
+  end
+end
+
+fn write_g_out_to_wpath to int
+  wpl = get g_wpath_len 0
+  fd = fopen g_wpath 0 wpl 577 420
+  if lt fd long 0
+    ret int -1
+  end
+  n = get g_out_len 0
+  sent = ulong 0
+  while lt sent n bound 1048576
+    k = write int fd g_out sent sub n sent
+    if le k long 0
+      z = fclose int fd
+      ret int -1
+    end
+    sent = add sent ulong k
+  end
+  z = fclose int fd
+  ret int 0
+end
+
+fn read_path_to_src to int
+  pl = get g_path_len 0
+  fd = fopen g_path 0 pl 0 0
+  if lt fd long 0
+    ret int -1
+  end
+  tot = ulong 0
+  while true bound 1048576
+    k = read int fd g_rbuf 0 65536
+    if lt k long 0
+      z = fclose int fd
+      ret int -1
+    end
+    if eq k long 0
+      break
+    end
+    uk = ulong k
+    ens_src add tot uk
+    for i ulong uk bound 65536
+      put g_src add tot i get g_rbuf i
+    end
+    tot = add tot uk
+  end
+  z = fclose int fd
+  put g_src_len 0 tot
+  ret int 0
+end
+
+fn path_ends_with t view uchar * to bool
+  pl = get g_path_len 0
+  tl = len t
+  if lt pl tl
+    ret false
+  end
+  off = sub pl tl
+  for i ulong tl bound 64
+    if ne get g_path add off i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn split_path_parts to void
+  pl = get g_path_len 0
+  slash = ulong 0
+  has_sl = false
+  for i ulong pl bound 4096
+    if eq get g_path i 47
+      slash = i
+      has_sl = true
+    end
+  end
+  if has_sl
+    dl = add slash 1
+    for i ulong dl bound 4096
+      put g_dir i get g_path i
+    end
+    put g_dir_len 0 dl
+    bl = sub pl dl
+    for i ulong bl bound 4096
+      put g_base i get g_path add dl i
+    end
+    put g_base_len 0 bl
+  else
+    put g_dir_len 0 ulong 0
+    for i ulong pl bound 4096
+      put g_base i get g_path i
+    end
+    put g_base_len 0 pl
+  end
+  note strip .om suffix into g_stem and g_base (without .om)
+  bl2 = get g_base_len 0
+  if ge bl2 3
+    if eq get g_base sub bl2 3 46
+      if eq get g_base sub bl2 2 111
+        if eq get g_base sub bl2 1 109
+          put g_base_len 0 sub bl2 3
+        end
+      end
+    end
+  end
+  sl = sub pl 3
+  if lt pl 3
+    sl = pl
+  end
+  for i ulong sl bound 4096
+    put g_stem i get g_path i
+  end
+  put g_stem_len 0 sl
+end
+
+fn make_part_wpath idx ulong to void
+  sl = get g_stem_len 0
+  p = ulong 0
+  for i ulong sl bound 4096
+    put g_wpath p get g_stem i
+    p = add p 1
+  end
+  for i ulong len t_part_mid bound 16
+    put g_wpath p get t_part_mid i
+    p = add p 1
+  end
+  cnt = ulong 0
+  x = idx
+  if eq x 0
+    put g_num 0 uchar 48
+    cnt = ulong 1
+  else
+    while gt x 0 bound 24
+      put g_num cnt uchar add rem x 10 48
+      x = div x 10
+      cnt = add cnt 1
+    end
+  end
+  k = cnt
+  while gt k 0 bound 24
+    k = sub k 1
+    put g_wpath p get g_num k
+    p = add p 1
+  end
+  for i ulong len t_ext_om bound 8
+    put g_wpath p get t_ext_om i
+    p = add p 1
+  end
+  put g_wpath_len 0 p
+end
+
+fn make_units_wpath to void
+  sl = get g_stem_len 0
+  p = ulong 0
+  for i ulong sl bound 4096
+    put g_wpath p get g_stem i
+    p = add p 1
+  end
+  for i ulong len t_ext_units bound 16
+    put g_wpath p get t_ext_units i
+    p = add p 1
+  end
+  put g_wpath_len 0 p
+end
+
+fn make_root_wpath to void
+  pl = get g_path_len 0
+  for i ulong pl bound 4096
+    put g_wpath i get g_path i
+  end
+  put g_wpath_len 0 pl
+end
+
+fn is_ws c uchar to bool
+  if eq c 32
+    ret true
+  end
+  if eq c 9
+    ret true
+  end
+  if eq c 13
+    ret true
+  end
+  ret false
+end
+
+fn read_first_tok ls ulong le_pos ulong to ulong
+  p = ls
+  while lt p le_pos bound 65536
+    if not is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  tl = ulong 0
+  while lt p le_pos bound 64
+    c = get g_src p
+    if is_ws c
+      break
+    end
+    if eq c 10
+      break
+    end
+    put g_tok tl c
+    tl = add tl 1
+    p = add p 1
+  end
+  ret tl
+end
+
+fn read_second_tok ls ulong le_pos ulong to ulong
+  p = ls
+  while lt p le_pos bound 65536
+    if not is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  while lt p le_pos bound 65536
+    c = get g_src p
+    if is_ws c
+      break
+    end
+    if eq c 10
+      break
+    end
+    p = add p 1
+  end
+  while lt p le_pos bound 65536
+    if not is_ws get g_src p
+      break
+    end
+    p = add p 1
+  end
+  tl = ulong 0
+  while lt p le_pos bound 64
+    c = get g_src p
+    if is_ws c
+      break
+    end
+    if eq c 10
+      break
+    end
+    put g_tok2 tl c
+    tl = add tl 1
+    p = add p 1
+  end
+  ret tl
+end
+
+fn line_ends_with_end ls ulong le_pos ulong to bool
+  p = le_pos
+  while gt p ls bound 65536
+    c = get g_src sub p 1
+    if eq c 10
+      p = sub p 1
+    else
+      if is_ws c
+        p = sub p 1
+      else
+        break
+      end
+    end
+  end
+  if lt sub p ls 3
+    ret false
+  end
+  if ne get g_src sub p 3 101
+    ret false
+  end
+  if ne get g_src sub p 2 110
+    ret false
+  end
+  if ne get g_src sub p 1 100
+    ret false
+  end
+  if gt sub p ls 3
+    if not is_ws get g_src sub p 4
+      ret false
+    end
+  end
+  ret true
+end
+
+note Scan braces and string literals on a non-note line.
+note Returns delta+1000000 on success, or 0 on unclosed string / negative brace depth.
+fn scan_line_braces ls ulong le_pos ulong cur_c ulong to ulong
+  in_str = false
+  esc = false
+  cd = cur_c
+  p = ls
+  while lt p le_pos bound 65536
+    c = get g_src p
+    if in_str
+      if esc
+        esc = false
+      else
+        if eq c 92
+          esc = true
+        else
+          if eq c 34
+            in_str = false
+          end
+        end
+      end
+    else
+      if eq c 34
+        in_str = true
+      else
+        if eq c 123
+          cd = add cd 1
+        else
+          if eq c 125
+            if eq cd 0
+              ret ulong 0
+            end
+            cd = sub cd 1
+          end
+        end
+      end
+    end
+    p = add p 1
+  end
+  if in_str
+    ret ulong 0
+  end
+  ret add cd 1
+end
+
+fn line_is_hdr_tok tl ulong to bool
+  if eq_tok t_kw_om2 tl
+    ret true
+  end
+  if eq_tok t_kw_target tl
+    ret true
+  end
+  if eq_tok t_kw_driver tl
+    ret true
+  end
+  if eq_tok t_kw_note tl
+    ret true
+  end
+  ret false
+end
+
+fn line_opens_block ls ulong le_pos ulong tl ulong to bool
+  if eq_tok t_kw_fn tl
+    ret true
+  end
+  if eq_tok t_kw_kernel tl
+    ret true
+  end
+  if eq_tok t_kw_if tl
+    ret true
+  end
+  if eq_tok t_kw_while tl
+    ret true
+  end
+  if eq_tok t_kw_for tl
+    ret true
+  end
+  if eq_tok t_kw_layout tl
+    ret true
+  end
+  if eq_tok t_kw_export tl
+    tl2 = read_second_tok ls le_pos
+    if eq_tok t_kw_fn tl2
+      ret true
+    end
+    ret false
+  end
+  if eq_tok t_kw_struct tl
+    if line_ends_with_end ls le_pos
+      ret false
+    end
+    ret true
+  end
+  ret false
+end
+
+fn add_item s ulong e ulong to int
+  n = get g_it_n 0
+  if ge n MAX_ITEMS
+    ret int -1
+  end
+  put g_it_s n s
+  put g_it_e n e
+  put g_it_n 0 add n 1
+  ret int 0
+end
+
+note Parse g_src into top-level items in g_it_s/g_it_e.
+note Sets g_st[6] = byte offset where leading header (om2/target/driver/SPDX notes) ends.
+note Returns 0 on success, 4 on syntax error (sets g_st[5]=line).
+fn parse_top_items to int
+  slen = get g_src_len 0
+  put g_it_n 0 ulong 0
+  put g_st 5 ulong 0
+  put g_st 6 ulong 0
+  bdepth = ulong 0
+  cdepth = ulong 0
+  line_no = ulong 0
+  in_hdr = true
+  have_pending = false
+  pend_s = ulong 0
+  pos = ulong 0
+  while lt pos slen bound 4194304
+    ls = pos
+    while lt pos slen bound 65536
+      if eq get g_src pos 10
+        pos = add pos 1
+        break
+      end
+      pos = add pos 1
+    end
+    le_pos = pos
+    line_no = add line_no 1
+    tl = read_first_tok ls le_pos
+    if eq tl 0
+      if eq bdepth 0
+        if eq cdepth 0
+          if in_hdr
+            put g_st 6 le_pos
+          else
+            if not have_pending
+              itn = get g_it_n 0
+              if gt itn 0
+                put g_it_e sub itn 1 le_pos
+              end
+            end
+          end
+        end
+      end
+      continue
+    end
+    is_note = eq_tok t_kw_note tl
+    if eq bdepth 0
+      if eq cdepth 0
+        if in_hdr
+          if line_is_hdr_tok tl
+            put g_st 6 le_pos
+            continue
+          end
+          in_hdr = false
+        end
+      end
+    end
+    if not is_note
+      br = scan_line_braces ls le_pos cdepth
+      if eq br 0
+        put g_st 5 line_no
+        ret int 4
+      end
+      new_c = sub br 1
+      new_b = bdepth
+      if eq_tok t_kw_end tl
+        if eq new_b 0
+          put g_st 5 line_no
+          ret int 4
+        end
+        new_b = sub new_b 1
+      else
+        if line_opens_block ls le_pos tl
+          new_b = add new_b 1
+        end
+      end
+      if eq bdepth 0
+        if eq cdepth 0
+          if not have_pending
+            pend_s = ls
+            have_pending = true
+          end
+        end
+      end
+      bdepth = new_b
+      cdepth = new_c
+      if eq bdepth 0
+        if eq cdepth 0
+          if have_pending
+            rc = add_item pend_s le_pos
+            if ne rc 0
+              put g_st 5 line_no
+              ret int 4
+            end
+            have_pending = false
+          end
+        end
+      end
+    else
+      if eq bdepth 0
+        if eq cdepth 0
+          if not have_pending
+            pend_s = ls
+            have_pending = true
+          end
+        end
+      end
+    end
+  end
+  if ne bdepth 0
+    put g_st 5 line_no
+    ret int 4
+  end
+  if ne cdepth 0
+    put g_st 5 line_no
+    ret int 4
+  end
+  if have_pending
+    rc = add_item pend_s slen
+    if ne rc 0
+      put g_st 5 line_no
+      ret int 4
+    end
+  end
+  ret int 0
+end
+
+fn dec_digits v ulong to ulong
+  if eq v 0
+    ret ulong 1
+  end
+  d = ulong 0
+  x = v
+  while gt x 0 bound 24
+    x = div x 10
+    d = add d 1
+  end
+  ret d
+end
+
+note Compute exact byte size of the `note @autosplit-part ...` block for n_parts parts (1..n_parts).
+fn parts_hdr_bytes n_parts ulong to ulong
+  if eq n_parts 0
+    ret ulong 0
+  end
+  tot = ulong 0
+  base_fixed = add add len t_ap_pfx get g_base_len 0 add len t_part_mid add len t_ext_om 1
+  for k ulong n_parts bound 2048
+    tot = add tot add base_fixed dec_digits add k 1
+  end
+  ret tot
+end
+
+note Pack g_it_s/g_it_e into shards strictly < max_b.
+note Returns 0 on success, 3 if any single top-level item exceeds max_b.
+fn pack_shards max_b ulong to int
+  hdr_b = get g_st 6
+  spdx_b = len t_spdx_om
+  itn = get g_it_n 0
+  note Reserve headroom for up to 128 @autosplit-part lines in shard 0 (~6 KiB max),
+  note then verify exact size after packing.
+  est_parts = add div get g_src_len 0 max_b 2
+  if lt est_parts 4
+    est_parts = ulong 4
+  end
+  res0 = parts_hdr_bytes est_parts
+  if ge add hdr_b res0 max_b
+    ret int 3
+  end
+  put g_sh_n 0 ulong 0
+  cur_s = ulong 0
+  cur_b = add hdr_b res0
+  sh_idx = ulong 0
+  for i ulong itn bound 262144
+    ib = sub get g_it_e i get g_it_s i
+    if ge add spdx_b ib max_b
+      ret int 3
+    end
+    if ge add cur_b ib max_b
+      if eq i cur_s
+        note First item did not fit in shard 0 with header; check if shard 0 can hold just header
+        if eq sh_idx 0
+          put g_sh_s 0 ulong 0
+          put g_sh_e 0 ulong 0
+          put g_sh_b 0 cur_b
+          sh_idx = ulong 1
+          cur_s = i
+          cur_b = add spdx_b ib
+        else
+          ret int 3
+        end
+      else
+        if ge sh_idx MAX_SHARDS
+          ret int 3
+        end
+        put g_sh_s sh_idx cur_s
+        put g_sh_e sh_idx i
+        put g_sh_b sh_idx cur_b
+        sh_idx = add sh_idx 1
+        cur_s = i
+        cur_b = add spdx_b ib
+      end
+    else
+      cur_b = add cur_b ib
+    end
+  end
+  if ge sh_idx MAX_SHARDS
+    ret int 3
+  end
+  put g_sh_s sh_idx cur_s
+  put g_sh_e sh_idx itn
+  put g_sh_b sh_idx cur_b
+  sh_idx = add sh_idx 1
+  put g_sh_n 0 sh_idx
+  note Exact verification of shard 0 with real parts_hdr_bytes(sh_idx - 1)
+  n_parts = sub sh_idx 1
+  real_res0 = parts_hdr_bytes n_parts
+  sh0_items_b = ulong 0
+  sh0_e = get g_sh_e 0
+  for i ulong sh0_e bound 262144
+    sh0_items_b = add sh0_items_b sub get g_it_e i get g_it_s i
+  end
+  if ge add add hdr_b real_res0 sh0_items_b max_b
+    ret int 3
+  end
+  ret int 0
+end
+
+fn emit_shards to int
+  shn = get g_sh_n 0
+  n_parts = sub shn 1
+  note 1. Write sibling parts 1..n_parts
+  for k ulong n_parts bound 2048
+    pidx = add k 1
+    out_reset
+    out_str t_spdx_om
+    s_it = get g_sh_s pidx
+    e_it = get g_sh_e pidx
+    i = s_it
+    while lt i e_it bound 262144
+      st = get g_it_s i
+      en = get g_it_e i
+      out_src st sub en st
+      i = add i 1
+    end
+    make_part_wpath pidx
+    rc = write_g_out_to_wpath
+    if ne rc 0
+      ret int 5
+    end
+  end
+  note 2. Write <stem>.units manifest
+  out_reset
+  out_str t_spdx_un
+  out_base
+  out_str t_ext_om
+  out_str t_nl
+  for k ulong n_parts bound 2048
+    out_base
+    out_str t_part_mid
+    out_ulong add k 1
+    out_str t_ext_om
+    out_str t_nl
+  end
+  make_units_wpath
+  rc2 = write_g_out_to_wpath
+  if ne rc2 0
+    ret int 5
+  end
+  note 3. Write root <stem>.om with @autosplit-part directives
+  out_reset
+  hdr_b = get g_st 6
+  if gt hdr_b 0
+    out_src ulong 0 hdr_b
+  end
+  for k ulong n_parts bound 2048
+    out_str t_ap_pfx
+    out_base
+    out_str t_part_mid
+    out_ulong add k 1
+    out_str t_ext_om
+    out_str t_nl
+  end
+  sh0_e = get g_sh_e 0
+  for i ulong sh0_e bound 262144
+    st = get g_it_s i
+    en = get g_it_e i
+    out_src st sub en st
+  end
+  make_root_wpath
+  rc3 = write_g_out_to_wpath
+  if ne rc3 0
+    ret int 5
+  end
+  ret int 0
+end
+
+fn stat_size_and_dir to long
+  pl = get g_path_len 0
+  sr = stat g_path 0 pl g_stat 0 128
+  if lt sr long 0
+    ret long -1
+  end
+  mode = or ulong get g_stat 16 shl ulong get g_stat 17 8
+  ft = and mode ulong 61440
+  if eq ft ulong 16384
+    ret long -2
+  end
+  sz = ulong 0
+  for i ulong 8
+    sz = or sz shl ulong get g_stat add 48 i mul i 8
+  end
+  ret long sz
+end
+
+fn process_file to int
+  if not path_ends_with t_ext_om
+    ret int 0
+  end
+  sz = stat_size_and_dir
+  if lt sz long 0
+    w_str 2 t_err_io
+    w_path 2
+    w_str 2 t_nl
+    ret RC_IO
+  end
+  max_b = get g_st 1
+  if lt ulong sz max_b
+    ret RC_OK
+  end
+  mode = get g_st 0
+  if eq mode MODE_CHECK
+    w_str 1 t_over_pfx
+    w_ulong 1 ulong sz
+    w_str 1 t_sp
+    w_path 1
+    w_str 1 t_nl
+    put g_st 2 add get g_st 2 1
+    ret RC_OK
+  end
+  note MODE_FIX
+  rrc = read_path_to_src
+  if ne rrc 0
+    w_str 2 t_err_io
+    w_path 2
+    w_str 2 t_nl
+    ret RC_IO
+  end
+  split_path_parts
+  prc = parse_top_items
+  if ne prc 0
+    w_str 2 t_err_syn
+    w_path 2
+    w_str 2 t_err_line
+    w_ulong 2 get g_st 5
+    w_str 2 t_rp
+    ret RC_SYNTAX
+  end
+  krc = pack_shards max_b
+  if ne krc 0
+    w_str 2 t_err_ind
+    w_path 2
+    w_str 2 t_nl
+    ret RC_INDIVISIBLE
+  end
+  erc = emit_shards
+  if ne erc 0
+    w_str 2 t_err_io
+    w_path 2
+    w_str 2 t_nl
+    ret RC_IO
+  end
+  w_str 1 t_split_pfx
+  w_path 1
+  w_str 1 t_arrow
+  w_ulong 1 get g_sh_n 0
+  w_str 1 t_files_s
+  w_ulong 1 get g_src_len 0
+  w_str 1 t_b_max
+  w_ulong 1 max_b
+  w_str 1 t_b_end
+  put g_st 3 add get g_st 3 1
+  ret RC_OK
+end
+
+fn stk_push_path to int
+  pl = get g_path_len 0
+  top = get g_stk_top 0
+  used = get g_stk_used 0
+  if ge top MAX_STACK_N
+    ret int -1
+  end
+  if gt add used pl MAX_STACK_B
+    ret int -1
+  end
+  put g_stk_off top used
+  put g_stk_len top pl
+  for i ulong pl bound 4096
+    put g_stk_buf add used i get g_path i
+  end
+  put g_stk_top 0 add top 1
+  put g_stk_used 0 add used pl
+  ret int 0
+end
+
+fn stk_pop_to_path to bool
+  top = get g_stk_top 0
+  if eq top 0
+    ret false
+  end
+  top = sub top 1
+  off = get g_stk_off top
+  pl = get g_stk_len top
+  for i ulong pl bound 4096
+    put g_path i get g_stk_buf add off i
+  end
+  put g_path_len 0 pl
+  put g_stk_top 0 top
+  put g_stk_used 0 off
+  ret true
+end
+
+fn dent_eq ns ulong nl ulong t view uchar * to bool
+  if ne nl len t
+    ret false
+  end
+  for i ulong nl bound 256
+    if ne get g_dent add ns i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn skip_dir_name ns ulong nl ulong to bool
+  if eq nl 1
+    if eq get g_dent ns 46
+      ret true
+    end
+  end
+  if eq nl 2
+    if eq get g_dent ns 46
+      if eq get g_dent add ns 1 46
+        ret true
+      end
+    end
+  end
+  if dent_eq ns nl t_sk_git
+    ret true
+  end
+  if dent_eq ns nl t_sk_build
+    ret true
+  end
+  if dent_eq ns nl t_sk_ev
+    ret true
+  end
+  if dent_eq ns nl t_sk_nm
+    ret true
+  end
+  ret false
+end
+
+fn walk_dir_iter to int
+  while stk_pop_to_path bound 65536
+    bl = get g_path_len 0
+    for i ulong bl bound 4096
+      put g_wdir i get g_path i
+    end
+    put g_wdir_len 0 bl
+    dfd = fopen g_wdir 0 bl 540672 0
+    if lt dfd long 0
+      continue
+    end
+    while true bound 65536
+      nr = getdnts int dfd g_dent 0 32768
+      if le nr long 0
+        break
+      end
+      pos = ulong 0
+      unr = ulong nr
+      while lt pos unr bound 32768
+        rlen = or ulong get g_dent add pos 16 shl ulong get g_dent add pos 17 8
+        if eq rlen 0
+          break
+        end
+        ns = add pos 19
+        lim = add pos rlen
+        nl = ulong 0
+        while lt add ns nl lim bound 256
+          if eq get g_dent add ns nl 0
+            break
+          end
+          nl = add nl 1
+        end
+        if not skip_dir_name ns nl
+          note build child path in g_path
+          p = ulong 0
+          for j ulong bl bound 4096
+            put g_path p get g_wdir j
+            p = add p 1
+          end
+          if gt p 0
+            if ne get g_path sub p 1 47
+              put g_path p uchar 47
+              p = add p 1
+            end
+          end
+          if lt add p nl 4090
+            for j ulong nl bound 256
+              put g_path p get g_dent add ns j
+              p = add p 1
+            end
+            put g_path_len 0 p
+            sd = stat_size_and_dir
+            if eq sd long -2
+              pr = stk_push_path
+            else
+              if ge sd long 0
+                frc = process_file
+                if ne frc 0
+                  z = fclose int dfd
+                  ret frc
+                end
+              end
+            end
+          end
+        end
+        pos = add pos rlen
+      end
+    end
+    z = fclose int dfd
+  end
+  ret RC_OK
+end
+
+fn stream_wpath_to_stdout to int
+  wpl = get g_wpath_len 0
+  fd = fopen g_wpath 0 wpl 0 0
+  if lt fd long 0
+    ret RC_IO
+  end
+  while true bound 1048576
+    k = read int fd g_rbuf 0 65536
+    if lt k long 0
+      z = fclose int fd
+      ret RC_IO
+    end
+    if eq k long 0
+      break
+    end
+    wk = w_all 1 part g_rbuf 0 ulong k ulong k
+    if lt wk long 0
+      z = fclose int fd
+      ret RC_IO
+    end
+  end
+  z = fclose int fd
+  ret RC_OK
+end
+
+fn set_wpath_rel rel_off ulong rel_len ulong to void
+  dl = get g_dir_len 0
+  p = ulong 0
+  for i ulong dl bound 4096
+    put g_wpath p get g_dir i
+    p = add p 1
+  end
+  for i ulong rel_len bound 4096
+    put g_wpath p get g_src add rel_off i
+    p = add p 1
+  end
+  put g_wpath_len 0 p
+end
+
+fn src_starts_at off ulong t view uchar * lim ulong to bool
+  tl = len t
+  if gt add off tl lim
+    ret false
+  end
+  for i ulong tl bound 64
+    if ne get g_src add off i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn join_path to int
+  rrc = read_path_to_src
+  if ne rrc 0
+    w_str 2 t_err_io
+    w_path 2
+    w_str 2 t_nl
+    ret RC_IO
+  end
+  split_path_parts
+  slen = get g_src_len 0
+  if path_ends_with t_ext_units
+    pos = ulong 0
+    while lt pos slen bound 65536
+      ls = pos
+      while lt pos slen bound 4096
+        if eq get g_src pos 10
+          break
+        end
+        pos = add pos 1
+      end
+      le_pos = pos
+      if lt pos slen
+        pos = add pos 1
+      end
+      while gt le_pos ls bound 4096
+        if is_ws get g_src sub le_pos 1
+          le_pos = sub le_pos 1
+        else
+          break
+        end
+      end
+      if gt le_pos ls
+        if ne get g_src ls 35
+          set_wpath_rel ls sub le_pos ls
+          src_rc = stream_wpath_to_stdout
+          if ne src_rc 0
+            ret src_rc
+          end
+        end
+      end
+    end
+    ret RC_OK
+  end
+  note Joining a root .om file: stream root itself, then every `note @autosplit-part <rel>` sibling
+  sent = ulong 0
+  while lt sent slen bound 1048576
+    k = write 1 g_src sent sub slen sent
+    if le k long 0
+      ret RC_IO
+    end
+    sent = add sent ulong k
+  end
+  pos = ulong 0
+  while lt pos slen bound 4194304
+    ls = pos
+    while lt pos slen bound 65536
+      if eq get g_src pos 10
+        break
+      end
+      pos = add pos 1
+    end
+    le_pos = pos
+    if lt pos slen
+      pos = add pos 1
+    end
+    if src_starts_at ls t_ap_pfx le_pos
+      rs = add ls len t_ap_pfx
+      re = le_pos
+      while gt re rs bound 4096
+        if is_ws get g_src sub re 1
+          re = sub re 1
+        else
+          break
+        end
+      end
+      if gt re rs
+        set_wpath_rel rs sub re rs
+        prc = stream_wpath_to_stdout
+        if ne prc 0
+          ret prc
+        end
+      end
+    end
+  end
+  ret RC_OK
+end
+
+fn main to int
+  ac = argcnt
+  if le ac long 1
+    w_str 2 t_usage
+    ret RC_USAGE
+  end
+  put g_st 0 MODE_FIX
+  put g_st 1 DEF_MAX_BYTES
+  put g_st 2 ulong 0
+  put g_st 3 ulong 0
+  npaths = ulong 0
+  i = ulong 1
+  uac = ulong ac
+  while lt i uac bound 4096
+    al = argread i g_arg 0 4095
+    if le al long 0
+      w_str 2 t_usage
+      ret RC_USAGE
+    end
+    ual = ulong al
+    if eq_arg t_fl_help ual
+      w_str 1 t_usage
+      ret RC_OK
+    end
+    if eq_arg t_fl_h ual
+      w_str 1 t_usage
+      ret RC_OK
+    end
+    if eq_arg t_fl_check ual
+      put g_st 0 MODE_CHECK
+      i = add i 1
+      continue
+    end
+    if eq_arg t_fl_fix ual
+      put g_st 0 MODE_FIX
+      i = add i 1
+      continue
+    end
+    if eq_arg t_fl_join ual
+      put g_st 0 MODE_JOIN
+      i = add i 1
+      continue
+    end
+    if eq_arg t_fl_max ual
+      i = add i 1
+      if ge i uac
+        w_str 2 t_err_badmax
+        ret RC_USAGE
+      end
+      ml = argread i g_arg 0 4095
+      if le ml long 0
+        w_str 2 t_err_badmax
+        ret RC_USAGE
+      end
+      mv = parse_u64 ulong ml
+      if lt mv MIN_MAX_BYTES
+        w_str 2 t_err_badmax
+        ret RC_USAGE
+      end
+      put g_st 1 mv
+      i = add i 1
+      continue
+    end
+    note Treat argument as path
+    npaths = add npaths 1
+    for j ulong ual bound 4096
+      put g_path j get g_arg j
+    end
+    put g_path_len 0 ual
+    mode = get g_st 0
+    if eq mode MODE_JOIN
+      jrc = join_path
+      if ne jrc 0
+        ret jrc
+      end
+    else
+      sd = stat_size_and_dir
+      if eq sd long -1
+        w_str 2 t_err_io
+        w_path 2
+        w_str 2 t_nl
+        ret RC_IO
+      end
+      if eq sd long -2
+        put g_stk_top 0 ulong 0
+        put g_stk_used 0 ulong 0
+        pr = stk_push_path
+        wrc = walk_dir_iter
+        if ne wrc 0
+          ret wrc
+        end
+      else
+        frc = process_file
+        if ne frc 0
+          ret frc
+        end
+      end
+    end
+    i = add i 1
+  end
+  if eq npaths 0
+    w_str 2 t_usage
+    ret RC_USAGE
+  end
+  if eq get g_st 0 MODE_CHECK
+    if gt get g_st 2 0
+      ret RC_OVERSIZE
+    end
+  end
+  ret RC_OK
+end

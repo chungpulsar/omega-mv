@@ -23,6 +23,56 @@ cat > "$HOOK" <<'EOF'
 #!/bin/sh
 set -eu
 ROOT=$(git rev-parse --show-toplevel) || { echo "BLOCKED: git rev-parse failed." >&2; exit 1; }
+
+# Automatic <1 MiB .om splitter (Pure Seeded OM-2 tools/om_autosplit.om).
+# Prevents omega-inspector --strict rc=104 hangs on AEGIS 5 submission.
+if [ "${OMEGA_AUTOSPLIT_SKIP:-0}" != "1" ] && [ -f "$ROOT/tools/om_autosplit.om" ] && [ -x "$ROOT/seed/out/omc" ]; then
+  AS_MAX="${OMEGA_AUTOSPLIT_MAX_BYTES:-983040}"
+  AS_BIN=$(git rev-parse --git-path om_autosplit.bin)
+  AS_NEED=""
+  for f in $(git diff --cached --name-only --diff-filter=ACM -- '*.om'); do
+    case "$f" in
+      evidence/*|docs/evidence/*|si/release-*/*) continue ;;
+    esac
+    if [ -f "$ROOT/$f" ]; then
+      fsz=$(wc -c < "$ROOT/$f")
+      if [ "$fsz" -ge "$AS_MAX" ]; then
+        AS_NEED="$AS_NEED $f"
+      fi
+    fi
+  done
+  if [ -n "$AS_NEED" ]; then
+    if [ ! -x "$AS_BIN" ] || [ "$ROOT/tools/om_autosplit.om" -nt "$AS_BIN" ] || [ "$ROOT/seed/out/omc" -nt "$AS_BIN" ]; then
+      timeout 120s "$ROOT/seed/out/omc" < "$ROOT/tools/om_autosplit.om" > "$AS_BIN.tmp" || {
+        rm -f "$AS_BIN.tmp"
+        echo "BLOCKED: failed to compile tools/om_autosplit.om." >&2
+        exit 1
+      }
+      chmod 755 "$AS_BIN.tmp"
+      mv -f "$AS_BIN.tmp" "$AS_BIN"
+    fi
+    for f in $AS_NEED; do
+      if [ "${OMEGA_AUTOSPLIT_CHECK_ONLY:-0}" = "1" ]; then
+        timeout 120s "$AS_BIN" --check --max-bytes "$AS_MAX" "$ROOT/$f" || {
+          echo "BLOCKED: $f exceeds $AS_MAX B (<1 MiB cap). Run: om_autosplit --fix $f" >&2
+          exit 1
+        }
+      else
+        timeout 120s "$AS_BIN" --fix --max-bytes "$AS_MAX" "$ROOT/$f" || {
+          echo "BLOCKED: auto-split failed on $f (rc=$?)." >&2
+          exit 1
+        }
+        stem="${f%.om}"
+        git add "$ROOT/$f"
+        [ -f "$ROOT/${stem}.units" ] && git add "$ROOT/${stem}.units"
+        for part in "$ROOT/${stem}"_part*.om; do
+          [ -f "$part" ] && git add "$part"
+        done
+      fi
+    done
+  fi
+fi
+
 MAN_TOOL="$ROOT/seed/omc/omc-manifest.sh"
 if [ ! -f "$MAN_TOOL" ] || [ ! -r "$MAN_TOOL" ]; then
   echo "BLOCKED: missing shared manifest generator $MAN_TOOL." >&2

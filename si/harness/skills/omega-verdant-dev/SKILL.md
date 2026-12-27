@@ -19,7 +19,7 @@ description: "Build, verify, serve, and audit the pure seeded-OM-2 omega-verdant
 ## 3. Native macOS HUD, WASM v128 & Silicon Receipts
 - **macOS HUD:** `sh om/macos/build-macos-hud.sh /tmp/omega-studio-hud-macos`, verify with `OMEGA_HUD_CHECK=1 /tmp/omega-studio-hud-macos`.
 - **WASM `v128`:** `om/bin/omega-irwasm-v128` emits valid `0xfd` SIMD128 `.wasm` (`--corrupt` emits invalid negative control verified via `WebAssembly.validate === false` in `node`).
-- **Spark Grace NEON + GB10 SM121:** Run GPU benchmarks inside an exclusive `spark-window` with `EXIT` trap + `BOARD.md` claim/release, then lint receipts with `omega-receipt-lint check docs/evidence/GB10-RECEIPT.txt docs/evidence/M1-MACOS-SPARK-RECEIPT.txt docs/evidence/NG-SIMD-RECEIPT.txt docs/evidence/VERIFIER-AUDIT.md README.md --json`.
+- **Spark Grace NEON + GB10 SM121:** Run GPU benchmarks directly whenever VRAM/memory is available (treat the GPU just like the CPU: zero reservations, leases, `BOARD.md` claims/releases, or waiting turns; note any concurrent load in timing receipts), then lint receipts with `omega-receipt-lint check docs/evidence/GB10-RECEIPT.txt docs/evidence/M1-MACOS-SPARK-RECEIPT.txt docs/evidence/NG-SIMD-RECEIPT.txt docs/evidence/VERIFIER-AUDIT.md README.md --json`.
 
 ## 4. Upstream `afflom/verdant-studio` Alignment & `VOMC OP 11..14` Adapter
 - **Tracked upstream repo:** `https://github.com/afflom/verdant-studio`: check `docs/owner-decisions.md`, `model/ids.toml`, and `studio/src/Studio/Engine.lex.tex` (plus `Studio.Agent.Interface.Transport.lex.tex` / `Studio.Generator.*`) before changing Prism/Observer contracts.

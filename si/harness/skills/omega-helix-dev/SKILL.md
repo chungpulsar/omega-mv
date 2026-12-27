@@ -24,7 +24,7 @@ description: "Build, verify, benchmark, and release the pure-Omega omega-helix r
 - Sync cleanly without macOS extended attributes or caches:
   `COPYFILE_DISABLE=1 tar --exclude='.git' --exclude='._*' --exclude='.DS_Store' --exclude='build' --exclude='.cache' --exclude='__pycache__' -cf - .`
 - On Spark, check the SHA-256 of `~/.local/bin/omc` against the Harness checkout's `PIN` before use. Override `OMC="$HOME/canon/omega-mv/seed/out/omc"` only for legacy gates pinned to `28fca13d...`.
-- Follow `nvidia-gb10` window discipline (`CLAIM`/`RELEASE` in `~/handoffs/BOARD.md`, `spark-window open ... --wait` with `EXIT` trap, 10 s GPU RM cooldown between GPU processes).
+- Follow `nvidia-gb10` open VRAM-only GPU access (treat the GPU just like the CPU: zero reservations, leases, `BOARD.md` claims/releases, or waiting turns; check available unified memory before large runs, leave a brief NVRM teardown pause between back-to-back GPU processes, and note any concurrent load in timing receipts).
 - For fair `gtrainb` steady-state H2H against PyTorch (`tests/bench_pytorch_h2h.py`, `~/.venv/bin/python3` on Spark): match `H=12` (`P=15,833,472`, `init ... 4096 256 384 12 1536 8 64 1 60000 3000 16`) and pass `every = UNTIL` (e.g. `35 35` minus `5 5`) so 380 MB `f64` `ocksave` disk I/O is not mixed into per-step GPU compute. Never commit `.ck` checkpoints under `evidence/`.
 
 ## 4. `oracle.py`, `OLLMSP01` & Python Stdlib Test Contracts

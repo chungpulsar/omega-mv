@@ -28,9 +28,7 @@ What those pages say that matters here (fetched 2026-11-14, each from the URL na
   [docs.nvidia.com/dgx/dgx-spark/ngc.html] For us that is the comparison arm only (section 8).
 - Driver recovery in the open-module notes is unload and reload: `rmmod nvidia_uvm nvidia_drm nvidia`, then
   `modprobe nvidia`, `modprobe nvidia_uvm`. [github.com/nvidia/open-gpu-kernel-modules, _autodocs/errors.md]
-  That stops every GPU user on the Spark, so it follows the idle-chip rule in [SKILL.md section 10](../SKILL.md#10-what-needs-drake)
-  (Drake, 2026-11-30): go ahead without asking only when the board (`BOARD.md`) shows nobody else actively holds the
-  GPU, post `CLAIM` before and `RELEASE` after, and never under a resident seat (trap 5). While anyone holds the GPU, wait.
+  Because unloading the kernel module disrupts active GPU processes on the Spark, only run module unload/reload when `nvidia-smi` confirms no live GPU process will be killed mid-run, and never under a resident seat (trap 5). Routine GPU workloads need zero reservations, zero leases, and zero `BOARD.md` claims/releases.
 - The user-space control interface named there: `NV_ESC_CARD_INFO`, `NV_ESC_REGISTER_FD`, `NV_ESC_ALLOC_OS_EVENT`,
   `NV_ESC_CHECK_VERSION_STR`, `NV_ESC_IOCTL_XFER_CMD`, `NV_ESC_EXPORT_TO_DMABUF_FD`, `NV_ESC_WAIT_OPEN_COMPLETE`
   on `/dev/nvidia0`. [same repo, _autodocs/QUICK_REFERENCE.md] The `_autodocs` pages are generated summaries;
@@ -47,9 +45,7 @@ read [gsp-firmware-580-173-02.md](./references/gsp-firmware-580-173-02.md). Summ
   `GB20B.md`) and `HANDOFFS/L332/` receipts already document the `580.173.02` HAL bindings; do not port from
   `GB10B` scratch assumptions.
 - **Cold boot only (Window 0):** never hot-swap `aien_gpu` after `nvidia.ko` (trap 17) and never issue sysfs FLR
-  on `000f:01:00.0` (trap 18). Stage all artifacts and checksums outside `/tmp` (trap 19); `spark-window` state
-  resets across a reboot, so reclaim/track it on the board and remove any one-boot `nvidia` blacklist before the
-  restore reboot (`BOARD 2026-11-18T23:42:35Z`).
+  on `000f:01:00.0` (trap 18). Stage all artifacts and checksums outside `/tmp` (trap 19) and remove any one-boot `nvidia` blacklist before the restore reboot (`BOARD 2026-11-18T23:42:35Z`).
 - **Verify all GB20B HALs + ABI + mutants before spending a reboot:** `.fwsignature_gb20y`, `GspRmBoot_GB20B`
   (`monCodeOff=0xf000`), `GspRmFmcGfwProdSigned_GB20B`, FWSEC `0x5e0==0xFF`, `COTv2` (`860 B`, `FRTS=0`), SEC2
   `MSGQ` (`0x840c80/84`, `TAIL` before `HEAD` ack), Stage C bit-30 `RUNLIST_DOORBELL_ENABLE` (`| 0x40000000`),

@@ -26,14 +26,11 @@ Do not port or test `GB10B` (`0x1A`) paths on the Spark die (`BOOT_0=0x1bb000a1`
 1. **Preconditions:** Operator approval specifically for a planned Spark restart (stopping a job is not restart
    approval), all artifacts + `SHA256SUMS` persisted outside `/tmp`, fresh-clone host + QEMU + mutation gates
    green, and independent exact-head review settled.
-2. **One-boot isolation:** Wait for any active `spark-window` to finish, post `CLAIM`/`START` on `HANDOFFS/BOARD.md`,
-   install a one-boot `nvidia` modprobe blacklist, and perform a clean reboot.
+2. **One-boot isolation:** Confirm via `nvidia-smi` / `ps` that no active GPU compute job will be killed by reboot, install a one-boot `nvidia` modprobe blacklist, and perform a clean reboot.
 3. **After cold reboot:** Verify `NO_NVIDIA_LOADED`, `000f:01:00.0 UNBOUND`, and `sha256sum -c` on all staged
-   artifacts. Re-track/reclaim the window on `HANDOFFS/BOARD.md` (reboot clears `spark-window` state). Write all
-   `dmesg`, Stage A/B/C outputs, and binary dumps directly into `HANDOFFS/L332/`.
+   artifacts. Write all `dmesg`, Stage A/B/C outputs, and binary dumps directly into `HANDOFFS/L332/`.
 4. **Restore:** Remove the one-boot blacklist before the restore reboot (never rely on sysfs FLR), reboot back to
-   stock `nvidia` + `nvidia-persistenced` + `aien-run-spark-sensors.service`, confirm `nvidia-smi` health, verify
-   `spark-window status` is clear, and post `RELEASE` with the receipt path.
+   stock `nvidia` + `nvidia-persistenced` + `aien-run-spark-sensors.service`, confirm `nvidia-smi` health, and record the receipt path.
 
 ## 3. Driver ABI, Verification & Multi-Agent Traps (Caught in Reviews 2026-11-18/19)
 

@@ -1,0 +1,163 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Enumerate the whole one-per-mille simplex, including ties. Compare the
+note production rule against three independent losses, preferring less work.
+text qaZero "0"
+text qaOne "1.000"
+text qaSmall "0.123456999"
+text qaExp "1.234569E-1"
+text qaTiny "1e-300"
+text qaBig "10e-1"
+text qaBad "1.0000001"
+text qaBad2 "-0.25"
+text qaGood "OK "
+text qaLf "\n"
+fn qaShowCount cnt ulong to void
+buf = new uchar 20 0
+n = cnt
+idx = ulong 20
+while true bound 20
+idx = sub idx 1
+put buf idx uchar add 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+w = write 1 buf idx sub 20 idx
+line = write 1 qaLf 0 1
+end
+note For total weight s, the direct test depends on (a, s-a) only.
+note The check test depends on (s-c, c) only. Exercise both projections
+note at every millionth for every accepted total. Each synthetic pair
+note keeps the other decision from masking the comparison under test.
+fn qaMinimum a ulong b ulong c ulong to ulong
+q = ulong 0
+v = qaLoss q a b c
+for j ulong 3
+other = qaLoss j a b c
+if lt other v
+q = j
+v = other
+end
+end
+ret q
+end
+note Method losses. Omission of the right hint costs one. Adding a wrong
+note hint costs three more. No hint wins ties.
+fn qaMethodLoss which ulong plain ulong calc ulong code ulong to ulong
+if eq which 1
+ret add code mul 3 add plain code
+end
+if eq which 2
+ret add calc mul 3 add plain calc
+end
+ret add calc code
+end
+fn qaMethodTests a ulong b ulong c ulong to bool
+sel = qaSteer a b c
+v = qaMethodLoss sel a b c
+for j ulong 3
+other = qaMethodLoss j a b c
+if or lt other v and eq other v lt j sel
+ret false
+end
+end
+ret true
+end
+fn qaEdges to ulong
+n = ulong 0
+for t ulong add 1 sub qaSumHi qaSumLo
+s = add t qaSumLo
+for x ulong add s 1 bound 9223372036854775807
+if gt x ulong qaScale
+continue
+end
+y = sub s x
+if ne qaChoice x y 0 qaMinimum x y 0
+exit 22
+end
+if ne qaChoice 0 y x qaMinimum 0 y x
+exit 23
+end
+if not qaMethodTests y x 0
+exit 24
+end
+if not qaMethodTests y 0 x
+exit 25
+end
+n = add n 2
+end
+end
+ret n
+end
+fn main to int
+if or ne qaPpm qaZero 0 ne qaPpm qaOne 1000000
+ret 10
+end
+if or ne qaPpm qaSmall 123456 ne qaPpm qaExp 123456
+ret 11
+end
+if or ne qaPpm qaTiny 0 ne qaPpm qaBig 1000000
+ret 12
+end
+if or ge qaPpm qaBad 0 ge qaPpm qaBad2 0
+ret 13
+end
+if or ne qaChoice 750000 250000 0 0 ne qaChoice 749999 250001 0 1
+ret 14
+end
+if or ne qaChoice 500000 250000 250000 1 ne qaChoice 500000 249999 250001 2
+ret 15
+end
+if qaHint 2 0 500000 500000
+ret 17
+end
+if qaHint 2 0 640000 360000
+ret 18
+end
+if not qaHint 1 300000 500000 200000
+ret 19
+end
+checked = ulong 0
+for x ulong 1001
+for y ulong sub 1001 x
+a = mul x 1000
+b = mul y 1000
+c = sub 1000000 add a b
+q = qaChoice a b c
+if gt argcnt 1
+q = 0
+end
+checked = add checked 1
+if not qaMethodTests a b c
+ret 26
+end
+cost = qaLoss q a b c
+if qaHint q a b c
+if eq q 0
+ret 20
+end
+weight = c
+otherWeight = b
+if eq q 1
+weight = b
+otherWeight = c
+end
+if or le weight otherWeight le weight a
+ret 21
+end
+end
+for j ulong 3
+other = qaLoss j a b c
+if or lt other cost and eq other cost lt j q
+ret 16
+end
+end
+end
+end
+w = write 1 qaGood 0 len qaGood
+qaShowCount checked
+qaShowCount qaEdges
+ret 0
+end

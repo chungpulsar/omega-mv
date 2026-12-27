@@ -53,8 +53,8 @@ unique temp directory per wave (`/tmp/om_<wave>`) so parallel lanes never collid
 - **Resolve `docs/migration/PARITY.tsv` conflicts deterministically:** Strip conflict markers, deduplicate `c\t<path>` rows (preferring `retired` over `live`), run `GIT_EDITOR=true git cherry-pick --continue` (not bare `--continue`, which fails when `GIT_EDITOR=false`), then verify `PARITY_BASE=<prev-head> sh tools/migration/parity_check.sh`.
 - **Serialize `.git` mutations:** Never call `git worktree add` (e.g., `swarm add` with `workspace:"share"`) while a background `git rebase` or `cherry-pick` is running on the root repo: wait for the push/rebase task to finish first to avoid `.git/index.lock` collisions.
 
-## 6. Live GB10 GPU Migration Waves (Authorized Window Only)
+## 6. Live GB10 GPU Migration Waves (Open VRAM-Only Access)
 
 - **Dual-mode Make targets:** Split every GPU wave into `*-host` (CPU-only structural/QMD/contract/negative-control test, zero `/dev/nvidia*`, safe for `verifier` and CI) and `*-silicon` (live GB10 value/parity test, static ELF `ldd: not a dynamic executable`).
-- **Compile before claiming the GPU:** Complete all coding and `seed/out/omc` builds *before* calling `spark-window open` (never hold `/tmp/aien-gb10.lock` idle: `chip-watchdog` kills idle holders after 45 s).
-- **One GPU worker at a time:** Only one wave may open `/dev/nvidia*` at a time, wrapped in an `EXIT` trap (`WID=$(spark-window open <name> --lease 15 --gb10 exclusive --quiet none | tail -n 1); trap 'spark-window close "$WID" >/dev/null 2>&1 || true' EXIT`) with leases acquired/released via `omega-realizer lease claim/release` (HTTP `POST /api/realizer/lease/{claim,release}` on `:18080`, `~/handoffs/BOARD.md` read-only mirror) and `spark-window run spark-receipt <name> -- ...`.
+- **Treat the GPU just like the CPU (Drake, 2026-12-27):** Available VRAM/memory is the only limit. Run `*-silicon` binaries directly whenever VRAM is available, with zero reservations, zero leases, zero `BOARD.md` claims/releases, and zero waiting turns.
+- **Memory & teardown hygiene:** Check available unified memory before large allocations so you do not OOM other live jobs, leave a brief pause (`~2-10 s`) between back-to-back large GPU processes if RM memory teardown is in flight, and record any concurrent GPU load in timing receipts.

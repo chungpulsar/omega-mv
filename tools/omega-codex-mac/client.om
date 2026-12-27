@@ -1,0 +1,1700 @@
+target a64macos
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Omega Desk. Single AppKit run loop, one SSH child, no local transcript store.
+note The arm64 message bridge follows apps/hop/Omega/ui/hoppanel.om.
+
+global g_rg uchar 128
+global g_nm uchar 1024
+global g_f ulong 12
+global g_o ulong 5
+global headbuf uchar 16
+global nonce uchar 16
+global digest uchar 20
+global block uchar 4096
+global app ulong 1
+global win ulong 1
+global handler ulong 1
+global task ulong 1
+global reader ulong 1
+global writer ulong 1
+global incoming ulong 1
+global partial ulong 1
+global acceptkey ulong 1
+global upgraded ulong 1
+global checking ulong 1
+note 0 disconnected, 1 connecting, 2 ready, 3 loading, 4 sending, 5 our turn, 6 observing.
+global phase ulong 1
+global statusbar ulong 1
+global chooser ulong 1
+global folder ulong 1
+global transcript ulong 1
+global compose ulong 1
+global sendbtn ulong 1
+global stopbtn ulong 1
+global freshbtn ulong 1
+global reloadbtn ulong 1
+global activeid ulong 1
+global turnid ulong 1
+global liveitem ulong 1
+global reply ulong 1
+global draft ulong 1
+global cursor ulong 1
+global morebtn ulong 1
+global earlierbtn ulong 1
+global latestbtn ulong 1
+global previouspage ulong 1
+global reading ulong 1
+global older ulong 1
+global externalturn ulong 1
+global switchid ulong 1
+global bodyattrs ulong 1
+global youattrs ulong 1
+global botattrs ulong 1
+
+text kit "/System/Library/Frameworks/AppKit.framework/AppKit"
+text gc "objc_getClass"
+text sr "sel_registerName"
+text ms "objc_msgSend"
+text acp "objc_allocateClassPair"
+text cam "class_addMethod"
+text rcp "objc_registerClassPair"
+text envfn "getenv"
+text copyfn "memcpy"
+text rngfn "arc4random_buf"
+text hashfn "CC_SHA1"
+text checkname "OMEGA_DESK_CHECK"
+text classname "OmegaDeskController"
+text signature "v@:@"
+text strclass "NSString"
+text utf "stringWithUTF8String:"
+text poolclass "NSAutoreleasePool"
+text objectclass "NSObject"
+text allocsel "alloc"
+text newsel "new"
+text keep "retain"
+text drop "release"
+text auto "autorelease"
+text same "isEqual:"
+text kind "isKindOfClass:"
+text lengthsel "length"
+text bytes "bytes"
+text dataenc "dataUsingEncoding:"
+text strdata "initWithData:encoding:"
+text dataclass "NSData"
+text mutdata "NSMutableData"
+text withbytes "dataWithBytes:length:"
+text appenddata "appendData:"
+text appendbytes "appendBytes:length:"
+text subdata "subdataWithRange:"
+text replacebytes "replaceBytesInRange:withBytes:length:"
+text base64 "base64EncodedStringWithOptions:"
+text join "stringByAppendingString:"
+text replace "stringByReplacingOccurrencesOfString:withString:"
+text contains "containsString:"
+text prefix "hasPrefix:"
+text datarange "rangeOfData:options:range:"
+text beginedit "beginEditing"
+text endedit "endEditing"
+text shorten "substringToIndex:"
+text boolval "boolValue"
+text dictclass "NSMutableDictionary"
+text mapclass "NSDictionary"
+text arrayclass "NSArray"
+text arrayone "arrayWithObject:"
+text listclass "NSMutableArray"
+text nullclass "NSNull"
+text nullsel "null"
+text lookup "objectForKey:"
+text storekey "setObject:forKey:"
+text countsel "count"
+text atsel "objectAtIndex:"
+text pushsel "addObject:"
+text jsonclass "NSJSONSerialization"
+text encode "dataWithJSONObject:options:error:"
+text decode "JSONObjectWithData:options:error:"
+text empty ""
+text nl "\n"
+text headrequest "GET / HTTP/1.1\nHost: localhost\nUpgrade: websocket\nConnection: Upgrade\nSec-WebSocket-Version: 13\nSec-WebSocket-Key: "
+text magic "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+text switching "HTTP/1.1 101 "
+text acceptfield "sec-websocket-accept: "
+text pipeclass "NSPipe"
+text readsel "fileHandleForReading"
+text writesel "fileHandleForWriting"
+text senddata "writeData:error:"
+text avail "availableData"
+text watch "waitForDataInBackgroundAndNotify"
+text centerclass "NSNotificationCenter"
+text defcenter "defaultCenter"
+text observe "addObserver:selector:name:object:"
+text unobserve "removeObserver:name:object:"
+text dataevent "NSFileHandleDataAvailableNotification"
+text objsel "object"
+text taskclass "NSTask"
+text pathsel "setLaunchPath:"
+text argsel "setArguments:"
+text stdinset "setStandardInput:"
+text stdoutset "setStandardOutput:"
+text launch "launchAndReturnError:"
+text running "isRunning"
+text terminate "terminate"
+text ssh "/usr/bin/ssh"
+text noTTY "-T"
+text batch "-oBatchMode=yes"
+text strict "-oStrictHostKeyChecking=yes"
+text waitssh "-oConnectTimeout=8"
+text alive "-oServerAliveInterval=20"
+text noforward "-oClearAllForwardings=yes"
+text spark "spark"
+text proxy "exec ~/.local/bin/codex app-server proxy"
+text ondata "dataReady:"
+text action "onAction:"
+text clicksel "performClick:"
+text closing "windowWillClose:"
+text disconnected "Disconnected. Reconnect before sending. Check the original thread before retrying."
+text badwire "Unexpected server response. Reconnect to try again."
+text connecting "Connecting to Spark…"
+text ready "Connected to Spark"
+text waiting "Waiting for Codex…"
+text busymsg "Codex is working…"
+text commandtype "commandExecution"
+text patchtype "fileChange"
+text commandstatus "Running a command on Spark…"
+text patchstatus "Editing files on Spark…"
+text writing "Receiving a reply…"
+text itemstart "item/started"
+text newpath "Folder for New chat only. Sending keeps the open conversation in its original folder."
+text tooltip "setToolTip:"
+text interrupted "Turn interrupted"
+text failed "Request failed"
+text readonlymsg "This turn needs interaction. Open it in Codex to continue."
+text checkfail "FAIL client check\n"
+text checked "PASS AppKit and protocol controls\n"
+text messagesel "title"
+text localid "fixture-1"
+text secondid "fixture-2"
+text testtext "quotes \" • Ω \\ path\nline two"
+text checkstream "PASS JSON, cross-thread isolation, Send title and split frames\n"
+text observing "Watching a running turn. You can switch chats."
+text listed "PASS Spark initialize and thread list\n"
+text opened "PASS Spark thread history\n"
+text lived "PASS New chat and Send controls, ephemeral read-only turn and streamed reply\n"
+text prompt "Reply with exactly OMEGA_DESK_OK. Do not use tools."
+text expected "OMEGA_DESK_OK"
+text smokemode "exchange"
+text listmode "list"
+text readmode "read"
+text localmode "local"
+text k_method "method"
+text k_params "params"
+text k_id "id"
+text k_result "result"
+text k_error "error"
+text k_message "message"
+text k_client "clientInfo"
+text k_name "name"
+text k_version "version"
+text k_thread "thread"
+text k_threadid "threadId"
+text k_turn "turn"
+text k_turnid "turnId"
+text k_items "items"
+text k_item "item"
+text k_itemid "itemId"
+text k_type "type"
+text k_input "input"
+text k_text "text"
+text k_delta "delta"
+text k_data "data"
+text k_content "content"
+text k_preview "preview"
+text k_cwd "cwd"
+text k_status "status"
+text k_cursor "cursor"
+text k_next "nextCursor"
+text k_code "code"
+text k_sandbox "sandbox"
+text k_ephemeral "ephemeral"
+text k_policy "approvalPolicy"
+text readOnly "read-only"
+text workspacewrite "workspace-write"
+text slash "/"
+text needfolder "Enter an absolute Spark folder, then choose New chat."
+text earlierlabel "Earlier"
+text latestlabel "Latest"
+text previousmsg "Showing earlier messages. Choose Latest to send."
+text pagemethod "thread/turns/list"
+text omit "excludeTurns"
+text pageid "history"
+text unsubscribe "thread/unsubscribe"
+text unsubid "detach"
+text openfailed "Could not open the thread. Choose it again or start a new chat."
+text loadedpage "PASS paged history and rendered text\n"
+text askpolicy "on-request"
+text never "never"
+text clientname "omega_desk"
+text version "0.1"
+text initialize "initialize"
+text initialized "initialized"
+text listthreads "thread/list"
+text startthread "thread/start"
+text resume "thread/resume"
+text readthread "thread/read"
+text startturn "turn/start"
+text interrupt "turn/interrupt"
+text started "turn/started"
+text completed "turn/completed"
+text itemdone "item/completed"
+text deltaevent "item/agentMessage/delta"
+text agent "agentMessage"
+text usermsg "userMessage"
+text success "completed"
+text cancelled "interrupted"
+text active "active"
+text yesjson "{\"yes\":true,\"code\":-32601}"
+text yeskey "yes"
+text idinit "hello"
+text idlist "threads"
+text idopen "open"
+text idnew "create"
+text idsend "send"
+text idstop "stop"
+text idread "read"
+text noapproval "Interactive request unsupported by Omega Desk"
+text userline "\nYou\n"
+text agentline "\nCodex\n"
+text spacer "\n"
+text labelsep "    ·    "
+text untitled "Untitled"
+text tip "Choose a recent thread above or enter a Spark folder and start a new conversation."
+text appclass "NSApplication"
+text shared "sharedApplication"
+text policy "setActivationPolicy:"
+text activate "activateIgnoringOtherApps:"
+text runsel "run"
+text quit "terminate:"
+text winclass "NSWindow"
+text windowinit "initWithContentRect:styleMask:backing:defer:"
+text title "setTitle:"
+text center "center"
+text show "makeKeyAndOrderFront:"
+text delegate "setDelegate:"
+text content "contentView"
+text frame "setFrame:"
+text initframe "initWithFrame:"
+text addview "addSubview:"
+text mask "setAutoresizingMask:"
+text minimum "setContentMinSize:"
+text button "NSButton"
+text popup "NSPopUpButton"
+text fieldclass "NSTextField"
+text label "labelWithString:"
+text targetsel "setTarget:"
+text actsel "setAction:"
+text bezel "setBezelStyle:"
+text enable "setEnabled:"
+text setval "setStringValue:"
+text value "stringValue"
+text focus "makeFirstResponder:"
+text placeholder "setPlaceholderString:"
+text editable "setEditable:"
+text selectall "selectAll:"
+text scrollclass "NSScrollView"
+text textclass "NSTextView"
+text docview "setDocumentView:"
+text vertical "setHasVerticalScroller:"
+text border "setBorderType:"
+text vresize "setVerticallyResizable:"
+text hresize "setHorizontallyResizable:"
+text container "textContainer"
+text trackwidth "setWidthTracksTextView:"
+text inset "setTextContainerInset:"
+text rich "setRichText:"
+text setstr "setString:"
+text strsel "string"
+text storage "textStorage"
+text scroll "scrollRangeToVisible:"
+text fontclass "NSFont"
+text sysfont "systemFontOfSize:"
+text setfont "setFont:"
+text bfont "boldSystemFontOfSize:"
+text colorclass "NSColor"
+text ink "labelColor"
+text accent "systemBlueColor"
+text teal "systemTealColor"
+text fontkey "NSFont"
+text colorkey "NSColor"
+text attributed "NSAttributedString"
+text attrinit "initWithString:attributes:"
+text addattr "appendAttributedString:"
+text linebreak "setLineBreakMode:"
+text initialtitle "New conversation on Spark"
+text removemenu "removeAllItems"
+text additem "addItemWithTitle:"
+text lastitem "lastItem"
+text selected "selectedItem"
+text represented "representedObject"
+text setrep "setRepresentedObject:"
+text choosefirst "selectItemAtIndex:"
+text mainmenu "setMainMenu:"
+text menuclass "NSMenu"
+text menuitem "NSMenuItem"
+text submenu "setSubmenu:"
+text addmenu "addItem:"
+text addaction "addItemWithTitle:action:keyEquivalent:"
+text editlabel "Edit"
+text copylabel "Copy"
+text cutlabel "Cut"
+text pastelabel "Paste"
+text selectlabel "Select All"
+text quitlabel "Quit Omega Desk"
+text copyact "copy:"
+text cutact "cut:"
+text pasteact "paste:"
+text keyc "c"
+text keyx "x"
+text keyv "v"
+text keya "a"
+text keyq "q"
+text apptitle "Omega Desk   ·   Spark"
+text recent "Recent conversations"
+text reloadtitle "Refresh"
+text reconnect "Reconnect"
+text newtitle "New chat"
+text moretitle "More"
+text sendtitle "Send"
+text stoptitle "Stop"
+text dirhint "Enter a Spark folder for a new chat, e.g. /home/user/workspace/project"
+text msgHint "Message Codex on Spark"
+fn upr o ulong v ulong to void
+for i ulong 8
+put g_rg add o i uchar and shr v mul i 8 255
+end
+end
+
+fn ugr o ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get g_rg add o i mul i 8
+end
+ret v
+end
+
+note the text into g_nm with a zero byte after it; its length
+fn ucs t view uchar * to ulong
+n = len t
+for i ulong n
+put g_nm i get t i
+end
+put g_nm n 0
+ret n
+end
+
+note library function k of g_f on the register file; x0 as it came back (an object may have its top bit set)
+fn ucall k ulong to ulong
+lr = libcall get g_f k g_rg 0 128
+ret ugr 0
+end
+
+fn usym t view uchar * to ulong
+n = ucs t
+upr 0 18446744073709551614
+upr 8 ulong libptr g_nm 0 1024
+lr = libcall ulong libfn 1 g_rg 0 128
+ret ugr 0
+end
+
+fn ucl t view uchar * to ulong
+n = ucs t
+upr 0 ulong libptr g_nm 0 1024
+ret ucall 0
+end
+
+fn usl t view uchar * to ulong
+n = ucs t
+upr 0 ulong libptr g_nm 0 1024
+ret ucall 1
+end
+
+note [obj s a b c]
+fn umsg obj ulong s ulong a ulong b ulong c ulong to ulong
+upr 0 obj
+upr 8 s
+upr 16 a
+upr 24 b
+upr 32 c
+ret ucall 2
+end
+
+note an NSString of the zero-ended bytes in g_nm
+fn unsb to ulong
+ret umsg get g_o 3 get g_o 4 ulong libptr g_nm 0 1024 0 0
+end
+
+fn uns t view uchar * to ulong
+n = ucs t
+ret unsb
+end
+
+note a rectangle for the next message, in d0..d3
+fn urect x f64 y f64 w f64 h f64 to void
+upr 64 bitcast ulong x
+upr 72 bitcast ulong y
+upr 80 bitcast ulong w
+upr 88 bitcast ulong h
+end
+
+fn msg obj ulong sel view uchar * to ulong
+ret umsg obj usl sel 0 0 0
+end
+fn one obj ulong sel view uchar * arg ulong to ulong
+ret umsg obj usl sel arg 0 0
+end
+fn tell obj ulong sel view uchar * arg ulong to void
+unused = one obj sel arg
+end
+fn make cl view uchar * to ulong
+ret msg ucl cl newsel
+end
+fn size obj ulong to ulong
+ret msg obj lengthsel
+end
+fn equal obj ulong key view uchar * to bool
+ret ne and one obj same uns key 1 0
+end
+fn isa obj ulong cl view uchar * to bool
+ret ne and one obj kind ucl cl 1 0
+end
+fn keyval obj ulong key view uchar * to ulong
+if not isa obj mapclass
+ret 0
+end
+v = one obj lookup uns key
+if eq v msg ucl nullclass nullsel
+ret 0
+end
+ret v
+end
+fn stringval obj ulong key view uchar * to ulong
+v = keyval obj key
+if isa v strclass
+ret v
+end
+ret 0
+end
+fn fieldset obj ulong key view uchar * v ulong to void
+if ne v 0
+unused = umsg obj usl storekey v uns key 0
+end
+end
+fn dict to ulong
+ret msg make dictclass auto
+end
+fn arraylen ar ulong to ulong
+if isa ar arrayclass
+ret msg ar countsel
+end
+ret 0
+end
+fn parse data ulong to ulong
+ret umsg ucl jsonclass usl decode data 0 0
+end
+fn utfdata s ulong to ulong
+ret one s dataenc 4
+end
+fn stringof data ulong to ulong
+ret msg umsg msg ucl strclass allocsel usl strdata data 4 0 auto
+end
+fn dataof addr ulong n ulong to ulong
+ret umsg ucl dataclass usl withbytes addr n 0
+end
+fn concat a ulong b ulong to ulong
+ret one a join b
+end
+fn output s view uchar * to void
+w = write 1 s 0 len s
+end
+fn initial to void
+n = ucs kit
+upr 0 ulong libptr g_nm 0 1024
+upr 8 2
+r = libcall ulong libfn 0 g_rg 0 128
+if eq r 0
+exit 11
+end
+put g_f 0 usym gc
+put g_f 1 usym sr
+put g_f 2 usym ms
+put g_f 3 usym acp
+put g_f 4 usym cam
+put g_f 5 usym rcp
+put g_f 6 usym envfn
+put g_f 7 usym copyfn
+put g_f 8 usym rngfn
+put g_f 9 usym hashfn
+for i ulong 10
+if eq get g_f i 0
+exit 12
+end
+end
+pool = make poolclass
+put g_o 3 ucl strclass
+put g_o 4 usl utf
+n = ucs checkname
+upr 0 ulong libptr g_nm 0 1024
+p = ucall 6
+if ne p 0
+put checking 0 umsg get g_o 3 get g_o 4 p 0 0
+end
+end
+
+fn checkedmode mode view uchar * to bool
+ret equal get checking 0 mode
+end
+fn status s view uchar * to void
+tell get statusbar 0 setval uns s
+end
+fn clear to void
+tell get transcript 0 setstr uns empty
+end
+fn fontof sel view uchar * points f64 to ulong
+cl = ucl fontclass
+selector = usl sel
+upr 64 bitcast ulong points
+ret umsg cl selector 0 0 0
+end
+fn attrs color view uchar * font ulong to ulong
+a = make dictclass
+fieldset a fontkey font
+fieldset a colorkey msg ucl colorclass color
+ret a
+end
+fn styled s ulong attr ulong to void
+if ne s 0
+t = get transcript 0
+chunk = umsg msg ucl attributed allocsel usl attrinit s attr 0
+tell msg t storage addattr chunk
+tell chunk drop 0
+if eq get reading 0 0
+x = umsg t usl scroll size msg t strsel 0 0
+end
+end
+end
+fn showtext s ulong to void
+styled s get bodyattrs 0
+end
+fn line s view uchar * to void
+if equal uns s userline
+styled uns s get youattrs 0
+ret
+end
+if equal uns s agentline
+styled uns s get botattrs 0
+ret
+end
+showtext uns s
+end
+fn controls to void
+p = get phase 0
+idle = ulong 0
+if or eq p 2 eq p 6
+idle = 1
+end
+tell get freshbtn 0 enable idle
+tell get chooser 0 enable idle
+tell get earlierbtn 0 enable mul idle (and 1 one get previouspage 0 kind ucl strclass)
+tell get latestbtn 0 enable mul idle get older 0
+tell get morebtn 0 enable mul idle (and 1 one get cursor 0 kind ucl strclass)
+tell get reloadbtn 0 enable idle
+if eq p 0
+tell get reloadbtn 0 title uns reconnect
+tell get reloadbtn 0 enable 1
+else
+tell get reloadbtn 0 title uns reloadtitle
+end
+if or eq p 6 or eq get activeid 0 0 ne get older 0 0
+idle = 0
+end
+tell get sendbtn 0 enable idle
+tell get stopbtn 0 enable 0
+if and eq p 5 ne get turnid 0 0
+tell get stopbtn 0 enable 1
+end
+end
+fn state p ulong s view uchar * to void
+put phase 0 p
+status s
+controls
+end
+fn disconnect why view uchar * to void
+if eq get phase 0 0
+ret
+end
+state 0 why
+if ne get checking 0 0
+output checkfail
+exit 21
+end
+end
+fn transmit data ulong to void
+if eq get phase 0 0
+ret
+end
+if eq and umsg get writer 0 usl senddata data 0 0 1 0
+disconnect disconnected
+end
+end
+fn randomize addr ulong n ulong to void
+upr 0 addr
+upr 8 n
+r = ucall 8
+end
+fn crlf to ulong
+put headbuf 0 13
+put headbuf 1 10
+ret stringof dataof ulong libptr headbuf 0 2 2
+end
+fn handshake to void
+ptr = ulong libptr nonce 0 16
+randomize ptr 16
+key = one dataof ptr 16 base64 0
+challenge = utfdata concat key uns magic
+addr = msg challenge bytes
+n = size challenge
+upr 0 addr
+upr 8 n
+upr 16 ulong libptr digest 0 20
+r = ucall 9
+if eq r 0
+exit 13
+end
+answer = one dataof ulong libptr digest 0 20 20 base64 0
+put acceptkey 0 msg answer keep
+eol = crlf
+req = umsg uns headrequest usl replace uns nl eol 0
+transmit utfdata concat concat req key concat eol eol
+end
+
+note RFC 6455. A scratch block is reused across the entire variable length payload.
+fn maskbody dst ulong src ulong n ulong to void
+pos = ulong 0
+while lt pos n bound 9223372036854775807
+partlen = sub n pos
+if gt partlen len block
+partlen = len block
+end
+ptr = ulong libptr block 0 4096
+upr 0 ptr
+upr 8 add src pos
+upr 16 partlen
+r = ucall 7
+for i ulong partlen bound 4096
+put block i xor get block i get nonce and i 3
+end
+r = umsg dst usl appendbytes ptr partlen 0
+pos = add pos partlen
+end
+end
+fn frameout op uchar payload ulong to ulong
+n = size payload
+put headbuf 0 or op 128
+k = ulong 2
+if lt n 126
+put headbuf 1 or 128 uchar n
+else
+k = 4
+put headbuf 1 254
+if gt n 65535
+put headbuf 1 255
+k = 10
+end
+for i ulong sub k 2 bound 8
+put headbuf sub sub k 1 i uchar and shr n mul i 8 255
+end
+end
+randomize ulong libptr nonce 0 4 4
+for i ulong 4
+put headbuf add k i get nonce i
+end
+dst = msg make mutdata auto
+unused = umsg dst usl appendbytes ulong libptr headbuf 0 16 add k 4 0
+maskbody dst msg payload bytes n
+ret dst
+end
+fn sendjson valueobj ulong to void
+data = umsg ucl jsonclass usl encode valueobj 0 0
+if eq data 0
+disconnect badwire
+ret
+end
+transmit frameout 1 data
+end
+fn request method view uchar * rid view uchar * params ulong to void
+o = dict
+fieldset o k_method uns method
+if ne len rid 0
+fieldset o k_id uns rid
+end
+fieldset o k_params params
+sendjson o
+end
+fn hello to void
+c = dict
+fieldset c k_name uns clientname
+fieldset c k_version uns version
+p = dict
+fieldset p k_client c
+request initialize idinit p
+end
+fn detach to void
+if ne get activeid 0 0
+p = dict
+fieldset p k_threadid get activeid 0
+request unsubscribe unsubid p
+tell get activeid 0 drop 0
+put activeid 0 0
+end
+tell get previouspage 0 drop 0
+put previouspage 0 0
+put older 0 0
+put externalturn 0 0
+end
+fn threads to void
+p = dict
+fieldset p k_cursor get cursor 0
+state 3 waiting
+request listthreads idlist p
+end
+fn createchat to void
+p = dict
+if checkedmode smokemode
+fieldset p k_ephemeral keyval parse utfdata uns yesjson yeskey
+fieldset p k_sandbox uns readOnly
+fieldset p k_policy uns never
+else
+dir = msg get folder 0 value
+if eq and one dir prefix uns slash 1 0
+status needfolder
+tell get win 0 focus get folder 0
+ret
+end
+fieldset p k_cwd dir
+fieldset p k_policy uns askpolicy
+fieldset p k_sandbox uns workspacewrite
+end
+detach
+if eq get phase 0 0
+ret
+end
+state 3 waiting
+request startthread idnew p
+end
+fn loadchat tid ulong to void
+detach
+if eq get phase 0 0
+ret
+end
+put switchid 0 msg tid keep
+p = dict
+fieldset p k_threadid tid
+state 3 waiting
+if checkedmode readmode
+request readthread idread p
+else
+fieldset p omit keyval parse utfdata uns yesjson yeskey
+request resume idopen p
+end
+end
+fn getpage back ulong to void
+p = dict
+fieldset p k_threadid get activeid 0
+if ne back 0
+fieldset p k_cursor get previouspage 0
+end
+put older 0 back
+state 3 waiting
+request pagemethod pageid p
+end
+fn submit s ulong to void
+if or ne get phase 0 2 or ne get older 0 0 or eq size s 0 eq get activeid 0 0
+ret
+end
+v = dict
+fieldset v k_type uns k_text
+fieldset v k_text s
+p = dict
+fieldset p k_input one ucl arrayclass arrayone v
+fieldset p k_threadid get activeid 0
+put draft 0 msg s keep
+state 4 waiting
+request startturn idsend p
+end
+fn forget obj ulong to void
+tell obj drop 0
+end
+fn resetturn to void
+forget get turnid 0
+put turnid 0 0
+forget get liveitem 0
+put liveitem 0 0
+forget get draft 0
+put draft 0 0
+forget get reply 0
+put reply 0 0
+end
+fn newpage to void
+forget get cursor 0
+put cursor 0 0
+tell get chooser 0 removemenu 0
+tell get chooser 0 additem uns recent
+end
+fn populate data ulong to void
+rows = keyval data k_data
+if not isa rows arrayclass
+disconnect badwire
+ret
+end
+forget get cursor 0
+put cursor 0 msg stringval data k_next keep
+menu = get chooser 0
+for i ulong arraylen rows bound 9223372036854775807
+row = one rows atsel i
+tid = stringval row k_id
+if ne size tid 0
+s = stringval row k_name
+if eq size s 0
+s = stringval row k_preview
+end
+if eq size s 0
+s = uns untitled
+end
+note Disambiguate titles, including duplicate previews. The full ID remains on the item.
+if gt size s 56
+s = one s shorten 56
+end
+s = umsg s usl replace uns nl uns labelsep 0
+tell menu additem concat concat s uns labelsep tid
+tell msg menu lastitem setrep tid
+end
+end
+state 2 ready
+if ne get externalturn 0 0
+state 6 observing
+end
+if ne get checking 0 0
+output listed
+if checkedmode listmode
+exit 0
+end
+if checkedmode readmode
+if eq arraylen rows 0
+exit 31
+end
+tell menu choosefirst 1
+loadchat msg msg menu selected represented
+else
+tell get freshbtn 0 clicksel 0
+end
+end
+end
+
+fn historyitem it ulong to void
+ty = stringval it k_type
+if equal ty agent
+line agentline
+showtext stringval it k_text
+line spacer
+end
+if equal ty usermsg
+line userline
+ar = keyval it k_content
+for j ulong arraylen ar bound 9223372036854775807
+showtext stringval one ar atsel j k_text
+end
+line spacer
+end
+end
+fn threadready th ulong isnew bool to void
+tid = stringval th k_id
+if eq size tid 0
+disconnect badwire
+ret
+end
+if not isnew
+if eq and one tid same get switchid 0 1 0
+disconnect badwire
+ret
+end
+forget get switchid 0
+put switchid 0 0
+end
+resetturn
+forget get activeid 0
+put activeid 0 msg tid keep
+chatdir = stringval th k_cwd
+if ne chatdir 0
+tell get folder 0 setval chatdir
+end
+clear
+if ne chatdir 0
+tell get win 0 title concat concat uns apptitle uns labelsep chatdir
+end
+if not isnew
+if equal stringval keyval th k_status k_type active
+put externalturn 0 1
+end
+getpage 0
+ret
+end
+styled uns initialtitle get botattrs 0
+line nl
+state 2 ready
+tell get win 0 focus get compose 0
+if checkedmode smokemode
+if eq and msg keyval th k_ephemeral boolval 1 0
+exit 33
+end
+tell get compose 0 setval uns prompt
+tell get sendbtn 0 clicksel 0
+end
+end
+fn renderpage page ulong to void
+turns = keyval page k_data
+if not isa turns arrayclass
+disconnect badwire
+ret
+end
+forget get previouspage 0
+put previouspage 0 msg stringval page k_next keep
+clear
+put reading 0 1
+storageobj = msg get transcript 0 storage
+tell storageobj beginedit 0
+n = arraylen turns
+for rev ulong n bound 9223372036854775807
+i = sub sub n 1 rev
+ar = keyval one turns atsel i k_items
+for j ulong arraylen ar bound 9223372036854775807
+historyitem one ar atsel j
+end
+end
+tell storageobj endedit 0
+put reading 0 0
+tv = get transcript 0
+unused = umsg tv usl scroll size msg tv strsel 0 0
+state 2 ready
+if ne get older 0 0
+status previousmsg
+end
+if ne get externalturn 0 0
+state 6 observing
+end
+if checkedmode readmode
+if or eq n 0 eq size msg tv strsel 0
+exit 32
+end
+output opened
+output loadedpage
+exit 0
+end
+end
+fn turnready turn ulong to void
+tid = stringval turn k_id
+if eq size tid 0
+disconnect badwire
+ret
+end
+put turnid 0 msg tid keep
+if ne get draft 0 0
+line userline
+showtext get draft 0
+line spacer
+if ne and one get draft 0 same msg get compose 0 value 1 0
+tell get compose 0 setval uns empty
+end
+forget get draft 0
+put draft 0 0
+end
+state 5 busymsg
+end
+fn finishturn turn ulong to void
+s = stringval turn k_status
+if checkedmode smokemode
+if not equal s success
+exit 34
+end
+if not equal get reply 0 expected
+exit 35
+end
+if eq get liveitem 0 0
+exit 36
+end
+output lived
+exit 0
+end
+resetturn
+state 2 ready
+if equal s cancelled
+status interrupted
+else
+if not equal s success
+status failed
+showtext stringval keyval turn k_error k_message
+end
+end
+end
+fn response rid ulong data ulong to void
+if equal rid idinit
+request initialized empty dict
+newpage
+threads
+end
+if equal rid idlist
+populate data
+end
+if or or equal rid idread equal rid idopen equal rid idnew
+threadready keyval data k_thread equal rid idnew
+end
+if equal rid pageid
+renderpage data
+end
+if equal rid idsend
+turnready keyval data k_turn
+end
+end
+
+fn event method ulong p ulong to void
+if eq get activeid 0 0
+ret
+end
+if eq and one get activeid 0 same stringval p k_threadid 1 0
+ret
+end
+if equal method started
+if or eq get phase 0 3 eq get phase 0 2
+put externalturn 0 1
+end
+if eq get phase 0 2
+state 6 observing
+end
+ret
+end
+turn = keyval p k_turn
+if equal method completed
+put externalturn 0 0
+if eq get phase 0 6
+finishturn turn
+else
+if ne and one get turnid 0 same stringval turn k_id 1 0
+finishturn turn
+end
+end
+ret
+end
+if ne get older 0 0
+ret
+end
+if ne get phase 0 6
+if eq and one get turnid 0 same stringval p k_turnid 1 0
+ret
+end
+end
+if equal method itemstart
+ty = stringval keyval p k_item k_type
+if equal ty commandtype
+status commandstatus
+end
+if equal ty patchtype
+status patchstatus
+end
+end
+if equal method deltaevent
+item = stringval p k_itemid
+if eq and one get liveitem 0 same item 1 0
+status writing
+line agentline
+forget get liveitem 0
+put liveitem 0 msg item keep
+end
+showtext stringval p k_delta
+end
+if equal method itemdone
+it = keyval p k_item
+if equal stringval it k_type agent
+s = stringval it k_text
+if eq and one get liveitem 0 same stringval it k_id 1 0
+line agentline
+showtext s
+end
+line spacer
+forget get reply 0
+put reply 0 msg s keep
+end
+end
+end
+fn dispatch data ulong to void
+o = parse data
+if not isa o mapclass
+disconnect badwire
+ret
+end
+rid = keyval o k_id
+method = stringval o k_method
+if ne method 0
+if ne rid 0
+note Never grant a server-initiated request silently.
+e = dict
+fieldset e k_code keyval parse utfdata uns yesjson k_code
+fieldset e k_message uns noapproval
+refusal = dict
+fieldset refusal k_error e
+fieldset refusal k_id rid
+sendjson refusal
+status readonlymsg
+else
+event method keyval o k_params
+end
+ret
+end
+err = keyval o k_error
+if ne err 0
+if equal rid unsubid
+ret
+end
+if ne get checking 0 0
+exit 37
+end
+if equal rid idinit
+disconnect failed
+ret
+end
+if not equal rid idstop
+if equal rid pageid
+put older 0 1
+end
+forget get switchid 0
+put switchid 0 0
+resetturn
+state 2 failed
+if or equal rid idopen equal rid idnew
+clear
+status openfailed
+end
+else
+status failed
+end
+line nl
+showtext stringval err k_message
+line nl
+ret
+end
+response rid keyval o k_result
+end
+
+note The receive buffer and continuation buffer grow with the message.
+fn front n ulong to ulong
+ret umsg get incoming 0 usl subdata 0 n 0
+end
+fn consume n ulong to void
+s = usl replacebytes
+upr 40 0
+unused = umsg get incoming 0 s 0 n 0
+end
+fn loadhead n ulong to void
+addr = msg get incoming 0 bytes
+upr 0 ulong libptr headbuf 0 16
+upr 8 addr
+upr 16 n
+r = ucall 7
+end
+fn upgrade to void
+eol = crlf
+sep = utfdata concat eol eol
+note Search the whole header, including a delimiter split across reads.
+sel = usl datarange
+n = size get incoming 0
+upr 40 n
+idx = umsg get incoming 0 sel sep 0 0
+if ge idx n
+ret
+end
+s = stringof front add idx 4
+acceptline = concat concat uns acceptfield get acceptkey 0 eol
+if or eq and one s prefix uns switching 1 0 eq and one s contains acceptline 1 0
+disconnect badwire
+ret
+end
+consume add idx 4
+put upgraded 0 1
+hello
+end
+fn onpayload op ulong fin bool data ulong to void
+if ge op 8
+if or not fin gt size data 125
+disconnect badwire
+ret
+end
+if eq op 9
+transmit frameout 10 data
+else
+if ne op 10
+disconnect disconnected
+end
+end
+ret
+end
+if eq op 1
+if ne get partial 0 0
+disconnect badwire
+ret
+end
+if fin
+dispatch data
+ret
+end
+put partial 0 make mutdata
+else
+if or ne op 0 eq get partial 0 0
+disconnect badwire
+ret
+end
+end
+tell get partial 0 appenddata data
+if fin
+dispatch get partial 0
+forget get partial 0
+put partial 0 0
+end
+end
+fn nextframe to bool
+n = size get incoming 0
+if lt n 2
+ret false
+end
+loadhead 2
+flags = ulong get headbuf 0
+count = ulong get headbuf 1
+if or ne and flags 112 0 gt count 127
+disconnect badwire
+ret false
+end
+k = ulong 2
+if ge count 126
+k = 4
+if eq count 127
+k = 10
+end
+if lt n k
+ret false
+end
+loadhead k
+if and eq k 10 ge get headbuf 2 128
+disconnect badwire
+ret false
+end
+count = 0
+for i ulong sub k 2 bound 8
+count = or shl count 8 ulong get headbuf add i 2
+end
+if or lt count 126 and eq k 10 le count 65535
+disconnect badwire
+ret false
+end
+end
+if gt count sub n k
+ret false
+end
+data = umsg get incoming 0 usl subdata k count 0
+consume add k count
+onpayload and flags 15 ne and flags 128 0 data
+ret ne get phase 0 0
+end
+fn receive data ulong to void
+if eq size data 0
+disconnect disconnected
+ret
+end
+tell get incoming 0 appenddata data
+if eq get upgraded 0 0
+upgrade
+end
+if ne get upgraded 0 0
+while nextframe bound 9223372036854775807
+end
+end
+end
+fn shutdownlink to void
+nc = msg ucl centerclass defcenter
+unused = umsg nc usl unobserve get handler 0 uns dataevent get reader 0
+if ne and msg get task 0 running 1 0
+tell get task 0 terminate 0
+end
+forget get task 0
+forget get reader 0
+forget get writer 0
+forget get incoming 0
+forget get partial 0
+forget get acceptkey 0
+forget get activeid 0
+forget get switchid 0
+put switchid 0 0
+forget get previouspage 0
+put previouspage 0 0
+put externalturn 0 0
+put older 0 0
+put task 0 0
+put reader 0 0
+put writer 0 0
+put incoming 0 0
+put partial 0 0
+put upgraded 0 0
+put acceptkey 0 0
+put activeid 0 0
+resetturn
+end
+fn connectdesk to void
+shutdownlink
+state 1 connecting
+put incoming 0 make mutdata
+t = make taskclass
+put task 0 t
+tell t pathsel uns ssh
+args = msg make listclass auto
+tell args pushsel uns noTTY
+tell args pushsel uns batch
+tell args pushsel uns strict
+tell args pushsel uns noforward
+tell args pushsel uns waitssh
+tell args pushsel uns alive
+tell args pushsel uns spark
+tell args pushsel uns proxy
+tell t argsel args
+pin = msg make pipeclass auto
+pout = msg make pipeclass auto
+tell t stdinset pin
+tell t stdoutset pout
+put reader 0 msg msg pout readsel keep
+put writer 0 msg msg pin writesel keep
+if eq and one t launch 0 1 0
+disconnect disconnected
+ret
+end
+nc = msg ucl centerclass defcenter
+sel = usl observe
+cb = usl ondata
+ev = uns dataevent
+upr 40 get reader 0
+r = umsg nc sel get handler 0 cb ev
+tell get reader 0 watch 0
+handshake
+end
+fn onbutton sender ulong to void
+if eq sender get reloadbtn 0
+if eq get phase 0 0
+connectdesk
+else
+detach
+if eq get phase 0 0
+ret
+end
+clear
+line tip
+tell get win 0 title uns apptitle
+newpage
+threads
+end
+ret
+end
+if eq sender get stopbtn 0
+if and eq get phase 0 5 ne get turnid 0 0
+p = dict
+fieldset p k_threadid get activeid 0
+fieldset p k_turnid get turnid 0
+request interrupt idstop p
+end
+ret
+end
+if and ne get phase 0 2 ne get phase 0 6
+ret
+end
+if eq sender get morebtn 0
+threads
+end
+if eq sender get earlierbtn 0
+getpage 1
+end
+if eq sender get latestbtn 0
+getpage 0
+end
+if eq sender get freshbtn 0
+createchat
+if eq get phase 0 3
+tell get chooser 0 choosefirst 0
+end
+end
+if eq sender get chooser 0
+tid = msg msg sender selected represented
+if ne tid 0
+loadchat tid
+else
+detach
+clear
+line tip
+state 2 ready
+tell get win 0 title uns apptitle
+end
+end
+if or eq sender get sendbtn 0 eq sender get compose 0
+submit msg get compose 0 value
+end
+end
+fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+if eq k 0
+onbutton c
+end
+if eq k 1
+if and ne get phase 0 0 eq msg c objsel get reader 0
+receive msg get reader 0 avail
+if ne get phase 0 0
+tell get reader 0 watch 0
+end
+end
+end
+if eq k 2
+shutdownlink
+tell get app 0 quit 0
+end
+ret 0
+end
+fn installmethod cl ulong sel view uchar * slot int to void
+s = usl sel
+n = ucs signature
+upr 0 cl
+upr 8 s
+upr 16 ulong libfn slot
+upr 24 ulong libptr g_nm 0 1024
+if eq and ucall 4 1 0
+exit 14
+end
+end
+fn controller to void
+parent = ucl objectclass
+n = ucs classname
+upr 0 parent
+upr 8 ulong libptr g_nm 0 1024
+upr 16 0
+cl = ucall 3
+if eq cl 0
+exit 15
+end
+installmethod cl action 2
+installmethod cl ondata 3
+installmethod cl closing 4
+upr 0 cl
+r = ucall 5
+put handler 0 msg cl newsel
+end
+
+fn bindcontrol obj ulong to void
+tell obj targetsel get handler 0
+tell obj actsel usl action
+end
+fn place obj ulong x f64 y f64 w f64 h f64 flags ulong to void
+s = usl frame
+urect x y w h
+r = umsg obj s 0 0 0
+tell obj mask flags
+tell msg get win 0 content addview obj
+end
+fn btn textval view uchar * x f64 y f64 w f64 flags ulong to ulong
+obj = make button
+tell obj bezel 1
+tell obj title uns textval
+bindcontrol obj
+place obj x y w 32.0 flags
+ret obj
+end
+fn makeeditor to void
+sc = make scrollclass
+tell sc vertical 1
+tell sc border 2
+place sc 20.0 104.0 820.0 402.0 18
+t = msg ucl textclass allocsel
+sel = usl initframe
+urect 0.0 0.0 800.0 400.0
+tv = umsg t sel 0 0 0
+put transcript 0 tv
+tell tv rich 1
+tell tv editable 0
+tell tv vresize 1
+tell tv hresize 0
+tell tv mask 2
+tell msg tv container trackwidth 1
+s = usl inset
+urect 16.0 14.0 0.0 0.0
+r = umsg tv s 0 0 0
+put bodyattrs 0 attrs ink fontof sysfont 15.0
+put youattrs 0 attrs accent fontof bfont 13.0
+put botattrs 0 attrs teal fontof bfont 13.0
+tell sc docview tv
+line tip
+end
+fn menugroup bar ulong name view uchar * to ulong
+it = make menuitem
+tell it title uns name
+tell bar addmenu it
+m = make menuclass
+tell m title uns name
+tell it submenu m
+ret m
+end
+fn menuaction m ulong name view uchar * act view uchar * key view uchar * to void
+r = umsg m usl addaction uns name usl act uns key
+end
+fn menus to void
+bar = make menuclass
+m = menugroup bar apptitle
+menuaction m quitlabel quit keyq
+editmenu = menugroup bar editlabel
+menuaction editmenu cutlabel cutact keyx
+menuaction editmenu copylabel copyact keyc
+menuaction editmenu pastelabel pasteact keyv
+menuaction editmenu selectlabel selectall keya
+tell get app 0 mainmenu bar
+end
+fn buildwindow to void
+wo = msg ucl winclass allocsel
+sel = usl windowinit
+urect 0.0 0.0 860.0 610.0
+window = umsg wo sel 15 2 0
+put win 0 window
+tell window title uns apptitle
+tell window delegate get handler 0
+s = usl minimum
+urect 620.0 390.0 0.0 0.0
+r = umsg window s 0 0 0
+tell window center 0
+put statusbar 0 one ucl fieldclass label uns connecting
+place get statusbar 0 24.0 14.0 615.0 21.0 2
+put earlierbtn 0 btn earlierlabel 645.0 8.0 98.0 1
+put latestbtn 0 btn latestlabel 745.0 8.0 98.0 1
+put chooser 0 make popup
+place get chooser 0 16.0 564.0 626.0 30.0 34
+bindcontrol get chooser 0
+put morebtn 0 btn moretitle 644.0 563.0 76.0 33
+put reloadbtn 0 btn reloadtitle 720.0 563.0 124.0 33
+put folder 0 make fieldclass
+tell get folder 0 placeholder uns dirhint
+tell get folder 0 tooltip uns newpath
+place get folder 0 20.0 526.0 694.0 26.0 34
+put freshbtn 0 btn newtitle 720.0 521.0 124.0 33
+makeeditor
+put compose 0 make fieldclass
+tell get compose 0 setfont fontof sysfont 16.0
+tell get compose 0 linebreak 4
+tell get compose 0 placeholder uns msgHint
+bindcontrol get compose 0
+place get compose 0 20.0 51.0 616.0 32.0 2
+put sendbtn 0 btn sendtitle 640.0 50.0 110.0 1
+put stopbtn 0 btn stoptitle 750.0 50.0 94.0 1
+newpage
+if eq get checking 0 0
+menus
+tell window show 0
+tell get app 0 activate 1
+tell window focus get compose 0
+end
+end
+
+fn selfcheck to int
+if or eq get win 0 0 eq get transcript 0 0
+ret 40
+end
+if eq size msg get transcript 0 strsel 0
+ret 41
+end
+put incoming 0 make mutdata
+put phase 0 2
+if not equal msg get sendbtn 0 messagesel sendtitle
+ret 47
+end
+put upgraded 0 1
+put activeid 0 uns localid
+put turnid 0 uns localid
+state 5 busymsg
+clear
+p = dict
+fieldset p k_threadid uns secondid
+fieldset p k_turnid uns localid
+fieldset p k_delta uns testtext
+fieldset p k_itemid uns localid
+event uns deltaevent p
+if ne size msg get transcript 0 strsel 0
+ret 48
+end
+fieldset p k_threadid uns localid
+o = dict
+fieldset o k_method uns deltaevent
+fieldset o k_params p
+encoded = umsg ucl jsonclass usl encode o 0 0
+if ge size encoded 65536
+ret 49
+end
+put headbuf 0 129
+put headbuf 1 126
+put headbuf 2 uchar shr size encoded 8
+put headbuf 3 uchar and size encoded 255
+receive dataof ulong libptr headbuf 0 1 1
+receive dataof ulong libptr headbuf 1 3 3
+receive encoded
+if eq and one msg get transcript 0 strsel contains uns testtext 1 0
+ret 50
+end
+if ne size get incoming 0 0
+ret 51
+end
+output checkstream
+data = frameout 1 utfdata uns prompt
+if ne size data add 6 size utfdata uns prompt
+ret 42
+end
+tell get incoming 0 appenddata data
+loadhead 2
+if or ne get headbuf 0 129 lt get headbuf 1 128
+ret 43
+end
+note A masked incoming server frame must fail, even if the payload is valid.
+put checking 0 0
+if nextframe
+ret 44
+end
+if ne get phase 0 0
+ret 45
+end
+output checked
+ret 0
+end
+fn main to int
+initial
+put app 0 msg ucl appclass shared
+if eq get checking 0 0
+tell get app 0 policy 0
+else
+tell get app 0 policy 2
+end
+controller
+buildwindow
+if checkedmode localmode
+ret selfcheck
+end
+if ne get checking 0 0
+if not or checkedmode smokemode or checkedmode listmode checkedmode readmode
+ret 46
+end
+end
+connectdesk
+tell get app 0 runsel 0
+ret 0
+end

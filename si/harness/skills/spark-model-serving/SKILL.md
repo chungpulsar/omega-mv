@@ -48,6 +48,6 @@ Always run `ss -tln | grep 1809` before choosing a new port on Spark (do not ass
 ## 4. MacBook Tunnel & Verification Commands
 - Tunnel: `ssh -f -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 3080:127.0.0.1:3080 -L 18090:127.0.0.1:18090 -L 18091:127.0.0.1:18091 spark`
 - Pure seeded-Omega terminal CLI: `~/.local/bin/q36-chat` (built from `omega-harness/om/`; supports `--model <id|alias>`, `--think` / `--no-think`, `--math --yolo` for Inspector/Lean/Principia tool loops, `/models`, `/model <id|1-N|alias>`, `/clear`, multi-turn history, live tok/s & Arboris telemetry).
-- Automated live integration gate: `sh om/tests/live_e2e.sh` (from `omega-harness` root, under Spark `BOARD.md` `CLAIM`/`RELEASE`).
+- Automated live integration gate: `sh om/tests/live_e2e.sh` (from `omega-harness` root; run directly whenever VRAM/memory is available, zero reservations or `BOARD.md` claims).
 - Health & model check: `curl -sf http://127.0.0.1:18090/health && curl -sf http://127.0.0.1:18090/v1/models`
 - Always confirm `NVIDIA_MODS=0` and `NVRM: Xid` delta == `0` after GPU hot-swap tests.

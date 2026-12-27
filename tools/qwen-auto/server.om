@@ -1,0 +1,368 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note One local HTTP request per fork. Only the three fixed backend paths
+note are exposed. The caller never supplies an address, host or header.
+
+fn qaSendBody cs edit ulong 320 io edit uchar 131072 to long
+chunk = new uchar 16384 0
+n = get qSize 0
+p = ulong 0
+while lt p n bound 9223372036854775807
+k = sub n p
+if gt k len chunk
+k = len chunk
+end
+for i ulong k
+put chunk i get qWire add p i
+end
+r = hput cs io view part chunk 0 k
+if lt r 0
+ret r
+end
+p = add p k
+end
+ret hwfin cs io
+end
+
+fn qaUp cs edit ulong 320 io edit uchar 131072 path view uchar * post bool to long
+addr = new uchar 16 0
+r = haddr4 addr 2130706433 get qPorts 1
+if lt r 0
+ret r
+end
+fd = hdial addr 5000000000
+if lt fd 0
+ret fd
+end
+r = hinit cs io int fd 0
+if lt r 0
+x = fclose int fd
+ret r
+end
+note The backend queues requests. Do not impose a wall limit on generation.
+hsettmo cs 0 0
+hsetbdl cs 0
+put cs HBCAP 9223372036854775807
+if post
+r = hreqst cs io qPost
+else
+r = hreqst cs io qGet
+end
+r = hfe r hreqtg cs io path
+r = hfe r hhname cs io qHost
+r = hfe r hhval cs io qIp
+if post
+r = hfe r hhname cs io qMime
+r = hfe r hhval cs io qJson
+end
+put cs HKEEP 0
+r = hfe r hhend cs io 0 get qSize 0
+if ge r 0
+r = qaSendBody cs io
+end
+if lt r 0
+ret r
+end
+ret hrsprd cs io
+end
+
+note A score response is a metadata object for exactly one token, never
+note a copy of the transcript. Reject any layout we cannot verify.
+fn qaProbe cs edit ulong 320 io edit uchar 131072 to bool
+buf = new uchar 131072 0
+tab = new uint 16384 0
+r = qaUp cs io qChat true
+if ne r 200
+ret false
+end
+n = hbodyall cs io buf
+if le n 0
+ret false
+end
+rc = js_init tab len buf jsdcap
+if lt rc 0
+ret false
+end
+rc = js_parse buf tab ulong n
+if lt rc 0
+ret false
+end
+ret qaReadScores buf tab
+end
+
+fn qaDecide to bool
+cs = new ulong HCSLEN 0
+io = new uchar 131072 0
+ok = qaProbe cs io
+r = hclose cs
+ret ok
+end
+
+fn qaNumHead cs edit ulong 320 io edit uchar 131072 name view uchar * idx ulong to long
+r = hhname cs io name
+ret hfe r hhnum cs io get qStat idx
+end
+fn qaHead cs edit ulong 320 io edit uchar 131072 to long
+r = hhname cs io qMode
+m = get qStat qaDecision
+if eq m 0
+r = hfe r hhval cs io qFast
+end
+if eq m 1
+r = hfe r hhval cs io qCheck
+end
+if eq m 2
+r = hfe r hhval cs io qDeep
+end
+if eq m 3
+r = hfe r hhval cs io qFallback
+end
+r = hfe r qaNumHead cs io qDirectP 0
+r = hfe r qaNumHead cs io qCheckP 1
+r = hfe r qaNumHead cs io qDeepP 2
+r = hfe r qaNumHead cs io qTime qaDuration
+r = hfe r qaNumHead cs io qCount qaTokens
+r = hfe r qaNumHead cs io qBudget qaSpend
+r = hfe r qaNumHead cs io qGuide qaGuided
+r = hfe r qaNumHead cs io qCalls qaCalls
+if eq get qStat qaMethodOk 1
+r = hfe r qaNumHead cs io qNaturalP qaNatural
+r = hfe r qaNumHead cs io qComputeP qaCompute
+r = hfe r qaNumHead cs io qProgramP qaProgram
+end
+ret r
+end
+
+fn qaRelayBody down edit ulong 320 dest edit uchar 131072 up edit ulong 320 src edit uchar 131072 to long
+b = new uchar 16384 0
+while true bound 9223372036854775807
+n = hbodyrd up src b
+if lt n 0
+ret n
+end
+if eq n 0
+ret hwfin down dest
+end
+r = hput down dest view part b 0 ulong n
+r = hfe r hflush down dest
+if lt r 0
+ret r
+end
+end
+ret -5
+end
+
+fn qaRelay down edit ulong 320 dest edit uchar 131072 up edit ulong 320 src edit uchar 131072 st long post bool to long
+if lt st 200
+ret hrsperr down dest 502
+end
+r = hrspst down dest ulong st
+idx = hhfind up src qMime
+if ge idx 0
+p = hhvoff up ulong idx
+n = hhvlen up ulong idx
+r = hfe r hhname down dest qMime
+r = hfe r hhval down dest view part src p n
+end
+if post
+r = hfe r qaHead down dest
+end
+r = hfe r hhend down dest 1 0
+r = hfe r hflush down dest
+if lt r 0
+ret r
+end
+ret qaRelayBody down dest up src
+end
+
+fn qaForward cs edit ulong 320 io edit uchar 131072 path view uchar * post bool to long
+up = new ulong HCSLEN 0
+src = new uchar 131072 0
+st = qaUp up src path post
+r = qaRelay cs io up src st post
+x = hclose up
+ret r
+end
+
+fn qaRequest cs edit ulong 320 io edit uchar 131072 src view uchar * debug bool to long
+note Tape and request buffer occupy separate stack frames. The per-frame
+note and total stack limits of the pinned host compiler are 4 and 8 MiB.
+tab = new uint 524288 0
+rc = js_init tab len src jsdcap
+if ne rc 0
+ret hrsperr cs io 400
+end
+rc = js_parse src tab len src
+if eq rc -11
+ret hrsperr cs io 413
+end
+if lt rc 0
+ret hrsperr cs io 400
+end
+if not qaAccept src tab
+ret hrsperr cs io 400
+end
+hsetdl cs 0
+start = ulong monons
+put qStat qaCalls 1
+qaPredict src tab
+if not qaDecide
+put qStat qaDecision 3
+end
+qaBudget
+qaMethod src tab
+if eq get qStat qaGuided 1
+put qStat qaGuided 0
+put qStat qaCalls 2
+qaPredict src tab
+ok = qaDecide
+end
+put qStat qaDuration div sub ulong monons start 1000
+if debug
+qaReport
+r = hrspst cs io 200
+r = hfe r hhname cs io qMime
+r = hfe r hhval cs io qJson
+r = hfe r qaHead cs io
+r = hfe r hhend cs io 0 get qSize 0
+if lt r 0
+ret r
+end
+ret qaSendBody cs io
+end
+qaAnswer src tab
+ret qaForward cs io qChat true
+end
+
+fn qaPostBody cs edit ulong 320 io edit uchar 131072 debug bool to long
+body = new uchar qaBodyMax 0
+put cs HBCAP len body
+n = hbodyall cs io body
+if lt n 0
+ret hreject cs io n
+end
+if eq n 0
+ret hrsperr cs io 400
+end
+ret qaRequest cs io view part body 0 ulong n debug
+end
+
+fn qaRoute cs edit ulong 320 io edit uchar 131072 to long
+put cs HBCAP qaBodyMax
+r = hreqrd cs io
+if lt r 0
+ret hreject cs io r
+end
+if eq r 0
+ret 0
+end
+put cs HKEEP 0
+if hismeth cs io qGet
+if hispath cs io qHealth
+ret qaForward cs io qHealth false
+end
+if hispath cs io qList
+ret qaForward cs io qList false
+end
+end
+if hismeth cs io qPost
+if hispath cs io qChat
+ret qaPostBody cs io false
+end
+if hispath cs io qWhy
+ret qaPostBody cs io true
+end
+end
+ret hrsperr cs io 404
+end
+
+fn qaServe fd int to int
+cs = new ulong HCSLEN 0
+io = new uchar 131072 0
+r = hinit cs io fd 1
+if ge r 0
+r = qaRoute cs io
+end
+x = hclose cs
+if lt r 0
+ret 1
+end
+ret 0
+end
+
+fn qaPort idx ulong to ulong
+ab = new uchar 6 0
+n = argread idx ab 0 len ab
+if or lt n 1 gt n 5
+ret 0
+end
+if not hdigits view part ab 0 ulong n
+ret 0
+end
+v = hdecv view part ab 0 ulong n
+if or ge v 65536 lt v 1024
+ret 0
+end
+ret v
+end
+
+fn qaReap n ulong to ulong
+status = new uchar 4 0
+remaining = n
+for i ulong n
+p = waitpid -1 status 0 4 1
+if le p 0
+break
+end
+remaining = sub remaining 1
+end
+ret remaining
+end
+
+fn main to int
+addr = new uchar 16 0
+if ne argcnt 3
+ret 2
+end
+front = qaPort 1
+back = qaPort 2
+if or eq front back or eq front 0 eq back 0
+ret 2
+end
+put qPorts 0 front
+put qPorts 1 back
+r = haddr4 addr 2130706433 front
+if lt r 0
+ret 3
+end
+listener = hlisten addr 128
+if lt listener 0
+ret 4
+end
+w = write 1 qOK 0 len qOK
+active = ulong 0
+while true bound 9223372036854775807
+active = qaReap active
+tmo = long -1
+if gt active 0
+tmo = 1000000000
+end
+peer = haccept int listener tmo
+if or eq peer HETIME eq peer -4
+continue
+end
+if lt peer 0
+ret 5
+end
+pid = fork
+if eq pid 0
+x = fclose int listener
+ret qaServe int peer
+end
+x = fclose int peer
+if gt pid 0
+active = add active 1
+end
+end
+ret 0
+end

@@ -1,0 +1,334 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+
+fn qaNew to void
+put qSize 0 0
+end
+fn qaGrow n ulong to void
+if gt n len qWire
+r = enlarge qWire add n add len qWire 4096
+if lt r 0
+exit 70
+end
+end
+end
+fn qaAppend val view uchar * to void
+off = get qSize 0
+n = add off len val
+qaGrow n
+for i ulong len val bound 9223372036854775807
+put qWire add off i get val i
+end
+put qSize 0 n
+end
+fn qaByte b uchar to void
+i = get qSize 0
+qaGrow add i 1
+put qWire i b
+put qSize 0 add i 1
+end
+fn qaDec v ulong to void
+digits = new uchar 20 0
+x = v
+i = ulong 20
+while true bound 20
+i = sub i 1
+put digits i uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+qaAppend view part digits i sub 20 i
+end
+fn qaName src view uchar * tab view uint * k ulong name view uchar * to bool
+ret js_streq src js_off tab k name
+end
+note The tape is already validated. Ambiguous decision fields are refused.
+fn qaField src view uchar * tab view uint * obj ulong name view uchar * to ulong
+if ne js_type tab obj jsobj
+ret jsnone
+end
+found = jsnone
+k = js_first tab obj
+for i ulong js_nkids tab obj
+if qaName src tab k name
+if ne found jsnone
+ret jsbads
+end
+found = add k 1
+end
+k = js_mnext tab k
+end
+ret found
+end
+fn qaNum src view uchar * tab view uint * tok ulong to ulong
+if ne js_type tab tok jsnum
+ret 0
+end
+ret js_tou src js_off tab tok
+end
+fn qaEmit src view uchar * tab view uint * tok ulong to void
+qaAppend view part src js_off tab tok js_span tab tok
+end
+
+note The selector sees a quoted representation of the message array. For
+note long inputs the inspected window grows by 1 KiB per doubling, roughly
+note one additional prompt block. The solver always gets the entire input.
+fn qaWindow n ulong to ulong
+w = ulong 4096
+x = n
+while gt x 4096 bound 64
+x = div x 2
+w = add w 1024
+end
+if lt n w
+ret n
+end
+ret w
+end
+fn qaContinuation b uchar to bool
+ret eq and b 192 128
+end
+fn qaEscape src view uchar * to void
+for i ulong len src bound 9223372036854775807
+c = get src i
+if or eq c 34 eq c 92
+qaByte 92
+end
+if lt c 32
+qaByte 32
+else
+qaByte c
+end
+end
+end
+fn qaExcerpt src view uchar * to void
+n = len src
+w = qaWindow n
+if eq n w
+qaEscape src
+ret
+end
+left = div w 2
+right = sub n left
+while gt left 0 bound 4
+if not qaContinuation get src left
+break
+end
+left = sub left 1
+end
+while lt right n bound 4
+if not qaContinuation get src right
+break
+end
+right = add right 1
+end
+qaEscape view part src 0 left
+qaAppend qOmit
+qaEscape view part src right sub n right
+end
+fn qaMessage src view uchar * tab view uint * msgs ulong to void
+p = js_off tab msgs
+stopAt = add p js_span tab msgs
+note An encoded image is not text for the effort estimator.
+for idx ulong sub js_match tab msgs msgs
+k = add msgs idx
+if ne js_type tab k jskey
+continue
+end
+if not qaName src tab k qUrl
+continue
+end
+v = add k 1
+if ne js_type tab v jsstr
+continue
+end
+pos = js_off tab v
+qaExcerpt view part src p sub pos p
+qaAppend qImage
+p = add pos js_span tab v
+end
+qaExcerpt view part src p sub stopAt p
+end
+
+note The score is for the current turn. Do not repeat the potentially large
+note system/tool prefix or assistant scratch work in the auxiliary request.
+note On a tool turn consider the initiating request and newest tool result.
+note On a follow-up consider the previous and current user requests.
+fn qaPredict src view uchar * tab view uint * to void
+qaNew
+qaAppend qGateStart
+arr = get qStat qaMsgs
+latest = jsnone
+prevUser = jsnone
+current = jsnone
+msg = js_first tab arr
+for i ulong js_nkids tab arr
+roleKey = qaField src tab msg qRole
+if eq js_type tab roleKey jsstr
+if qaName src tab roleKey qUser
+prevUser = current
+current = msg
+end
+end
+latest = msg
+msg = js_enext tab msg
+end
+if eq current jsnone
+qaMessage src tab arr
+else
+qaByte 91
+if eq latest current
+if ne prevUser jsnone
+qaMessage src tab prevUser
+qaByte 44
+end
+else
+qaMessage src tab current
+qaByte 44
+end
+qaMessage src tab latest
+qaByte 93
+end
+if eq get qStat qaCalls 2
+qaAppend qMethodEnd
+else
+qaAppend qGateEnd
+end
+end
+
+fn qaControlled src view uchar * tab view uint * k ulong to bool
+if or qaName src tab k qEff qaName src tab k qThink
+ret true
+end
+if or qaName src tab k qLimit qaName src tab k qLimitMsg
+ret true
+end
+ret or qaName src tab k qThinking qaName src tab k qReason
+end
+fn qaCopy src view uchar * tab view uint * k ulong to void
+qaByte 44
+qaEmit src tab k
+qaByte 58
+qaEmit src tab add k 1
+end
+fn qaKwargs src view uchar * tab view uint * direct bool to void
+qaAppend qOpt
+if direct
+qaAppend qOffOpt
+else
+qaAppend qLowOpt
+end
+obj = get qStat qaOptions
+if ne obj jsnone
+k = js_first tab obj
+for it ulong js_nkids tab obj
+if not qaControlled src tab k
+qaCopy src tab k
+end
+k = js_mnext tab k
+end
+end
+qaByte 125
+end
+
+fn qaAccept src view uchar * tab view uint * to bool
+if ne js_type tab 0 jsobj
+ret false
+end
+m = qaField src tab 0 qModel
+if ne m jsnone
+if ne js_type tab m jsstr
+ret false
+end
+if not qaName src tab m qName
+ret false
+end
+end
+msgs = qaField src tab 0 qMessages
+if ne js_type tab msgs jsarr
+ret false
+end
+if eq js_nkids tab msgs 0
+ret false
+end
+opt = qaField src tab 0 qParams
+if ne opt jsnone
+if ne js_type tab opt jsobj
+ret false
+end
+end
+put qStat qaMsgs msgs
+put qStat qaOptions opt
+ceiling = qaNum src tab qaField src tab 0 qCompMax
+if eq ceiling 0
+ceiling = qaNum src tab qaField src tab 0 qMax
+end
+if eq ceiling 0
+ceiling = qaNum src tab qaField src tab 0 qNP
+end
+put qStat qaLimit ceiling
+ret true
+end
+
+note Add a method hint only for standalone user questions. In particular
+note never insert a system message over a client policy or tool history.
+fn qaMethod src view uchar * tab view uint * to void
+put qStat qaGuided 0
+arr = get qStat qaMsgs
+if ne js_nkids tab arr 1
+ret
+end
+role = qaField src tab js_first tab arr qRole
+if ne js_type tab role jsstr
+ret
+end
+if not qaName src tab role qUser
+ret
+end
+if qaHint get qStat qaDecision get qStat 0 get qStat 1 get qStat 2
+put qStat qaGuided 1
+end
+end
+
+fn qaAnswer src view uchar * tab view uint * to void
+qaNew
+qaByte 123
+qaAppend qAuto
+msgs = get qStat qaMsgs
+q = get qStat qaDecision
+k = js_first tab 0
+for i ulong js_nkids tab 0
+v = add k 1
+if eq v msgs
+qaByte 44
+qaAppend qMsgHead
+if eq get qStat qaGuided 1
+qaAppend qNote
+end
+if eq get qStat qaGuided 2
+qaAppend qCodeNote
+end
+startAt = add js_off tab msgs 1
+qaAppend view part src startAt sub js_span tab msgs 1
+else
+if not qaControlled src tab k
+if not or qaName src tab k qModel qaName src tab k qParams
+qaCopy src tab k
+end
+end
+end
+k = js_mnext tab k
+end
+qaAppend qSet
+if eq q 0
+qaAppend qOff
+else
+qaAppend qLow
+qaAppend qSpend
+qaDec get qStat qaSpend
+end
+qaKwargs src tab eq q 0
+qaByte 125
+end

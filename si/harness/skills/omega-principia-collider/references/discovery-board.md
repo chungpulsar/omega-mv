@@ -1,7 +1,7 @@
 # Discovery Board & Always-On Principia Monitor Droid Protocol
 
 ## 1. Purpose & Separation From `BOARD.md`
-- `~/handoffs/BOARD.md` is the **24-hour rotating operational coordination board** for GPU/CPU `CLAIM`/`RELEASE`, short status notes, and sibling-session handoffs.
+- `~/handoffs/BOARD.md` is the **24-hour rotating operational coordination board** for short status notes and sibling-session handoffs (informational only; GPU access is open and VRAM-only, with zero GPU `CLAIM`/`RELEASE` locks).
 - `~/handoffs/DISCOVERY-BOARD.md` is the **permanent, non-rotating scientific discovery intake board**. Check the consuming program before posting. If it generates Lean or could publish without authorization, keep the claim, commit, reproduction command and evidence in the work record and report the hold. Do not enqueue or retry.
 - **Lock file:** Every write acquires `flock ~/handoffs/DISCOVERY-BOARD.md.lock` (handled automatically by `~/.local/bin/discovery-board`). Never append with raw unlocked `>>`.
 - **No 24-hour rotation:** Items stay on `DISCOVERY-BOARD.md` until closed as `PUBLISHED`, `DUPLICATE`, or `REJECTED`.

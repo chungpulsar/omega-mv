@@ -1,0 +1,76 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 Drake Stapleton
+; Extends the native induction and arithmetic examples. Nat gaps certify order.
+; For counts a,b,c use v=3c, x=3b, y=b, u=v+x, w=a+y.
+; R0=u+v, R1=a+v, R2=a+w. We allow x and y to be independent,
+; a stronger statement. Each comparison gives an explicit nonnegative gap.
+
+; General reassociation rule for the outside cases.
+theorem Eff.gather
+  (forall n Nat (forall x Nat (forall k Nat (forall y Nat
+    (Eq@1 Nat (Count.plus (Count.plus (Count.plus n x) k) y)
+      (Count.plus n (Count.plus (Count.plus x k) y)))))))
+  by intro n intro x intro k intro y exact
+    (Count.trans
+      (Count.plus (Count.plus (Count.plus n x) k) y)
+      (Count.plus (Count.plus n (Count.plus x k)) y)
+      (Count.plus n (Count.plus (Count.plus x k) y))
+      (Count.liftLeft Count.plus (Count.plus (Count.plus n x) k)
+        (Count.plus n (Count.plus x k)) y (Count.assoc n x k))
+      (Count.assoc n (Count.plus x k) y))
+
+; a=u+k implies R1=R0+k.
+theorem Eff.directCheck
+  (forall u Nat (forall v Nat (forall k Nat
+    (Eq@1 Nat (Count.plus (Count.plus u k) v) (Count.plus (Count.plus u v) k)))))
+  by intro u intro v intro k exact (Count.revLast u k v)
+
+; With a=(v+x)+k, R2=R1+((x+k)+y).
+theorem Eff.directDeep
+  (forall v Nat (forall x Nat (forall k Nat (forall y Nat
+    (forall a Nat (Eq@1 Nat (Count.plus a (Count.plus (Count.plus (Count.plus v x) k) y))
+      (Count.plus (Count.plus a v) (Count.plus (Count.plus x k) y))))))))
+  by intro v intro x intro k intro y intro a exact
+    (Count.trans
+      (Count.plus a (Count.plus (Count.plus (Count.plus v x) k) y))
+      (Count.plus a (Count.plus v (Count.plus (Count.plus x k) y)))
+      (Count.plus (Count.plus a v) (Count.plus (Count.plus x k) y))
+      (Count.liftRight Count.plus (Count.plus (Count.plus (Count.plus v x) k) y)
+        (Count.plus v (Count.plus (Count.plus x k) y)) a (Eff.gather v x k y))
+      (Count.sym (Count.plus (Count.plus a v) (Count.plus (Count.plus x k) y))
+        (Count.plus a (Count.plus v (Count.plus (Count.plus x k) y)))
+        (Count.assoc a v (Count.plus (Count.plus x k) y))))
+
+; u=a+k implies R0=R1+k.
+theorem Eff.checkDirect
+  (forall a Nat (forall v Nat (forall k Nat
+    (Eq@1 Nat (Count.plus (Count.plus a k) v) (Count.plus (Count.plus a v) k)))))
+  by intro a intro v intro k exact (Count.revLast a k v)
+
+; w=v+k implies R2=R1+k.
+theorem Eff.checkDeep
+  (forall a Nat (forall v Nat (forall k Nat
+    (Eq@1 Nat (Count.plus a (Count.plus v k)) (Count.plus (Count.plus a v) k)))))
+  by intro a intro v intro k exact
+    (Count.sym (Count.plus (Count.plus a v) k) (Count.plus a (Count.plus v k))
+      (Count.assoc a v k))
+
+; v=w+k implies R1=R2+k.
+theorem Eff.deepCheck
+  (forall a Nat (forall w Nat (forall k Nat
+    (Eq@1 Nat (Count.plus a (Count.plus w k)) (Count.plus (Count.plus a w) k)))))
+  by intro a intro w intro k exact (Eff.checkDeep a w k)
+
+; With v=(a+y)+k, R0=R1+((y+k)+x).
+theorem Eff.deepDirect
+  (forall a Nat (forall y Nat (forall k Nat (forall x Nat
+    (forall v Nat (Eq@1 Nat (Count.plus (Count.plus (Count.plus (Count.plus a y) k) x) v)
+      (Count.plus (Count.plus a v) (Count.plus (Count.plus y k) x))))))))
+  by intro a intro y intro k intro x intro v exact
+    (Count.trans
+      (Count.plus (Count.plus (Count.plus (Count.plus a y) k) x) v)
+      (Count.plus (Count.plus a (Count.plus (Count.plus y k) x)) v)
+      (Count.plus (Count.plus a v) (Count.plus (Count.plus y k) x))
+      (Count.liftLeft Count.plus (Count.plus (Count.plus (Count.plus a y) k) x)
+        (Count.plus a (Count.plus (Count.plus y k) x)) v (Eff.gather a y k x))
+      (Count.revLast a (Count.plus (Count.plus y k) x) v))

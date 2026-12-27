@@ -1,6 +1,6 @@
 ---
 name: nvidia-gb10
-description: "Load before touching the Spark GB10 GPU: RAM-headroom admission (MemAvailable - Mapped), spark-window timing, shared model service, memory guards, and bare-metal/VFIO safety."
+description: "Load before touching the Spark GB10 GPU: open VRAM-only concurrent GPU access (treat GPU like CPU, zero reservations/locks), shared model service, memory guards, and bare-metal/VFIO safety."
 ---
 
 # NVIDIA GB10 (the Spark's GPU): how to work on it without repeating old mistakes
@@ -48,11 +48,7 @@ If a record and this file disagree, the record wins. Section 11 lists what the r
 
 ## 2. Binding rules that govern GPU use (read RULES; this is only an index)
 
-- "RAM-headroom admission (no BOARD.md CLAIM/RELEASE)" (Drake, 2026-12-26): do not request or wait for time on
-  `~/handoffs/BOARD.md`. Check free RAM headroom (`MemAvailable - Mapped` >= workload + safety margin) and run
-  immediately. Never kill, stop, or disrupt another live job, never touch UEFI NVRAM/SPI, and strictly honor
-  `RCCA-QUARANTINE` (`chmod 000`) and VFIO teardown rules. Use `spark-window` only when exclusive benchmark
-  timing receipts are needed (section 6).
+- **Open GPU access (Drake, 2026-12-27): treat the GPU just like the CPU.** Available VRAM/memory is the ONLY limit: if VRAM is available, it is fair game, no permission needed ever. Zero reservations, zero leases, zero `BOARD.md` GPU claims/releases, zero waiting turns, zero exclusive windows. Do not kill other live jobs; preserve hardware, UEFI/SPI, and memory safeguards; record any concurrent contention when reporting timing receipts.
 - "Debugging a machine" (2026-10-03): read the manufacturer's documentation before experimenting. A hook
   (the harness hook `manual-guard.sh`) blocks chip and driver edits and launches until
   `docs-read REPO "SOURCE" "QUOTED LINE or DOCS SILENT on X"` is recorded (valid 8 h). Load the Spark skills
@@ -71,77 +67,24 @@ If a record and this file disagree, the record wins. Section 11 lists what the r
 
 ## 3. Before you touch the chip
 
-1. Check RAM headroom first (section 5): verify `MemAvailable - Mapped` in `/proc/meminfo` covers your workload
-   plus safety margin, and inspect active GPU workloads via `nvidia-smi --query-compute-apps=pid,name,used_memory --format=csv` and `ps`.
-2. Run immediately once RAM headroom is confirmed. Do NOT request or wait for time on `~/handoffs/BOARD.md`, and
-   do not acquire or wait on `BOARD.md` `CLAIM`/`RELEASE` entries for normal compute, testing, or scientific runs.
-3. Preserve all hard safety boundaries: never kill, stop, or disrupt another live job; never touch Spark UEFI
-   NVRAM or SPI/MTD flash; strictly honor `RCCA-QUARANTINE` (`chmod 000`) and single-lifecycle VFIO teardown rules.
-4. Use `spark-window` (`/tmp/aien-gb10.lock`, `flock`) ONLY when exclusive benchmark timing receipts are needed
-   (section 6). `spark-window locks gb10` shows timing holders if a timing window is active. [`BIN/spark-window` header]
-5. Leave ~10 s (or a free-RAM readiness check) after another GPU process exits before large allocations (section 5).
-6. CPU-side work during someone's timing window: run under the queen pool locks
-   (`HANDOFFS/hive/queen/pool-*.lock`, flock), `taskset`, `nice 10`, and post pid/pgid so the timing lane can
-   SIGSTOP and SIGCONT you. [cortex omp-learn-0bcfaab846d0e636]
+Open GPU access is active on Spark (Drake, 2026-12-27): **treat the GPU just like the CPU.** Available VRAM/memory is the ONLY limit: if VRAM is available, it is fair game, no permission needed ever. Zero reservations, zero leases, zero `BOARD.md` GPU claims/releases, zero waiting turns, and zero exclusive windows.
 
-`spark-window` usage (from its header, read 2026-11-14; do not paraphrase from memory, run `sed -n 1,60p` on it):
-- `spark-window open NAME [--ledger ID] [--lease MIN] [--gb10 exclusive|shared|none] [--quiet exclusive|none] [--wait]`
-- `spark-window run CMD...` sets `SPARK_WINDOW`, `SPARK_WINDOW_DIR` and, if it holds the chip, `AIEN_GB10_LOCK_HELD=1`.
-- `spark-window close [ID]`, `status`, `id`, `locks [gb10|quiet]`.
-- Always capture the window id and close with an `EXIT` trap (`WID=$(spark-window open <name> --lease 15 --gb10 exclusive --quiet exclusive | tail -n 1); trap 'spark-window close "$WID" >/dev/null 2>&1 || true' EXIT`). `--lease` takes integer minutes (`15`, not `15m`) and `NAME` is positional.
-- **Verify CLI flags before passing `--sim` to any GPU test binary**: some tests (e.g. `gpu_qmma_probe_test`) only support `--host-only` and treat unknown flags as a live-GPU run. Check `main()` or `--help` first so a host check never opens the GB10 outside a window.
-- One window at a time. Exclusive windows are for timing receipts only and last at most 20 min; an overrun gets
-  NO VERDICT. `--quiet none` is for value checks and must never produce a number reported as a speed.
-- `open` waits for a quiet machine (gives up after 2700 s by default: load at most 10, at most 3 quiet-lock
-  jobs), then waits for the chip lock with no timeout. [cortex omp-learn-923b7b170bf8244f, read from source 2026-10-30]
-- `STATE/aien-coordinator/CHIP-RESERVED` is a courtesy note that spark-window prints; it is not a gate.
-  [RULES; TEAM-MEMORY:11]
-- `spark-receipt` syntax: always invoke inside `spark-window run` with positional `NAME` (`spark-window run spark-receipt NAME -- CMD`), never `--window` or `--out`, so `window_id` is recorded cleanly.
-- Live 35B `q36-serve` teacher launches: use `~/.local/bin/q36-35b --port PORT` (`--model-dir`, not `--model`) and allow a **90-120 s cold-load readiness wait** when page cache is cold (34.7 GB safetensors observed at `43-72 s`).
-- Multi-shard Full-APU `omega-engine` launches (`qwen3.8-flash-next`, 131 shards / 173 GB): allow **>= 420 s** for `/health` readiness (`~243 s` observed), clean up all 20 forked CPU APU workers with `pkill -P`, and note `q4PrefillSeq` caps prompts at `2048` tokens (`bound 2048`).
-- Never run 165-task `ollm-gb10 gsample` loops inside a 20m exclusive GPU window; run 16-way parallel CPU `ollm sample` outside the window instead.
-
-Automatic actors you will meet:
-- `chip-watchdog` (`BIN/chip-watchdog`, seen running on 2026-11-15): every 5 s it checks the
-  exclusive holder of `/tmp/aien-gb10.lock`. If that process tree used no CPU and 0 % GPU for 45 s
-  (`CHIP_WATCHDOG_WINDOW`), it sends SIGTERM then SIGKILL and posts a board line. Holding the lock through an
-  idle baseline gets you killed (BOARD 2026-11-14T15:20:25Z and 15:22:10Z). A client that holds the lock for a
-  detached container is killed at about 45 s while the container keeps running.
-  [script source; cortex omp-learn-b2a3151da06520eb]
-- TracePause (a loop run from another session, seen 2026-11-15): SIGSTOPs other lanes' CPU jobs during a timing window and
-  SIGCONTs them after. A stopped job shows rc 147. Check the board for an open PAUSE line before starting jobs.
-  [BOARD 2026-11-15T00:05:26Z, 00:06:50Z; TEAM-MEMORY:27]
+Practical preflight checks only:
+1. Check available unified memory before large allocations (section 5) so you do not OOM the host or other live jobs.
+2. **Verify CLI flags before passing `--sim` to any GPU test binary**: some tests (e.g. `gpu_qmma_probe_test`) only support `--host-only` and treat unknown flags as a live-GPU run. Check `main()` or `--help` first.
+3. For timing/benchmark receipts, record any concurrent GPU processes/contention observed via `nvidia-smi` rather than waiting for an exclusive window.
+4. Live 35B `q36-serve` teacher launches: use `~/.local/bin/q36-35b --port PORT` (`--model-dir`, not `--model`) and allow a **90-120 s cold-load readiness wait** when page cache is cold (34.7 GB safetensors observed at `43-72 s`).
+5. Multi-shard Full-APU `omega-engine` launches (`qwen3.8-flash-next`, 131 shards / 173 GB): allow **>= 420 s** for `/health` readiness (`~243 s` observed), clean up all 20 forked CPU APU workers with `pkill -P`, and note `q4PrefillSeq` caps prompts at `2048` tokens (`bound 2048`).
+6. Avoid 165 sequential `ollm-gb10 gsample` calls (per-process GPU init overhead dominates); use 16-way parallel CPU `ollm sample` (`xargs -P 16`) on Spark Grace cores instead.
 
 ## 4. The shared model on port MODEL_PORT
 
-- What it is (2026-11-14): `aien-serve-http --engine omega`, model `qwen3.6-35b-a3b-fp8` (the "35B"), started by the
-  systemd user unit `motor-revival.service` (L1015). The unit checks the sha256 of the binary and then of the
-  weights before it starts the server; read its working directory, environment and command line from
-  `systemctl --user cat motor-revival.service` (read 2026-11-15), not from a copy. On 2026-11-15 the unit pinned
-  the server to two X925 cores inside `quiet-measure`'s set (section 6): check its `CPUAffinity` before timing
-  beside a running server.
-- The unit is disabled and normally inactive since 2026-11-14. [`HANDOFFS/RULE-spark-no-idle-models.md`; `is-enabled` = disabled]
-- Check: `nvidia-smi --query-compute-apps=pid,name,used_memory --format=csv`, `spark-window locks gb10`, and
-  `curl -s localhost:MODEL_PORT/health` (reported fields: status, model, engine, concurrency, in_flight).
-  [BOARD 2026-11-14T10:04:23Z; cortex omp-learn-a9344da0159c83f9]
-- Start (after confirming `MemAvailable - Mapped` headroom): `systemctl --user start motor-revival.service`. Stop:
-  `systemctl --user stop motor-revival.service`; wrap both in a script with a trap so the model goes down on every exit path.
-  [BOARD 2026-11-13T20:26:56Z, 2026-11-14T13:40:52Z]
-- The rule (Drake, 2026-11-14; updated 2026-12-26): the model may be shut down and left DOWN; nobody has to put it back.
-  Do not stop it while another live job is actively using it. No `BOARD.md` `CLAIM`/`RELEASE` line is required.
-- While it runs it uses about 56 GiB of the shared pool (56089 MiB, nvidia-smi 2026-11-15T01:54Z) and, as started
-  by the unit, holds `/tmp/aien-gb10.lock` exclusively for its whole life. Any other chip job then waits or
-  reports NOT_RUN (L1072). [`spark-window status` 2026-11-15T01:54Z]
-- Do not wrap a request to the server in `flock /tmp/aien-gb10.lock`: the server takes that lock itself and
-  answers 503. Send when `flock -n /tmp/aien-gb10.lock true` succeeds and retry only on 503. Its default is
-  top_k 20; send top_k 0 for greedy work. [cortex d4e0f1ee-96de-4c63-be17-aca1d032c712, 2026-10-20, 27B build]
-- A second large model never fits beside it: on 2026-10-25T02:47Z a second 35B load passed its MemAvailable check
-  and the kernel OOM killer took the live server. [cortex omp-learn-17961307b17bbeac]
+- Check active GPU memory usage and router/model health directly: `nvidia-smi --query-compute-apps=pid,name,used_memory --format=csv` and `curl -s localhost:MODEL_PORT/health` (reported fields: status, model, engine, concurrency, in_flight).
+- The shared router (`omega-router` on `:18090` -> `:18091`) serves on demand and never gates GPU launches on reservations or board claims; only real available VRAM/memory limits concurrent loads.
+- A second large model may not fit beside a 35B model (~56 GiB) in unified memory: on 2026-10-25T02:47Z a second 35B load passed a naive MemAvailable check and the kernel OOM killer took the live server. Check `MemAvailable - Mapped` before loading a second large model (section 5). [cortex omp-learn-17961307b17bbeac]
 - For A/B timing of serving builds use a private port, not MODEL_PORT, so other clients do not contaminate the arms.
   Test-server ports have owners (TEAM-MEMORY:2). [cortex omp-learn-a9344da0159c83f9]
-- The server refuses requests that carry tools ("tool calling is not supported"). [L1150]
-- If you must kill a server by hand, select the pid by `--port`, not by a pgrep pattern (a pattern once matched
-  the caller's own shell). [cortex omp-learn-465866d88240ca4b]
+- Do not kill or stop another active serving session or live GPU job without coordinating; if you must stop your own test server by hand, select the pid by `--port`, not by a broad `pgrep` pattern. [cortex omp-learn-465866d88240ca4b]
 
 ## 5. Memory: one pool, and MemAvailable lies
 
@@ -150,26 +93,14 @@ Automatic actors you will meet:
   the upload size + 12 GiB. [cortex 0d7da592-3ac5-41f7-b8d4-5559a1044163]
 - MemAvailable counts mmapped model file pages as reclaimable while they are in use. Admission should use
   MemAvailable minus Mapped. [cortex omp-learn-17961307b17bbeac; `BIN/q36-extra` header v4]
-- Gate admission directly on `MemAvailable - Mapped` >= workload + safety margin (no `BOARD.md` claim wait).
-  When opening an exclusive timing window via `spark-window`, wait for memory first, take the timing lock, and
-  re-check memory; never wait for memory while holding `/tmp/aien-gb10.lock`. [cortex 19998b69-4c84-4c7d-ad44-0b0d771249e9]
-- Leave about 10 s (or a readiness check) between one chip process exiting and the next starting: RM frees memory
-  late and the next process dies with NV_ERR_NO_MEMORY. [cortex 9eb3320d-52bb-4e2d-b331-7b3a7b0e520b]
+- Check available memory (`MemAvailable - Mapped`) before allocating large GPU buffers; if memory is tight, wait for memory to free or size down rather than triggering OOM.
+- Leave about 10 s (or a readiness check) between one large chip process exiting and the next starting: RM frees memory
+  late and the next process can die with NV_ERR_NO_MEMORY. [cortex 9eb3320d-52bb-4e2d-b331-7b3a7b0e520b]
 
 ## 6. Measuring speed correctly
 
-- Value checks (tokens, logits, cosines) may share the chip. Only timing needs it alone, for as short as the
-  measurement needs. [RULES "Play well together"; spark-window header, L405 policy]
-- A speed number counts only from an exclusive window on a quiet machine:
-  `spark-window open NAME --wait`, then `spark-window run spark-receipt NAME -- CMD`, then `spark-window close`.
-  `quiet-measure CMD...` pins CMD to the X925 cores (5-9,15-19) under the quiet lock.
-  [headers of `spark-window`, `spark-receipt`, `quiet-measure`]
-- What invalidates a number: the window overran its lease (NO VERDICT); it ran with `--quiet none`; builds ran
-  beside it (label it "shared machine"); other clients hit the same server; the model on MODEL_PORT was generating.
-  A contaminated baseline was discarded on 2026-10-24 when untouched kernels moved 3.86 to 4.02 ms.
-  [spark-window header; cortex 9eb3320d-52bb-4e2d-b331-7b3a7b0e520b]
-- Budget a sweep against the lease deadline (mtime of `$SPARK_WINDOW_DIR/held` + lease), not your own start time;
-  wrap each run in `timeout`; log skipped cells NOT_RUN. [cortex omp-learn-923b7b170bf8244f]
+- Run correctness checks and benchmarks directly whenever VRAM/memory is available (treat the GPU just like the CPU: zero reservations, zero leases, zero exclusive windows). Record observed concurrent GPU apps (`nvidia-smi`), CPU load, clocks, power, and memory in the receipt so contention is transparent.
+- Always wrap benchmark sweeps in `timeout` and log any skipped cells as `NOT_RUN`.
 - `GraphStats.chip_ns` is host-clock time from submit to marker seen (50 us poll after a 2000 us spin), not GPU
   time. Use per-launch device stamps for a true split. [cortex omp-learn-f5a39ecbf8ef75f3, 2026-10-31]
 - An instrument's off-switch control must also reject stale data from an earlier run (stamps once came back
@@ -184,8 +115,7 @@ Automatic actors you will meet:
   which arms load NVIDIA user-space libraries. Model: `HANDOFFS/H2H9B/PROTOCOL.md` (v3, 2026-10-27).
 - Drake on comparisons (2026-11-13): if ours does not beat theirs, assign a root cause and corrective action,
   fix, retest. [cortex omp-learn-3d51cac320c021a3]
-- Receipts: `spark-receipt` writes `YARDSTICKS/receipts/<date>-<NAME>.json` (energy, GPU W, load, MemAvailable,
-  lock holders, NVRM error delta, exit code, git head). Wall energy under about 20 J is noise.
+- Receipts: record energy, GPU W, load, MemAvailable, concurrent GPU processes, NVRM error delta, exit code, and git head (`YARDSTICKS/receipts/<date>-<NAME>.json`). Wall energy under about 20 J is noise.
 - **2026-11-28 Silicon Scope & Honesty Gate (`omega-receipt-lint`):** Every passing GPU receipt MUST explicitly tag its workload scope: **`MICROKERNEL_SASS_PASS`** for `<= 512 B` arithmetic/SASS/M16 probes vs **`FULL_WORKLOAD_GPU_PASS`** for full GEMM, attention, or multi-layer transformer runs (with concrete scale metadata): AND record **`XID_DELTA=0`**. Never conflate a `512 B` micro-kernel pass with a full workload pass, never emit bare `PASS` without scope, and preserve `PASS / FAIL / NOT_RUN / BLOCKED_HARDWARE` discipline (`skills/audit-receipt-linter/SKILL.md`).
 
 
@@ -194,7 +124,7 @@ Automatic actors you will meet:
 - **Coherence:** Host-polled completion markers, GPFIFO/USERD, and pushbuffers MUST use `nvrm_alloc_gpu_uncached` (cached polling hangs ~1.06 s or drops submissions), while chip-only intermediates must stay cached (~207 vs 153 GB/s).
 - **Residency & recovery:** Never hot-swap or FLR `000f:01:00.0` (SoC reboot trap), never touch quarantined `aien_gpu.ko` (`RCCA-SPARK-DMA-UAF-20261126`), wait ~10 s or check free RAM between GPU exits, use fail-closed `sudo -n dmesg` for `XID_DELTA=0`, and size `SIGKILL` recovery kernels (`15M` iters) to avoid races or `NV_ERR_TIMEOUT`.
 - **VFIO / bare-metal `SPARK.EFI`:** Linux `7.0.0-1019-nvidia` ACPI IORT RMR flags reject `VFIO_DEVICE_BIND_IOMMUFD` (`-EINVAL`) unless using initrd IORT override or bare-metal `SPARK.EFI`.
-- **VFIO GSP lifecycle & teardown (`ollm-gb10-vfio` / `omega-vfio-compute`):** Never `pkill`/`kill` a running `ollm-gb10-vfio` process while it holds `/dev/vfio/20`: unclean VFIO close before `gsp_unload_ok` triggers a Spark SoC reset. Always size `--until` step targets to finish naturally inside the `spark-window` lease so `gsp_unload_ok` runs, stop daemonized `omega-vfio-compute` only via `/tmp/omega_vfio_stop`, and keep strictly **1 VFIO GSP lifecycle per boot** (a second VFIO/SEC2 open on the same boot resets the SoC).
+- **VFIO GSP lifecycle & teardown (`ollm-gb10-vfio` / `omega-vfio-compute`):** Never `pkill`/`kill` a running `ollm-gb10-vfio` process while it holds `/dev/vfio/20`: unclean VFIO close before `gsp_unload_ok` triggers a Spark SoC reset. Always size `--until` step targets to finish naturally so `gsp_unload_ok` runs, stop daemonized `omega-vfio-compute` only via `/tmp/omega_vfio_stop`, and keep strictly **1 VFIO GSP lifecycle per boot** (a second VFIO/SEC2 open on the same boot resets the SoC).
 - Full 28 numbered traps and unresolved record conflicts: [references/known-traps-and-conflicts.md](references/known-traps-and-conflicts.md).
 
 ## 8. What we do not use
@@ -217,9 +147,9 @@ Automatic actors you will meet:
 
 ## 9. Where evidence goes
 
-- Windows: `YARDSTICKS/windows/<id>/open.json`, `close.json`. Receipts: `YARDSTICKS/receipts/`.
+- Receipts: `YARDSTICKS/receipts/`.
 - Keep native Omega calculation receipts beside the underlying logs, including units and precision.
-- Facts others need: one BOARD line; lasting facts one line in `HANDOFFS/TEAM-MEMORY.md`; progress in the ledger
+- Facts others need: one short status line in `HANDOFFS/BOARD.md` (informational only, never GPU claims/locks); lasting facts one line in `HANDOFFS/TEAM-MEMORY.md`; progress in the ledger
   (`ledger note ID "TEXT"`, `ledger done ID "EVIDENCE"`).
 - Lessons: Cortex `aien-lessons` (Symptom / Root cause / Fix / Verified). Hardware investigations follow the
   `investigate` skill. [RULES]
@@ -230,7 +160,7 @@ Automatic actors you will meet:
 - Changing GPU clocks or power limits. [BOARD 2026-11-09T00:28:25Z]
 - Touching UEFI NVRAM/SPI flash or the signed boot chain (always forbidden for agents; console-only for Drake).
 - Re-enabling any model service at boot. [`HANDOFFS/RULE-spark-no-idle-models.md`]
-- **Not Drake (autonomous when RAM headroom permits):** Running GPU workloads once `MemAvailable - Mapped` covers workload + safety margin (no `BOARD.md` `CLAIM`/`RELEASE` needed), stopping an idle shared model when no live job uses it, binding/unbinding `vfio-pci` when no live GPU process is active (`nvidia-smi` / `ps`), or performing a clean 1x `grub-reboot` VFIO recovery when no other live job holds the GPU (Drake, 2026-11-30; RAM-only update 2026-12-26). Never kill another live job, never `pkill` a running VFIO process, and never trigger sysfs PCIe FLR `reset`.
+- **Not Drake (autonomous, VRAM-only):** Using the GPU directly (including concurrent runs) whenever VRAM/memory is available, with zero reservations, zero leases, zero `BOARD.md` claims/releases, and zero waiting turns (Drake, 2026-12-27). Only destructive host actions (unloading `nvidia.ko` / binding `vfio-pci` / `grub-reboot`) require ensuring no live GPU compute job is killed mid-run; never `pkill` a running VFIO process or trigger sysfs PCIe FLR `reset`.
 
 
 ## 11-14. Reference inventories & boot checklists

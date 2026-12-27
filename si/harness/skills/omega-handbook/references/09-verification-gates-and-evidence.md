@@ -14,7 +14,7 @@ Every check, gate, and report uses exactly six fixed status words:
 | **`FAIL`** | The check ran and at least one assertion failed, or a planted mutant survived undetected. |
 | **`NOT_RUN`** | The check was not executed (e.g., `omc` cannot run natively on macOS without a Linux VM/container). Never counts as `PASS`. |
 | **`BLOCKED_HARDWARE`** | Requires specific physical silicon (e.g., DGX Spark GB10, AMD MI300X, Intel Xe, or bare-metal x86) that was not available. Host/emulator runs never substitute. |
-| **`BLOCKED_OPERATOR`** | Requires explicit human operator authorization (for example, modifying `.aien/`, `tests/gates/`, `.github/workflows/`, `.forgejo/`, `tools/aien-test/`, or opening an exclusive GB10 silicon window). |
+| **`BLOCKED_OPERATOR`** | Requires explicit human operator authorization (for example, modifying `.aien/`, `tests/gates/`, `.github/workflows/`, `.forgejo/`, or `tools/aien-test/`). |
 | **`MISSING_IMPLEMENTATION`** | The required code or target backend does not exist yet. |
 
 ### Immutability of `evidence/`
@@ -67,7 +67,7 @@ PATH="$HOME/.elan/bin:$PATH" sh seed/helix/hive_shield/hive_shield_gate.sh
 chmod +x /tmp/si-gate && /tmp/si-gate seed/out/omc /tmp/si-scratch
 ```
 
-> **Hardware gates:** Any gate whose manifest lists `requires: gb10` runs **only** on the physical DGX Spark inside an authorized exclusive window, one at a time, and must never be killed mid-run.
+> **Hardware gates:** Any gate whose manifest lists `requires: gb10` runs **only** on the physical DGX Spark (open VRAM-only access, zero reservations/leases/waiting turns; check available unified memory before large allocations and never kill live GPU jobs mid-run).
 
 ---
 

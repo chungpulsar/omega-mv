@@ -1,0 +1,200 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Offline integration test. No network or model.
+fn qaContains needle view uchar * to bool
+n = get qSize 0
+if gt len needle n
+ret false
+end
+for i ulong add sub n len needle 1
+found = true
+for j ulong len needle
+if ne get qWire add i j get needle j
+found = false
+break
+end
+end
+if found
+ret true
+end
+end
+ret false
+end
+fn qaTestParse src view uchar * tab edit uint * to bool
+init = js_init tab len src jsdcap
+if ne init 0
+ret false
+end
+ret gt js_parse src tab len src 0
+end
+fn qaAcceptTest src view uchar * tab edit uint * to bool
+if not qaTestParse src tab
+ret false
+end
+ret qaAccept src tab
+end
+fn qaScoresTest src view uchar * tab edit uint * to bool
+if not qaTestParse src tab
+ret false
+end
+ret qaReadScores src tab
+end
+fn qaEcho buf edit uchar * to ulong
+n = get qSize 0
+if gt n len buf
+exit 47
+end
+for i ulong n
+put buf i get qWire i
+end
+ret n
+end
+fn qaInspectTest src view uchar * tab edit uint * to int
+if not qaTestParse src tab
+ret 30
+end
+if ne qaNum src tab qaField src tab 0 qLimit get qStat qaSpend
+ret 31
+end
+if ne js_nkids tab qaField src tab 0 qMessages 4
+ret 32
+end
+opt = qaField src tab 0 qParams
+if ne qaNum src tab qaField src tab opt qaCustom 7
+ret 33
+end
+if ne js_type tab qaField src tab opt qThink 8
+ret 34
+end
+ret 0
+end
+fn main to int
+tab = new uint 4096 0
+buf = new uchar 8192 0
+if qaAcceptTest qaEmpty tab
+ret 10
+end
+if qaAcceptTest qaNoModel tab
+ret 11
+end
+if qaScoresTest qaBadProb tab
+ret 12
+end
+if qaScoresTest qaUncertain tab
+ret 13
+end
+if not qaScoresTest qaTestProb tab
+ret 14
+end
+if ne get qStat qaDecision 2
+ret 15
+end
+if ne get qStat qaTokens 49
+ret 15
+end
+if not qaAcceptTest qaTestIn tab
+ret 16
+end
+qaPredict qaTestIn tab
+if or qaContains qaCheckKeep qaContains qaCheckSkip
+ret 17
+end
+if not and qaContains qaCheckNeed qaContains qaCheckUser
+ret 18
+end
+n = qaEcho buf
+if not qaTestParse view part buf 0 n tab
+ret 19
+end
+if not qaAcceptTest qaTestIn tab
+ret 20
+end
+qaBudget
+if ne get qStat qaSpend 48
+ret 21
+end
+qaMethod qaTestIn tab
+if ne get qStat qaGuided 0
+ret 35
+end
+qaAnswer qaTestIn tab
+if not and qaContains qaCheckKeep qaContains qaCheckSkip
+ret 22
+end
+n = qaEcho buf
+r = qaInspectTest view part buf 0 n tab
+if ne r 0
+ret r
+end
+if not qaAcceptTest qaTestImage tab
+ret 23
+end
+qaPredict qaTestImage tab
+if qaContains qaCheckUrl
+ret 24
+end
+qaMethod qaTestImage tab
+if ne get qStat qaGuided 1
+ret 36
+end
+qaAnswer qaTestImage tab
+if not qaContains qNote
+ret 37
+end
+if not qaContains qaCheckUrl
+ret 25
+end
+put qStat qaCalls 2
+put qStat qaGuided 0
+if not qaScoresTest qaSteerProb tab
+ret 38
+end
+if ne get qStat qaDecision 2
+ret 39
+end
+if ne get qStat qaGuided 2
+ret 39
+end
+if ne get qStat qaTokens 98
+ret 40
+end
+if ne get qStat qaProgram 850000
+ret 40
+end
+if not qaAcceptTest qaSmallReq tab
+ret 41
+end
+qaPredict qaSmallReq tab
+if not qaContains qMethodEnd
+ret 42
+end
+qaAnswer qaSmallReq tab
+if not qaContains qCodeNote
+ret 43
+end
+qaReport
+n = qaEcho buf
+if not qaTestParse view part buf 0 n tab
+ret 44
+end
+if not qaAcceptTest qaSmallReq tab
+ret 26
+end
+qaBudget
+if ne get qStat qaSpend 0
+ret 27
+end
+if ne get qStat qaDecision 0
+ret 45
+end
+if gt argcnt 1
+put qStat qaDecision 2
+end
+qaMethod qaSmallReq tab
+qaAnswer qaSmallReq tab
+if not qaContains qOffOpt
+ret 28
+end
+w = write 1 qaTestPass 0 len qaTestPass
+ret 0
+end

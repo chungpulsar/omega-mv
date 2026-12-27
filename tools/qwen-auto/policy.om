@@ -1,0 +1,124 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Order the three actions by effort. Underestimating costs three per step,
+note overestimating one. Ties go to the faster action. All counts are ppm.
+note The two adjacent risk differences are a - 3(b+c) and a+b - 3c.
+fn qaChoice a ulong b ulong c ulong to ulong
+if ge a mul 3 add b c
+ret 0
+end
+if ge add a b mul 3 c
+ret 1
+end
+ret 2
+end
+
+note A budget errs on the side of more time. A method hint instead
+note uses symmetric zero-one classification loss with conservative ties.
+note Give a hint only if the selected action is the unique modal class.
+fn qaHint q ulong a ulong b ulong c ulong to bool
+if eq q 1
+ret and gt b a gt b c
+end
+if eq q 2
+ret and gt c a gt c b
+end
+ret false
+end
+
+note A mismatched intervention costs three. Omitting a useful one costs
+note one. Only steer when its matching mass exceeds three times the rest.
+fn qaSteer plain ulong calc ulong code ulong to ulong
+if gt calc mul 3 add plain code
+ret 1
+end
+if gt code mul 3 add plain calc
+ret 2
+end
+ret 0
+end
+
+note Exact loss in parts per million. Input components are each at most one million.
+fn qaLoss which ulong a ulong b ulong c ulong to ulong
+if eq which 0
+ret add mul 3 b mul 6 c
+end
+if eq which 1
+ret add a mul 3 c
+end
+ret add mul 2 a b
+end
+
+note Convert a nonnegative JSON decimal probability to integer millionths by
+note truncation, including scientific notation. Reject values above one.
+note The JSON reader already checked number syntax. The point position uses
+note signed arithmetic. The power accumulator saturates past the lexeme size.
+fn qaPpm lex view uchar * to long
+stopAt = len lex
+dot = len lex
+for i ulong len lex
+c = get lex i
+if or eq c 69 eq c 101
+stopAt = i
+break
+end
+if eq c 46
+dot = i
+else
+if or lt c 48 gt c 57
+ret -1
+end
+end
+end
+if gt dot stopAt
+dot = stopAt
+end
+powr = long 0
+negative = false
+if lt stopAt len lex
+i = add stopAt 1
+while lt i len lex bound 9223372036854775807
+c = get lex i
+if eq c 45
+negative = true
+else
+if and ne c 43 le powr add long len lex 10
+powr = add mul powr 10 sub long c 48
+end
+end
+i = add i 1
+end
+end
+if negative
+powr = sub long 0 powr
+end
+place = add add long dot powr 5
+val = long 0
+for j ulong stopAt
+c = get lex j
+if eq c 46
+continue
+end
+if gt c 48
+if gt place 6
+ret -1
+end
+if ge place 0
+v = sub long c 48
+for k ulong ulong place
+v = mul v 10
+end
+val = add val v
+else
+if eq val qaScale
+ret -1
+end
+end
+end
+place = sub place 1
+end
+if gt val qaScale
+ret -1
+end
+ret val
+end

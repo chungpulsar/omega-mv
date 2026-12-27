@@ -1,0 +1,19 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Offline integration test. No network or model.
+text qaTestIn "{\"model\":\"qwen4-35b-a3b-q8_0\",\"messages\":[{\"role\":\"system\",\"content\":\"follow complete policy\"},{\"role\":\"user\",\"content\":\"Please read π and say 🍐\"},{\"role\":\"assistant\",\"content\":\"Call the selected tool\",\"reasoning_content\":\"working buffer\"},{\"role\":\"tool\",\"content\":\"test failed\"}],\"stream\":true,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"echo\"}}],\"reasoning_effort\":\"high\",\"chat_template_kwargs\":{\"reasoning_effort\":\"high\",\"enable_thinking\":false,\"custom\":7},\"reasoning_budget_tokens\":10,\"max_tokens\":96}"
+text qaEmpty "{\"messages\":[]}"
+text qaNoModel "{\"model\":\"other\",\"messages\":[{\"role\":\"system\",\"content\":\"follow complete policy\"},{\"role\":\"user\",\"content\":\"Please read π and say 🍐\"},{\"role\":\"assistant\",\"content\":\"Call the selected tool\",\"reasoning_content\":\"working buffer\"},{\"role\":\"tool\",\"content\":\"test failed\"}]}"
+text qaTestProb "{\"choices\":[{\"logprobs\":{\"content\":[{\"top_probs\":[{\"token\":\"B\",\"prob\":0.15},{\"token\":\"C\",\"prob\":0.65},{\"token\":\"A\",\"prob\":0.2}]}]}}],\"usage\":{\"prompt_tokens\":49}}"
+text qaSteerProb "{\"choices\":[{\"logprobs\":{\"content\":[{\"top_probs\":[{\"token\":\"B\",\"prob\":0.05},{\"token\":\"C\",\"prob\":0.85},{\"token\":\"A\",\"prob\":0.1}]}]}}],\"usage\":{\"prompt_tokens\":49}}"
+text qaBadProb "{\"choices\":[{\"logprobs\":{\"content\":[{\"top_probs\":[{\"token\":\"B\",\"prob\":0.15},{\"token\":\"B\",\"prob\":0.65},{\"token\":\"A\",\"prob\":0.2}]}]}}]}"
+text qaUncertain "{\"choices\":[{\"logprobs\":{\"content\":[{\"top_probs\":[{\"token\":\"B\",\"prob\":0.15},{\"token\":\"C\",\"prob\":0.65},{\"token\":\"A\",\"prob\":0.19}]}]}}]}"
+text qaSmallReq "{\"messages\":[{\"role\":\"user\",\"content\":\"Check the sum.\"}],\"max_completion_tokens\":1}"
+text qaTestImage "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AAAABBBB\"}},{\"type\":\"text\",\"text\":\"Show the right word\"}]}]}"
+text qaCheckNeed "test failed"
+text qaCheckKeep "follow complete policy"
+text qaCheckSkip "working buffer"
+text qaCheckUser "Please read"
+text qaCheckUrl "AAAABBBB"
+text qaCustom "custom"
+text qaTestPass "OK\n"
