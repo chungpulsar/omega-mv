@@ -324,7 +324,7 @@ check_launch() (
   case "$2" in
     nvidia-gb10)
       grep -q '^NVIDIA GB10,' start || exit 1
-      grep -q '^PASS 6A BOARD.md active GPU CLAIM verified$' output.log || exit 1
+      grep -Fxq 'PASS 6A BOARD.md active GPU CLAIM verified (shared, correctness only)' output.log || exit 1
       grep -q '^PASS 6D .* FULL_WORKLOAD_GPU_PASS$' output.log || exit 1
       grep -q '^PASS 6E GB10 hardware gate XID_DELTA=0 ' output.log || exit 1
       grep '^STRICT_GATE_TSV[[:space:]]' output.log | cut -f2,3,4,17,18 > "$W/strict"
@@ -795,5 +795,13 @@ if [ -n "$publish_head" ]; then
     echo "FAIL accepted empty workload with updated checksums" >&2; exit 1
   fi
   echo "PASS launcher refused duplicate job ID, end before start, mismatched run ID and missing workload"
+  cp -R "$original" "$W/no-lease"
+  (cd "$W/no-lease"
+    sed -i.bak 's/ (shared, correctness only)$//' output.log
+    digest start inputs output.log end verdict.tsv > launcher.sha256)
+  if check_launch "$W/no-lease" nvidia-gb10; then
+    echo "FAIL accepted incomplete GPU reservation record" >&2; exit 1
+  fi
+  echo "PASS launcher refused a GPU record missing the reservation scope"
 fi
 echo "RELEASE_GOVERNANCE_SELFTEST PASS positive=1 mutants=$mutants/$mutants"
