@@ -188,6 +188,7 @@ linux-arm64-phase1a:
       git show HEAD:seed/out/omc.sha256 | sha256sum -c -
       mkdir -p build/seed/challenge
       printf "commit_sha=%s\narch=aarch64\nstatus=PASS\n" "$(git rev-parse HEAD)" > build/seed/challenge/aarch64-verdict.tsv
+    - sh si/release/test_release_gate.sh --rust-stream-native
     - sh si/release/test_release_gate.sh --capture linux-arm64
     - sh si/release/test_release_gate.sh --rust-scale
     - sh si/release/test_release_gate.sh --guide
@@ -390,6 +391,7 @@ linux-x86_64-seed-verify:
 
       printf "commit_sha=%s\narch=x86_64\nstatus=PASS\n" "$(git rev-parse HEAD)" > build/seed/challenge/x86_64-verdict.tsv
       echo "ALL_X86_64_SEED_VERIFY_PASS"
+    - sh si/release/test_release_gate.sh --rust-stream-native
     - sh si/release/test_release_gate.sh --capture linux-x86_64
   artifacts:
     when: always
@@ -455,6 +457,7 @@ release-apple-silicon:
   tags: [saas-macos-medium-m1]
   image: macos-27-xcode-27
   script:
+    - sh si/release/test_release_gate.sh --rust-stream-native
     - sh si/release/test_release_gate.sh --capture macos-arm64
   artifacts:
     when: always
