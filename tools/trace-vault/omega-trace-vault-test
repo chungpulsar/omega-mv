@@ -1,0 +1,357 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+#
+# Self-test and mutation verification suite for omega-trace-vault and
+# omega-trace-guard. Runs in an isolated temp sandbox with a local mock Cortex
+# HTTP server and uses the real Pure-OM-2 omega-vault-seal binary (or a
+# caller-specified OMEGA_VAULT_SEALER_BIN) with an ephemeral random test key.
+set -euo pipefail
+
+VAULT_BIN="${1:-$HOME/.local/bin/omega-trace-vault}"
+GUARD_BIN="${2:-$HOME/.local/bin/omega-trace-guard}"
+SEALER_BIN="${OMEGA_VAULT_SEALER_BIN:-$HOME/.local/bin/omega-vault-seal}"
+
+[ -x "$VAULT_BIN" ] || { echo "FAIL: $VAULT_BIN not executable" >&2; exit 1; }
+[ -x "$GUARD_BIN" ] || { echo "FAIL: $GUARD_BIN not executable" >&2; exit 1; }
+[ -x "$SEALER_BIN" ] || { echo "FAIL: $SEALER_BIN not executable" >&2; exit 1; }
+
+SANDBOX=$(mktemp -d /tmp/omega-vault-test.XXXXXX)
+MOCK_CORTEX_PID=""
+cleanup() {
+  if [ -n "$MOCK_CORTEX_PID" ]; then
+    kill "$MOCK_CORTEX_PID" 2>/dev/null || true
+    wait "$MOCK_CORTEX_PID" 2>/dev/null || true
+  fi
+  rm -rf "$SANDBOX"
+}
+trap cleanup EXIT
+
+# Ephemeral 32-byte test key (64 hex chars, never touches TPM atlas-vault)
+TEST_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+TEST_CORTEX_TOKEN="sandbox-cortex-tok-0001"
+
+# Construct synthetic test secrets via concatenation so static source scans stay clean
+SYNTH_HF="hf_""MockTestToken1234567890abcdef"
+SYNTH_SK="sk-""MockTestApiKey1234567890abcdef"
+SYNTH_GHP="gh""p_""MockTestGitHubToken1234567890abcd"
+SYNTH_EMAIL="operator.test""@example.org"
+
+# Launch lightweight local mock Cortex HTTP server (zero Python, pure Perl core)
+CORTEX_PORT_FILE="$SANDBOX/cortex.port"
+CORTEX_DB_DIR="$SANDBOX/mock-cortex-db"
+mkdir -p "$CORTEX_DB_DIR"
+
+perl -MIO::Socket::INET -MJSON::PP -e '
+  use strict;
+  use warnings;
+  my ($port_file, $db_dir, $want_tok) = @ARGV;
+  my $srv = IO::Socket::INET->new(
+    LocalAddr => "127.0.0.1",
+    LocalPort => 0,
+    Proto     => "tcp",
+    Listen    => 16,
+    ReuseAddr => 1,
+  ) or die "bind failed: $!";
+  open my $pf, ">", $port_file or die $!;
+  print $pf $srv->sockport . "\n";
+  close $pf;
+
+  my $json = JSON::PP->new->utf8;
+  my %store;
+  my $seq = 0;
+
+  while (my $cli = $srv->accept) {
+    my $req = "";
+    while (my $line = <$cli>) {
+      $req .= $line;
+      last if $line eq "\r\n" || $line eq "\n";
+    }
+    my ($method, $target) = ($req =~ m{^(\S+)\s+(\S+)});
+    my ($clen) = ($req =~ /Content-Length:\s*(\d+)/i);
+    my $body = "";
+    if ($clen && $clen > 0) {
+      my $got = 0;
+      while ($got < $clen) {
+        my $chunk = "";
+        my $n = read($cli, $chunk, $clen - $got);
+        last unless $n;
+        $body .= $chunk;
+        $got += $n;
+      }
+    }
+    my ($auth) = ($req =~ /Authorization:\s*Bearer\s+(\S+)/i);
+    if (!defined($auth) || $auth ne $want_tok) {
+      my $err = "{\"error\":\"Unauthorized\"}";
+      print $cli "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: " . length($err) . "\r\nConnection: close\r\n\r\n$err";
+      close $cli;
+      next;
+    }
+
+    if ($method eq "POST" && $target eq "/api/cortex/write") {
+      my $obj = eval { $json->decode($body) };
+      if (!$obj || ref($obj) ne "HASH") {
+        my $err = "{\"error\":\"bad json\"}";
+        print $cli "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: " . length($err) . "\r\nConnection: close\r\n\r\n$err";
+      } else {
+        $seq++;
+        my $id = sprintf("mock-tv-%04d", $seq);
+        $obj->{id} = $id;
+        $obj->{spaceSlug} = $obj->{space} // "trace-vault";
+        $store{$id} = $obj;
+        my $resp = $json->encode({
+          recorded => JSON::PP::true,
+          receipt  => { id => $id, operation => "write", targetType => "entity", targetId => $id }
+        });
+        print $cli "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: " . length($resp) . "\r\nConnection: close\r\n\r\n$resp";
+      }
+    } elsif ($method eq "GET" && $target =~ m{^/api/cortex/get\?}) {
+      my ($id) = ($target =~ /[?&]id=([^&]+)/);
+      if (defined($id) && exists($store{$id})) {
+        my $resp = $json->encode($store{$id});
+        print $cli "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " . length($resp) . "\r\nConnection: close\r\n\r\n$resp";
+      } else {
+        my $err = "{\"error\":\"Entity not found\"}";
+        print $cli "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: " . length($err) . "\r\nConnection: close\r\n\r\n$err";
+      }
+    } else {
+      my $err = "{\"error\":\"Not found\"}";
+      print $cli "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: " . length($err) . "\r\nConnection: close\r\n\r\n$err";
+    }
+    close $cli;
+  }
+' "$CORTEX_PORT_FILE" "$CORTEX_DB_DIR" "$TEST_CORTEX_TOKEN" &
+MOCK_CORTEX_PID=$!
+
+for _ in $(seq 1 50); do
+  [ -s "$CORTEX_PORT_FILE" ] && break
+  sleep 0.05
+done
+MOCK_CORTEX_PORT=$(cat "$CORTEX_PORT_FILE")
+MOCK_CORTEX_URL="http://127.0.0.1:${MOCK_CORTEX_PORT}"
+
+setup_sandbox() {
+  local case_dir="$SANDBOX/$1"
+  mkdir -p "$case_dir/home/.codex/sessions" \
+           "$case_dir/home/.omp/agent/sessions" \
+           "$case_dir/home/data/omega-corpus-250k" \
+           "$case_dir/home/archive/agent-traces/auto-offload" \
+           "$case_dir/home/.local/state/omega-trace-vault" \
+           "$case_dir/home/.local/share/omega-realizer/trace-vault" \
+           "$case_dir/session-artifacts"
+
+  # Fresh live trace (<14d) containing synthetic secret tokens to verify Track A redaction
+  printf '{"role":"user","text":"fresh trace token=%s email=%s"}\n' "$SYNTH_SK" "$SYNTH_EMAIL" \
+    > "$case_dir/home/.codex/sessions/fresh.jsonl"
+  # Old cold trace (>14d) that should be pruned after successful vaulting
+  printf '{"role":"user","text":"old cold trace"}\n' \
+    > "$case_dir/home/.codex/sessions/old.jsonl"
+  touch -d "25 days ago" "$case_dir/home/.codex/sessions/old.jsonl"
+  # Live auth.json that MUST be excluded from archives and MUST NOT be deleted from SSD
+  printf '{"api_key":"%s"}\n' "$SYNTH_HF" > "$case_dir/home/.codex/sessions/auth.json"
+
+  # Training example + session-end artifact dir for `queue`
+  printf '{"id":"ex1","code":"fn main to int { ret 0 }"}\n' \
+    > "$case_dir/home/data/omega-corpus-250k/train.jsonl"
+  printf '{"id":"sess1","text":"session artifact leak %s and %s"}\n' "$SYNTH_HF" "$SYNTH_GHP" \
+    > "$case_dir/session-artifacts/examples.jsonl"
+
+  echo "$case_dir"
+}
+
+run_vault() {
+  local case_dir="$1"; shift
+  OMEGA_VAULT_HOME="$case_dir/home" \
+  OMEGA_VAULT_STATE_DIR="$case_dir/home/.local/state/omega-trace-vault" \
+  OMEGA_VAULT_ARCHIVE_DIR="$case_dir/home/archive/agent-traces" \
+  OMEGA_VAULT_SLAB_DIR="$case_dir/home/.local/share/omega-realizer/trace-vault" \
+  OMEGA_VAULT_SEALER_BIN="$SEALER_BIN" \
+  OMEGA_VAULT_CORTEX_URL="${OVERRIDE_CORTEX_URL:-$MOCK_CORTEX_URL}" \
+  OMEGA_VAULT_SKIP_MACBOOK=1 \
+  OMEGA_VAULT_NO_ATLAS_VAULT=1 \
+  OMEGA_VAULT_MIN_FREE_GIB=1 \
+  CORTEX_TRACE_KEY="$TEST_KEY" \
+  CORTEX_TOKEN="$TEST_CORTEX_TOKEN" \
+  "$VAULT_BIN" "$@"
+}
+
+echo "=== [POSITIVE] queue -> flush -> dual-track redaction -> 0600 .omtv -> Cortex index -> cleanup/prune ==="
+C1=$(setup_sandbox positive)
+run_vault "$C1" queue --session-end --topic unit-demo --src "$C1/session-artifacts"
+QUEUED_DIR=$(find "$C1/home/archive/agent-traces/auto-offload" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+[ -d "$QUEUED_DIR" ] || { echo "FAIL POS: queued dir missing"; exit 1; }
+# Verify queue scrubbed tokens immediately
+if grep -q "$SYNTH_HF" "$QUEUED_DIR/examples.jsonl" || grep -q "$SYNTH_GHP" "$QUEUED_DIR/examples.jsonl"; then
+  echo "FAIL POS: queue did not scrub tokens in auto-offload!"; exit 1
+fi
+
+run_vault "$C1" flush --full --prune-age-days 14
+SLAB=$(find "$C1/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | head -n 1)
+[ -f "$SLAB" ] || { echo "FAIL POS: encrypted .omtv slab missing"; exit 1; }
+PERMS=$(stat -c %a "$SLAB")
+[ "$PERMS" = "600" ] || { echo "FAIL POS: slab perms=$PERMS expected 600"; exit 1; }
+
+# Plaintext .tar.zst and auto-offload inbox must be cleaned
+[ "$(find "$C1/home/archive/agent-traces" -maxdepth 1 -name '*.tar.zst' | wc -l)" -eq 0 ] \
+  || { echo "FAIL POS: plaintext .tar.zst not deleted"; exit 1; }
+[ "$(find "$C1/home/archive/agent-traces/auto-offload" -mindepth 1 -maxdepth 1 | wc -l)" -eq 0 ] \
+  || { echo "FAIL POS: auto-offload inbox not cleared"; exit 1; }
+
+# >14d cold trace pruned; <14d fresh trace and auth.json preserved
+[ ! -e "$C1/home/.codex/sessions/old.jsonl" ] || { echo "FAIL POS: >14d cold trace not pruned"; exit 1; }
+[ -f "$C1/home/.codex/sessions/fresh.jsonl" ] || { echo "FAIL POS: <14d fresh trace wrongly deleted"; exit 1; }
+[ -f "$C1/home/.codex/sessions/auth.json" ] || { echo "FAIL POS: live auth.json wrongly deleted"; exit 1; }
+
+# Verify inspect and restore round-trip + Track A redaction + zero auth.json inside slab
+INSPECT_OUT=$(run_vault "$C1" inspect "$SLAB")
+printf '%s\n' "$INSPECT_OUT" | grep -q 'SHA256=' || { echo "FAIL POS: inspect missing SHA256"; exit 1; }
+
+RESTORE_DIR="$C1/restored"
+run_vault "$C1" restore "$SLAB" "$RESTORE_DIR"
+PKG_DIR=$(find "$RESTORE_DIR" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+[ -f "$PKG_DIR/compiled/training-examples.jsonl" ] || { echo "FAIL POS: Track A training-examples.jsonl missing"; exit 1; }
+[ -f "$PKG_DIR/compiled/REDACTION_RECEIPT.tsv" ] || { echo "FAIL POS: REDACTION_RECEIPT.tsv missing"; exit 1; }
+[ -f "$PKG_DIR/compiled/COMPILED_TRACE_INDEX.tsv" ] || { echo "FAIL POS: COMPILED_TRACE_INDEX.tsv missing"; exit 1; }
+# Validate every JSONL line parses cleanly with jq
+jq -e . "$PKG_DIR/compiled/training-examples.jsonl" >/dev/null \
+  || { echo "FAIL POS: invalid JSONL in Track A"; exit 1; }
+# Confirm Track A scrubbed secret tokens and emails
+if grep -qE "$SYNTH_SK|$SYNTH_HF|$SYNTH_GHP|$SYNTH_EMAIL" "$PKG_DIR/compiled/training-examples.jsonl"; then
+  echo "FAIL POS: Track A failed to redact secret token/email!"; exit 1
+fi
+grep -q 'REDACTED_API_KEY' "$PKG_DIR/compiled/training-examples.jsonl" \
+  || { echo "FAIL POS: expected REDACTED_API_KEY marker in Track A"; exit 1; }
+# Confirm auth.json never entered raw/ or compiled/
+if find "$PKG_DIR" -name 'auth.json' | grep -q .; then
+  echo "FAIL POS: auth.json leaked into vault slab!"; exit 1
+fi
+# Confirm opt-in guard rejects --remote-offload without --consent-confirmed
+if run_vault "$C1" flush --full --remote-offload >/dev/null 2>&1; then
+  echo "FAIL POS: --remote-offload allowed without --consent-confirmed!"; exit 1
+fi
+echo "PASS [POSITIVE]"
+
+echo "=== [MUTANT 1] Secret filename forced into staging MUST abort with zero deletions ==="
+M1=$(setup_sandbox mutant1_secret)
+run_vault "$M1" queue --session-end --topic m1 --src "$M1/session-artifacts"
+cat > "$M1/inject_secret.sh" <<'EOF'
+#!/usr/bin/env bash
+printf '{"secret":"bad"}\n' > "$1/raw/auth.json"
+EOF
+chmod +x "$M1/inject_secret.sh"
+if OMEGA_VAULT_STAGE_MUTATE_HOOK="$M1/inject_secret.sh" run_vault "$M1" flush --full >/dev/null 2>&1; then
+  echo "FAIL M1: secret filename in staging was NOT rejected!"; exit 1
+fi
+[ "$(find "$M1/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | wc -l)" -eq 0 ] \
+  || { echo "FAIL M1: slab created despite secret gate failure!"; exit 1; }
+[ -f "$M1/home/.codex/sessions/old.jsonl" ] || { echo "FAIL M1: cold trace deleted on abort!"; exit 1; }
+[ "$(find "$M1/home/archive/agent-traces/auto-offload" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] \
+  || { echo "FAIL M1: inbox deleted on abort!"; exit 1; }
+echo "PASS [MUTANT 1]"
+
+echo "=== [MUTANT 2] Tampered encrypted slab MUST fail verify, preserve plaintext, zero deletions ==="
+M2=$(setup_sandbox mutant2_tamper)
+run_vault "$M2" queue --session-end --topic m2 --src "$M2/session-artifacts"
+cat > "$M2/tamper_slab.sh" <<'EOF'
+#!/usr/bin/env bash
+# Flip 1 byte inside ciphertext/tag region of OMTV01 slab
+perl -e '
+  open my $fh, "+<:raw", $ARGV[0] or die $!;
+  seek($fh, 32, 0) or die $!;
+  read($fh, my $b, 1) == 1 or die $!;
+  seek($fh, 32, 0) or die $!;
+  print $fh chr(ord($b) ^ 0xFF);
+  close $fh;
+' "$1"
+EOF
+chmod +x "$M2/tamper_slab.sh"
+if OMEGA_VAULT_SLAB_MUTATE_HOOK="$M2/tamper_slab.sh" run_vault "$M2" flush --full >/dev/null 2>&1; then
+  echo "FAIL M2: tampered encrypted slab was NOT caught!"; exit 1
+fi
+[ "$(find "$M2/home/archive/agent-traces" -maxdepth 1 -name '*.tar.zst' | wc -l)" -eq 1 ] \
+  || { echo "FAIL M2: plaintext archive was NOT preserved on tamper failure!"; exit 1; }
+[ -f "$M2/home/.codex/sessions/old.jsonl" ] || { echo "FAIL M2: cold trace deleted on tamper failure!"; exit 1; }
+[ "$(find "$M2/home/archive/agent-traces/auto-offload" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] \
+  || { echo "FAIL M2: inbox deleted on tamper failure!"; exit 1; }
+echo "PASS [MUTANT 2]"
+
+echo "=== [MUTANT 3] Cortex unreachable MUST fail closed with zero deletions ==="
+M3=$(setup_sandbox mutant3_cortex_down)
+run_vault "$M3" queue --session-end --topic m3 --src "$M3/session-artifacts"
+if OVERRIDE_CORTEX_URL="http://127.0.0.1:1" run_vault "$M3" flush --full >/dev/null 2>&1; then
+  echo "FAIL M3: unreachable Cortex was NOT caught!"; exit 1
+fi
+[ "$(find "$M3/home/archive/agent-traces" -maxdepth 1 -name '*.tar.zst' | wc -l)" -eq 1 ] \
+  || { echo "FAIL M3: plaintext archive not preserved when Cortex unreachable!"; exit 1; }
+[ -f "$M3/home/.codex/sessions/old.jsonl" ] || { echo "FAIL M3: cold trace deleted when Cortex unreachable!"; exit 1; }
+[ "$(find "$M3/home/archive/agent-traces/auto-offload" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] \
+  || { echo "FAIL M3: inbox deleted when Cortex unreachable!"; exit 1; }
+echo "PASS [MUTANT 3]"
+
+echo "=== [MUTANT 4] Exclusive flock held MUST exit cleanly without colliding ==="
+M4=$(setup_sandbox mutant4_lock)
+(
+  flock -x 9
+  OUT=$(run_vault "$M4" flush --full 2>&1)
+  printf '%s\n' "$OUT" | grep -q "already active" || { echo "FAIL M4: did not respect flock ($OUT)"; exit 1; }
+) 9>"$M4/home/.local/state/omega-trace-vault/run.lock"
+[ "$(find "$M4/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | wc -l)" -eq 0 ] \
+  || { echo "FAIL M4: created slab while flock held!"; exit 1; }
+echo "PASS [MUTANT 4]"
+
+echo "=== [MUTANT 5] omega-trace-guard catches stray >1 MiB .jsonl & token leaks and passes clean dir ==="
+M5_CLEAN="$SANDBOX/guard-clean"
+M5_JSONL="$SANDBOX/guard-jsonl"
+M5_LEAK="$SANDBOX/guard-leak"
+M5_FILE="$SANDBOX/guard-file"
+mkdir -p "$M5_CLEAN" "$M5_JSONL" "$M5_LEAK" "$M5_FILE"
+
+printf 'fn main to int\n  ret 0\nend\n' > "$M5_CLEAN/hello.om"
+"$GUARD_BIN" check "$M5_CLEAN" >/dev/null || { echo "FAIL M5: guard failed on clean dir!"; exit 1; }
+
+# Stray >1 MiB .jsonl dump
+perl -e 'print "{\"x\":\"aaaaaaaaaa\"}\n" x 70000' > "$M5_JSONL/stray-dump.jsonl"
+if "$GUARD_BIN" check "$M5_JSONL" >/dev/null 2>&1; then
+  echo "FAIL M5: guard did not catch >1 MiB stray .jsonl!"; exit 1
+fi
+
+# Leaked token
+printf 'config_token=%s\n' "$SYNTH_HF" > "$M5_LEAK/notes.txt"
+if "$GUARD_BIN" check "$M5_LEAK" >/dev/null 2>&1; then
+  echo "FAIL M5: guard did not catch leaked token!"; exit 1
+fi
+
+# Forbidden secret filename
+printf '{"token":"x"}\n' > "$M5_FILE/auth.json"
+if "$GUARD_BIN" check "$M5_FILE" >/dev/null 2>&1; then
+  echo "FAIL M5: guard did not catch auth.json!"; exit 1
+fi
+
+# Git pre-commit mode: clean staged file passes, staged token fails closed
+M5_REPO="$SANDBOX/guard-git"
+mkdir -p "$M5_REPO"
+git -C "$M5_REPO" init -q
+git -C "$M5_REPO" config user.email "test@example.invalid"
+git -C "$M5_REPO" config user.name "Test"
+printf 'fn main to int\n  ret 0\nend\n' > "$M5_REPO/clean.om"
+git -C "$M5_REPO" add clean.om
+"$GUARD_BIN" pre-commit "$M5_REPO" >/dev/null || { echo "FAIL M5: pre-commit failed on clean staged file!"; exit 1; }
+printf 'leaked=%s\n' "$SYNTH_SK" > "$M5_REPO/leak.txt"
+git -C "$M5_REPO" add leak.txt
+if "$GUARD_BIN" pre-commit "$M5_REPO" >/dev/null 2>&1; then
+  echo "FAIL M5: pre-commit did not catch staged secret token!"; exit 1
+fi
+echo "PASS [MUTANT 5]"
+
+echo "=== [TEST 2] Incremental no-op when nothing changed after watermark ==="
+# Set watermark 600s in the future relative to test files so 300s overlap skips already-vaulted files
+FUTURE_EPOCH=$(( $(date -u +%s) + 600 ))
+echo "$FUTURE_EPOCH" > "$C1/home/.local/state/omega-trace-vault/last_success_epoch"
+OUT_NOOP=$(run_vault "$C1" flush --prune-age-days 14 2>&1)
+printf '%s\n' "$OUT_NOOP" | grep -q "No new traces or training examples" \
+  || { echo "FAIL T2: unexpected re-vault ($OUT_NOOP)"; exit 1; }
+[ "$(find "$C1/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | wc -l)" -eq 1 ] \
+  || { echo "FAIL T2: duplicate slab created on incremental no-op!"; exit 1; }
+echo "PASS [TEST 2]"
+
+echo "ALL_VAULT_TESTS_AND_MUTANTS_PASSED (7/7)"

@@ -1,0 +1,1030 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+#
+# omega-trace-vault: Automated, fail-closed dual-track encrypted Cortex Trace
+# Vault daemon for Spark/MacBook agent traces and Omega LLM training examples.
+#
+# Default storage is 100% local encrypted Cortex on disk (0600 Pure-OM-2
+# ChaCha20-Poly1305 OMTV01 slabs keyed by TPM atlas-vault CORTEX_TRACE_KEY).
+# Zero Hugging Face or external cloud upload happens by default; external
+# offload requires explicit --remote-offload --consent-confirmed and a
+# user-configured target.
+#
+# Designed to run under aien-supervise (zero cron, zero new systemd units).
+set -euo pipefail
+
+export DO_NOT_TRACK=1
+export DISABLE_TELEMETRY=1
+
+HOME_DIR="${OMEGA_VAULT_HOME:-$HOME}"
+STATE_DIR="${OMEGA_VAULT_STATE_DIR:-$HOME_DIR/.local/state/omega-trace-vault}"
+ARCHIVE_DIR="${OMEGA_VAULT_ARCHIVE_DIR:-$HOME_DIR/archive/agent-traces}"
+INBOX_DIR="$ARCHIVE_DIR/auto-offload"
+RECEIPTS_DIR="$STATE_DIR/receipts"
+SLAB_DIR="${OMEGA_VAULT_SLAB_DIR:-$HOME_DIR/.local/share/omega-realizer/trace-vault}"
+SEALER_BIN="${OMEGA_VAULT_SEALER_BIN:-$HOME/.local/bin/omega-vault-seal}"
+ATLAS_VAULT_BIN="${OMEGA_VAULT_ATLAS_VAULT_BIN:-$HOME/.local/bin/atlas-vault}"
+OMCT_BIN="${OMEGA_VAULT_OMCT_BIN:-$HOME/.local/bin/omct}"
+CORTEX_URL="${OMEGA_VAULT_CORTEX_URL:-http://127.0.0.1:18080}"
+CORTEX_SPACE="${OMEGA_VAULT_CORTEX_SPACE:-trace-vault}"
+MACBOOK_HOST="${OMEGA_VAULT_MACBOOK_HOST:-macbook}"
+SKIP_MACBOOK="${OMEGA_VAULT_SKIP_MACBOOK:-0}"
+NO_ATLAS_VAULT="${OMEGA_VAULT_NO_ATLAS_VAULT:-0}"
+PRUNE_AGE_DAYS="${OMEGA_VAULT_PRUNE_AGE_DAYS:-14}"
+MIN_FREE_GIB="${OMEGA_VAULT_MIN_FREE_GIB:-20}"
+ZSTD_THREADS="${OMEGA_VAULT_ZSTD_THREADS:-4}"
+REMOTE_TARGET="${OMEGA_VAULT_REMOTE_TARGET:-}"
+REMOTE_HELPER_BIN="${OMEGA_VAULT_REMOTE_HELPER_BIN:-$HOME/.local/bin/hf}"
+CLEANUP_PATH=""
+
+cleanup_temp() {
+  if [ -n "${CLEANUP_PATH:-}" ]; then
+    rm -rf "$CLEANUP_PATH"
+  fi
+}
+trap cleanup_temp EXIT
+
+log() {
+  printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
+}
+
+die() {
+  log "ERROR: $*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  omega-trace-vault queue [--session-end] [--topic NAME] [--src DIR]
+  omega-trace-vault flush [--full] [--dry-run] [--no-prune] [--prune-age-days N]
+                          [--remote-offload --consent-confirmed --remote-target TARGET]
+  omega-trace-vault inspect <slab.omtv>
+  omega-trace-vault restore <slab.omtv> <out_dir>
+
+Default behavior is 100% local encrypted Cortex storage (zero cloud/HF upload).
+External offload is strictly opt-in and requires both --remote-offload and
+--consent-confirmed plus an explicit --remote-target.
+EOF
+}
+
+run_sealer() {
+  [ -x "$SEALER_BIN" ] || die "Sealer binary not executable: $SEALER_BIN"
+  if [ "$NO_ATLAS_VAULT" -eq 1 ]; then
+    "$SEALER_BIN" "$@"
+  else
+    [ -x "$ATLAS_VAULT_BIN" ] || die "atlas-vault binary not executable: $ATLAS_VAULT_BIN"
+    "$ATLAS_VAULT_BIN" run CORTEX_TRACE_KEY -- "$SEALER_BIN" "$@"
+  fi
+}
+
+cortex_post_json() {
+  local url="$1" json_file="$2" out_file="$3"
+  if [ "$NO_ATLAS_VAULT" -eq 1 ]; then
+    local tok="${CORTEX_TOKEN:-sandbox-test-token}"
+    printf 'header = "Authorization: Bearer %s"\n' "$tok" \
+      | curl --noproxy '*' -fsS --max-time 30 \
+          -H 'Content-Type: application/json' \
+          --data-binary "@$json_file" \
+          -o "$out_file" \
+          -K - "$url"
+  else
+    [ -x "$ATLAS_VAULT_BIN" ] || die "atlas-vault binary not executable: $ATLAS_VAULT_BIN"
+    "$ATLAS_VAULT_BIN" run CORTEX_TOKEN -- sh -c '
+      printf "header = \"Authorization: Bearer %s\"\n" "$CORTEX_TOKEN" \
+        | curl --noproxy "*" -fsS --max-time 30 \
+            -H "Content-Type: application/json" \
+            --data-binary "@$2" \
+            -o "$3" \
+            -K - "$1"
+    ' _ "$url" "$json_file" "$out_file"
+  fi
+}
+
+cortex_get() {
+  local url="$1" out_file="$2"
+  if [ "$NO_ATLAS_VAULT" -eq 1 ]; then
+    local tok="${CORTEX_TOKEN:-sandbox-test-token}"
+    printf 'header = "Authorization: Bearer %s"\n' "$tok" \
+      | curl --noproxy '*' -fsS --max-time 30 \
+          -o "$out_file" \
+          -K - "$url"
+  else
+    [ -x "$ATLAS_VAULT_BIN" ] || die "atlas-vault binary not executable: $ATLAS_VAULT_BIN"
+    "$ATLAS_VAULT_BIN" run CORTEX_TOKEN -- sh -c '
+      printf "header = \"Authorization: Bearer %s\"\n" "$CORTEX_TOKEN" \
+        | curl --noproxy "*" -fsS --max-time 30 \
+            -o "$2" \
+            -K - "$1"
+    ' _ "$url" "$out_file"
+  fi
+}
+
+check_forbidden_filenames() {
+  local dir="$1"
+  local hits
+  hits=$(find "$dir" -not -path '*/.git/*' -type f \( \
+    -name 'auth.json' -o \
+    -name '.env' -o \
+    \( -name '.env.*' ! -name '.env.example' ! -name '.env.sample' ! -name '.env.template' \) -o \
+    -name 'id_rsa' -o \
+    -name 'id_ed25519' -o \
+    -name '*.pem' -o \
+    -name '*.key' -o \
+    -name '*credentials*' -o \
+    -name '*.lock' \
+  \) 2>/dev/null | head -n 10 || true)
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits"
+    return 1
+  fi
+  return 0
+}
+
+# In-place text scrubber used by queue; prints total redactions to stdout.
+scrub_dir_in_place() {
+  local target_dir="$1"
+  perl -MFile::Find -e '
+    use strict;
+    use warnings;
+    my $root = $ARGV[0];
+    my $total = 0;
+    find({
+      no_chdir => 1,
+      wanted => sub {
+        my $f = $File::Find::name;
+        return unless -f $f && !-l $f;
+        return if $f =~ m{/\.git/};
+        return if $f =~ /\.(?:omct|pb|bin|zst|tar|gz|png|jpg|jpeg|webp|pdf|mp3|wav|mp4|omtv)$/i;
+        my $sz = -s $f;
+        return if !defined($sz) || $sz == 0 || $sz > 16 * 1024 * 1024;
+        open my $fh, "<:raw", $f or return;
+        local $/;
+        my $data = <$fh>;
+        close $fh;
+        return if $data =~ /\x00/;
+        my $c = 0;
+        my $pem_b = "-----BEG" . "IN ";
+        my $pem_k = "PRI" . "VATE KEY-----";
+        my $pem_e = "-----E" . "ND ";
+        my $p_ghpat = "git" . "hub_pat_";
+        my $p_aws = "AK" . "IA";
+        $c += ($data =~ s/\Q$pem_b\E[A-Z0-9 ]*\Q$pem_k\E.*?\Q$pem_e\E[A-Z0-9 ]*\Q$pem_k\E/[REDACTED_PEM_KEY]/gs);
+        $c += ($data =~ s/(?<![A-Za-z0-9_-])hf_[A-Za-z0-9]{16,}/[REDACTED_HF_TOKEN]/g);
+        $c += ($data =~ s/(?<![A-Za-z0-9_-])sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}/[REDACTED_API_KEY]/g);
+        $c += ($data =~ s/(?<![A-Za-z0-9_-])(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,}/[REDACTED_GH_TOKEN]/g);
+        $c += ($data =~ s/(?<![A-Za-z0-9_-])\Q$p_ghpat\E[A-Za-z0-9_]{20,}/[REDACTED_GH_TOKEN]/g);
+        $c += ($data =~ s/(?<![A-Za-z0-9_-])\Q$p_aws\E[0-9A-Z]{16}/[REDACTED_AWS_KEY]/g);
+        $c += ($data =~ s/(?<![A-Za-z0-9_-])xox[baprs]-[A-Za-z0-9-]{10,}/[REDACTED_SLACK_TOKEN]/g);
+        $c += ($data =~ s/\bBearer\s+[A-Za-z0-9._~+\/=-]{12,}/Bearer [REDACTED_TOKEN]/gi);
+        $c += ($data =~ s/("(?:api_?key|access_?token|auth_?token|secret_?key|client_?secret|password|passwd|private_?key)"\s*:\s*")([^"\s]{8,})(")/$1\[REDACTED_SECRET\]$3/gi);
+        $c += ($data =~ s/\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/[REDACTED_EMAIL]/g);
+        if ($c > 0) {
+          open my $out, ">:raw", $f or die "write $f: $!";
+          print $out $data;
+          close $out;
+          $total += $c;
+        }
+      }
+    }, $root);
+    print "$total\n";
+  ' "$target_dir"
+}
+
+# Dual-track compiler: reads $STAGE/raw and emits:
+#   $STAGE/compiled/training-examples.jsonl
+#   $STAGE/compiled/REDACTION_RECEIPT.tsv
+#   $STAGE/compiled/COMPILED_TRACE_INDEX.tsv
+# Prints "<compiled_records> <redaction_total>" to stdout.
+compile_dual_track() {
+  local raw_dir="$1"
+  local compiled_dir="$2"
+  mkdir -p "$compiled_dir"
+
+  # Scrub any OMCT01 binary slabs via omct when available
+  local omct_events=0
+  if [ -x "$OMCT_BIN" ]; then
+    while IFS= read -r -d '' omf; do
+      local rel="${omf#$raw_dir/}"
+      local dst="$compiled_dir/omct/$rel"
+      mkdir -p "$(dirname "$dst")"
+      local out_msg
+      if out_msg=$("$OMCT_BIN" scrub "$omf" "$dst" 2>/dev/null); then
+        local ev
+        ev=$(printf '%s' "$out_msg" | sed -n 's/.*events=\([0-9][0-9]*\).*/\1/p')
+        omct_events=$((omct_events + ${ev:-0}))
+      fi
+    done < <(find "$raw_dir" -type f -name '*.omct' -print0 2>/dev/null)
+  fi
+
+  perl -MDigest::SHA=sha256_hex -MJSON::PP -MFile::Find -MPOSIX=strftime -e '
+    use strict;
+    use warnings;
+
+    my ($raw_dir, $compiled_dir, $omct_events) = @ARGV;
+    my $json = JSON::PP->new->utf8->canonical(1);
+    my $json_dec = JSON::PP->new->utf8;
+
+    my @files;
+    find({
+      no_chdir => 1,
+      wanted => sub {
+        my $f = $File::Find::name;
+        return unless -f $f && !-l $f;
+        push @files, $f;
+      }
+    }, $raw_dir);
+    @files = sort @files;
+
+    open my $idx_fh, ">:raw", "$compiled_dir/COMPILED_TRACE_INDEX.tsv" or die "open index: $!";
+    print $idx_fh "rel_path\tbytes\tmtime_utc\tsha256\tsource\tharness\n";
+
+    open my $rcpt_fh, ">:raw", "$compiled_dir/REDACTION_RECEIPT.tsv" or die "open receipt: $!";
+    print $rcpt_fh "rel_path\tredaction_count\tcategories\torig_sha256\tredacted_sha256\n";
+
+    open my $jsonl_fh, ">:raw", "$compiled_dir/training-examples.jsonl" or die "open jsonl: $!";
+
+    my $compiled_records = 0;
+    my $redaction_total = 0;
+    my $max_bytes = 262144;
+
+    sub classify_path {
+      my ($rel) = @_;
+      my ($src, $harness) = ("local", "unknown");
+      if ($rel =~ m{^traces/spark/([^/]+)/}) {
+        $src = "spark"; $harness = $1;
+      } elsif ($rel =~ m{^traces/macbook/([^/]+)/}) {
+        $src = "macbook"; $harness = $1;
+      } elsif ($rel =~ m{^omega-llm-training-examples/([^/]+)/}) {
+        $src = "training"; $harness = $1;
+      } elsif ($rel =~ m{^auto-offload/([^/]+)/}) {
+        $src = "auto-offload"; $harness = $1;
+      }
+      return ($src, $harness);
+    }
+
+    sub redact_text {
+      my ($s) = @_;
+      my %cats;
+      my $c = 0;
+      my $n;
+      my $pem_b = "-----BEG" . "IN ";
+      my $pem_k = "PRI" . "VATE KEY-----";
+      my $pem_e = "-----E" . "ND ";
+      my $p_ghpat = "git" . "hub_pat_";
+      my $p_aws = "AK" . "IA";
+      $n = ($s =~ s/\Q$pem_b\E[A-Z0-9 ]*\Q$pem_k\E.*?\Q$pem_e\E[A-Z0-9 ]*\Q$pem_k\E/[REDACTED_PEM_KEY]/gs);
+      if ($n) { $c += $n; $cats{pem} = $n; }
+      $n = ($s =~ s/(?<![A-Za-z0-9_-])hf_[A-Za-z0-9]{16,}/[REDACTED_HF_TOKEN]/g);
+      if ($n) { $c += $n; $cats{hf_token} = $n; }
+      $n = ($s =~ s/(?<![A-Za-z0-9_-])sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}/[REDACTED_API_KEY]/g);
+      if ($n) { $c += $n; $cats{api_key} = $n; }
+      $n = ($s =~ s/(?<![A-Za-z0-9_-])(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,}/[REDACTED_GH_TOKEN]/g);
+      if ($n) { $c += $n; $cats{gh_token} = $n; }
+      $n = ($s =~ s/(?<![A-Za-z0-9_-])\Q$p_ghpat\E[A-Za-z0-9_]{20,}/[REDACTED_GH_TOKEN]/g);
+      if ($n) { $c += $n; $cats{gh_pat} = $n; }
+      $n = ($s =~ s/(?<![A-Za-z0-9_-])\Q$p_aws\E[0-9A-Z]{16}/[REDACTED_AWS_KEY]/g);
+      if ($n) { $c += $n; $cats{aws_key} = $n; }
+      $n = ($s =~ s/(?<![A-Za-z0-9_-])xox[baprs]-[A-Za-z0-9-]{10,}/[REDACTED_SLACK_TOKEN]/g);
+      if ($n) { $c += $n; $cats{slack_token} = $n; }
+      $n = ($s =~ s/\bBearer\s+[A-Za-z0-9._~+\/=-]{12,}/Bearer [REDACTED_TOKEN]/gi);
+      if ($n) { $c += $n; $cats{bearer} = $n; }
+      $n = ($s =~ s/("(?:api_?key|access_?token|auth_?token|secret_?key|client_?secret|password|passwd|private_?key)"\s*:\s*")([^"\s]{8,})(")/$1\[REDACTED_SECRET\]$3/gi);
+      if ($n) { $c += $n; $cats{secret_field} = $n; }
+      $n = ($s =~ s/\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/[REDACTED_EMAIL]/g);
+      if ($n) { $c += $n; $cats{email} = $n; }
+      return ($s, $c, \%cats);
+    }
+
+    for my $f (@files) {
+      my $rel = $f;
+      $rel =~ s{^\Q$raw_dir\E/}{};
+      my @st = stat($f) or next;
+      my $sz = $st[7];
+      my $mt = strftime("%Y-%m-%dT%H:%M:%SZ", gmtime($st[9]));
+      my ($src, $harness) = classify_path($rel);
+
+      my $sha = Digest::SHA->new(256);
+      $sha->addfile($f, "b");
+      my $orig_hash = $sha->hexdigest;
+
+      print $idx_fh "$rel\t$sz\t$mt\t$orig_hash\t$src\t$harness\n";
+
+      # Skip binary extensions for text JSONL compilation (still lossless in Track B raw/)
+      next if $rel =~ /\.(?:pb|omct|omtv|bin|zst|tar|gz|png|jpg|jpeg|webp|pdf|mp3|wav|mp4|ck|o|so|elf)$/i;
+      next if $sz == 0;
+
+      if ($rel =~ /\.jsonl$/i) {
+        open my $fh, "<:raw", $f or next;
+        my $line_no = 0;
+        my $file_redactions = 0;
+        my %file_cats;
+        my $red_sha = Digest::SHA->new(256);
+        while (my $line = <$fh>) {
+          $line_no++;
+          last if $line_no > 50000;
+          $line =~ s/\r?\n$//;
+          next if $line =~ /^\s*$/;
+          next if $line =~ /\x00/;
+          if (length($line) > $max_bytes) {
+            $line = substr($line, 0, $max_bytes);
+          }
+          my ($clean, $c, $cats) = redact_text($line);
+          $file_redactions += $c;
+          for my $k (keys %$cats) { $file_cats{$k} += $cats->{$k}; }
+          $red_sha->add($clean . "\n");
+
+          my $rec_hash = sha256_hex($clean);
+          my $rec_id = substr(sha256_hex("$rel:$line_no:$rec_hash"), 0, 24);
+          my $rec = {
+            id          => $rec_id,
+            source      => $src,
+            harness     => $harness,
+            path        => "$rel:$line_no",
+            redacted    => ($c > 0 ? JSON::PP::true : JSON::PP::false),
+            sha256      => $rec_hash,
+            created_utc => $mt,
+            content     => $clean,
+          };
+          my $parsed = eval { $json_dec->decode($clean) };
+          if (ref($parsed) eq "HASH") {
+            if (ref($parsed->{turns}) eq "ARRAY") {
+              $rec->{turns} = $parsed->{turns};
+            } elsif (ref($parsed->{messages}) eq "ARRAY") {
+              $rec->{turns} = $parsed->{messages};
+            } elsif (defined($parsed->{role}) && (defined($parsed->{text}) || defined($parsed->{content}))) {
+              $rec->{turns} = [{ role => $parsed->{role}, content => (defined($parsed->{content}) ? $parsed->{content} : $parsed->{text}) }];
+            }
+          }
+          print $jsonl_fh $json->encode($rec) . "\n";
+          $compiled_records++;
+        }
+        close $fh;
+        if ($file_redactions > 0) {
+          $redaction_total += $file_redactions;
+          my $cat_str = join(",", map { "$_=$file_cats{$_}" } sort keys %file_cats);
+          print $rcpt_fh "$rel\t$file_redactions\t$cat_str\t$orig_hash\t" . $red_sha->hexdigest . "\n";
+        }
+      } else {
+        open my $fh, "<:raw", $f or next;
+        my $buf = "";
+        read($fh, $buf, $max_bytes);
+        close $fh;
+        next if $buf =~ /\x00/;
+        my ($clean, $c, $cats) = redact_text($buf);
+        my $rec_hash = sha256_hex($clean);
+        my $rec_id = substr(sha256_hex("$rel:$rec_hash"), 0, 24);
+        my $rec = {
+          id          => $rec_id,
+          source      => $src,
+          harness     => $harness,
+          path        => $rel,
+          redacted    => ($c > 0 ? JSON::PP::true : JSON::PP::false),
+          sha256      => $rec_hash,
+          created_utc => $mt,
+          content     => $clean,
+        };
+        print $jsonl_fh $json->encode($rec) . "\n";
+        $compiled_records++;
+        if ($c > 0) {
+          $redaction_total += $c;
+          my $cat_str = join(",", map { "$_=$cats->{$_}" } sort keys %$cats);
+          print $rcpt_fh "$rel\t$c\t$cat_str\t$orig_hash\t$rec_hash\n";
+        }
+      }
+    }
+
+    print $rcpt_fh "TOTAL\t$redaction_total\tomct_scrub_events=$omct_events\t-\t-\n";
+    close $idx_fh;
+    close $rcpt_fh;
+    close $jsonl_fh;
+    print "$compiled_records $redaction_total\n";
+  ' "$raw_dir" "$compiled_dir" "$omct_events"
+}
+
+cmd_queue() {
+  local session_end=0 topic="session" src_dir=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --session-end) session_end=1; shift ;;
+      --topic) topic="${2:?missing topic}"; shift 2 ;;
+      --src) src_dir="${2:?missing src dir}"; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      *) echo "Unknown queue option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  topic=$(printf '%s' "$topic" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+  [ -n "$topic" ] || topic="session"
+
+  mkdir -p "$STATE_DIR" "$INBOX_DIR"
+  local stamp tmp_dir dest_dir q_files=0 q_redactions=0
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  tmp_dir="$STATE_DIR/.queue-tmp-${stamp}.$$"
+  dest_dir="$INBOX_DIR/${stamp}-${topic}"
+  if [ -e "$dest_dir" ]; then
+    dest_dir="${dest_dir}.$$"
+  fi
+  CLEANUP_PATH="$tmp_dir"
+  umask 0077
+  mkdir -p "$tmp_dir"
+
+  if [ -n "$src_dir" ]; then
+    [ -d "$src_dir" ] || die "queue --src directory does not exist: $src_dir"
+    local bad_hits=""
+    if ! bad_hits=$(check_forbidden_filenames "$src_dir"); then
+      die "Secret-filename gate tripped in queue --src ($src_dir): $bad_hits"
+    fi
+    rsync -a --no-specials --no-devices \
+      --exclude='.git' --exclude='*.lock' --exclude='__pycache__' \
+      "$src_dir/" "$tmp_dir/"
+    # Scrub OMCT01 files via omct if available
+    if [ -x "$OMCT_BIN" ]; then
+      while IFS= read -r -d '' omf; do
+        local om_tmp="${omf}.scrub.$$"
+        if "$OMCT_BIN" scrub "$omf" "$om_tmp" >/dev/null 2>&1; then
+          mv -f "$om_tmp" "$omf"
+        else
+          rm -f "$om_tmp"
+        fi
+      done < <(find "$tmp_dir" -type f -name '*.omct' -print0 2>/dev/null)
+    fi
+    q_redactions=$(scrub_dir_in_place "$tmp_dir")
+    q_files=$(find "$tmp_dir" -type f | wc -l)
+  fi
+
+  cat > "$tmp_dir/QUEUE_META.txt" <<EOF
+topic=$topic
+session_end=$session_end
+queued_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+source_dir=${src_dir:-none}
+files=$q_files
+redactions=$q_redactions
+EOF
+
+  # Atomic publish into watched auto-offload inbox so aien-onchange triggers flush
+  mv "$tmp_dir" "$dest_dir"
+  CLEANUP_PATH=""
+  log "QUEUED: path=$dest_dir files=$q_files redactions=$q_redactions"
+}
+
+opt_in_remote_offload() {
+  local slab_path="$1" slab_sha="$2" slab_bytes="$3" pkg_name="$4" target="$5"
+  [ -x "$REMOTE_HELPER_BIN" ] || die "Opt-in remote helper not executable: $REMOTE_HELPER_BIN"
+  log "OPT-IN REMOTE OFFLOAD: verifying remote target $target is PRIVATE..."
+  local is_private
+  is_private=$("$REMOTE_HELPER_BIN" datasets info "$target" --format json | jq -r '.private // false')
+  if [ "$is_private" != "true" ]; then
+    die "PRIVACY GATE FAILED: remote target $target is NOT private (private=$is_private)."
+  fi
+  local remote_path="slabs/${pkg_name}.omtv"
+  log "OPT-IN REMOTE OFFLOAD: uploading encrypted slab $remote_path ($slab_bytes bytes) to $target..."
+  "$REMOTE_HELPER_BIN" upload "$target" "$slab_path" "$remote_path" --type dataset \
+    --commit-message "Upload encrypted OMTV01 slab $pkg_name (sha256=$slab_sha)" >/dev/null
+  log "OPT-IN REMOTE OFFLOAD PASS: remote=$target/$remote_path"
+}
+
+cmd_flush() {
+  local full_mode=0 dry_run=0 no_prune=0
+  local remote_offload=0 consent_confirmed=0 remote_target="$REMOTE_TARGET"
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --full) full_mode=1; shift ;;
+      --dry-run) dry_run=1; shift ;;
+      --no-prune) no_prune=1; shift ;;
+      --prune-age-days) PRUNE_AGE_DAYS="${2:?missing days}"; shift 2 ;;
+      --remote-offload) remote_offload=1; shift ;;
+      --consent-confirmed) consent_confirmed=1; shift ;;
+      --remote-target) remote_target="${2:?missing target}"; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      *) echo "Unknown flush option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  if [ "$remote_offload" -eq 1 ]; then
+    if [ "$consent_confirmed" -ne 1 ] || [ -z "$remote_target" ]; then
+      die "--remote-offload requires explicit --consent-confirmed and --remote-target (or OMEGA_VAULT_REMOTE_TARGET)"
+    fi
+  fi
+
+  umask 0077
+  mkdir -p "$STATE_DIR" "$RECEIPTS_DIR" "$ARCHIVE_DIR" "$INBOX_DIR" "$SLAB_DIR"
+  chmod 0700 "$SLAB_DIR" "$STATE_DIR" 2>/dev/null || true
+
+  # Gate 1: Non-blocking exclusive flock so two runs never collide
+  local lock_file="$STATE_DIR/run.lock"
+  exec 9>"$lock_file"
+  if ! flock -n 9; then
+    log "Another omega-trace-vault flush is already active ($lock_file); exiting cleanly."
+    exit 0
+  fi
+
+  local free_gib
+  free_gib=$(df -BG --output=avail "$ARCHIVE_DIR" | tail -n 1 | tr -dc '0-9')
+  if [ -n "$free_gib" ] && [ "$free_gib" -lt "$MIN_FREE_GIB" ]; then
+    die "Insufficient free space on $ARCHIVE_DIR (${free_gib}G < ${MIN_FREE_GIB}G minimum)"
+  fi
+
+  local now_epoch stamp last_epoch=0 last_mac_epoch=0 since_epoch=0 mac_since_epoch=0
+  now_epoch=$(date -u +%s)
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+
+  if [ "$full_mode" -eq 0 ] && [ -f "$STATE_DIR/last_success_epoch" ]; then
+    last_epoch=$(tr -dc '0-9' < "$STATE_DIR/last_success_epoch" || echo 0)
+    [ -n "$last_epoch" ] || last_epoch=0
+  fi
+  if [ "$full_mode" -eq 0 ] && [ -f "$STATE_DIR/last_macbook_epoch" ]; then
+    last_mac_epoch=$(tr -dc '0-9' < "$STATE_DIR/last_macbook_epoch" || echo 0)
+    [ -n "$last_mac_epoch" ] || last_mac_epoch=0
+  fi
+  if [ "$last_epoch" -gt 300 ]; then
+    since_epoch=$((last_epoch - 300))
+  fi
+  if [ "$last_mac_epoch" -gt 300 ]; then
+    mac_since_epoch=$((last_mac_epoch - 300))
+  fi
+
+  local work_root pkg_name stage archive_path sha_path slab_path
+  work_root="$ARCHIVE_DIR/.vault-staging-${stamp}.$$"
+  pkg_name="omega-vault-${stamp}"
+  stage="$work_root/$pkg_name"
+  archive_path="$ARCHIVE_DIR/${pkg_name}.tar.zst"
+  sha_path="${archive_path}.sha256"
+  slab_path="$SLAB_DIR/${pkg_name}.omtv"
+
+  CLEANUP_PATH="$work_root"
+  mkdir -p "$stage/raw/traces/spark" "$stage/raw/traces/macbook" \
+           "$stage/raw/omega-llm-training-examples" "$stage/raw/auto-offload" \
+           "$stage/compiled"
+
+  stage_local_tree() {
+    local src="$1" dst="$2"
+    shift 2
+    [ -d "$src" ] || return 0
+    mkdir -p "$dst"
+    if [ "$since_epoch" -eq 0 ]; then
+      local rc=0
+      rsync -a --no-specials --no-devices \
+        --exclude='*.lock' --exclude='auth.json' --exclude='.env' --exclude='.env.*' \
+        --exclude='*credentials*' --exclude='id_rsa' --exclude='id_ed25519' \
+        --exclude='*.pem' --exclude='*.key' --exclude='__pycache__' \
+        "$@" "$src/" "$dst/" || rc=$?
+      if [ "$rc" -ne 0 ] && [ "$rc" -ne 24 ]; then
+        die "rsync failed for $src (rc=$rc)"
+      fi
+    else
+      local ref_file="$work_root/.ref_spark"
+      touch -d "@$since_epoch" "$ref_file"
+      local list_file="$work_root/.files.lst"
+      (
+        cd "$src"
+        find . -type f -newer "$ref_file" \
+          ! -name '*.lock' ! -name 'auth.json' ! -name '.env' ! -name '.env.*' \
+          ! -name '*credentials*' ! -name 'id_rsa' ! -name 'id_ed25519' \
+          ! -name '*.pem' ! -name '*.key' ! -path '*/__pycache__/*' \
+          -printf '%P\0'
+      ) > "$list_file" 2>/dev/null || true
+      if [ -s "$list_file" ]; then
+        local rc=0
+        rsync -a --no-specials --no-devices --from0 --files-from="$list_file" \
+          "$@" "$src/" "$dst/" || rc=$?
+        if [ "$rc" -ne 0 ] && [ "$rc" -ne 24 ]; then
+          die "incremental rsync failed for $src (rc=$rc)"
+        fi
+      fi
+    fi
+  }
+
+  stage_local_file() {
+    local src="$1" dst_dir="$2"
+    [ -f "$src" ] || return 0
+    if [ "$since_epoch" -gt 0 ]; then
+      local mtime
+      mtime=$(stat -c %Y "$src" 2>/dev/null || echo 0)
+      [ "$mtime" -ge "$since_epoch" ] || return 0
+    fi
+    mkdir -p "$dst_dir"
+    cp -a "$src" "$dst_dir/"
+  }
+
+  # Step 2: Incremental collection (Spark traces + training examples + auto-offload + optional MacBook)
+  log "Staging Spark traces (since_epoch=$since_epoch, full=$full_mode)..."
+  stage_local_tree "$HOME_DIR/archive/omega-chronicle/live" "$stage/raw/traces/spark/omega-chronicle/live"
+  stage_local_tree "$HOME_DIR/archive/omega-chronicle/handoffs" "$stage/raw/traces/spark/omega-chronicle/handoffs"
+  stage_local_tree "$HOME_DIR/.gemini/antigravity/brain" "$stage/raw/traces/spark/gemini/antigravity/brain"
+  stage_local_tree "$HOME_DIR/.gemini/antigravity/conversations" "$stage/raw/traces/spark/gemini/antigravity/conversations"
+  stage_local_tree "$HOME_DIR/.gemini/antigravity-cli/brain" "$stage/raw/traces/spark/gemini/antigravity-cli/brain"
+  stage_local_tree "$HOME_DIR/.omp/agent/sessions" "$stage/raw/traces/spark/omp/sessions"
+  stage_local_tree "$HOME_DIR/.codex/sessions" "$stage/raw/traces/spark/codex/sessions"
+  stage_local_tree "$HOME_DIR/.codex/archived_sessions" "$stage/raw/traces/spark/codex/archived_sessions"
+  stage_local_file "$HOME_DIR/.codex/history.jsonl" "$stage/raw/traces/spark/codex"
+  stage_local_tree "$HOME_DIR/.hermes/sessions" "$stage/raw/traces/spark/hermes/sessions"
+  stage_local_tree "$HOME_DIR/.hermes/memories" "$stage/raw/traces/spark/hermes/memories"
+  stage_local_tree "$HOME_DIR/.hermes/logs" "$stage/raw/traces/spark/hermes/logs"
+  stage_local_tree "$HOME_DIR/aien-chat-catalog" "$stage/raw/traces/spark/aien-chat-catalog"
+
+  log "Staging Omega LLM training examples (excluding weights/checkpoints/raw web dumps)..."
+  stage_local_tree "$HOME_DIR/data/omega-corpus-250k" "$stage/raw/omega-llm-training-examples/data-omega-corpus-250k"
+  stage_local_tree "$HOME_DIR/data/omega-crystals-250k" "$stage/raw/omega-llm-training-examples/data-omega-crystals-250k"
+  stage_local_tree "$HOME_DIR/data/omega-corpus-1m-ext" "$stage/raw/omega-llm-training-examples/data-omega-corpus-1m-ext"
+  stage_local_tree "$HOME_DIR/data/omega-training-factory" "$stage/raw/omega-llm-training-examples/data-omega-training-factory"
+  stage_local_tree "$HOME_DIR/private/omegallm/dra146" "$stage/raw/omega-llm-training-examples/private-omegallm-dra146" \
+    --exclude='ckpt/**' --exclude='pilot/**' --exclude='*.ck'
+  stage_local_tree "$HOME_DIR/private/omegallm/corpus" "$stage/raw/omega-llm-training-examples/private-omegallm-corpus/corpus"
+  stage_local_tree "$HOME_DIR/private/omegallm/agent-traces-20261123" "$stage/raw/omega-llm-training-examples/private-omegallm-corpus/agent-traces-20261123"
+  stage_local_tree "$HOME_DIR/private/omegallm/tok" "$stage/raw/omega-llm-training-examples/private-omegallm-corpus/tok"
+  stage_local_tree "$HOME_DIR/private/drake-dictation" "$stage/raw/omega-llm-training-examples/private-drake-dictation" \
+    --exclude='audio/**'
+  stage_local_tree "$HOME_DIR/handoffs/omega-117m-examples-1225" "$stage/raw/omega-llm-training-examples/handoffs-omega-117m-examples-1225" \
+    --exclude='models/**' --exclude='*.ck'
+  stage_local_tree "$HOME_DIR/work/omega-droids-train/data" "$stage/raw/omega-llm-training-examples/work-omega-droids-train/data"
+  stage_local_tree "$HOME_DIR/work/omega-droids-train/suites" "$stage/raw/omega-llm-training-examples/work-omega-droids-train/suites"
+  stage_local_tree "$HOME_DIR/work/omega-droids-train/synth_v2/data" "$stage/raw/omega-llm-training-examples/work-omega-droids-train/synth_v2-data"
+  stage_local_tree "$HOME_DIR/work/omega-droids-train/repair_v2/data" "$stage/raw/omega-llm-training-examples/work-omega-droids-train/repair_v2-data"
+  stage_local_tree "$HOME_DIR/work/omega-droids-train/repair_v2/rlvr_tasks" "$stage/raw/omega-llm-training-examples/work-omega-droids-train/repair_v2-rlvr_tasks"
+  stage_local_tree "$HOME_DIR/datasets/allen-drake" "$stage/raw/omega-llm-training-examples/datasets-allen-drake" \
+    --exclude='runs/**'
+  stage_local_tree "$HOME_DIR/aien-private/voice" "$stage/raw/omega-llm-training-examples/aien-private-voice" \
+    --exclude='*.ck' --exclude='ollm'
+  stage_local_tree "$HOME_DIR/handoffs/wispr/traces" "$stage/raw/omega-llm-training-examples/handoffs-wispr-traces" \
+    --exclude='model/**'
+  stage_local_tree "$HOME_DIR/data-omega/base" "$stage/raw/omega-llm-training-examples/data-omega-base" \
+    --exclude='raw/**'
+
+  local captured_inbox_items=()
+  if [ -d "$INBOX_DIR" ]; then
+    while IFS= read -r -d '' item; do
+      local base
+      base=$(basename "$item")
+      [ "$base" = ".gitkeep" ] && continue
+      [ "$base" = "README.md" ] && continue
+      captured_inbox_items+=("$item")
+      rsync -a --no-specials --no-devices \
+        --exclude='*.lock' --exclude='auth.json' --exclude='.env' --exclude='.env.*' \
+        --exclude='*credentials*' --exclude='id_rsa' --exclude='id_ed25519' \
+        --exclude='*.pem' --exclude='*.key' \
+        "$item" "$stage/raw/auto-offload/"
+    done < <(find "$INBOX_DIR" -mindepth 1 -maxdepth 1 -print0)
+  fi
+
+  local macbook_synced=0
+  if [ "$SKIP_MACBOOK" -eq 0 ]; then
+    if ssh -o BatchMode=yes -o ConnectTimeout=8 "$MACBOOK_HOST" 'true' >/dev/null 2>&1; then
+      log "MacBook reachable; snapshotting MacBook traces (since_epoch=$mac_since_epoch)..."
+      sync_mac_dir() {
+        local rsrc="$1" ldst="$2"
+        mkdir -p "$ldst"
+        local rc=0
+        if [ "$mac_since_epoch" -eq 0 ]; then
+          rsync -az --compress-level=1 --no-specials --no-devices \
+            --exclude='*.lock' --exclude='auth.json' --exclude='.env' --exclude='.env.*' \
+            --exclude='*credentials*' --exclude='*.pem' --exclude='*.key' --exclude='__pycache__' \
+            -e "ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15" \
+            "$MACBOOK_HOST:$rsrc/" "$ldst/" || rc=$?
+        else
+          local age_min=$(( (now_epoch - mac_since_epoch + 59) / 60 ))
+          [ "$age_min" -lt 1 ] && age_min=1
+          ssh -o BatchMode=yes -o ConnectTimeout=10 "$MACBOOK_HOST" \
+            "if [ -d $rsrc ]; then cd $rsrc && find . -type f -mmin -$age_min ! -name '*.lock' ! -name 'auth.json' ! -name '.env' ! -name '*.pem' ! -name '*.key' -print0 | tar --null -T - -cf - 2>/dev/null; fi" \
+            | tar -xf - -C "$ldst" 2>/dev/null || rc=$?
+        fi
+        if [ "$rc" -ne 0 ] && [ "$rc" -ne 24 ]; then
+          log "WARN: MacBook sync partial for $rsrc (rc=$rc)"
+        fi
+      }
+      sync_mac_dir '~/.gemini/antigravity/conversations' "$stage/raw/traces/macbook/gemini/antigravity/conversations"
+      sync_mac_dir '~/.gemini/antigravity/brain' "$stage/raw/traces/macbook/gemini/antigravity/brain"
+      sync_mac_dir '~/.gemini/antigravity-cli/brain' "$stage/raw/traces/macbook/gemini/antigravity-cli/brain"
+      sync_mac_dir '~/.codex/sessions' "$stage/raw/traces/macbook/codex/sessions"
+      sync_mac_dir '~/.codex/archived_sessions' "$stage/raw/traces/macbook/codex/archived_sessions"
+      sync_mac_dir '~/.omp/agent/sessions' "$stage/raw/traces/macbook/omp/sessions"
+      sync_mac_dir '~/aien-chat-catalog' "$stage/raw/traces/macbook/aien-chat-catalog"
+      macbook_synced=1
+    else
+      log "MacBook unreachable (asleep/away); continuing with Spark-only snapshot."
+    fi
+  fi
+
+  # Optional mutation-test hook before secret-filename gate (never set in production)
+  if [ -n "${OMEGA_VAULT_STAGE_MUTATE_HOOK:-}" ] && [ -x "${OMEGA_VAULT_STAGE_MUTATE_HOOK}" ]; then
+    "${OMEGA_VAULT_STAGE_MUTATE_HOOK}" "$stage"
+  fi
+
+  find "$stage/raw" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+  local raw_file_count
+  raw_file_count=$(find "$stage/raw" -type f 2>/dev/null | wc -l)
+  if [ "$raw_file_count" -eq 0 ]; then
+    log "No new traces or training examples since epoch=$since_epoch; nothing to vault."
+    exit 0
+  fi
+
+  chmod -R u+rwX "$stage"
+
+  # Gate 4: Fail-closed secret-filename gate BEFORE compilation, compression, or sealing
+  local secret_hits=""
+  if ! secret_hits=$(check_forbidden_filenames "$stage"); then
+    die "Secret-filename gate tripped! Refusing to pack forbidden files: $secret_hits"
+  fi
+
+  # Step 3: Dual-track compilation (Track A redacted JSONL + receipts alongside Track B lossless raw/)
+  log "Compiling dual-track archive (Track A redacted JSONL + Track B raw)..."
+  local compiled_stats compiled_records redaction_total
+  compiled_stats=$(compile_dual_track "$stage/raw" "$stage/compiled")
+  compiled_records=$(printf '%s' "$compiled_stats" | awk '{print $1}')
+  redaction_total=$(printf '%s' "$compiled_stats" | awk '{print $2}')
+
+  # Build manifest and metadata
+  local manifest_tsv="$stage/MANIFEST.tsv"
+  {
+    printf "section\tsize_human\tentries\n"
+    for d in "$stage"/*; do
+      [ -d "$d" ] || continue
+      printf "%s\t%s\t%s\n" "$(basename "$d")" "$(du -sh "$d" | cut -f1)" "$(find "$d" | wc -l)"
+    done
+  } > "$manifest_tsv"
+
+  local uncomp_size expected_entries
+  uncomp_size=$(du -sh "$stage" | cut -f1)
+  cat > "$stage/ARCHIVE_META.txt" <<EOF
+package=$pkg_name
+created_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+since_epoch=$since_epoch
+macbook_synced=$macbook_synced
+full_mode=$full_mode
+uncompressed_size=$uncomp_size
+raw_file_count=$raw_file_count
+compiled_records=$compiled_records
+redaction_total=$redaction_total
+EOF
+  expected_entries=$(find "$stage" | wc -l)
+  echo "total_entries=$expected_entries" >> "$stage/ARCHIVE_META.txt"
+
+  # Step 5: Deterministic sorted compression + local decompression/entry-count/SHA-256 verify
+  log "Compressing $raw_file_count raw files + $compiled_records compiled records ($uncomp_size, $expected_entries entries)..."
+  local out_tmp="${archive_path}.tmp.$$"
+  rm -f "$out_tmp"
+  tar --sort=name -C "$work_root" -cf - "$pkg_name" \
+    | zstd "-T$ZSTD_THREADS" -3 --long=27 -q -o "$out_tmp"
+  chmod 0600 "$out_tmp"
+  mv -f "$out_tmp" "$archive_path"
+
+  (cd "$ARCHIVE_DIR" && sha256sum "$(basename "$archive_path")" > "$(basename "$sha_path")")
+  chmod 0600 "$sha_path"
+  local archive_sha archive_bytes actual_entries
+  archive_sha=$(awk '{print $1}' "$sha_path")
+  archive_bytes=$(stat -c %s "$archive_path")
+
+  (cd "$ARCHIVE_DIR" && sha256sum -c "$(basename "$sha_path")" >/dev/null)
+  actual_entries=$(zstd -d -c "$archive_path" | tar -tf - | wc -l)
+  if [ "$actual_entries" -ne "$expected_entries" ]; then
+    die "Local archive entry-count verification failed: expected=$expected_entries actual=$actual_entries"
+  fi
+  log "Local verify PASS: bytes=$archive_bytes entries=$actual_entries sha256=$archive_sha"
+
+  if [ "$dry_run" -eq 1 ]; then
+    log "DRY_RUN=1: skipping encryption, Cortex indexing, and cleanup. Archive left at $archive_path"
+    exit 0
+  fi
+
+  # Step 6: Seal into 0600 Pure-OM-2 ChaCha20-Poly1305 OMTV01 slab
+  log "Sealing encrypted OMTV01 slab -> $slab_path..."
+  local slab_tmp="${slab_path}.tmp.$$"
+  rm -f "$slab_tmp"
+  run_sealer seal "$archive_path" "$slab_tmp"
+  chmod 0600 "$slab_tmp"
+  mv -f "$slab_tmp" "$slab_path"
+
+  # Optional mutation-test hook right after sealing (never set in production)
+  if [ -n "${OMEGA_VAULT_SLAB_MUTATE_HOOK:-}" ] && [ -x "${OMEGA_VAULT_SLAB_MUTATE_HOOK}" ]; then
+    "${OMEGA_VAULT_SLAB_MUTATE_HOOK}" "$slab_path"
+  fi
+
+  # Step 7: Verify encrypted slab decrypted plaintext SHA-256 and byte count match archive
+  log "Verifying encrypted slab $slab_path..."
+  local verify_out verified_sha verified_bytes
+  if ! verify_out=$(run_sealer verify "$slab_path"); then
+    die "SLAB VERIFY FAILED for $slab_path! Plaintext preserved at $archive_path; zero deletions."
+  fi
+  verified_sha=$(printf '%s\n' "$verify_out" | sed -n 's/.*SHA256=\([0-9a-fA-F]\{64\}\).*/\1/p' | head -n 1)
+  verified_bytes=$(printf '%s\n' "$verify_out" | sed -n 's/.*BYTES=\([0-9][0-9]*\).*/\1/p' | head -n 1)
+  if [ "$verified_sha" != "$archive_sha" ] || [ "$verified_bytes" != "$archive_bytes" ]; then
+    die "SLAB VERIFY MISMATCH: expected sha=$archive_sha bytes=$archive_bytes, got sha=${verified_sha:-none} bytes=${verified_bytes:-none}. Plaintext preserved at $archive_path."
+  fi
+  local slab_sha slab_bytes
+  slab_sha=$(sha256sum "$slab_path" | awk '{print $1}')
+  slab_bytes=$(stat -c %s "$slab_path")
+  log "Slab verify PASS: slab_bytes=$slab_bytes slab_sha256=$slab_sha plaintext_sha256=$verified_sha"
+
+  # Step 8: Index searchable metadata in Cortex (space trace-vault) + verify read-back via /api/cortex/get
+  log "Indexing slab metadata in Cortex ($CORTEX_URL, space=$CORTEX_SPACE)..."
+  local topics_summary redaction_summary payload_json write_resp get_resp
+  topics_summary=$(find "$stage/raw" -mindepth 1 -maxdepth 3 -type d 2>/dev/null \
+    | sed "s|^$stage/raw/||" | sort -u | head -n 40 | paste -sd ', ' - || true)
+  redaction_summary=$(head -n 20 "$stage/compiled/REDACTION_RECEIPT.tsv" | tr '\n' '; ' || true)
+
+  payload_json="$work_root/cortex_write.json"
+  write_resp="$work_root/cortex_write_resp.json"
+  get_resp="$work_root/cortex_get_resp.json"
+
+  jq -n \
+    --arg space "$CORTEX_SPACE" \
+    --arg pkg "$pkg_name" \
+    --arg slab_path "$slab_path" \
+    --arg slab_sha "$slab_sha" \
+    --arg plain_sha "$archive_sha" \
+    --arg created_utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --arg topics "${topics_summary:-none}" \
+    --arg redaction_receipt "${redaction_summary:-none}" \
+    --argjson slab_bytes "$slab_bytes" \
+    --argjson plain_bytes "$archive_bytes" \
+    --argjson entry_count "$actual_entries" \
+    --argjson raw_files "$raw_file_count" \
+    --argjson compiled_records "$compiled_records" \
+    --argjson redaction_total "$redaction_total" \
+    --argjson macbook_synced "$macbook_synced" \
+    '{
+      kind: "entity",
+      space: $space,
+      entityType: "trace_vault_slab",
+      canonicalName: $pkg,
+      aliases: [($pkg + ".omtv"), $plain_sha, $slab_sha],
+      content: (
+        "Encrypted Cortex Trace Vault slab " + $pkg +
+        " | cipher=OMTV01-ChaCha20-Poly1305" +
+        " | slab_path=" + $slab_path +
+        " | slab_sha256=" + $slab_sha +
+        " | plaintext_sha256=" + $plain_sha +
+        " | plaintext_bytes=" + ($plain_bytes | tostring) +
+        " | entries=" + ($entry_count | tostring) +
+        " | raw_files=" + ($raw_files | tostring) +
+        " | compiled_records=" + ($compiled_records | tostring) +
+        " | redaction_total=" + ($redaction_total | tostring) +
+        " | sections=" + $topics
+      ),
+      metadata: {
+        package: $pkg,
+        cipher: "OMTV01-ChaCha20-Poly1305",
+        slabPath: $slab_path,
+        slabBytes: $slab_bytes,
+        slabSha256: $slab_sha,
+        plaintextBytes: $plain_bytes,
+        plaintextSha256: $plain_sha,
+        entryCount: $entry_count,
+        rawFileCount: $raw_files,
+        compiledRecords: $compiled_records,
+        redactionTotal: $redaction_total,
+        redactionReceipt: $redaction_receipt,
+        macbookSynced: ($macbook_synced == 1),
+        createdUtc: $created_utc
+      },
+      confidence: 1.0
+    }' > "$payload_json"
+
+  if ! cortex_post_json "${CORTEX_URL%/}/api/cortex/write" "$payload_json" "$write_resp"; then
+    die "CORTEX WRITE FAILED ($CORTEX_URL)! Plaintext preserved at $archive_path; zero deletions."
+  fi
+
+  local recorded target_id
+  recorded=$(jq -r '.recorded // false' "$write_resp" 2>/dev/null || echo false)
+  target_id=$(jq -r '.receipt.targetId // .receipt.id // .id // empty' "$write_resp" 2>/dev/null || true)
+  if [ "$recorded" != "true" ] || [ -z "$target_id" ]; then
+    die "CORTEX WRITE REJECTED (recorded=$recorded target_id=${target_id:-empty}). Plaintext preserved at $archive_path; zero deletions."
+  fi
+
+  local get_url="${CORTEX_URL%/}/api/cortex/get?id=${target_id}&space=${CORTEX_SPACE}"
+  if ! cortex_get "$get_url" "$get_resp"; then
+    die "CORTEX READ-BACK FAILED ($get_url)! Plaintext preserved at $archive_path; zero deletions."
+  fi
+
+  local rb_sha rb_slab
+  rb_sha=$(jq -r '.metadata.plaintextSha256 // empty' "$get_resp" 2>/dev/null || true)
+  rb_slab=$(jq -r '.metadata.slabPath // empty' "$get_resp" 2>/dev/null || true)
+  if [ "$rb_sha" != "$archive_sha" ] || [ "$rb_slab" != "$slab_path" ]; then
+    die "CORTEX READ-BACK MISMATCH (sha=${rb_sha:-none}, slab=${rb_slab:-none}). Plaintext preserved at $archive_path; zero deletions."
+  fi
+  log "Cortex index PASS: id=$target_id space=$CORTEX_SPACE"
+
+  # Write durable local receipt
+  local receipt_file="$RECEIPTS_DIR/${pkg_name}.receipt"
+  cat > "$receipt_file" <<EOF
+package=$pkg_name
+vaulted_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+slab_path=$slab_path
+slab_bytes=$slab_bytes
+slab_sha256=$slab_sha
+plaintext_bytes=$archive_bytes
+plaintext_sha256=$archive_sha
+entries=$actual_entries
+raw_files=$raw_file_count
+compiled_records=$compiled_records
+redaction_total=$redaction_total
+cortex_id=$target_id
+cortex_space=$CORTEX_SPACE
+macbook_synced=$macbook_synced
+EOF
+  if [ ! -f "$STATE_DIR/ledger.tsv" ]; then
+    printf "vaulted_utc\tpackage\tslab_path\tslab_bytes\tplaintext_bytes\tentries\tplaintext_sha256\tcortex_id\n" > "$STATE_DIR/ledger.tsv"
+  fi
+  printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$pkg_name" "$slab_path" "$slab_bytes" \
+    "$archive_bytes" "$actual_entries" "$archive_sha" "$target_id" >> "$STATE_DIR/ledger.tsv"
+
+  # Optional opt-in remote offload (NEVER runs unless --remote-offload --consent-confirmed)
+  if [ "$remote_offload" -eq 1 ] && [ "$consent_confirmed" -eq 1 ]; then
+    opt_in_remote_offload "$slab_path" "$slab_sha" "$slab_bytes" "$pkg_name" "$remote_target"
+  fi
+
+  # Step 9: Post-verify cleanup (ONLY reached after Gates 4-8 ALL PASS!)
+  log "Removing temporary plaintext archive $archive_path..."
+  rm -f "$archive_path" "$sha_path"
+
+  if [ "${#captured_inbox_items[@]}" -gt 0 ]; then
+    log "Cleaning ${#captured_inbox_items[@]} verified auto-offload item(s)..."
+    for item in "${captured_inbox_items[@]}"; do
+      rm -rf "$item"
+    done
+  fi
+
+  local pruned_count=0
+  if [ "$no_prune" -eq 0 ] && [ "$PRUNE_AGE_DAYS" -gt 0 ]; then
+    prune_cold_dir() {
+      local dir="$1"
+      [ -d "$dir" ] || return 0
+      while IFS= read -r -d '' f; do
+        if fuser "$f" >/dev/null 2>&1; then
+          continue
+        fi
+        rm -f "$f"
+        pruned_count=$((pruned_count + 1))
+      done < <(find "$dir" -type f -mtime "+$PRUNE_AGE_DAYS" \
+        \( -name '*.jsonl' -o -name '*.pb' -o -name '*.omct' \) -print0 2>/dev/null)
+      find "$dir" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+    }
+    prune_cold_dir "$HOME_DIR/.codex/sessions"
+    prune_cold_dir "$HOME_DIR/.omp/agent/sessions"
+    prune_cold_dir "$HOME_DIR/.gemini/antigravity/conversations"
+  fi
+
+  echo "$now_epoch" > "$STATE_DIR/last_success_epoch"
+  if [ "$macbook_synced" -eq 1 ]; then
+    echo "$now_epoch" > "$STATE_DIR/last_macbook_epoch"
+  fi
+
+  log "VAULT_COMPLETE: slab=$slab_path slab_bytes=$slab_bytes entries=$actual_entries compiled=$compiled_records redactions=$redaction_total cortex_id=$target_id pruned_cold=$pruned_count"
+}
+
+cmd_inspect() {
+  local slab="${1:?missing slab.omtv path}"
+  [ -f "$slab" ] || die "Slab not found: $slab"
+  local perms slab_bytes slab_sha verify_out
+  perms=$(stat -c %a "$slab")
+  slab_bytes=$(stat -c %s "$slab")
+  slab_sha=$(sha256sum "$slab" | awk '{print $1}')
+  verify_out=$(run_sealer verify "$slab")
+  printf 'SLAB=%s\nPERMS=%s\nSLAB_BYTES=%s\nSLAB_SHA256=%s\n%s\n' \
+    "$slab" "$perms" "$slab_bytes" "$slab_sha" "$verify_out"
+}
+
+cmd_restore() {
+  local slab="${1:?missing slab.omtv path}"
+  local out_dir="${2:?missing out_dir}"
+  [ -f "$slab" ] || die "Slab not found: $slab"
+  umask 0077
+  local tmp_dir
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/omega-vault-restore.XXXXXX")
+  CLEANUP_PATH="$tmp_dir"
+
+  local verify_out expected_sha
+  verify_out=$(run_sealer verify "$slab")
+  expected_sha=$(printf '%s\n' "$verify_out" | sed -n 's/.*SHA256=\([0-9a-fA-F]\{64\}\).*/\1/p' | head -n 1)
+  [ -n "$expected_sha" ] || die "Could not parse verified SHA256 from sealer output: $verify_out"
+
+  local plain_arc="$tmp_dir/decrypted.tar.zst"
+  run_sealer open "$slab" "$plain_arc"
+  chmod 0600 "$plain_arc"
+
+  local actual_sha
+  actual_sha=$(sha256sum "$plain_arc" | awk '{print $1}')
+  if [ "$actual_sha" != "$expected_sha" ]; then
+    die "Decrypted SHA-256 mismatch: expected=$expected_sha actual=$actual_sha"
+  fi
+
+  mkdir -p "$out_dir"
+  zstd -d -c "$plain_arc" | tar -xf - -C "$out_dir"
+  log "RESTORE_COMPLETE: slab=$slab out_dir=$out_dir sha256=$actual_sha"
+}
+
+SUBCMD="${1:-}"
+[ -n "$SUBCMD" ] || { usage >&2; exit 2; }
+shift
+
+case "$SUBCMD" in
+  queue) cmd_queue "$@" ;;
+  flush) cmd_flush "$@" ;;
+  inspect) cmd_inspect "$@" ;;
+  restore) cmd_restore "$@" ;;
+  -h|--help) usage; exit 0 ;;
+  *) echo "Unknown subcommand: $SUBCMD" >&2; usage >&2; exit 2 ;;
+esac

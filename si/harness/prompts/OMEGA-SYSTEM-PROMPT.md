@@ -69,6 +69,12 @@ Never claim safety checks are turned off. Keep all traps intact:
 - Write new proofs in `.evp` source and independently replay `.omev2` bytes with `evidentia_kernel_v2`, checking dependencies, `axiom_mask=0`, and broken negative controls.
 - Omega 1.6 range-bound interval proof: `seed/omc/proofs/rg_ubnd_sound.evp` / `seed/omc/proofs/rg_ubnd_sound.omev2` (`decls=20`, `axiom_mask=0`) with weakened-premise negative control `seed/omc/proofs/rg_ubnd_bad.evp` (`rc=76`). Scope: Peano interval lemmas; compiler-to-machine-code correspondence is not yet formalized.
 
+## Scratch Hygiene & Encrypted Trace Vault
+
+- **Single temp directory:** Keep build scratch, test fixtures, and intermediate outputs inside one per-task directory under `$TMPDIR` and delete it on exit. Never scatter stray scratch directories, raw `.jsonl` dumps, or unindexed corpora across home folders or repository trees.
+- **Local encrypted Cortex archive (default):** At session end (or after producing verified `.om` training examples), run `omega-trace-vault queue --session-end --topic <name>` so `aien-supervise` compiles dual-track redacted training JSONL plus lossless raw traces, seals a `0600` Pure-OM-2 ChaCha20-Poly1305 `.omtv` slab keyed via TPM `atlas-vault` (`CORTEX_TRACE_KEY`), indexes metadata in Cortex (`trace-vault`), and removes plaintext archives and closed cold traces (>14 days). Run `omega-trace-guard check` before committing.
+- **Explicit opt-in only for external offload:** Never upload traces or training corpora to Hugging Face or any external cloud by default. External offload requires explicit opt-in consent and user-configured destination (`tools/trace-vault/README.md`).
+
 ## Release Governance & Verification
 
 Always run the Pure-OM-2 release governance gate before submitting a release or prompt-pack change:

@@ -1,0 +1,791 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note omega_vault_seal.om: Pure Seeded OM-2 streaming chunked AEAD slab sealer (OMTV01 v1).
+note Composed by build-sealer.sh with om/sha256/sha256-om2.om and om/tls/chacha.om.
+note
+note Format OMTV01 v1:
+note   Header (24 B):
+note     [0..8)   magic = "OMTV01\x00\x01"
+note     [8..16)  random 8-byte nonce prefix (Linux getrandom)
+note     [16..20) u32_le(chunk_size) = 1048576 (1 MiB)
+note     [20..24) u32_le(flags) = 0
+note   Per chunk i (0 <= i <= 0xffffffff):
+note     nonce(12) = prefix(8) || u32_le(i)
+note     aad(21)   = magic(8) || u64_le(i) || u32_le(plain_len) || u8(is_final)
+note     frame     = u32_le(plain_len) || u8(is_final) || ciphertext(plain_len) || tag(16)
+note   Final frame MUST have is_final=1 and EOF immediately after.
+
+text err_usage "usage: omega-vault-seal <seal in out | open in out | verify in>\n"
+text err_key "error: missing or invalid CORTEX_TRACE_KEY (expected 64 hex chars)\n"
+text err_same "error: input and output paths must differ\n"
+text err_open_in "error: failed to open input file\n"
+text err_open_out "error: failed to open output file\n"
+text err_chmod "error: failed to chmod output file\n"
+text err_rand "error: getrandom failed\n"
+text err_io_r "error: input read failed\n"
+text err_io_w "error: output write failed\n"
+text err_fsync "error: fsync failed\n"
+text err_hdr "error: invalid OMTV01 header\n"
+text err_trunc "error: truncated stream or missing final chunk\n"
+text err_frame "error: invalid frame header\n"
+text err_auth "error: AEAD authentication failed\n"
+text err_trail "error: unexpected trailing bytes after final chunk\n"
+text err_limit "error: chunk counter exceeded 32-bit nonce limit\n"
+text err_path "error: invalid path argument\n"
+text env_key_pfx "CORTEX_TRACE_KEY="
+text cmd_seal_txt "seal"
+text cmd_open_txt "open"
+text cmd_verify_txt "verify"
+text hex_digits "0123456789abcdef"
+text out_pfx_sha "SHA256="
+text out_mid_bytes " BYTES="
+text out_mid_chunks " CHUNKS="
+text out_nl "\n"
+
+fn write_all fd int buf view uchar * off ulong n ulong to long
+pos = ulong 0
+while lt pos n bound 10485760
+k = write fd buf add off pos sub n pos
+if eq k -4
+continue
+end
+if le k 0
+ret -1
+end
+pos = add pos ulong k
+end
+ret long pos
+end
+
+fn print_err msg view uchar * to void
+r = write_all 2 msg 0 len msg
+end
+
+note Read up to n bytes; stops early only on EOF. Returns bytes read (>= 0) or -1 on I/O error.
+fn read_up_to fd int buf edit uchar * off ulong n ulong to long
+pos = ulong 0
+while lt pos n bound 10485760
+k = read fd buf add off pos sub n pos
+if eq k -4
+continue
+end
+if lt k 0
+ret -1
+end
+if eq k 0
+ret long pos
+end
+pos = add pos ulong k
+end
+ret long pos
+end
+
+note Fill buf[off .. off+n) from Linux getrandom(flags=0). Returns 0 on success, -1 on error.
+fn fill_random buf edit uchar * off ulong n ulong to int
+pos = ulong 0
+while lt pos n bound 1024
+k = random buf add off pos sub n pos 0
+if eq k -4
+continue
+end
+if le k 0
+ret -1
+end
+pos = add pos ulong k
+end
+ret 0
+end
+
+fn put_u32_le dst edit uchar * off ulong v ulong to void
+put dst off uchar and v 0xff
+put dst add off 1 uchar and shr v 8 0xff
+put dst add off 2 uchar and shr v 16 0xff
+put dst add off 3 uchar and shr v 24 0xff
+end
+
+fn put_u64_le dst edit uchar * off ulong v ulong to void
+for i ulong 8 unroll
+put dst add off i uchar and shr v mul i 8 0xff
+end
+end
+
+fn get_u32_le src view uchar * off ulong to ulong
+b0 = ulong get src off
+b1 = ulong get src add off 1
+b2 = ulong get src add off 2
+b3 = ulong get src add off 3
+ret or or b0 shl b1 8 or shl b2 16 shl b3 24
+end
+
+fn write_magic dst edit uchar * off ulong to void
+put dst off 0x4f
+put dst add off 1 0x4d
+put dst add off 2 0x54
+put dst add off 3 0x56
+put dst add off 4 0x30
+put dst add off 5 0x31
+put dst add off 6 0x00
+put dst add off 7 0x01
+end
+
+fn check_magic src view uchar * to bool
+if ne get src 0 0x4f
+ret false
+end
+if ne get src 1 0x4d
+ret false
+end
+if ne get src 2 0x54
+ret false
+end
+if ne get src 3 0x56
+ret false
+end
+if ne get src 4 0x30
+ret false
+end
+if ne get src 5 0x31
+ret false
+end
+if ne get src 6 0x00
+ret false
+end
+if ne get src 7 0x01
+ret false
+end
+ret true
+end
+
+fn build_aad aad edit uchar 21 idx ulong plen ulong is_fin uchar to void
+write_magic aad 0
+put_u64_le aad 8 idx
+put_u32_le aad 16 plen
+put aad 20 is_fin
+end
+
+fn bytes_eq a view uchar * b view uchar * to bool
+n = len a
+if ne n len b
+ret false
+end
+for i ulong n bound 8192
+if ne get a i get b i
+ret false
+end
+end
+ret true
+end
+
+fn hex_nibble c uchar to int
+if and ge c 48 le c 57
+ret int sub c 48
+end
+if and ge c 97 le c 102
+ret int add sub c 97 10
+end
+if and ge c 65 le c 70
+ret int add sub c 65 10
+end
+ret -1
+end
+
+fn decode_hex_key src view uchar * off ulong key edit uchar 32 to int
+for i ulong 32
+hi = hex_nibble get src add off mul i 2
+lo = hex_nibble get src add add off mul i 2 1
+if or lt hi 0 lt lo 0
+ret -1
+end
+put key i uchar or shl hi 4 lo
+end
+ret 0
+end
+
+note Load 32-byte key from CORTEX_TRACE_KEY env var (64 hex chars). Zeroes scratch before return.
+fn load_key_env key edit uchar 32 to int
+ebuf = new uchar 256 0
+ec = envcnt
+if lt ec 0
+ret -1
+end
+found = false
+bad = false
+for i ulong ulong ec bound 65536
+r = envread i ebuf 0 256
+if eq r -105
+continue
+end
+if lt r 0
+bad = true
+break
+end
+rl = ulong r
+if ge rl 17
+if bytes_eq view part ebuf 0 17 env_key_pfx
+if found
+bad = true
+break
+end
+if ne rl 81
+bad = true
+break
+end
+if ne decode_hex_key view ebuf 17 key 0
+bad = true
+break
+end
+found = true
+end
+end
+end
+for j ulong 256
+put ebuf j 0
+end
+if or bad not found
+for k ulong 32
+put key k 0
+end
+ret -1
+end
+ret 0
+end
+
+fn fmt_u64 dst edit uchar 32 v ulong to ulong
+tmp = new uchar 32 0
+if eq v 0
+put dst 0 48
+ret 1
+end
+n = ulong 0
+x = v
+while gt x 0 bound 32
+d = rem x 10
+put tmp n uchar add 48 d
+x = div x 10
+n = add n 1
+end
+for i ulong n bound 32
+put dst i get tmp sub sub n 1 i
+end
+ret n
+end
+
+fn print_summary digest view uchar 32 total_bytes ulong chunks ulong to int
+hbuf = new uchar 64 0
+nbuf = new uchar 32 0
+cbuf = new uchar 32 0
+for i ulong 32
+b = ulong get digest i
+put hbuf mul i 2 get hex_digits shr b 4
+put hbuf add mul i 2 1 get hex_digits and b 15
+end
+nl = fmt_u64 nbuf total_bytes
+cl = fmt_u64 cbuf chunks
+if lt write_all 1 out_pfx_sha 0 len out_pfx_sha 0
+ret -1
+end
+if lt write_all 1 view hbuf 0 64 0
+ret -1
+end
+if lt write_all 1 out_mid_bytes 0 len out_mid_bytes 0
+ret -1
+end
+if lt write_all 1 view nbuf 0 nl 0
+ret -1
+end
+if lt write_all 1 out_mid_chunks 0 len out_mid_chunks 0
+ret -1
+end
+if lt write_all 1 view cbuf 0 cl 0
+ret -1
+end
+if lt write_all 1 out_nl 0 len out_nl 0
+ret -1
+end
+ret 0
+end
+
+fn zero_core buf edit uchar * kn edit uchar 44 ctx edit uchar 104 to void
+aead_chacha_zero buf
+for i ulong 44
+put kn i 0
+end
+for i ulong 104
+put ctx i 0
+end
+z = scrub 2048
+end
+
+note Small-frame wrapper around aead_chacha_seal (keeps all caller frames <= 12 slots, below X19..X26).
+fn seal_chunk_aead kn edit uchar 44 buf edit uchar 1048592 idx ulong plen ulong is_fin uchar to ulong
+aad = new uchar 21 0
+put_u32_le kn 40 idx
+build_aad aad idx plen is_fin
+rc = aead_chacha_seal view kn view aad part buf 0 add plen 16
+for i ulong 21
+put aad i 0
+end
+ret rc
+end
+
+note Small-frame wrapper around aead_chacha_open (keeps all caller frames <= 12 slots, below X19..X26).
+fn open_chunk_aead kn edit uchar 44 buf edit uchar 1048592 idx ulong plen ulong is_fin uchar to ulong
+aad = new uchar 21 0
+put_u32_le kn 40 idx
+build_aad aad idx plen is_fin
+rc = aead_chacha_open view kn view aad part buf 0 add plen 16
+for i ulong 21
+put aad i 0
+end
+ret rc
+end
+
+note Write 24-byte OMTV01 header and initialize kn[0..40) from key + random nonce prefix.
+fn init_seal_hdr out_fd int key view uchar 32 kn edit uchar 44 to int
+hdr = new uchar 24 0
+write_magic hdr 0
+if ne fill_random hdr 8 8 0
+print_err err_rand
+ret -1
+end
+put_u32_le hdr 16 1048576
+put_u32_le hdr 20 0
+if lt write_all out_fd view hdr 0 24 0
+print_err err_io_w
+ret -1
+end
+for i ulong 32
+put kn i get key i
+end
+for i ulong 8
+put kn add 32 i get hdr add 8 i
+put hdr add 8 i 0
+end
+ret 0
+end
+
+note Read and strictly validate 24-byte OMTV01 header; initialize kn[0..40).
+fn init_open_hdr in_fd int key view uchar 32 kn edit uchar 44 to int
+hdr = new uchar 24 0
+if ne read_up_to in_fd hdr 0 24 24
+print_err err_hdr
+ret -1
+end
+if not check_magic view hdr
+print_err err_hdr
+ret -1
+end
+if ne get_u32_le view hdr 16 1048576
+print_err err_hdr
+ret -1
+end
+if ne get_u32_le view hdr 20 0
+print_err err_hdr
+ret -1
+end
+for i ulong 32
+put kn i get key i
+end
+for i ulong 8
+put kn add 32 i get hdr add 8 i
+put hdr add 8 i 0
+end
+ret 0
+end
+
+note Seal one chunk using state array st[0..7):
+note   st[0]=in_fd, st[1]=out_fd, st[2]=chunk_idx, st[3]=total_bytes,
+note   st[4]=has_pending(0/1), st[5]=pending_byte, st[6]=done(0/1)
+fn seal_step buf edit uchar 1048592 kn edit uchar 44 ctx edit uchar 104 st edit ulong 8 to int
+fhdr = new uchar 5 0
+peek = new uchar 1 0
+idx = get st 2
+if gt idx 0xffffffff
+print_err err_limit
+ret -1
+end
+in_fd = int get st 0
+plain_len = ulong 0
+r = long 0
+if eq get st 4 1
+put buf 0 uchar and get st 5 0xff
+put st 4 0
+r = read_up_to in_fd buf 1 1048575
+if lt r 0
+print_err err_io_r
+ret -1
+end
+plain_len = add 1 ulong r
+else
+r = read_up_to in_fd buf 0 1048576
+if lt r 0
+print_err err_io_r
+ret -1
+end
+plain_len = ulong r
+end
+is_fin = uchar 0
+if lt plain_len 1048576
+is_fin = 1
+else
+r = read_up_to in_fd peek 0 1
+if lt r 0
+print_err err_io_r
+ret -1
+end
+if eq r 0
+is_fin = 1
+else
+put st 4 1
+put st 5 ulong get peek 0
+put peek 0 0
+is_fin = 0
+end
+end
+sha256_update ctx view part buf 0 plain_len
+if ne seal_chunk_aead kn buf idx plain_len is_fin 0
+print_err err_auth
+ret -1
+end
+put_u32_le fhdr 0 plain_len
+put fhdr 4 is_fin
+if lt write_all int get st 1 view fhdr 0 5 0
+print_err err_io_w
+ret -1
+end
+if lt write_all int get st 1 view buf 0 add plain_len 16 0
+print_err err_io_w
+ret -1
+end
+put st 2 add idx 1
+put st 3 add get st 3 plain_len
+if eq is_fin 1
+put st 6 1
+end
+ret 0
+end
+
+note Open/verify one chunk using state array st[0..7):
+note   st[0]=in_fd, st[1]=out_fd (or 0xffffffff), st[2]=chunk_idx, st[3]=total_bytes,
+note   st[4]=write_out(0/1), st[6]=done(0/1)
+fn open_step buf edit uchar 1048592 kn edit uchar 44 ctx edit uchar 104 st edit ulong 8 to int
+fhdr = new uchar 5 0
+idx = get st 2
+if gt idx 0xffffffff
+print_err err_limit
+ret -1
+end
+in_fd = int get st 0
+rf = read_up_to in_fd fhdr 0 5
+if lt rf 0
+print_err err_io_r
+ret -1
+end
+if ne rf 5
+print_err err_trunc
+ret -1
+end
+plain_len = get_u32_le view fhdr 0
+is_fin = get fhdr 4
+if gt plain_len 1048576
+print_err err_frame
+ret -1
+end
+if and ne is_fin 0 ne is_fin 1
+print_err err_frame
+ret -1
+end
+need = add plain_len 16
+rb = read_up_to in_fd buf 0 need
+if lt rb 0
+print_err err_io_r
+ret -1
+end
+if ne ulong rb need
+print_err err_trunc
+ret -1
+end
+if ne open_chunk_aead kn buf idx plain_len is_fin 0
+print_err err_auth
+ret -1
+end
+sha256_update ctx view part buf 0 plain_len
+if eq get st 4 1
+if gt plain_len 0
+if lt write_all int get st 1 view buf 0 plain_len 0
+print_err err_io_w
+ret -1
+end
+end
+end
+put st 2 add idx 1
+put st 3 add get st 3 plain_len
+if eq is_fin 1
+put st 6 1
+end
+ret 0
+end
+
+fn check_eof in_fd int to int
+trail = new uchar 1 0
+rt = read_up_to in_fd trail 0 1
+put trail 0 0
+if lt rt 0
+print_err err_io_r
+ret -1
+end
+if ne rt 0
+print_err err_trail
+ret -1
+end
+ret 0
+end
+
+fn do_seal key view uchar 32 in_path view uchar * out_path view uchar * to int
+buf = new uchar 1048592 0
+kn = new uchar 44 0
+ctx = new uchar 104 0
+st = new ulong 8 0
+digest = new uchar 32 0
+
+if bytes_eq in_path out_path
+print_err err_same
+ret 2
+end
+
+fd_l = fopen in_path 0 len in_path 524288 0
+if lt fd_l 0
+print_err err_open_in
+ret 1
+end
+put st 0 ulong fd_l
+
+fd_l = fopen out_path 0 len out_path 524865 384
+if lt fd_l 0
+fd_l = long fclose int get st 0
+print_err err_open_out
+ret 1
+end
+put st 1 ulong fd_l
+
+if lt fchmod int get st 1 384 0
+fd_l = long fclose int get st 1
+fd_l = long fclose int get st 0
+fd_l = unlink out_path 0 len out_path
+print_err err_chmod
+ret 1
+end
+
+rc = int 0
+if ne init_seal_hdr int get st 1 key kn 0
+rc = 1
+end
+
+if eq rc 0
+sha256_init ctx
+while eq get st 6 0 bound 4294967295
+if ne seal_step buf kn ctx st 0
+rc = 1
+break
+end
+end
+end
+
+if eq rc 0
+if lt fsync int get st 1 0
+print_err err_fsync
+rc = 1
+end
+end
+
+fd_l = long fclose int get st 1
+fd_l = long fclose int get st 0
+if ne rc 0
+fd_l = unlink out_path 0 len out_path
+zero_core buf kn ctx
+ret rc
+end
+
+sha256_final ctx digest
+zero_core buf kn ctx
+if ne print_summary view digest get st 3 get st 2 0
+ret 1
+end
+ret 0
+end
+
+fn do_open_verify key view uchar 32 in_path view uchar * out_path view uchar * write_out bool to int
+buf = new uchar 1048592 0
+kn = new uchar 44 0
+ctx = new uchar 104 0
+st = new ulong 8 0
+digest = new uchar 32 0
+
+if write_out
+if bytes_eq in_path out_path
+print_err err_same
+ret 2
+end
+put st 4 1
+end
+
+fd_l = fopen in_path 0 len in_path 524288 0
+if lt fd_l 0
+print_err err_open_in
+ret 1
+end
+put st 0 ulong fd_l
+
+if ne init_open_hdr int get st 0 key kn 0
+fd_l = long fclose int get st 0
+zero_core buf kn ctx
+ret 1
+end
+
+if write_out
+fd_l = fopen out_path 0 len out_path 524865 384
+if lt fd_l 0
+fd_l = long fclose int get st 0
+zero_core buf kn ctx
+print_err err_open_out
+ret 1
+end
+put st 1 ulong fd_l
+if lt fchmod int get st 1 384 0
+fd_l = long fclose int get st 1
+fd_l = long fclose int get st 0
+fd_l = unlink out_path 0 len out_path
+zero_core buf kn ctx
+print_err err_chmod
+ret 1
+end
+end
+
+rc = int 0
+sha256_init ctx
+while eq get st 6 0 bound 4294967295
+if ne open_step buf kn ctx st 0
+rc = 1
+break
+end
+end
+
+if eq rc 0
+if ne check_eof int get st 0 0
+rc = 1
+end
+end
+
+if write_out
+if eq rc 0
+if lt fsync int get st 1 0
+print_err err_fsync
+rc = 1
+end
+end
+fd_l = long fclose int get st 1
+if ne rc 0
+fd_l = unlink out_path 0 len out_path
+end
+end
+
+fd_l = long fclose int get st 0
+if ne rc 0
+zero_core buf kn ctx
+ret rc
+end
+
+sha256_final ctx digest
+zero_core buf kn ctx
+if ne print_summary view digest get st 3 get st 2 0
+ret 1
+end
+ret 0
+end
+
+fn main to int
+cmd = new uchar 16 0
+in_path = new uchar 4096 0
+out_path = new uchar 4096 0
+key = new uchar 32 0
+
+ac = argcnt
+if lt ac 3
+print_err err_usage
+ret 2
+end
+
+n_l = argread 1 cmd 0 16
+if le n_l 0
+print_err err_usage
+ret 2
+end
+
+mode = int 0
+if bytes_eq view part cmd 0 ulong n_l cmd_seal_txt
+mode = 1
+else
+if bytes_eq view part cmd 0 ulong n_l cmd_open_txt
+mode = 2
+else
+if bytes_eq view part cmd 0 ulong n_l cmd_verify_txt
+mode = 3
+else
+print_err err_usage
+ret 2
+end
+end
+end
+
+if eq mode 3
+if ne ac 3
+print_err err_usage
+ret 2
+end
+else
+if ne ac 4
+print_err err_usage
+ret 2
+end
+end
+
+n_l = argread 2 in_path 0 4096
+if or le n_l 0 ge n_l 4096
+print_err err_path
+ret 2
+end
+il = ulong n_l
+
+ol = ulong 0
+if ne mode 3
+n_l = argread 3 out_path 0 4096
+if or le n_l 0 ge n_l 4096
+print_err err_path
+ret 2
+end
+ol = ulong n_l
+end
+
+if ne load_key_env key 0
+n_l = long scrub 2048
+print_err err_key
+ret 1
+end
+
+rc = int 1
+if eq mode 1
+rc = do_seal view key view part in_path 0 il view part out_path 0 ol
+else
+if eq mode 2
+rc = do_open_verify view key view part in_path 0 il view part out_path 0 ol true
+else
+rc = do_open_verify view key view part in_path 0 il view part out_path 0 0 false
+end
+end
+
+for i ulong 32
+put key i 0
+end
+n_l = long scrub 2048
+ret rc
+end

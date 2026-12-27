@@ -257,6 +257,10 @@ The model-kernel registry of the `omega` package (docs/OMEGA-PACKAGE.md "Kernels
 - a GPU row's check is a host check; device execution stays NOT_RUN until that device has a receipt
 - an op a device cannot get has no row for that target: `select` names the skip, it never borrows another target's row
 
+## `tools/trace-vault/`
+
+Encrypted Cortex Trace Vault tooling and portable Omega 2.1 agent skill guidance: Pure Seeded OM-2 streaming ChaCha20-Poly1305 `.omtv` sealer (`omega_vault_seal.om`, `build-sealer.sh`), dual-track session-end queue and `aien-supervise` flush CLI (`omega-trace-vault`), mechanical scratch and leakage guard (`omega-trace-guard`), sandboxed positive and mutation suite (`omega-trace-vault-test`), plain-English guide (`README.md`), and portable `omc --agent skill` addendum (`OMC-2.1-AGENT-SKILL-ADDENDUM.md`). Local encrypted Cortex storage is the default; external offload is strictly opt-in.
+
 ## `tools/pascal/`
 
 The [Pascal kit](tools/pascal/README.md) builds standalone x86-64 Linux diagnostics for two sm_61 cards. Its Omega sources generate PTX and a fixed CUDA Driver API call sequence, check the packed fixture and collect a local report. The build uses NVIDIA's assembler. Hardware execution requires the installed NVIDIA driver. Local volunteer reports stay out of the evidence tree.
