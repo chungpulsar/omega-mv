@@ -344,6 +344,14 @@ process.exit(Number(v) & 255);
 }
 
 # Run live reference compiler once per case_id and cache result
+# A trailing marker keeps command substitution from removing fixture newlines.
+with_input() {
+  case "$1" in
+    -) shift; printf '%s' "${legacy_input%.}" | "$@" ;;
+    *) input_path=$1; shift; "$@" < "$input_path" ;;
+  esac
+}
+
 run_ref() {
   rlang="$1"
   rsrc="$2"
@@ -428,8 +436,8 @@ run_ref() {
       if [ -z "$LEAN_BIN" ]; then
         rval="SKIP_TOOL"
       else
-        { sed 's/^def main /def omega_entry /' "$rsrc"; printf '\n#eval omega_entry\n'; } > "$TMP/ref_lean.lean"
-        lout=$(timeout "$RUN_TIMEOUT" "$LEAN_BIN" --stdin < "$TMP/ref_lean.lean" 2>"$TMP/ref.err") || rrc=$?
+        lout=$({ with_input "$rsrc" sed 's/^def main /def omega_entry /'; printf '\n#eval omega_entry\n'; } |
+          timeout "$RUN_TIMEOUT" "$LEAN_BIN" --stdin 2>"$TMP/ref.err") || rrc=$?
         rval=$(printf '%s\n' "$lout" | awk 'NF{last=$0} END{print last}')
         if [ "$rrc" -ne 0 ] || [ -z "$rval" ]; then
           rval="REF_LEAN_ERR"
@@ -461,7 +469,7 @@ check_omc_fail_closed() {
   fc_mode_before=$(stat -c '%a' "$fc_out")
   fc_rc=0
   # shellcheck disable=SC2086
-  OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --mode "$fc_mode" $fc_extra --out "$fc_out" < "$fc_src" > "$TMP/fc.stdout" 2> "$TMP/fc.stderr" || fc_rc=$?
+  OMC_DIAGNOSTICS=1 with_input "$fc_src" timeout "$RUN_TIMEOUT" "$OMC" --mode "$fc_mode" $fc_extra --out "$fc_out" > "$TMP/fc.stdout" 2> "$TMP/fc.stderr" || fc_rc=$?
   fc_sum_after=$(sha256sum "$fc_out" 2>/dev/null | awk '{print $1}' || echo "MISSING")
   fc_mode_after=$(stat -c '%a' "$fc_out" 2>/dev/null || echo "MISSING")
   fc_sout_bytes=$(wc -c < "$TMP/fc.stdout" | tr -d ' ')
@@ -577,7 +585,14 @@ TAB=$(printf '\t')
 while IFS="$TAB" read -r iss_id case_id lang kind expected ref_mode targets flags src_file; do
   [ -n "$iss_id" ] || continue
   src_path="$GEN_DIR/$src_file"
-  [ -f "$src_path" ] || { rec "$iss_id" "$case_id" "$lang" "-" "src_exists" "MISSING:$src_file" "FAIL"; continue; }
+  if [ "$lang" = lean ]; then
+    test ! -e "$src_path" || { echo "FAIL unexpected legacy file $src_file" >&2; exit 1; }
+    legacy_input=$(timeout 120 "$GEN_BIN" "$GEN_DIR" "$SUITE" "$case_id" && printf '.') || exit 1
+    test -n "${legacy_input%.}" || exit 1
+    src_path=-
+  else
+    [ -f "$src_path" ] || { rec "$iss_id" "$case_id" "$lang" "-" "src_exists" "MISSING:$src_file" "FAIL"; continue; }
+  fi
 
   case "$kind" in
     exec|exec_wrap_f)
@@ -611,15 +626,15 @@ while IFS="$TAB" read -r iss_id case_id lang kind expected ref_mode targets flag
         crc=0
         if [ "$kind" = "exec_wrap_f" ]; then
           omf="$TMP/${case_id}.om"
-          OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --mode "$lang" --emit-om2 --out "$omf" < "$src_path" > "$TMP/c.stdout" 2> "$TMP/c.stderr" || crc=$?
+          OMC_DIAGNOSTICS=1 with_input "$src_path" timeout "$RUN_TIMEOUT" "$OMC" --mode "$lang" --emit-om2 --out "$omf" > "$TMP/c.stdout" 2> "$TMP/c.stderr" || crc=$?
           if [ "$crc" -eq 0 ] && [ -s "$omf" ]; then
             { cat "$omf"; printf '\nfn main to int\nret f\nend\n'; } > "$TMP/${case_id}_wrap.om"
             OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --target "$tgt" --out "$out_bin" < "$TMP/${case_id}_wrap.om" > "$TMP/c.stdout" 2> "$TMP/c.stderr" || crc=$?
           fi
         elif [ "$lang" = "om" ]; then
-          OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --target "$tgt" --out "$out_bin" < "$src_path" > "$TMP/c.stdout" 2> "$TMP/c.stderr" || crc=$?
+          OMC_DIAGNOSTICS=1 with_input "$src_path" timeout "$RUN_TIMEOUT" "$OMC" --target "$tgt" --out "$out_bin" > "$TMP/c.stdout" 2> "$TMP/c.stderr" || crc=$?
         else
-          OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --mode "$lang" --target "$tgt" --out "$out_bin" < "$src_path" > "$TMP/c.stdout" 2> "$TMP/c.stderr" || crc=$?
+          OMC_DIAGNOSTICS=1 with_input "$src_path" timeout "$RUN_TIMEOUT" "$OMC" --mode "$lang" --target "$tgt" --out "$out_bin" > "$TMP/c.stdout" 2> "$TMP/c.stderr" || crc=$?
         fi
         sout_bytes=$(wc -c < "$TMP/c.stdout" | tr -d ' ')
         if [ "$crc" -ne 0 ]; then
@@ -649,7 +664,7 @@ while IFS="$TAB" read -r iss_id case_id lang kind expected ref_mode targets flag
         continue
       fi
       src_rc=0
-      OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --mode "$lang" --sem-id < "$src_path" > "$TMP/sid.out" 2> "$TMP/sid.err" || src_rc=$?
+      OMC_DIAGNOSTICS=1 with_input "$src_path" timeout "$RUN_TIMEOUT" "$OMC" --mode "$lang" --sem-id > "$TMP/sid.out" 2> "$TMP/sid.err" || src_rc=$?
       sid=$(tr -d '\r' < "$TMP/sid.out" | awk 'NF{line=$0} END{print line}')
       if [ "$src_rc" -ne 0 ] || [ -z "$sid" ]; then
         diag=$(head -n 1 "$TMP/sid.err" | tr -d '\r')
@@ -717,7 +732,7 @@ while IFS="$TAB" read -r iss_id case_id lang kind expected ref_mode targets flag
         out_cu="$TMP/${case_id}.${tgt}"
         rm -f "$out_cu"
         crc=0
-        OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --mode cuda --target "$tgt" --out "$out_cu" < "$src_path" > "$TMP/cu.out" 2> "$TMP/cu.err" || crc=$?
+        OMC_DIAGNOSTICS=1 with_input "$src_path" timeout "$RUN_TIMEOUT" "$OMC" --mode cuda --target "$tgt" --out "$out_cu" > "$TMP/cu.out" 2> "$TMP/cu.err" || crc=$?
         if [ "$crc" -ne 0 ] || [ ! -s "$out_cu" ]; then
           rec "$iss_id" "$case_id" "cuda" "$tgt" "$expected" "CUDA_ERR($crc)" "FAIL"
         elif [ "$tgt" = "wgsl" ]; then
@@ -778,7 +793,7 @@ while IFS="$TAB" read -r iss_id case_id lang kind expected ref_mode targets flag
       ov2_out="$TMP/${case_id}.omev2"
       rm -f "$evp_out" "$ov2_out"
       erc=0
-      OMC_DIAGNOSTICS=1 timeout "$RUN_TIMEOUT" "$OMC" --mode lean --emit-evp --out "$evp_out" < "$src_path" > "$TMP/evp.out" 2> "$TMP/evp.err" || erc=$?
+      OMC_DIAGNOSTICS=1 with_input "$src_path" timeout "$RUN_TIMEOUT" "$OMC" --mode lean --emit-evp --out "$evp_out" > "$TMP/evp.out" 2> "$TMP/evp.err" || erc=$?
       if [ "$erc" -ne 0 ] || [ ! -s "$evp_out" ]; then
         rec "$iss_id" "$case_id" "lean" "evp" "kernel_pass" "EMIT_ERR($erc)" "FAIL"
       elif [ -z "$EV_STORE" ] || [ -z "$EV_KERN" ]; then

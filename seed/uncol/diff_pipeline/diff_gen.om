@@ -4,7 +4,7 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/uncol/diff_pipeline/diff_gen.om: Pure Seeded OM-2 multi-language differential test generator.
 note Emits self-contained test sources and manifest.tsv covering issues #2 through #19 and #24,
 note with both literal and runtime-operand checks plus parametric bug-class matrices.
-note Usage: diff_gen OUT_DIR [all|issue|matrix|quick]
+note Usage: diff_gen OUT_DIR SUITE [legacy case id for stdout replay]
 
 const DG_Q ulong 1
 const DG_I ulong 2
@@ -35,7 +35,7 @@ text t_nl "\n"
 text t_dash "-"
 text t_dot "."
 text t_us "_"
-text t_usage "DIFF_GEN FAIL usage: diff_gen OUT_DIR [all|issue|matrix|quick]\n"
+text t_usage "DIFF_GEN FAIL usage: diff_gen OUT_DIR all|issue|matrix|quick [legacy-case-id]\n"
 text t_ok_a "DIFF_GEN PASS suite="
 text t_ok_b " cases="
 text t_man "/manifest.tsv"
@@ -784,6 +784,9 @@ fn dg_p_u64 d_pos ulong d_v ulong to ulong
 end
 
 fn dg_write_ob d_plen ulong to void
+  if ne get dg_st 2 0
+    ret
+  end
   d_fd = fopen dg_path 0 d_plen 577 420
   if lt d_fd 0
     dg_die
@@ -839,11 +842,37 @@ fn dg_tail_a d_tg view uchar * d_fl view uchar * to void
   mb_tab
 end
 
+fn dg_same d_a view uchar * d_b view uchar * to bool
+  if ne len d_a len d_b
+    ret false
+  end
+  for d_i ulong len d_a
+    if ne get d_a d_i get d_b d_i
+      ret false
+    end
+  end
+  ret true
+end
+
 fn dg_tail_b d_id view uchar * d_ext view uchar * to void
   mb_str d_id
   mb_str t_dot
   mb_str d_ext
   mb_nl
+  note Historical frontend cases travel directly to stdin, never into proof files.
+  if dg_same d_ext t_ex_ln
+    d_req = get dg_st 2
+    if ne d_req 0
+      if dg_same d_id part dg_dir 0 d_req
+        if ne write 1 dg_ob 0 get dg_ol 0 long get dg_ol 0
+          dg_die
+        end
+        exit 0
+      end
+    end
+    put dg_st 0 add get dg_st 0 1
+    ret
+  end
   d_p = dg_p_init
   d_p = dg_p_app d_p t_slash
   d_p = dg_p_app d_p d_id
@@ -2177,7 +2206,7 @@ end
 
 fn main to int
   d_ac = argcnt
-  if ne d_ac 3
+  if and ne d_ac 3 ne d_ac 4
     d_w = write 2 t_usage 0 len t_usage
     ret 2
   end
@@ -2213,6 +2242,14 @@ fn main to int
   end
   put dg_st 0 0
   put dg_st 1 d_mask
+  if eq d_ac 4
+    d_req = argread 3 dg_dir 0 DG_MAX_PATH
+    if le d_req 0
+      ret 2
+    end
+    put dg_st 2 ulong d_req
+    put dg_dl 0 0
+  end
   put dg_oc 0 0
   put dg_mc 0 0
   put dg_ol 0 0
@@ -2233,6 +2270,10 @@ fn main to int
   dg_gen_i18_19_24
   dg_gen_zd_a
   dg_gen_zd_b
+
+  if ne get dg_st 2 0
+    ret 2
+  end
 
   d_mp = dg_p_init
   d_mp = dg_p_app d_mp t_man

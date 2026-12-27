@@ -1679,16 +1679,6 @@ int main(void) {
     return (int)(gcd(1071, 462) & 255);
 }
 EOF
-  cat <<'EOF' > "$WORK/uncol/gcd.lean"
-def gcd (a b : UInt64) : UInt64 := Id.run do
-  while b != 0 do
-    let t := a % b
-    a := b
-    b := t
-  return a
-
-def main : Int := (gcd 1071 462 &&& 255)
-EOF
   printf 'name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode\n' > "$WORK/uncol/lua.lang.tsv"
   printf 'lua\tend_kw\t--\tfunction\treturn\tlocal\tif\telseif\telse\twhile\tfor\tend\tthen\tdo\tand\tor\tnot\ttrue\tfalse\tdyn\t0\t0\n' >> "$WORK/uncol/lua.lang.tsv"
   cat <<'EOF' > "$WORK/uncol/gcd.lua"
@@ -1734,7 +1724,7 @@ EOF
     "zig:$WORK/uncol/gcd.zig:--mode zig" \
     "js:$WORK/uncol/gcd.js:--mode js" \
     "cuda:$WORK/uncol/gcd.cu:--mode cuda" \
-    "lean:$WORK/uncol/gcd.lean:--mode lean" \
+    "lean:$REPO_ROOT/examples/uncol/gcd.lean:--mode lean" \
     "lua:$WORK/uncol/gcd.lua:--lang-spec $WORK/uncol/lua.lang.tsv" \
     "swift:$WORK/uncol/gcd.swift:--lang-spec $WORK/uncol/swift.lang.tsv"
   do
@@ -2061,12 +2051,7 @@ if (rev(19, 7, 4, 2) !== 0 || rev(19, 7, 4, 4) !== 26) throw new Error("rev guar
   pass "1B UNCOL CUDA __global__ differential (6 variants all-pairs: +/-/mul/guard/signed-vs-unsigned/5-param axpy != rope_f32) -> SM121 cubin+SASS + WGSL + SPIR-V + executable WASM oracle PASS"
 
   # Lean 4 equational theorems -> --mode lean --emit-evp -> zero-axiom Evidentia OMEV02 replay
-  cat <<'EOF' > "$WORK/uncol/ident.lean"
-theorem two_plus_three : 2 + 3 = 5 := by rfl
-theorem add_zero_r (a : Nat) : a + 0 = a := by rfl
-theorem add_comm_nat (a b : Nat) : a + b = b + a := by omega
-EOF
-  (cd "$EMPTY" && run_t ./omc --mode lean --emit-evp --out "$WORK/uncol/ident.evp" < "$WORK/uncol/ident.lean" > "$WORK/uncol/ln.stdout" 2>"$WORK/uncol/ln.err") \
+  (cd "$EMPTY" && run_t ./omc --mode lean --emit-evp --out "$WORK/uncol/ident.evp" < <(grep -E '^theorem (two_plus_three|add_zero_r|add_comm_nat) ' "$REPO_ROOT/examples/uncol/ident.lean") > "$WORK/uncol/ln.stdout" 2>"$WORK/uncol/ln.err") \
     || fail "1B UNCOL Lean --emit-evp failed: $(cat "$WORK/uncol/ln.err")"
   [ ! -s "$WORK/uncol/ln.stdout" ] || fail "1B UNCOL Lean --emit-evp --out leaked stdout"
   grep -F -q 'recursive Nat' "$WORK/uncol/ident.evp" \
@@ -3051,16 +3036,13 @@ fi
 
 # N16..N18: Wave 3 UNCOL fail-closed negative controls (Lean sorry/axiom/native_decide, bad --lang-spec, C *p, CUDA asm)
 if [ "$HAS_UNCOL" -eq 1 ]; then
-  printf 'theorem bad : 1 = 2 := by sorry\n' > "$WORK/neg/lean_sorry.lean"
-  expect_refuse "N16a Lean sorry" 61 "$WORK/neg/lean_sorry.lean" "$WORK/neg/n16a.out" \
+  expect_refuse "N16a Lean sorry" 61 <(printf 'theorem bad : 1 = 2 := by sorry\n') "$WORK/neg/n16a.out" \
     ./omc --mode lean --emit-evp --out "$WORK/neg/n16a.out"
 
-  printf 'axiom bad : 1 = 2\n' > "$WORK/neg/lean_axiom.lean"
-  expect_refuse "N16b Lean axiom" 61 "$WORK/neg/lean_axiom.lean" "$WORK/neg/n16b.out" \
+  expect_refuse "N16b Lean axiom" 61 <(printf 'axiom bad : 1 = 2\n') "$WORK/neg/n16b.out" \
     ./omc --mode lean --emit-evp --out "$WORK/neg/n16b.out"
 
-  printf 'theorem bad : 2 + 2 = 4 := by native_decide\n' > "$WORK/neg/lean_nd.lean"
-  expect_refuse "N16c Lean native_decide" 61 "$WORK/neg/lean_nd.lean" "$WORK/neg/n16c.out" \
+  expect_refuse "N16c Lean native_decide" 61 <(printf 'theorem bad : 2 + 2 = 4 := by native_decide\n') "$WORK/neg/n16c.out" \
     ./omc --mode lean --emit-evp --out "$WORK/neg/n16c.out"
 
   expect_refuse "N17a missing --lang-spec" 61 "$WORK/uncol/gcd.lua" "$WORK/neg/n17a.out" \
