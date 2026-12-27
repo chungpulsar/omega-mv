@@ -43,7 +43,7 @@ sha256_file() {
 # ---------------------------------------------------------------------------
 # Stage 1: Symbol hygiene, omega-inspector audit, --print-langs & CLI guards
 # ---------------------------------------------------------------------------
-awk '!/^#/ && NF >= 2 && $1 != "chip-sm121" && $1 !~ /^source:/ && $2 != "seed/omc/uni/uni_blood.om" { print $2 }' \
+awk '!/^#/ && NF >= 2 && $1 != "chip-sm121" && $1 !~ /^(source|zsource|zasset):/ && $2 != "seed/omc/uni/uni_blood.om" { print $2 }' \
   "$ROOT/seed/omc/uni/omc-uni.units" > "$TMP/uni_files.txt"
 awk '/^(fn|const|global|text|struct|layout) / { print $2 }' "$ROOT/seed/omc/uni/uni_blood.om" \
   | sort -u > "$TMP/bf_syms.txt"
@@ -73,8 +73,8 @@ if command -v omega-inspector >/dev/null 2>&1; then
 fi
 
 "$OMC" --print-langs > "$TMP/langs.tsv" 2>"$TMP/langs.err" || fail "1c --print-langs failed"
-[ "$(wc -l < "$TMP/langs.tsv")" -eq 11 ] || fail "1c --print-langs expected 11 lines, got $(wc -l < "$TMP/langs.tsv")"
-pass "1c --print-langs preserved at 11 lines (header + 10 langs)"
+[ "$(wc -l < "$TMP/langs.tsv")" -eq 12 ] || fail "1c --print-langs expected 12 lines, got $(wc -l < "$TMP/langs.tsv")"
+pass "1c --print-langs preserved at 12 lines (header + 11 langs incl. dew)"
 
 # CLI negative controls
 rc=0
@@ -325,10 +325,8 @@ pass "3a-3d compile-time .Net sealing (3/3 refused rc=61 incl. comment/string sp
 # ---------------------------------------------------------------------------
 # Stage 4: Unmodified upstream pkg/gguf v0.0.22 native compilation & parse
 # ---------------------------------------------------------------------------
-GGUF_DIR="$ROOT/examples/macos/omega-vs-blood/upstream_gguf"
-[ -f "$GGUF_DIR/gguf.blood" ] && [ -f "$GGUF_DIR/gguf_kv.blood" ] \
-  || fail "4 missing upstream pkg/gguf files in $GGUF_DIR"
-
+GGUF_DIR="${BLOOD_GGUF_DIR:-$ROOT/examples/macos/omega-vs-blood/upstream_gguf}"
+if [ -f "$GGUF_DIR/gguf.blood" ] && [ -f "$GGUF_DIR/gguf_kv.blood" ]; then
 cat > "$TMP/gguf_harness.blood" <<'EOF'
 namespace gguf_check
 
@@ -384,6 +382,9 @@ GGUF_OUT=$("$TMP/gguf_check.bin") || fail "4 gguf_check.bin exited nonzero"
 [ "$GGUF_OUT" = "gguf_ok arch=llama blocks=28 q4_0=32/18" ] \
   || fail "4 gguf_check output mismatch: '$GGUF_OUT'"
 pass "4 unmodified pkg/gguf v0.0.22 native AArch64 parse ($GGUF_OUT)"
+else
+  echo "SKIP [blood] 4 upstream pkg/gguf not present at $GGUF_DIR (set BLOOD_GGUF_DIR to enable)"
+fi
 
 # ---------------------------------------------------------------------------
 # Stage 5: Full unmodified blood.cpp + pkg/gguf -> Mach-O arm64 determinism & audit

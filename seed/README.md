@@ -4,15 +4,15 @@
 
 ## Omega 2.1.0
 
-One [Rung-6 manifest](omc/uni/omc-uni.units) builds [both commands](../gpu/tile/OMGC.md) for each host. The `omgc` names link to the matching `omc` binaries in [out/](out/). Each includes the self-describing `omc --agent` (`omega.agent.v1`) interface, all 23 built-in front-end modes (11 external UNCOL source modes incl. Dew + 12 internal modes) + runtime `--lang-spec`, all 19 compiler targets + embedded `chips.tsv`, 10 single-file `driver` directives, embedded `--aegis-gate`/`--arch-verify`/`--print-arches`, 134 embedded `--build-app` native applications (including Core Aienux and Core AienOS with `OMZ1` lossless embedded-source compression), 4 `--build-os` full OS suite profiles (with deterministic GPT+FAT32 `--disk-img` output), native program strands, Discovery pairs, and memory compiler commands. For Tile input, `omgc` defaults to raw SM121 code and `omc` defaults to HXP. [Try the 60-second GPU and UNCOL examples](../docs/SPARK-GPU-DRIVER.md#4-run-in-60-seconds-with-omc) and see [docs/COMPATIBILITY.md](../docs/COMPATIBILITY.md) for tested compatibility.
+One [Rung-6 manifest](omc/uni/omc-uni.units) builds [both commands](../gpu/tile/OMGC.md) for each host. The `omgc` names link to the matching `omc` binaries in [out/](out/). Each includes the self-describing `omc --agent` (`omega.agent.v1`) interface, all 24 built-in front-end modes (12 external source modes incl. Dew and Blood 0.0.22 + 12 internal modes) + runtime `--lang-spec`, all 19 compiler targets + embedded `chips.tsv`, 10 single-file `driver` directives, embedded `--aegis-gate`/`--arch-verify`/`--print-arches`, 135 embedded `--build-app` native applications (including Atlas, Core Aienux, and Core AienOS with `OMZ1` lossless embedded-source compression), 4 `--build-os` full OS suite profiles (with deterministic GPT+FAT32 `--disk-img` output), native program strands, Discovery pairs, and memory compiler commands. For Tile input, `omgc` defaults to raw SM121 code and `omc` defaults to HXP. [Try the 60-second GPU and UNCOL examples](../docs/SPARK-GPU-DRIVER.md#4-run-in-60-seconds-with-omc) and see [docs/COMPATIBILITY.md](../docs/COMPATIBILITY.md) for tested compatibility.
 
 Historical result from the previous release. The sample kernel compiled to the same 5,120 bytes on Apple Silicon, AArch64 Linux and x86-64 Linux under QEMU. Execution of this sample on a physical GB10 was `NOT_RUN`.
 
 | Artifact | Bytes | SHA-256 |
 |---|---:|---|
-| `seed/out/omc` (AArch64 Linux) | 9,862,384 | `e19c9681f31ad4e71d146cc83f1249aec460b01e927e23d1b0dab72df39b34b4` |
-| `seed/out/omc-macos` (Apple Silicon) | 10,122,048 | `da4aa02e2892c75a924951ac3c222a68f7e36817d1dd29b1d716671fd4f65f8d` |
-| `seed/out/omc-x86_64` (x86-64 Linux) | 11,415,619 | `038938faf919c48edec6bb199b03b83db01007cb2f39953ce0f8a9f6fcf2434b` |
+| `seed/out/omc` (AArch64 Linux) | 10,497,144 | `2dd8edff524791cd26405526785537fc2b7265d35934cbc1b2e665447a59682f` |
+| `seed/out/omc-macos` (Apple Silicon) | 10,782,528 | `e4919a4ba52048cac048d274691f95496fc16a5a81a77f8f50ead7b4e0ab05e5` |
+| `seed/out/omc-x86_64` (x86-64 Linux) | 12,381,715 | `abc6b1adf0c48577dbf0f913b59f601a1b7b92ae7f802ec371b93aa46db2b32d` |
 | `seed/omc/omc.om` (Rung-5 source) | 925,150 | `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470` |
 | `seed/rung4/om4.bin` | 16,200 | `69c30a419c7d6dc6ed34266159bdc90d27ad98a76ac88b833ac002fa00f4bb77` |
 
