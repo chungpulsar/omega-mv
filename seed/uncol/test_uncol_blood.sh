@@ -323,6 +323,222 @@ NEG_CNT=$((NEG_CNT + 1))
 pass "3a-3d compile-time .Net sealing (3/3 refused rc=61 incl. comment/string spoof + 1/1 granted)"
 
 # ---------------------------------------------------------------------------
+# Stage 3b: Static access safety (live_view, use_after_move, read-only param)
+#           and trait/impl support (positive + negative controls)
+# ---------------------------------------------------------------------------
+check_blood_refuse() {
+  tag="$1"
+  pat="$2"
+  src="$3"
+  printf 'namespace s3b\n%s\n' "$src" > "$TMP/${tag}.blood"
+  rc=0
+  "$OMC" --mode blood --emit-om2 < "$TMP/${tag}.blood" > "$TMP/${tag}.out" 2>"$TMP/${tag}.err" || rc=$?
+  [ "$rc" -eq 61 ] || fail "3b ${tag}: expected rc=61, got $rc (err: $(cat "$TMP/${tag}.err"))"
+  [ ! -s "$TMP/${tag}.out" ] || fail "3b ${tag}: expected empty stdout on refusal"
+  grep -q "$pat" "$TMP/${tag}.err" || fail "3b ${tag}: missing diagnostic '$pat' in $(cat "$TMP/${tag}.err")"
+  NEG_CNT=$((NEG_CNT + 1))
+}
+
+check_blood_refuse "stale_view" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = v[0u64..1u64]; v.push(9u64); let x = s[0u64]; if x == 1u64 { 0u8 } else { 1u8 } }'
+check_blood_refuse "stale_view_of" "while a view of it is still live" \
+  'pub fn main() -> u8 { let b = std.bytes.Bytes.new(); b.push_byte(1u8); let s = b.view_of(); b.push_byte(2u8); let _ = s.len(); 0u8 }'
+check_blood_refuse "stale_view_loop" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = v[0u64..1u64]; let i: u64 = 0u64; while i < 2u64 { let _ = s[0u64]; v.push(9u64); i += 1u64 }; 0u8 }'
+check_blood_refuse "stale_view_call" "while a view of it is still live" \
+  'priv fn g(s: [u64], mut v: Vec<u64>) -> u64 { v.push(9u64); s[0u64] } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let s = v[0u64..1u64]; let _ = g(s, mut v); 0u8 }'
+check_blood_refuse "stale_view_idx" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = v[0u64..1u64]; v[0u64] = 9u64; let _ = s[0u64]; 0u8 }'
+check_blood_refuse "use_after_move" "use of moved value" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let w = move v; let _ = v.len(); let _ = w.len(); 0u8 }'
+check_blood_refuse "move_ro_param" "cannot move out of immutable parameter" \
+  'priv fn f(v: Vec<u64>) -> u64 { let w = move v; w.len() } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let _ = f(v); 0u8 }'
+check_blood_refuse "ro_param_push" "cannot mutate immutable parameter" \
+  'priv fn f(v: Vec<u64>) { v.push(1u64) } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; f(v); 0u8 }'
+check_blood_refuse "ro_param_field" "cannot mutate immutable parameter" \
+  'pub struct S { pub x: u64 } priv fn f(s: S) { s.x = 2u64 } pub fn main() -> u8 { let s = S { x: 1u64 }; f(s); 0u8 }'
+check_blood_refuse "ro_param_idx" "cannot mutate immutable parameter" \
+  'priv fn f(v: Vec<u64>) { v[0u64] = 2u64 } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; f(v); 0u8 }'
+check_blood_refuse "ro_param_scalar" "cannot mutate immutable parameter" \
+  'priv fn f(x: u64) -> u64 { x = 2u64; x } pub fn main() -> u8 { let _ = f(1u64); 0u8 }'
+check_blood_refuse "ro_param_pass_mut" "cannot mutate immutable parameter" \
+  'priv fn g(mut v: Vec<u64>) { v.push(1u64) } priv fn f(v: Vec<u64>) { g(mut v) } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; f(v); 0u8 }'
+check_blood_refuse "unknown_trait" "unknown trait in impl" \
+  'pub struct S { pub x: u64 } impl NoSuch for S { fn bar(s: S) -> u64 { s.x } } pub fn main() -> u8 { 0u8 }'
+check_blood_refuse "impl_no_for" "expected .for. in impl" \
+  'pub struct S { pub x: u64 } impl S { fn bar(s: S) -> u64 { s.x } } pub fn main() -> u8 { 0u8 }'
+check_blood_refuse "ambig_trait_dot" "ambiguous trait method call" \
+  'pub trait A { fn id(s: Self) -> u64 } pub trait B { fn id(s: Self) -> u64 } pub struct S { pub x: u64 } impl A for S { fn id(s: S) -> u64 { 1u64 } } impl B for S { fn id(s: S) -> u64 { 2u64 } } pub fn main() -> u8 { let s = S { x: 0u64 }; let _ = s.id(); 0u8 }'
+check_blood_refuse "missing_req_trait" "missing required trait method" \
+  'pub trait Foo { fn req(s: Self) -> u64 } pub struct S { pub x: u64 } impl Foo for S {} pub fn main() -> u8 { 0u8 }'
+check_blood_refuse "wrong_sig_trait" "signature does not match trait" \
+  'pub trait Foo { fn req(s: Self, a: u64) -> u64 } pub struct S { pub x: u64 } impl Foo for S { fn req(s: S) -> u64 { s.x } } pub fn main() -> u8 { 0u8 }'
+check_blood_refuse "inline_slice_alias" "while a view of it is still live" \
+  'priv fn g(s: [u64], mut v: Vec<u64>) -> u64 { v.push(9u64); s[0u64] } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let _ = g(v[0u64..1u64], mut v); 0u8 }'
+check_blood_refuse "if_view_prov" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let w: Vec<u64> = [3u64, 4u64]; let s = if true { v[0u64..1u64] } else { w[0u64..1u64] }; w.push(9u64); let _ = s[0u64]; 0u8 }'
+check_blood_refuse "block_view_prov" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = { v[0u64..1u64] }; v.push(9u64); let _ = s[0u64]; 0u8 }'
+check_blood_refuse "tuple_view_prov" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let (s, _) = (v[0u64..1u64], 1u64); v.push(9u64); let _ = s[0u64]; 0u8 }'
+check_blood_refuse "double_mut_borrow" "aliased mutable arguments in call" \
+  'priv fn g(mut a: Vec<u64>, mut b: Vec<u64>) { a.push(1u64); b.push(2u64) } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; g(mut v, mut v); 0u8 }'
+check_blood_refuse "double_mut_scalar" "aliased mutable arguments in call" \
+  'priv fn g(mut a: u64, mut b: u64) { a = 1u64; b = 2u64 } pub fn main() -> u8 { let x: u64 = 0u64; g(mut x, mut x); 0u8 }'
+check_blood_refuse "move_param_nokw" "use of moved value" \
+  'priv fn tk(move v: Vec<u64>) -> u64 { v.len() } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let _ = tk(v); let _ = v.len(); 0u8 }'
+check_blood_refuse "std_mem_take_ro" "cannot mutate immutable parameter" \
+  'priv fn f(v: Vec<u64>) -> u64 { let w = std.mem.take(v); w.len() } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let _ = f(v); 0u8 }'
+check_blood_refuse "div_if_keeps_mv" "use of moved value" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let w = move v; if true { return 0u8 } else { return 1u8 }; let _ = v.len(); 0u8 }'
+check_blood_refuse "defer_uam" "use of moved value" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64]; defer { let _ = v.len() }; let w = move v; let _ = w.len(); 0u8 }'
+check_blood_refuse "a1_while_cont_uam" "use of moved value" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let i: u64 = 0u64; while i < 2u64 { i += 1u64; let w = move v; let _ = w.len(); continue }; 0u8 }'
+check_blood_refuse "a2_while_cont_view" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = v[0u64..1u64]; let i: u64 = 0u64; while i < 2u64 { let _ = s[0u64]; v.push(9u64); i += 1u64; continue }; 0u8 }'
+check_blood_refuse "a3_if_cont_then_break" "use of moved value" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let i: u64 = 0u64; while i < 2u64 { if i == 0u64 { let w = move v; let _ = w.len(); i += 1u64; continue }; break }; 0u8 }'
+check_blood_refuse "b1_if_break_uam" "use of moved value" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64]; while true { if true { let w = move v; let _ = w.len(); break } }; let _ = v.len(); 0u8 }'
+check_blood_refuse "b2_if_break_view" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = v[0u64..1u64]; while true { if true { v.push(9u64); break } }; let _ = s[0u64]; 0u8 }'
+check_blood_refuse "b3_loop_if_break_uam" "use of moved value" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64]; loop { if true { let w = move v; let _ = w.len(); break } }; let _ = v.len(); 0u8 }'
+check_blood_refuse "d1_recv_move_uam" "use of moved value" \
+  'pub struct S { pub x: u64 } pub fn S.consume(move s: S) -> u64 { s.x } pub fn main() -> u8 { let s = S { x: 1u64 }; let _ = s.consume(); let _ = s.x; 0u8 }'
+check_blood_refuse "d2_recv_move_ro" "cannot move out of immutable parameter" \
+  'pub struct S { pub x: u64 } pub fn S.consume(move s: S) -> u64 { s.x } priv fn f(s: S) -> u64 { s.consume() } pub fn main() -> u8 { let s = S { x: 1u64 }; let _ = f(s); 0u8 }'
+check_blood_refuse "f1_view_and_move" "while a view of it is still live" \
+  'priv fn g(s: [u64], move v: Vec<u64>) -> u64 { s[0u64] + v.len() } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let s = v[0u64..1u64]; let _ = g(s, move v); 0u8 }'
+check_blood_refuse "f2_vec_imm_mut" "aliased mutable arguments in call" \
+  'priv fn g(a: Vec<u64>, mut b: Vec<u64>) -> u64 { b.push(1u64); a.len() } pub fn main() -> u8 { let v: Vec<u64> = [1u64]; let _ = g(v, mut v); 0u8 }'
+check_blood_refuse "f5_match_view_prov" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = match true { true => v[0u64..1u64], false => v[1u64..2u64] }; v.push(9u64); let _ = s[0u64]; 0u8 }'
+check_blood_refuse "f7_try_view_prov" "while a view of it is still live" \
+  'pub fn main() -> u8 { let v: Vec<u64> = [1u64, 2u64]; let s = try { v[0u64..1u64] } catch { _ => v[1u64..2u64] }; v.push(9u64); let _ = s[0u64]; 0u8 }'
+
+cat > "$TMP/safety_trait_ok.blood" <<'EOF'
+namespace s3b_ok
+
+pub trait Val
+{
+    fn val(s: Self) -> u64
+    fn def_bonus(s: Self) -> u64
+    {
+        10u64
+    }
+}
+
+pub trait Bump {
+    fn bump(mut s: Self, d: u64)
+}
+
+pub trait TagA {
+    fn tag(s: Self) -> u64
+}
+
+pub trait TagB {
+    fn tag(s: Self) -> u64
+}
+
+pub struct Boxed {
+    pub x: u64,
+}
+
+impl Val for Boxed {
+    fn val(s: Self) -> u64 { s.x }
+}
+
+impl Bump for Boxed {
+    fn bump(mut s: Boxed, d: u64) { s.x += d }
+}
+
+impl TagA for Boxed {
+    fn tag(s: Boxed) -> u64 { s.x + 1u64 }
+}
+
+impl TagB for Boxed {
+    fn tag(s: Boxed) -> u64 { s.x + 2u64 }
+}
+
+priv fn take_owned(move v: Vec<u64>) -> u64 {
+    v.push(99u64)
+    v.len()
+}
+
+priv fn mutate_ok(mut v: Vec<u64>) {
+    v.push(7u64)
+}
+
+pub struct PairV {
+    pub a: Vec<u64>,
+    pub b: Vec<u64>,
+}
+
+priv fn scalar_imm_mut(x: u64, mut y: u64) -> u64 {
+    y = x + 3u64
+    y
+}
+
+priv fn pair_disjoint(a: Vec<u64>, mut b: Vec<u64>) {
+    b.push(a.len())
+}
+
+pub fn main() -> u8 {
+    // Dead view before mutation (NLL) + rebind after mutation + owned .slice() copy
+    let v: Vec<u64> = [1u64, 2u64]
+    let s = v[0u64..1u64]
+    let a = s[0u64]
+    let owned_cp = v.slice(0u64, 1u64)
+    v.push(9u64)
+    s = v[1u64..3u64]
+    let b = s[1u64]
+    assert(a == 1u64 && b == 9u64 && owned_cp[0u64] == 1u64)
+
+    // Rebind after move + owned move param + mut param
+    let w = move v
+    v = [4u64]
+    mutate_ok(mut v)
+    let n1 = take_owned(move w)
+    assert(v.len() == 2u64 && n1 == 4u64)
+
+    // Valid while/for move-then-break loops (single iteration)
+    let lm1: Vec<u64> = [5u64]
+    while true {
+        let m1 = move lm1
+        assert(m1.len() == 1u64)
+        break
+    }
+    let lm2: Vec<u64> = [6u64]
+    for _i in 0u64..3u64 {
+        let m2 = move lm2
+        assert(m2.len() == 1u64)
+        break
+    }
+
+    // trait + impl with Self, Allman default body, multi-trait dispatch (TagA.tag vs TagB.tag)
+    let bx = Boxed { x: 3u64 }
+    bx.bump(4u64)
+    let r = bx.val() + Val.val(bx) + bx.def_bonus()
+    assert(r == 24u64)
+    assert(TagA.tag(bx) == 8u64 && TagB.tag(bx) == 9u64)
+    let sc: u64 = 4u64
+    assert(scalar_imm_mut(sc, mut sc) == 7u64 && sc == 7u64)
+    let pv = PairV { a: [1u64], b: [2u64] }
+    pair_disjoint(pv.a, mut pv.b)
+    assert(pv.b.len() == 2u64)
+    0u8
+}
+EOF
+
+"$OMC" --mode blood --target a64linux --out "$TMP/safety_trait_ok.bin" < "$TMP/safety_trait_ok.blood" 2>"$TMP/s3b_ok.err" \
+  || fail "3b safety_trait_ok build failed: $(cat "$TMP/s3b_ok.err")"
+chmod +x "$TMP/safety_trait_ok.bin"
+"$TMP/safety_trait_ok.bin" || fail "3b safety_trait_ok.bin exited nonzero"
+pass "3b static access safety + trait/impl (37/37 negative controls refused rc=61 + positive native AArch64 suite PASS)"
+
+# ---------------------------------------------------------------------------
 # Stage 4: Unmodified upstream pkg/gguf v0.0.22 native compilation & parse
 # ---------------------------------------------------------------------------
 GGUF_DIR="${BLOOD_GGUF_DIR:-$ROOT/examples/macos/omega-vs-blood/upstream_gguf}"
@@ -624,6 +840,135 @@ else
 fi
 [ "$m5_caught" -eq 1 ] || fail "6 M5 (broken br_seq_new header-init invariant) SURVIVED gguf suite!"
 MUT_KILLED=$((MUT_KILLED + 1))
-pass "6 Rule 24 mutation self-check (${MUT_KILLED}/5 mutants caught: M1 .Net-bypass, M2 slice-break, M3 b85-lz77-decode, M4 copy-elision, M5 seq-header-init)"
 
-printf 'BLOOD_GATE PASS checks=%d neg_controls=%d mutants_caught=%d/5\n' "$PASS_CNT" "$NEG_CNT" "$MUT_KILLED"
+# Mutant M6: Bypass bf_sa_stale check in bf_sa_check_use
+awk '
+  /^fn bf_sa_check_use / { in_fn=1; print; next }
+  in_fn && /if ne get bf_sa_stale b_lv 0/ { print "  if false"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m6.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m6.om" && fail "6 M6 awk had no effect"
+build_mut_drv "$TMP/bf_m6.om" "$TMP/drv_m6"
+rc_m6=0
+"$TMP/drv_m6" "$TMP/stale_view.blood" > "$TMP/m6.out" 2>"$TMP/m6.err" || rc_m6=$?
+[ "$rc_m6" -ne 61 ] || fail "6 M6 mutant unexpectedly still refused stale_view"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M7: Bypass bf_sa_moved check in bf_sa_check_use
+awk '
+  /^fn bf_sa_check_use / { in_fn=1; print; next }
+  in_fn && /if ne get bf_sa_moved b_lv 0/ { print "  if false"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m7.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m7.om" && fail "6 M7 awk had no effect"
+build_mut_drv "$TMP/bf_m7.om" "$TMP/drv_m7"
+rc_m7=0
+"$TMP/drv_m7" "$TMP/use_after_move.blood" > "$TMP/m7.out" 2>"$TMP/m7.err" || rc_m7=$?
+[ "$rc_m7" -ne 61 ] || fail "6 M7 mutant unexpectedly still refused use_after_move"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M8: Bypass bf_sa_ro check in bf_sa_mutate
+awk '
+  /^fn bf_sa_mutate / { in_fn=1; print; next }
+  in_fn && /if ne get bf_sa_ro b_lv 0/ { print "  if false"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m8.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m8.om" && fail "6 M8 awk had no effect"
+build_mut_drv "$TMP/bf_m8.om" "$TMP/drv_m8"
+rc_m8=0
+"$TMP/drv_m8" "$TMP/ro_param_push.blood" > "$TMP/m8.out" 2>"$TMP/m8.err" || rc_m8=$?
+[ "$rc_m8" -ne 61 ] || fail "6 M8 mutant unexpectedly still refused ro_param_push"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M9: Break trait impl lookup in bf_parse_impl_body
+awk '
+  /^fn bf_parse_impl_body / { in_fn=1; print; next }
+  in_fn && /if eq b_tr 0/ { print "  if true"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m9.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m9.om" && fail "6 M9 awk had no effect"
+build_mut_drv "$TMP/bf_m9.om" "$TMP/drv_m9"
+rc_m9=0
+"$TMP/drv_m9" "$TMP/safety_trait_ok.blood" > "$TMP/m9.out" 2>"$TMP/m9.err" || rc_m9=$?
+[ "$rc_m9" -ne 0 ] || fail "6 M9 mutant unexpectedly still compiled safety_trait_ok"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M10: Ignore trait id in bf_find_trait_fn (re-introduces multi-trait collision)
+awk '
+  /^fn bf_find_trait_fn / { in_fn=1; print; next }
+  in_fn && /and eq get bf_fn_tr b_i b_tr1 / { sub(/and eq get bf_fn_tr b_i b_tr1 /, ""); in_fn=0; print; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m10.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m10.om" && fail "6 M10 awk had no effect"
+build_mut_drv "$TMP/bf_m10.om" "$TMP/drv_m10"
+m10_caught=0
+if "$TMP/drv_m10" "$TMP/safety_trait_ok.blood" > "$TMP/m10.om2" 2>"$TMP/m10.err"; then
+  if "$OMC" < "$TMP/m10.om2" > "$TMP/m10.bin" 2>"$TMP/m10c.err"; then
+    chmod +x "$TMP/m10.bin"
+    if ! "$TMP/m10.bin" >/dev/null 2>&1; then
+      m10_caught=1
+    fi
+  else
+    m10_caught=1
+  fi
+else
+  m10_caught=1
+fi
+[ "$m10_caught" -eq 1 ] || fail "6 M10 (multi-trait dispatch collision) SURVIVED safety_trait_ok!"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M11: Bypass same-call double-mut aliasing check in bf_sa_cf_finish
+awk '
+  /^fn bf_sa_cf_finish / { in_fn=1; print; next }
+  in_fn && /if ne and b_f2 1 0/ { print "          if false"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m11.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m11.om" && fail "6 M11 awk had no effect"
+build_mut_drv "$TMP/bf_m11.om" "$TMP/drv_m11"
+rc_m11=0
+"$TMP/drv_m11" "$TMP/double_mut_scalar.blood" > "$TMP/m11.out" 2>"$TMP/m11.err" || rc_m11=$?
+[ "$rc_m11" -ne 61 ] || fail "6 M11 mutant unexpectedly still refused double_mut_scalar"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M12: Bypass bf_sa_has_cont check in bf_sa_is_loop_exit (re-introduces A3 bug)
+awk '
+  /^fn bf_sa_is_loop_exit / { in_fn=1; print; next }
+  in_fn && /if bf_sa_has_cont b_nd/ { print "  if false"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m12.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m12.om" && fail "6 M12 awk had no effect"
+build_mut_drv "$TMP/bf_m12.om" "$TMP/drv_m12"
+rc_m12=0
+"$TMP/drv_m12" "$TMP/a3_if_cont_then_break.blood" > "$TMP/m12.out" 2>"$TMP/m12.err" || rc_m12=$?
+[ "$rc_m12" -ne 61 ] || fail "6 M12 mutant unexpectedly still refused a3_if_cont_then_break"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M13: Bypass dot-call move receiver check in bf_sa_expand_call (re-introduces D1 bug)
+awk '
+  /^fn bf_sa_expand_call / { in_fn=1; print; next }
+  in_fn && /b_recv_mov = true/ { print "              b_recv_mov = false"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m13.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m13.om" && fail "6 M13 awk had no effect"
+build_mut_drv "$TMP/bf_m13.om" "$TMP/drv_m13"
+rc_m13=0
+"$TMP/drv_m13" "$TMP/d1_recv_move_uam.blood" > "$TMP/m13.out" 2>"$TMP/m13.err" || rc_m13=$?
+[ "$rc_m13" -ne 61 ] || fail "6 M13 mutant unexpectedly still refused d1_recv_move_uam"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+# Mutant M14: Bypass imm+mut same-root aliasing check in bf_sa_cf_finish (re-introduces F2 bug)
+awk '
+  /^fn bf_sa_cf_finish / { in_fn=1; print; next }
+  in_fn && /if and ne and b_f1 2 0 ne and b_f2 2 0/ { print "          if false"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m14.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m14.om" && fail "6 M14 awk had no effect"
+build_mut_drv "$TMP/bf_m14.om" "$TMP/drv_m14"
+rc_m14=0
+"$TMP/drv_m14" "$TMP/f2_vec_imm_mut.blood" > "$TMP/m14.out" 2>"$TMP/m14.err" || rc_m14=$?
+[ "$rc_m14" -ne 61 ] || fail "6 M14 mutant unexpectedly still refused f2_vec_imm_mut"
+MUT_KILLED=$((MUT_KILLED + 1))
+
+pass "6 Rule 24 mutation self-check (${MUT_KILLED}/14 mutants caught: M1..M5 core, M6 stale-view, M7 use-after-move, M8 ro-param, M9 trait-impl, M10 multi-trait-dispatch, M11 double-mut-alias, M12 loop-cont, M13 recv-move, M14 imm-mut-alias)"
+
+printf 'BLOOD_GATE PASS checks=%d neg_controls=%d mutants_caught=%d/14\n' "$PASS_CNT" "$NEG_CNT" "$MUT_KILLED"

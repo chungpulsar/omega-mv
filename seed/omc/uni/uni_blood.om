@@ -303,7 +303,58 @@ global bf_fp_noff ulong 4096
 global bf_fp_nlen ulong 4096
 global bf_fp_ty ulong 4096
 global bf_fp_mut ulong 4096
+global bf_fp_move uchar 4096
 global bf_nfp ulong 1
+
+note Trait definitions, default trait methods, and impl Self tracking
+global bf_tr_noff ulong 64
+global bf_tr_nlen ulong 64
+global bf_tr_ns ulong 64
+global bf_tr_m0 ulong 64
+global bf_tr_mc ulong 64
+global bf_ntr ulong 1
+global bf_tm_noff ulong 256
+global bf_tm_nlen ulong 256
+global bf_tm_t0 ulong 256
+global bf_tm_t1 ulong 256
+global bf_tm_pc ulong 256
+global bf_tm_body uchar 256
+global bf_ntm ulong 1
+global bf_self_ty ulong 1
+global bf_cur_tr ulong 1
+global bf_fn_self ulong 512
+global bf_fn_tr ulong 512
+
+note Static access, mutability, move, and live-view safety audit tables (100% iterative, 0 recursion)
+global bf_sa_ro uchar 256
+global bf_sa_moved uchar 256
+global bf_sa_vsrc ulong 256
+global bf_sa_vsrc2 ulong 256
+global bf_sa_stale uchar 256
+global bf_sa_defers ulong 32
+global bf_sa_ddep ulong 32
+global bf_sa_ndef ulong 1
+global bf_sa_snap_m uchar 4096
+global bf_sa_snap_s uchar 4096
+global bf_sa_sdep ulong 1
+global bf_sa_tmp_m uchar 4096
+global bf_sa_tmp_s uchar 4096
+global bf_sa_live uchar 16
+global bf_sa_vo ulong 2
+global bf_sa_dsk ulong 64
+global bf_sa_wop uchar 1024
+global bf_sa_wnd ulong 1024
+global bf_sa_wa ulong 1024
+global bf_sa_wb ulong 1024
+global bf_sa_wc ulong 1024
+global bf_sa_wtop ulong 1
+global bf_sa_cf_mut uchar 256
+global bf_sa_cf_rt ulong 256
+global bf_sa_cf_v1 ulong 256
+global bf_sa_cf_v2 ulong 256
+global bf_sa_cf_tok ulong 256
+global bf_sa_cf_cnt ulong 16
+global bf_sa_cf_dep ulong 1
 
 note Local variable symbol table for active function codegen (block-scoped)
 global bf_lv_noff ulong 256
@@ -401,6 +452,16 @@ text bf_t_err_pkg "failed to read --blood-pkg file"
 text bf_t_err_unsup "unsupported construct"
 text bf_t_err_oom "compiler pool allocation failed"
 text bf_t_err_ty "unresolved type or symbol"
+text bf_t_err_ro "cannot mutate immutable parameter"
+text bf_t_err_uam "use of moved value"
+text bf_t_err_lv "cannot mutate or move variable while a view of it is still live"
+text bf_t_err_mrp "cannot move out of immutable parameter"
+text bf_t_err_alias "aliased mutable arguments in call"
+text bf_t_err_trait "unknown trait in impl"
+text bf_t_err_impl_for "expected 'for' in impl"
+text bf_t_err_tr_req "impl is missing required trait method"
+text bf_t_err_tr_sig "impl method signature does not match trait"
+text bf_t_err_ambig "ambiguous trait method call"
 
 text bf_kw_namespace "namespace"
 text bf_kw_pub "pub"
@@ -408,6 +469,9 @@ text bf_kw_priv "priv"
 text bf_kw_fn "fn"
 text bf_kw_struct "struct"
 text bf_kw_enum "enum"
+text bf_kw_trait "trait"
+text bf_kw_impl "impl"
+text bf_kw_Self "Self"
 text bf_kw_const "const"
 text bf_kw_let "let"
 text bf_kw_mut "mut"
@@ -1464,6 +1528,14 @@ fn bf_reset to void
   put bf_ncn 0 0
   put bf_nfn 0 0
   put bf_nfp 0 0
+  put bf_ntr 0 0
+  put bf_ntm 0 0
+  put bf_self_ty 0 0
+  put bf_cur_tr 0 0
+  put bf_sa_ndef 0 0
+  put bf_sa_sdep 0 0
+  put bf_sa_wtop 0 0
+  put bf_sa_cf_dep 0 0
   put bf_nlv 0 0
   put bf_scope_depth 0 0
   put bf_hlen 0 0
@@ -1481,6 +1553,8 @@ fn bf_reset to void
     put bf_fn_tier b_f 0
     put bf_fn_rmode b_f 0
     put bf_fn_nref b_f 0
+    put bf_fn_self b_f 0
+    put bf_fn_tr b_f 0
     put bf_fn_voff b_f 4294967295
     put bf_fn_vnr b_f 0
     put bf_fn_vfpw b_f 0
@@ -2458,7 +2532,25 @@ fn bf_find_enum b_ns ulong b_off ulong b_ln ulong to ulong
   ret 0
 end
 
+fn bf_find_trait b_ns ulong b_off ulong b_ln ulong to ulong
+  b_nt = get bf_ntr 0
+  for b_i ulong b_nt bound 64
+    if and eq get bf_tr_ns b_i b_ns bf_span_eq2 get bf_tr_noff b_i get bf_tr_nlen b_i b_off b_ln
+      ret add b_i 1
+    end
+  end
+  for b_j ulong b_nt bound 64
+    if bf_span_eq2 get bf_tr_noff b_j get bf_tr_nlen b_j b_off b_ln
+      ret add b_j 1
+    end
+  end
+  ret 0
+end
+
 fn bf_find_type_named b_ns ulong b_off ulong b_ln ulong to ulong
+  if and bf_span_eq b_off b_ln bf_kw_Self ne get bf_self_ty 0 0
+    ret get bf_self_ty 0
+  end
   if bf_span_eq b_off b_ln bf_kw_bool
     ret BF_T_BOOL
   end
@@ -2879,6 +2971,47 @@ fn bf_pass1a to void
       bf_add_item 2 b_ns b_eid b_t0 b_t1
       continue
     end
+    if bf_tok_eq bf_cur bf_kw_trait
+      bf_set_cur add bf_cur 1
+      b_trn = bf_expect BF_TK_IDENT
+      b_trid = get bf_ntr 0
+      if ge b_trid 64
+        bf_fail_tok b_trn bf_t_err_oom
+        ret
+      end
+      put bf_tr_noff b_trid get bf_ts b_trn
+      put bf_tr_nlen b_trid get bf_tl b_trn
+      put bf_tr_ns b_trid b_ns
+      put bf_tr_m0 b_trid 0
+      put bf_tr_mc b_trid 0
+      put bf_ntr 0 add b_trid 1
+      bf_skip_nl
+      b_t0 = bf_cur
+      b_t1 = bf_skip_balanced BF_TK_LBRACE BF_TK_RBRACE
+      bf_add_item 6 b_ns b_trid b_t0 b_t1
+      continue
+    end
+    if bf_tok_eq bf_cur bf_kw_impl
+      bf_set_cur add bf_cur 1
+      b_it0 = bf_cur
+      b_seen_for = false
+      while and bf_ok ne bf_pk 0 BF_TK_EOF bound 256
+        if eq bf_pk 0 BF_TK_LBRACE
+          break
+        end
+        if bf_tok_eq bf_cur bf_kw_for
+          b_seen_for = true
+        end
+        bf_set_cur add bf_cur 1
+      end
+      if not b_seen_for
+        bf_fail_tok bf_cur bf_t_err_impl_for
+        ret
+      end
+      b_it1 = bf_skip_balanced BF_TK_LBRACE BF_TK_RBRACE
+      bf_add_item 7 b_ns 0 b_it0 b_it1
+      continue
+    end
     if bf_tok_eq bf_cur bf_kw_const
       bf_set_cur add bf_cur 1
       b_t0 = bf_cur
@@ -3084,7 +3217,7 @@ end
 fn bf_parse_fn_sig b_ns ulong b_fid ulong b_t0 ulong b_t1 ulong b_is_ext ulong to void
   bf_set_cur b_t0
   b_id0 = bf_expect BF_TK_IDENT
-  b_rty = ulong 0
+  b_rty = get bf_self_ty 0
   b_rtok = ulong 0
   b_nm = b_id0
   if eq bf_pk 0 BF_TK_DOT
@@ -3099,6 +3232,8 @@ fn bf_parse_fn_sig b_ns ulong b_fid ulong b_t0 ulong b_t1 ulong b_is_ext ulong t
   put bf_fn_rty b_fid b_rty
   put bf_fn_rtok b_fid b_rtok
   put bf_fn_ext b_fid b_is_ext
+  put bf_fn_self b_fid get bf_self_ty 0
+  put bf_fn_tr b_fid get bf_cur_tr 0
   b_lp = bf_expect_nl BF_TK_LPAREN
   b_p0 = get bf_nfp 0
   b_pc = ulong 0
@@ -3108,9 +3243,15 @@ fn bf_parse_fn_sig b_ns ulong b_fid ulong b_t0 ulong b_t1 ulong b_is_ext ulong t
       break
     end
     b_im = ulong 0
+    b_mv = ulong 0
     if bf_tok_eq bf_cur bf_kw_mut
       b_im = ulong 1
       bf_set_cur add bf_cur 1
+    else
+      if bf_tok_eq bf_cur bf_kw_move
+        b_mv = ulong 1
+        bf_set_cur add bf_cur 1
+      end
     end
     b_pn = bf_expect BF_TK_IDENT
     b_tc = bf_expect_nl BF_TK_COLON
@@ -3124,6 +3265,7 @@ fn bf_parse_fn_sig b_ns ulong b_fid ulong b_t0 ulong b_t1 ulong b_is_ext ulong t
     put bf_fp_nlen b_pi get bf_tl b_pn
     put bf_fp_ty b_pi b_pt
     put bf_fp_mut b_pi b_im
+    put bf_fp_move b_pi uchar b_mv
     put bf_nfp 0 add b_pi 1
     b_pc = add b_pc 1
     bf_skip_nl
@@ -3202,6 +3344,242 @@ fn bf_parse_extern_svc b_ns ulong b_t0 ulong b_t1 ulong to void
   end
 end
 
+fn bf_count_paren_params b_p0 ulong b_p1 ulong to ulong
+  b_pc = ulong 0
+  b_dep = ulong 0
+  b_has = false
+  b_i = add b_p0 1
+  while lt b_i sub b_p1 1 bound 512
+    b_k = ulong get bf_tk b_i
+    if or eq b_k BF_TK_LPAREN or eq b_k BF_TK_LBRACK or eq b_k BF_TK_LBRACE eq b_k BF_TK_LT
+      b_dep = add b_dep 1
+      b_has = true
+    else
+      if or eq b_k BF_TK_RPAREN or eq b_k BF_TK_RBRACK or eq b_k BF_TK_RBRACE eq b_k BF_TK_GT
+        if gt b_dep 0
+          b_dep = sub b_dep 1
+        end
+      else
+        if and eq b_dep 0 eq b_k BF_TK_COMMA
+          if b_has
+            b_pc = add b_pc 1
+            b_has = false
+          end
+        else
+          if ne b_k BF_TK_NL
+            b_has = true
+          end
+        end
+      end
+    end
+    b_i = add b_i 1
+  end
+  if b_has
+    b_pc = add b_pc 1
+  end
+  ret b_pc
+end
+
+fn bf_parse_trait_body b_ns ulong b_trid ulong b_t0 ulong b_t1 ulong to void
+  bf_set_cur add b_t0 1
+  b_m0 = get bf_ntm 0
+  b_mc = ulong 0
+  while and bf_ok lt bf_cur sub b_t1 1 bound 128
+    bf_skip_nl_semi
+    if or ge bf_cur sub b_t1 1 eq bf_pk 0 BF_TK_RBRACE
+      break
+    end
+    if or bf_tok_eq bf_cur bf_kw_pub bf_tok_eq bf_cur bf_kw_priv
+      bf_set_cur add bf_cur 1
+    end
+    if bf_tok_eq bf_cur bf_kw_fn
+      bf_set_cur add bf_cur 1
+      b_mt0 = bf_cur
+      b_mn = bf_expect BF_TK_IDENT
+      b_has_b = ulong 0
+      b_mpc = ulong 0
+      b_got_p = false
+      while and bf_ok lt bf_cur sub b_t1 1 bound 512
+        b_pk0 = bf_pk 0
+        if eq b_pk0 BF_TK_LPAREN
+          b_ps = bf_cur
+          b_sk = bf_skip_balanced BF_TK_LPAREN BF_TK_RPAREN
+          if not b_got_p
+            b_mpc = bf_count_paren_params b_ps b_sk
+            b_got_p = true
+          end
+          continue
+        end
+        if eq b_pk0 BF_TK_LBRACE
+          b_prev = sub bf_cur 1
+          if or bf_tok_eq b_prev bf_kw_needs bf_tok_eq b_prev bf_kw_fails
+            b_sk2 = bf_skip_balanced BF_TK_LBRACE BF_TK_RBRACE
+            continue
+          end
+          b_sk3 = bf_skip_balanced BF_TK_LBRACE BF_TK_RBRACE
+          b_has_b = ulong 1
+          break
+        end
+        if eq b_pk0 BF_TK_NL
+          b_np = bf_peek_nonl
+          if and lt b_np sub b_t1 1 eq ulong get bf_tk b_np BF_TK_LBRACE
+            bf_set_cur b_np
+            b_sk4 = bf_skip_balanced BF_TK_LBRACE BF_TK_RBRACE
+            b_has_b = ulong 1
+          end
+          break
+        end
+        if or eq b_pk0 BF_TK_SEMI eq b_pk0 BF_TK_RBRACE
+          break
+        end
+        bf_set_cur add bf_cur 1
+      end
+      b_mi = get bf_ntm 0
+      if ge b_mi 256
+        bf_fail_tok b_mn bf_t_err_oom
+        ret
+      end
+      put bf_tm_noff b_mi get bf_ts b_mn
+      put bf_tm_nlen b_mi get bf_tl b_mn
+      put bf_tm_t0 b_mi b_mt0
+      put bf_tm_t1 b_mi bf_cur
+      put bf_tm_pc b_mi b_mpc
+      put bf_tm_body b_mi uchar b_has_b
+      put bf_ntm 0 add b_mi 1
+      b_mc = add b_mc 1
+    else
+      bf_fail_tok bf_cur bf_t_err_syn
+      ret
+    end
+  end
+  put bf_tr_m0 b_trid b_m0
+  put bf_tr_mc b_trid b_mc
+end
+
+fn bf_parse_impl_body b_ns ulong b_t0 ulong b_t1 ulong to void
+  bf_set_cur b_t0
+  b_tr_tok = bf_expect BF_TK_IDENT
+  b_tr_ns = b_ns
+  if eq bf_pk 0 BF_TK_DOT
+    b_qns = bf_find_ns get bf_ts b_tr_tok get bf_tl b_tr_tok
+    if gt b_qns 0
+      b_tr_ns = b_qns
+    end
+    bf_set_cur add bf_cur 1
+    b_tr_tok = bf_expect BF_TK_IDENT
+  end
+  b_tr = bf_find_trait b_tr_ns get bf_ts b_tr_tok get bf_tl b_tr_tok
+  if eq b_tr 0
+    bf_fail_tok b_tr_tok bf_t_err_trait
+    ret
+  end
+  b_trid = sub b_tr 1
+  bf_skip_nl
+  if not bf_tok_eq bf_cur bf_kw_for
+    bf_fail_tok bf_cur bf_t_err_impl_for
+    ret
+  end
+  bf_set_cur add bf_cur 1
+  b_ty_tok = bf_cur
+  b_rty = bf_parse_type b_ns
+  if eq b_rty BF_T_UNK
+    bf_fail_tok b_ty_tok bf_t_err_ty
+    ret
+  end
+  bf_skip_nl
+  b_lb = bf_expect BF_TK_LBRACE
+  put bf_self_ty 0 b_rty
+  put bf_cur_tr 0 add b_trid 1
+  b_fstart = get bf_nfn 0
+  while and bf_ok lt bf_cur sub b_t1 1 bound 128
+    bf_skip_nl_semi
+    if or ge bf_cur sub b_t1 1 eq bf_pk 0 BF_TK_RBRACE
+      break
+    end
+    if or bf_tok_eq bf_cur bf_kw_pub bf_tok_eq bf_cur bf_kw_priv
+      bf_set_cur add bf_cur 1
+    end
+    if bf_tok_eq bf_cur bf_kw_fn
+      bf_set_cur add bf_cur 1
+      b_mt0 = bf_cur
+      b_fid = get bf_nfn 0
+      if ge b_fid 512
+        bf_fail_tok b_mt0 bf_t_err_oom
+        put bf_self_ty 0 0
+        put bf_cur_tr 0 0
+        ret
+      end
+      put bf_nfn 0 add b_fid 1
+      while and bf_ok lt bf_cur sub b_t1 1 bound 4096
+        if eq bf_pk 0 BF_TK_LBRACE
+          b_prev = sub bf_cur 1
+          if or bf_tok_eq b_prev bf_kw_needs bf_tok_eq b_prev bf_kw_fails
+            b_sk = bf_skip_balanced BF_TK_LBRACE BF_TK_RBRACE
+            continue
+          end
+          b_be = bf_skip_balanced BF_TK_LBRACE BF_TK_RBRACE
+          break
+        end
+        if eq bf_pk 0 BF_TK_LPAREN
+          b_sk2 = bf_skip_balanced BF_TK_LPAREN BF_TK_RPAREN
+          continue
+        end
+        bf_set_cur add bf_cur 1
+      end
+      b_mend = bf_cur
+      bf_parse_fn_sig b_ns b_fid b_mt0 b_mend 0
+      bf_set_cur b_mend
+    else
+      bf_fail_tok bf_cur bf_t_err_syn
+      put bf_self_ty 0 0
+      put bf_cur_tr 0 0
+      ret
+    end
+  end
+  note Verify trait method completeness + arity and instantiate default trait bodies
+  b_fend = get bf_nfn 0
+  b_tm0 = get bf_tr_m0 b_trid
+  b_tmc = get bf_tr_mc b_trid
+  for b_mi ulong b_tmc bound 64
+    if not bf_ok
+      break
+    end
+    b_idx = add b_tm0 b_mi
+    b_found = false
+    b_mfid = ulong 0
+    b_fi = b_fstart
+    while lt b_fi b_fend bound 128
+      if bf_span_eq2 get bf_fn_noff b_fi get bf_fn_nlen b_fi get bf_tm_noff b_idx get bf_tm_nlen b_idx
+        b_found = true
+        b_mfid = b_fi
+        break
+      end
+      b_fi = add b_fi 1
+    end
+    if b_found
+      if ne get bf_fn_pc b_mfid get bf_tm_pc b_idx
+        bf_fail_tok b_tr_tok bf_t_err_tr_sig
+        break
+      end
+    else
+      if ne get bf_tm_body b_idx 0
+        b_dfid = get bf_nfn 0
+        if ge b_dfid 512
+          bf_fail_tok b_tr_tok bf_t_err_oom
+          break
+        end
+        put bf_nfn 0 add b_dfid 1
+        bf_parse_fn_sig b_ns b_dfid get bf_tm_t0 b_idx get bf_tm_t1 b_idx 0
+      else
+        bf_fail_tok b_tr_tok bf_t_err_tr_req
+        break
+      end
+    end
+  end
+  put bf_self_ty 0 0
+  put bf_cur_tr 0 0
+end
+
 fn bf_pass1b to void
   b_n = get bf_nit 0
   for b_i ulong b_n bound 1024
@@ -3227,6 +3605,12 @@ fn bf_pass1b to void
     end
     if eq b_k 5
       bf_parse_extern_svc b_ns b_t0 b_t1
+    end
+    if eq b_k 6
+      bf_parse_trait_body b_ns b_idx b_t0 b_t1
+    end
+    if eq b_k 7
+      bf_parse_impl_body b_ns b_t0 b_t1
     end
   end
 end
@@ -4247,10 +4631,12 @@ fn bf_pass2 to void
     end
     if eq get bf_fn_ext b_k 0
       put bf_st 7 get bf_fn_ns b_k
+      put bf_self_ty 0 get bf_fn_self b_k
       bf_set_cur get bf_fn_t0 b_k
       put bf_fn_n0 b_k get bf_nnode 0
       put bf_fn_body b_k bf_parse_block
       put bf_fn_n1 b_k get bf_nnode 0
+      put bf_self_ty 0 0
     end
   end
 end
@@ -4333,6 +4719,38 @@ fn bf_find_fn b_ns ulong b_rty ulong b_off ulong b_ln ulong to ulong
     end
   end
   ret 0
+end
+
+fn bf_find_trait_fn b_ns ulong b_rty ulong b_tr1 ulong b_off ulong b_ln ulong to ulong
+  b_nf = get bf_nfn 0
+  for b_i ulong b_nf bound 512
+    if and eq get bf_fn_ext b_i 0 and eq get bf_fn_rty b_i b_rty and eq get bf_fn_tr b_i b_tr1 and eq get bf_fn_ns b_i b_ns bf_span_eq2 get bf_fn_noff b_i get bf_fn_nlen b_i b_off b_ln
+      ret add b_i 1
+    end
+  end
+  for b_j ulong b_nf bound 512
+    if and eq get bf_fn_ext b_j 0 and eq get bf_fn_rty b_j b_rty and eq get bf_fn_tr b_j b_tr1 bf_span_eq2 get bf_fn_noff b_j get bf_fn_nlen b_j b_off b_ln
+      ret add b_j 1
+    end
+  end
+  ret 0
+end
+
+fn bf_is_ambig_trait_method b_rty ulong b_off ulong b_ln ulong to bool
+  if eq b_rty 0
+    ret false
+  end
+  b_nf = get bf_nfn 0
+  b_cnt = ulong 0
+  for b_i ulong b_nf bound 512
+    if and eq get bf_fn_ext b_i 0 and eq get bf_fn_rty b_i b_rty bf_span_eq2 get bf_fn_noff b_i get bf_fn_nlen b_i b_off b_ln
+      if eq get bf_fn_tr b_i 0
+        ret false
+      end
+      b_cnt = add b_cnt 1
+    end
+  end
+  ret gt b_cnt 1
 end
 
 fn bf_find_ext_fn b_off ulong b_ln ulong to ulong
@@ -4764,6 +5182,1499 @@ fn bf_audit_net_caps to void
   end
 end
 
+note ---- Static Access, Mutability, Move, and Live-View Safety Audit (Iterative) -----------
+
+fn bf_sa_wpush b_op ulong b_nd ulong b_a ulong b_b ulong b_c ulong to void
+  b_t = get bf_sa_wtop 0
+  if ge b_t 1024
+    bf_fail 0 bf_t_err_oom
+    ret
+  end
+  put bf_sa_wop b_t uchar b_op
+  put bf_sa_wnd b_t b_nd
+  put bf_sa_wa b_t b_a
+  put bf_sa_wb b_t b_b
+  put bf_sa_wc b_t b_c
+  put bf_sa_wtop 0 add b_t 1
+end
+
+fn bf_sa_push_local b_off ulong b_ln ulong b_ty ulong b_ro ulong b_v1 ulong b_v2 ulong to ulong
+  b_lv = bf_push_local b_off b_ln b_ty 0 0
+  if bf_ok
+    put bf_sa_ro b_lv uchar b_ro
+    put bf_sa_moved b_lv 0
+    put bf_sa_vsrc b_lv b_v1
+    put bf_sa_vsrc2 b_lv b_v2
+    put bf_sa_stale b_lv 0
+  end
+  ret b_lv
+end
+
+fn bf_sa_root_ident b_nd ulong to ulong
+  b_cur = b_nd
+  for b_d ulong 16 bound 16
+    if eq b_cur 0
+      ret 0
+    end
+    b_k = ulong get bf_nk b_cur
+    if eq b_k BF_N_IDENT
+      b_ti = get bf_na b_cur
+      ret bf_find_local get bf_ts b_ti get bf_tl b_ti
+    end
+    if or eq b_k BF_N_PATH eq b_k BF_N_INDEX
+      b_cur = get bf_na b_cur
+      continue
+    end
+    if eq b_k BF_N_UNOP
+      b_op = get bf_na b_cur
+      if or eq b_op BF_U_MUT or eq b_op BF_U_MOVE eq b_op BF_U_QMARK
+        b_cur = get bf_nb b_cur
+        continue
+      end
+    end
+    ret 0
+  end
+  ret 0
+end
+
+fn bf_sa_vo_add b_r ulong to void
+  if eq b_r 0
+    ret
+  end
+  b_v0 = get bf_sa_vo 0
+  if eq b_v0 0
+    put bf_sa_vo 0 b_r
+    ret
+  end
+  if eq b_v0 b_r
+    ret
+  end
+  if eq get bf_sa_vo 1 0
+    put bf_sa_vo 1 b_r
+  end
+end
+
+fn bf_sa_vo_add_root b_r ulong to void
+  if eq b_r 0
+    ret
+  end
+  b_lv = sub b_r 1
+  b_s1 = get bf_sa_vsrc b_lv
+  b_s2 = get bf_sa_vsrc2 b_lv
+  if or gt b_s1 0 gt b_s2 0
+    bf_sa_vo_add b_s1
+    bf_sa_vo_add b_s2
+  else
+    bf_sa_vo_add b_r
+  end
+end
+
+note Iterative view-origin resolver (writes up to 2 borrowed root local ids into bf_sa_vo[0..1])
+fn bf_sa_view_origin_pair b_nd ulong to void
+  put bf_sa_vo 0 0
+  put bf_sa_vo 1 0
+  if eq b_nd 0
+    ret
+  end
+  put bf_sa_dsk 0 b_nd
+  b_sp = ulong 1
+  b_steps = ulong 0
+  while and gt b_sp 0 lt b_steps 64 bound 64
+    b_sp = sub b_sp 1
+    b_cur = get bf_sa_dsk b_sp
+    b_steps = add b_steps 1
+    if eq b_cur 0
+      continue
+    end
+    b_k = ulong get bf_nk b_cur
+    if eq b_k BF_N_UNOP
+      b_op = get bf_na b_cur
+      if or eq b_op BF_U_MUT or eq b_op BF_U_MOVE eq b_op BF_U_QMARK
+        if lt b_sp 64
+          put bf_sa_dsk b_sp get bf_nb b_cur
+          b_sp = add b_sp 1
+        end
+      end
+      continue
+    end
+    if eq b_k BF_N_BLOCK
+      b_cnt = get bf_nb b_cur
+      if gt b_cnt 0
+        if lt b_sp 64
+          put bf_sa_dsk b_sp get bf_ch add get bf_na b_cur sub b_cnt 1
+          b_sp = add b_sp 1
+        end
+      end
+      continue
+    end
+    if eq b_k BF_N_IF
+      if and ne get bf_nb b_cur 0 lt b_sp 64
+        put bf_sa_dsk b_sp get bf_nb b_cur
+        b_sp = add b_sp 1
+      end
+      if and ne get bf_nc b_cur 0 lt b_sp 64
+        put bf_sa_dsk b_sp get bf_nc b_cur
+        b_sp = add b_sp 1
+      end
+      continue
+    end
+    if eq b_k BF_N_SLICE
+      bf_sa_vo_add_root bf_sa_root_ident get bf_na b_cur
+      continue
+    end
+    if eq b_k BF_N_MATCH
+      b_ma0 = get bf_nb b_cur
+      b_mac = get bf_nc b_cur
+      for b_mi ulong b_mac bound 32
+        b_mab = get bf_nc get bf_ch add b_ma0 b_mi
+        if and ne b_mab 0 lt b_sp 64
+          put bf_sa_dsk b_sp b_mab
+          b_sp = add b_sp 1
+        end
+      end
+      continue
+    end
+    if eq b_k BF_N_TRYCATCH
+      b_tb0 = get bf_na b_cur
+      if and ne b_tb0 0 lt b_sp 64
+        put bf_sa_dsk b_sp b_tb0
+        b_sp = add b_sp 1
+      end
+      b_ta0 = get bf_nb b_cur
+      b_tac = get bf_nc b_cur
+      for b_ti2 ulong b_tac bound 16
+        b_tab = get bf_nc get bf_ch add b_ta0 b_ti2
+        if and ne b_tab 0 lt b_sp 64
+          put bf_sa_dsk b_sp b_tab
+          b_sp = add b_sp 1
+        end
+      end
+      continue
+    end
+    if eq b_k BF_N_IDENT
+      b_ti = get bf_na b_cur
+      b_lv = bf_find_local get bf_ts b_ti get bf_tl b_ti
+      if gt b_lv 0
+        bf_sa_vo_add get bf_sa_vsrc sub b_lv 1
+        bf_sa_vo_add get bf_sa_vsrc2 sub b_lv 1
+      end
+      continue
+    end
+    if eq b_k BF_N_CALL
+      b_cal = get bf_na b_cur
+      b_a0 = get bf_nb b_cur
+      b_ac = get bf_nc b_cur
+      if and bf_std_match4 b_cal bf_m_bytes bf_kw_Reader bf_m_new gt b_ac 0
+        b_arg0 = get bf_ch b_a0
+        b_r0 = bf_sa_root_ident b_arg0
+        if gt b_r0 0
+          bf_sa_vo_add_root b_r0
+        else
+          if lt b_sp 64
+            put bf_sa_dsk b_sp b_arg0
+            b_sp = add b_sp 1
+          end
+        end
+        continue
+      end
+      if eq ulong get bf_nk b_cal BF_N_PATH
+        b_mt = get bf_nb b_cal
+        if or bf_tok_eq b_mt bf_m_view_of bf_tok_eq b_mt bf_m_view_of_mut
+          bf_sa_vo_add_root bf_sa_root_ident get bf_na b_cal
+        end
+      end
+    end
+  end
+end
+
+fn bf_sa_is_mut_method b_fns ulong b_rt ulong b_mt ulong to bool
+  if ne b_rt BF_T_UNK
+    b_uf = bf_find_fn b_fns b_rt get bf_ts b_mt get bf_tl b_mt
+    if gt b_uf 0
+      b_ufid = sub b_uf 1
+      if gt get bf_fn_pc b_ufid 0
+        ret ne get bf_fp_mut get bf_fn_p0 b_ufid 0
+      end
+      ret false
+    end
+  end
+  if or bf_tok_eq b_mt bf_m_push or bf_tok_eq b_mt bf_m_push_u32_le or bf_tok_eq b_mt bf_m_push_byte bf_tok_eq b_mt bf_m_push_bytes
+    ret true
+  end
+  if or bf_tok_eq b_mt bf_m_push_str or bf_tok_eq b_mt bf_m_push_u64 or bf_tok_eq b_mt bf_m_clear bf_tok_eq b_mt bf_m_truncate
+    ret true
+  end
+  if or bf_tok_eq b_mt bf_m_remove or bf_tok_eq b_mt bf_m_append_copy or bf_tok_eq b_mt bf_m_sort bf_tok_eq b_mt bf_m_sort_by
+    ret true
+  end
+  if or bf_tok_eq b_mt bf_m_insert bf_tok_eq b_mt bf_m_view_of_mut
+    ret true
+  end
+  if eq b_rt BF_T_READER
+    if or bf_tok_eq b_mt bf_m_skip or bf_tok_eq b_mt bf_m_u8 or bf_tok_eq b_mt bf_m_u32_le bf_tok_eq b_mt bf_m_u64_le
+      ret true
+    end
+  end
+  ret false
+end
+
+fn bf_sa_check_use b_lv ulong b_tok ulong to void
+  if ne get bf_sa_moved b_lv 0
+    bf_fail_tok b_tok bf_t_err_uam
+    ret
+  end
+  if ne get bf_sa_stale b_lv 0
+    bf_fail_tok b_tok bf_t_err_lv
+    ret
+  end
+end
+
+fn bf_sa_invalidate_views b_lv ulong to void
+  b_n = get bf_nlv 0
+  b_key = add b_lv 1
+  for b_j ulong b_n bound 256
+    if or eq get bf_sa_vsrc b_j b_key eq get bf_sa_vsrc2 b_j b_key
+      put bf_sa_stale b_j 1
+    end
+  end
+end
+
+fn bf_sa_mutate b_nd ulong b_tok ulong to void
+  b_r = bf_sa_root_ident b_nd
+  if eq b_r 0
+    ret
+  end
+  b_lv = sub b_r 1
+  bf_sa_check_use b_lv b_tok
+  if not bf_ok
+    ret
+  end
+  if ne get bf_sa_ro b_lv 0
+    bf_fail_tok b_tok bf_t_err_ro
+    ret
+  end
+  bf_sa_invalidate_views b_lv
+end
+
+fn bf_sa_move b_nd ulong b_tok ulong to void
+  b_r = bf_sa_root_ident b_nd
+  if eq b_r 0
+    ret
+  end
+  b_lv = sub b_r 1
+  bf_sa_check_use b_lv b_tok
+  if not bf_ok
+    ret
+  end
+  if ne get bf_sa_ro b_lv 0
+    bf_fail_tok b_tok bf_t_err_mrp
+    ret
+  end
+  bf_sa_invalidate_views b_lv
+  put bf_sa_moved b_lv 1
+end
+
+fn bf_sa_snap_save b_slot ulong to void
+  b_base = mul b_slot 256
+  b_n = get bf_nlv 0
+  for b_i ulong b_n bound 256
+    put bf_sa_snap_m add b_base b_i get bf_sa_moved b_i
+    put bf_sa_snap_s add b_base b_i get bf_sa_stale b_i
+  end
+end
+
+fn bf_sa_snap_load b_slot ulong b_n ulong to void
+  b_base = mul b_slot 256
+  for b_i ulong b_n bound 256
+    put bf_sa_moved b_i get bf_sa_snap_m add b_base b_i
+    put bf_sa_stale b_i get bf_sa_snap_s add b_base b_i
+  end
+end
+
+fn bf_sa_tmp_clear b_slot ulong b_n ulong to void
+  b_base = mul b_slot 256
+  for b_i ulong b_n bound 256
+    put bf_sa_tmp_m add b_base b_i 0
+    put bf_sa_tmp_s add b_base b_i 0
+  end
+end
+
+fn bf_sa_tmp_or b_slot ulong b_n ulong to void
+  b_base = mul b_slot 256
+  for b_i ulong b_n bound 256
+    if ne get bf_sa_moved b_i 0
+      put bf_sa_tmp_m add b_base b_i 1
+    end
+    if ne get bf_sa_stale b_i 0
+      put bf_sa_tmp_s add b_base b_i 1
+    end
+  end
+end
+
+fn bf_sa_tmp_apply b_slot ulong b_n ulong to void
+  b_base = mul b_slot 256
+  for b_i ulong b_n bound 256
+    put bf_sa_moved b_i get bf_sa_tmp_m add b_base b_i
+    put bf_sa_stale b_i get bf_sa_tmp_s add b_base b_i
+  end
+end
+
+note Iterative check: does b_nd contain a BF_N_CONT targeting the enclosing loop (not nested loops)?
+fn bf_sa_has_cont b_nd ulong to bool
+  if eq b_nd 0
+    ret false
+  end
+  put bf_sa_dsk 0 b_nd
+  b_sp = ulong 1
+  for b_step ulong 256 bound 256
+    if eq b_sp 0
+      break
+    end
+    b_sp = sub b_sp 1
+    b_cur = get bf_sa_dsk b_sp
+    if eq b_cur 0
+      continue
+    end
+    b_k = ulong get bf_nk b_cur
+    if eq b_k BF_N_CONT
+      ret true
+    end
+    if or eq b_k BF_N_WHILE or eq b_k BF_N_LOOP eq b_k BF_N_FOR
+      continue
+    end
+    if eq b_k BF_N_BLOCK
+      b_c0 = get bf_na b_cur
+      b_cnt = get bf_nb b_cur
+      for b_i ulong b_cnt bound 64
+        if lt b_sp 64
+          put bf_sa_dsk b_sp get bf_ch add b_c0 b_i
+          b_sp = add b_sp 1
+        end
+      end
+      continue
+    end
+    if eq b_k BF_N_IF
+      if and ne get bf_nb b_cur 0 lt b_sp 64
+        put bf_sa_dsk b_sp get bf_nb b_cur
+        b_sp = add b_sp 1
+      end
+      if and ne get bf_nc b_cur 0 lt b_sp 64
+        put bf_sa_dsk b_sp get bf_nc b_cur
+        b_sp = add b_sp 1
+      end
+      continue
+    end
+    if eq b_k BF_N_MATCH
+      b_a0 = get bf_nb b_cur
+      b_ac = get bf_nc b_cur
+      for b_i2 ulong b_ac bound 32
+        b_ab = get bf_nc get bf_ch add b_a0 b_i2
+        if and ne b_ab 0 lt b_sp 64
+          put bf_sa_dsk b_sp b_ab
+          b_sp = add b_sp 1
+        end
+      end
+      continue
+    end
+    if eq b_k BF_N_TRYCATCH
+      if and ne get bf_na b_cur 0 lt b_sp 64
+        put bf_sa_dsk b_sp get bf_na b_cur
+        b_sp = add b_sp 1
+      end
+      b_ta0 = get bf_nb b_cur
+      b_tac = get bf_nc b_cur
+      for b_i3 ulong b_tac bound 16
+        b_tab = get bf_nc get bf_ch add b_ta0 b_i3
+        if and ne b_tab 0 lt b_sp 64
+          put bf_sa_dsk b_sp b_tab
+          b_sp = add b_sp 1
+        end
+      end
+      continue
+    end
+    if eq b_k BF_N_LETELSE
+      if and ne get bf_nd b_cur 0 lt b_sp 64
+        put bf_sa_dsk b_sp get bf_nd b_cur
+        b_sp = add b_sp 1
+      end
+      continue
+    end
+  end
+  ret false
+end
+
+note Iterative function-exit divergence check (ONLY return/fail; never break or continue)
+fn bf_sa_is_fn_div b_nd ulong to bool
+  if eq b_nd 0
+    ret false
+  end
+  b_cur = b_nd
+  for b_step ulong 16 bound 16
+    if eq b_cur 0
+      ret false
+    end
+    b_k = ulong get bf_nk b_cur
+    if or eq b_k BF_N_RETURN eq b_k BF_N_FAIL
+      ret true
+    end
+    if eq b_k BF_N_BLOCK
+      b_c0 = get bf_na b_cur
+      b_cnt = get bf_nb b_cur
+      for b_i ulong b_cnt bound 256
+        b_st = get bf_ch add b_c0 b_i
+        b_sk = ulong get bf_nk b_st
+        if or eq b_sk BF_N_RETURN eq b_sk BF_N_FAIL
+          ret true
+        end
+        if eq b_sk BF_N_IF
+          b_th = get bf_nb b_st
+          b_el = get bf_nc b_st
+          if and ne b_th 0 ne b_el 0
+            b_tk = ulong get bf_nk b_th
+            b_ek = ulong get bf_nk b_el
+            b_td = or eq b_tk BF_N_RETURN eq b_tk BF_N_FAIL
+            if and not b_td eq b_tk BF_N_BLOCK
+              b_tc0 = get bf_na b_th
+              b_tcnt = get bf_nb b_th
+              for b_ti ulong b_tcnt bound 64
+                b_tsk = ulong get bf_nk get bf_ch add b_tc0 b_ti
+                if or eq b_tsk BF_N_RETURN eq b_tsk BF_N_FAIL
+                  b_td = true
+                  break
+                end
+              end
+            end
+            b_ed = or eq b_ek BF_N_RETURN eq b_ek BF_N_FAIL
+            if and not b_ed eq b_ek BF_N_BLOCK
+              b_ec0 = get bf_na b_el
+              b_ecnt = get bf_nb b_el
+              for b_ei ulong b_ecnt bound 64
+                b_esk = ulong get bf_nk get bf_ch add b_ec0 b_ei
+                if or eq b_esk BF_N_RETURN eq b_esk BF_N_FAIL
+                  b_ed = true
+                  break
+                end
+              end
+            end
+            if and b_td b_ed
+              ret true
+            end
+          end
+        end
+      end
+      if gt b_cnt 0
+        b_last = get bf_ch add b_c0 sub b_cnt 1
+        if eq ulong get bf_nk b_last BF_N_BLOCK
+          b_cur = b_last
+          continue
+        end
+      end
+      ret false
+    end
+    if eq b_k BF_N_IF
+      b_th2 = get bf_nb b_cur
+      b_el2 = get bf_nc b_cur
+      if or eq b_th2 0 eq b_el2 0
+        ret false
+      end
+      b_tk2 = ulong get bf_nk b_th2
+      b_ek2 = ulong get bf_nk b_el2
+      b_td2 = or eq b_tk2 BF_N_RETURN eq b_tk2 BF_N_FAIL
+      if and not b_td2 eq b_tk2 BF_N_BLOCK
+        b_tc2 = get bf_na b_th2
+        b_tn2 = get bf_nb b_th2
+        for b_ti2 ulong b_tn2 bound 64
+          b_tsk2 = ulong get bf_nk get bf_ch add b_tc2 b_ti2
+          if or eq b_tsk2 BF_N_RETURN eq b_tsk2 BF_N_FAIL
+            b_td2 = true
+            break
+          end
+        end
+      end
+      b_ed2 = or eq b_ek2 BF_N_RETURN eq b_ek2 BF_N_FAIL
+      if and not b_ed2 eq b_ek2 BF_N_BLOCK
+        b_ec2 = get bf_na b_el2
+        b_en2 = get bf_nb b_el2
+        for b_ei2 ulong b_en2 bound 64
+          b_esk2 = ulong get bf_nk get bf_ch add b_ec2 b_ei2
+          if or eq b_esk2 BF_N_RETURN eq b_esk2 BF_N_FAIL
+            b_ed2 = true
+            break
+          end
+        end
+      end
+      ret and b_td2 b_ed2
+    end
+    ret false
+  end
+  ret false
+end
+
+note Iterative loop-exit check (return/fail/break with ZERO reachable continue)
+fn bf_sa_is_loop_exit b_nd ulong to bool
+  if eq b_nd 0
+    ret false
+  end
+  if bf_sa_has_cont b_nd
+    ret false
+  end
+  b_cur = b_nd
+  for b_step ulong 16 bound 16
+    if eq b_cur 0
+      ret false
+    end
+    b_k = ulong get bf_nk b_cur
+    if or eq b_k BF_N_RETURN or eq b_k BF_N_FAIL eq b_k BF_N_BREAK
+      ret true
+    end
+    if eq b_k BF_N_BLOCK
+      b_c0 = get bf_na b_cur
+      b_cnt = get bf_nb b_cur
+      for b_i ulong b_cnt bound 256
+        b_st = get bf_ch add b_c0 b_i
+        b_sk = ulong get bf_nk b_st
+        if or eq b_sk BF_N_RETURN or eq b_sk BF_N_FAIL eq b_sk BF_N_BREAK
+          ret true
+        end
+        if eq b_sk BF_N_IF
+          b_th = get bf_nb b_st
+          b_el = get bf_nc b_st
+          if and ne b_th 0 ne b_el 0
+            b_tk = ulong get bf_nk b_th
+            b_ek = ulong get bf_nk b_el
+            b_td = or eq b_tk BF_N_RETURN or eq b_tk BF_N_FAIL eq b_tk BF_N_BREAK
+            if and not b_td eq b_tk BF_N_BLOCK
+              b_tc0 = get bf_na b_th
+              b_tcnt = get bf_nb b_th
+              for b_ti ulong b_tcnt bound 64
+                b_tsk = ulong get bf_nk get bf_ch add b_tc0 b_ti
+                if or eq b_tsk BF_N_RETURN or eq b_tsk BF_N_FAIL eq b_tsk BF_N_BREAK
+                  b_td = true
+                  break
+                end
+              end
+            end
+            b_ed = or eq b_ek BF_N_RETURN or eq b_ek BF_N_FAIL eq b_ek BF_N_BREAK
+            if and not b_ed eq b_ek BF_N_BLOCK
+              b_ec0 = get bf_na b_el
+              b_ecnt = get bf_nb b_el
+              for b_ei ulong b_ecnt bound 64
+                b_esk = ulong get bf_nk get bf_ch add b_ec0 b_ei
+                if or eq b_esk BF_N_RETURN or eq b_esk BF_N_FAIL eq b_esk BF_N_BREAK
+                  b_ed = true
+                  break
+                end
+              end
+            end
+            if and b_td b_ed
+              ret true
+            end
+          end
+        end
+      end
+      if gt b_cnt 0
+        b_last = get bf_ch add b_c0 sub b_cnt 1
+        if eq ulong get bf_nk b_last BF_N_BLOCK
+          b_cur = b_last
+          continue
+        end
+      end
+      ret false
+    end
+    ret false
+  end
+  ret false
+end
+
+fn bf_sa_is_direct_ident b_nd ulong to bool
+  b_cur = b_nd
+  for b_d ulong 8 bound 8
+    if eq b_cur 0
+      ret false
+    end
+    b_k = ulong get bf_nk b_cur
+    if eq b_k BF_N_IDENT
+      ret true
+    end
+    if eq b_k BF_N_UNOP
+      b_op = get bf_na b_cur
+      if or eq b_op BF_U_MUT eq b_op BF_U_MOVE
+        b_cur = get bf_nb b_cur
+        continue
+      end
+    end
+    ret false
+  end
+  ret false
+end
+
+fn bf_sa_push_lval_subs b_nd ulong to void
+  b_cur = b_nd
+  for b_d ulong 16 bound 16
+    if eq b_cur 0
+      ret
+    end
+    b_k = ulong get bf_nk b_cur
+    if eq b_k BF_N_INDEX
+      bf_sa_wpush 1 get bf_nb b_cur 0 0 0
+      b_cur = get bf_na b_cur
+      continue
+    end
+    if eq b_k BF_N_PATH
+      b_cur = get bf_na b_cur
+      continue
+    end
+    if eq b_k BF_N_UNOP
+      b_cur = get bf_nb b_cur
+      continue
+    end
+    ret
+  end
+end
+
+fn bf_sa_cf_add b_ismut ulong b_nd ulong b_tok ulong to void
+  b_dep = get bf_sa_cf_dep 0
+  if eq b_dep 0
+    ret
+  end
+  b_f = sub b_dep 1
+  b_c = get bf_sa_cf_cnt b_f
+  if ge b_c 16
+    ret
+  end
+  b_idx = add mul b_f 16 b_c
+  bf_sa_view_origin_pair b_nd
+  b_rt = bf_sa_root_ident b_nd
+  b_dir = ulong 0
+  if bf_sa_is_direct_ident b_nd
+    b_dir = ulong 1
+  end
+  put bf_sa_cf_mut b_idx uchar or b_ismut shl b_dir 1
+  put bf_sa_cf_rt b_idx b_rt
+  put bf_sa_cf_v1 b_idx get bf_sa_vo 0
+  put bf_sa_cf_v2 b_idx get bf_sa_vo 1
+  put bf_sa_cf_tok b_idx b_tok
+  put bf_sa_cf_cnt b_f add b_c 1
+end
+
+fn bf_sa_cf_finish to void
+  b_dep = get bf_sa_cf_dep 0
+  if eq b_dep 0
+    ret
+  end
+  b_f = sub b_dep 1
+  put bf_sa_cf_dep 0 b_f
+  b_cnt = get bf_sa_cf_cnt b_f
+  b_base = mul b_f 16
+  for b_i ulong b_cnt bound 16
+    if not bf_ok
+      ret
+    end
+    b_ii = add b_base b_i
+    b_f1 = ulong get bf_sa_cf_mut b_ii
+    if and ne and b_f1 1 0 gt get bf_sa_cf_rt b_ii 0
+      b_mr = get bf_sa_cf_rt b_ii
+      for b_j ulong b_cnt bound 16
+        if eq b_i b_j
+          continue
+        end
+        b_jj = add b_base b_j
+        b_f2 = ulong get bf_sa_cf_mut b_jj
+        if or eq get bf_sa_cf_v1 b_jj b_mr eq get bf_sa_cf_v2 b_jj b_mr
+          bf_fail_tok get bf_sa_cf_tok b_jj bf_t_err_lv
+          ret
+        end
+        if eq get bf_sa_cf_rt b_jj b_mr
+          if ne and b_f2 1 0
+            bf_fail_tok get bf_sa_cf_tok b_jj bf_t_err_alias
+            ret
+          end
+          if and ne and b_f1 2 0 ne and b_f2 2 0
+            if not bf_is_scalar_val_ty get bf_lv_ty sub b_mr 1
+              bf_fail_tok get bf_sa_cf_tok b_jj bf_t_err_alias
+              ret
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+fn bf_sa_expand_call b_nd ulong to void
+  b_cal = get bf_na b_nd
+  b_a0 = get bf_nb b_nd
+  b_ac = get bf_nc b_nd
+  b_fns = get bf_st 7
+  b_ck = ulong get bf_nk b_cal
+  b_callee = ulong 0
+  b_recv_nd = ulong 0
+  b_recv_mut = false
+  b_recv_mov = false
+  b_recv_tok = get bf_ntok_i b_nd
+  b_std_mut0 = false
+  if or bf_path_match3 b_cal bf_kw_std bf_m_mem bf_m_take bf_path_match3 b_cal bf_kw_std bf_m_slice bf_m_sort_by
+    b_std_mut0 = true
+  end
+  if eq b_ck BF_N_IDENT
+    b_ct = get bf_na b_cal
+    b_f = bf_find_fn b_fns 0 get bf_ts b_ct get bf_tl b_ct
+    if gt b_f 0
+      b_callee = b_f
+    end
+  else
+    if eq b_ck BF_N_PATH
+      b_base = get bf_na b_cal
+      b_mt = get bf_nb b_cal
+      b_is_static = false
+      if bf_is_std_path b_cal
+        b_is_static = true
+      else
+        if eq ulong get bf_nk b_base BF_N_IDENT
+          b_bt = get bf_na b_base
+          if eq bf_find_local get bf_ts b_bt get bf_tl b_bt 0
+            b_is_static = true
+            b_qns = bf_find_ns get bf_ts b_bt get bf_tl b_bt
+            if gt b_qns 0
+              b_callee = bf_find_fn b_qns 0 get bf_ts b_mt get bf_tl b_mt
+            else
+              b_tty = bf_find_type_named b_fns get bf_ts b_bt get bf_tl b_bt
+              if ne b_tty BF_T_UNK
+                b_callee = bf_find_fn b_fns b_tty get bf_ts b_mt get bf_tl b_mt
+              else
+                b_tr = bf_find_trait b_fns get bf_ts b_bt get bf_tl b_bt
+                if and gt b_tr 0 gt b_ac 0
+                  b_r0ty = bf_infer_ty get bf_ch b_a0 BF_T_UNK
+                  if ne b_r0ty BF_T_UNK
+                    b_callee = bf_find_trait_fn b_fns b_r0ty b_tr get bf_ts b_mt get bf_tl b_mt
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+      if not b_is_static
+        b_recv_nd = b_base
+        b_recv_tok = b_mt
+        b_rt = bf_infer_ty b_base BF_T_UNK
+        if bf_is_ambig_trait_method b_rt get bf_ts b_mt get bf_tl b_mt
+          bf_fail_tok b_mt bf_t_err_ambig
+          ret
+        end
+        b_uf = bf_find_fn b_fns b_rt get bf_ts b_mt get bf_tl b_mt
+        if gt b_uf 0
+          b_callee = b_uf
+          b_rfid = sub b_uf 1
+          if gt get bf_fn_pc b_rfid 0
+            if ne get bf_fp_move get bf_fn_p0 b_rfid 0
+              b_recv_mov = true
+            end
+          end
+        end
+        b_recv_mut = bf_sa_is_mut_method b_fns b_rt b_mt
+      end
+    end
+  end
+  b_cfdep = get bf_sa_cf_dep 0
+  if lt b_cfdep 16
+    put bf_sa_cf_cnt b_cfdep 0
+    put bf_sa_cf_dep 0 add b_cfdep 1
+    bf_sa_wpush 11 0 0 0 0
+  end
+  b_p_off = ulong 0
+  if ne b_recv_nd 0
+    b_p_off = ulong 1
+  end
+  b_k = b_ac
+  while gt b_k 0 bound 32
+    b_k = sub b_k 1
+    b_arg = get bf_ch add b_a0 b_k
+    b_amode = ulong 0
+    b_is_umut = and eq ulong get bf_nk b_arg BF_N_UNOP eq get bf_na b_arg BF_U_MUT
+    b_is_umov = and eq ulong get bf_nk b_arg BF_N_UNOP eq get bf_na b_arg BF_U_MOVE
+    if or b_is_umut b_is_umov
+      b_amode = ulong 5
+    else
+      if and eq b_k 0 b_std_mut0
+        b_amode = ulong 1
+      end
+    end
+    if gt b_callee 0
+      b_cfid = sub b_callee 1
+      b_pidx = add b_k b_p_off
+      if lt b_pidx get bf_fn_pc b_cfid
+        if ne get bf_fp_mut add get bf_fn_p0 b_cfid b_pidx 0
+          if b_is_umut
+            b_amode = ulong 5
+          else
+            b_amode = ulong 1
+          end
+        else
+          if and ne get bf_fp_move add get bf_fn_p0 b_cfid b_pidx 0 not b_is_umov
+            b_amode = ulong 2
+          end
+        end
+      end
+    end
+    bf_sa_wpush 10 b_arg b_amode get bf_ntok_i b_arg 0
+    bf_sa_wpush 1 b_arg 0 0 0
+  end
+  if ne b_recv_nd 0
+    if b_recv_mut
+      bf_sa_wpush 10 b_recv_nd 1 b_recv_tok 0
+      bf_sa_push_lval_subs b_recv_nd
+    else
+      if b_recv_mov
+        bf_sa_wpush 10 b_recv_nd 2 b_recv_tok 0
+        bf_sa_push_lval_subs b_recv_nd
+      else
+        bf_sa_wpush 10 b_recv_nd 0 b_recv_tok 0
+        bf_sa_wpush 1 b_recv_nd 0 0 0
+      end
+    end
+  else
+    if and ne b_ck BF_N_IDENT ne b_ck BF_N_PATH
+      bf_sa_wpush 1 b_cal 0 0 0
+    end
+  end
+end
+
+fn bf_sa_expand_ctrl b_nd ulong to void
+  b_k = ulong get bf_nk b_nd
+  if eq b_k BF_N_BLOCK
+    put bf_scope_depth 0 add get bf_scope_depth 0 1
+    bf_sa_wpush 2 0 0 0 0
+    b_c0 = get bf_na b_nd
+    b_cnt = get bf_nb b_nd
+    b_i = b_cnt
+    while gt b_i 0 bound 256
+      b_i = sub b_i 1
+      bf_sa_wpush 1 get bf_ch add b_c0 b_i 0 0 0
+    end
+    ret
+  end
+  if eq b_k BF_N_IF
+    b_cond = get bf_na b_nd
+    b_then = get bf_nb b_nd
+    b_els = get bf_nc b_nd
+    b_slot = get bf_sa_sdep 0
+    if lt b_slot 16
+      put bf_sa_sdep 0 add b_slot 1
+      bf_sa_wpush 13 0 b_slot 0 0
+      if ne b_els 0
+        b_ediv = ulong 0
+        if bf_sa_is_fn_div b_els
+          b_ediv = ulong 1
+        end
+        bf_sa_wpush 12 0 b_slot b_ediv 0
+        bf_sa_wpush 1 b_els 0 0 0
+      else
+        bf_sa_wpush 12 0 b_slot 0 0
+      end
+      b_tdiv = ulong 0
+      if bf_sa_is_fn_div b_then
+        b_tdiv = ulong 1
+      end
+      bf_sa_wpush 12 0 b_slot b_tdiv 0
+      bf_sa_wpush 2 0 0 0 0
+      bf_sa_wpush 1 b_then 0 0 0
+      bf_sa_wpush 15 b_cond 1 0 0
+      bf_sa_wpush 16 0 b_slot 0 0
+      bf_sa_wpush 1 b_cond 0 0 0
+    else
+      if ne b_els 0
+        bf_sa_wpush 1 b_els 0 0 0
+      end
+      bf_sa_wpush 2 0 0 0 0
+      bf_sa_wpush 1 b_then 0 0 0
+      bf_sa_wpush 15 b_cond 1 0 0
+      bf_sa_wpush 1 b_cond 0 0 0
+    end
+    ret
+  end
+  if eq b_k BF_N_MATCH
+    b_scr = get bf_na b_nd
+    b_a0 = get bf_nb b_nd
+    b_ac = get bf_nc b_nd
+    b_slot = get bf_sa_sdep 0
+    b_use_s = lt b_slot 16
+    if b_use_s
+      put bf_sa_sdep 0 add b_slot 1
+      bf_sa_wpush 13 0 b_slot 0 0
+    end
+    b_i = b_ac
+    while gt b_i 0 bound 64
+      b_i = sub b_i 1
+      b_arm = get bf_ch add b_a0 b_i
+      b_ab = get bf_nc b_arm
+      if b_use_s
+        b_adiv = ulong 0
+        if bf_sa_is_fn_div b_ab
+          b_adiv = ulong 1
+        end
+        bf_sa_wpush 12 0 b_slot b_adiv 0
+      end
+      bf_sa_wpush 2 0 0 0 0
+      bf_sa_wpush 1 b_ab 0 0 0
+      bf_sa_wpush 15 b_arm 2 b_scr 0
+    end
+    if b_use_s
+      bf_sa_wpush 16 0 b_slot 0 0
+    end
+    bf_sa_wpush 1 b_scr 0 0 0
+    ret
+  end
+  if eq b_k BF_N_TRYCATCH
+    b_tb = get bf_na b_nd
+    b_a0 = get bf_nb b_nd
+    b_ac = get bf_nc b_nd
+    b_slot = get bf_sa_sdep 0
+    b_use_s = lt b_slot 16
+    if b_use_s
+      put bf_sa_sdep 0 add b_slot 1
+      bf_sa_wpush 13 0 b_slot 0 0
+    end
+    b_i = b_ac
+    while gt b_i 0 bound 32
+      b_i = sub b_i 1
+      b_arm = get bf_ch add b_a0 b_i
+      b_ab = get bf_nc b_arm
+      if b_use_s
+        b_adiv = ulong 0
+        if bf_sa_is_fn_div b_ab
+          b_adiv = ulong 1
+        end
+        bf_sa_wpush 12 0 b_slot b_adiv 0
+      end
+      bf_sa_wpush 2 0 0 0 0
+      bf_sa_wpush 1 b_ab 0 0 0
+      bf_sa_wpush 15 b_arm 3 0 0
+    end
+    if b_use_s
+      b_tdiv = ulong 0
+      if bf_sa_is_fn_div b_tb
+        b_tdiv = ulong 1
+      end
+      bf_sa_wpush 12 0 b_slot b_tdiv 0
+    end
+    bf_sa_wpush 1 b_tb 0 0 0
+    if b_use_s
+      bf_sa_wpush 16 0 b_slot 0 0
+    end
+    ret
+  end
+  if eq b_k BF_N_WHILE
+    b_cond = get bf_na b_nd
+    b_wb = get bf_nb b_nd
+    if not bf_sa_is_loop_exit b_wb
+      bf_sa_wpush 1 b_wb 0 0 0
+      bf_sa_wpush 1 b_cond 0 0 0
+    end
+    bf_sa_wpush 1 b_wb 0 0 0
+    bf_sa_wpush 1 b_cond 0 0 0
+    ret
+  end
+  if eq b_k BF_N_LOOP
+    b_lb = get bf_na b_nd
+    if not bf_sa_is_loop_exit b_lb
+      bf_sa_wpush 1 b_lb 0 0 0
+    end
+    bf_sa_wpush 1 b_lb 0 0 0
+    ret
+  end
+  if eq b_k BF_N_FOR
+    b_it = get bf_nb b_nd
+    b_fb = get bf_nc b_nd
+    if not bf_sa_is_loop_exit b_fb
+      bf_sa_wpush 2 0 0 0 0
+      bf_sa_wpush 1 b_fb 0 0 0
+      bf_sa_wpush 15 b_nd 4 0 0
+    end
+    bf_sa_wpush 2 0 0 0 0
+    bf_sa_wpush 1 b_fb 0 0 0
+    bf_sa_wpush 15 b_nd 4 0 0
+    bf_sa_wpush 1 b_it 0 0 0
+    ret
+  end
+  if eq b_k BF_N_LETELSE
+    b_init = get bf_nc b_nd
+    b_eb = get bf_nd b_nd
+    b_slot = get bf_sa_sdep 0
+    if lt b_slot 16
+      put bf_sa_sdep 0 add b_slot 1
+      bf_sa_wpush 6 b_nd b_slot 1 0
+      bf_sa_wpush 1 b_eb 0 0 0
+      bf_sa_wpush 16 0 b_slot 0 0
+      bf_sa_wpush 1 b_init 0 0 0
+    else
+      bf_sa_wpush 6 b_nd 0 0 0
+      bf_sa_wpush 1 b_eb 0 0 0
+      bf_sa_wpush 1 b_init 0 0 0
+    end
+    ret
+  end
+end
+
+fn bf_sa_expand_node b_nd ulong to void
+  if eq b_nd 0
+    ret
+  end
+  b_k = ulong get bf_nk b_nd
+  b_tok = get bf_ntok_i b_nd
+  if eq b_k BF_N_IDENT
+    b_ti = get bf_na b_nd
+    b_lv = bf_find_local get bf_ts b_ti get bf_tl b_ti
+    if gt b_lv 0
+      bf_sa_check_use sub b_lv 1 b_ti
+    end
+    ret
+  end
+  if eq b_k BF_N_PATH
+    b_base = get bf_na b_nd
+    if eq ulong get bf_nk b_base BF_N_IDENT
+      b_bt = get bf_na b_base
+      if eq bf_find_local get bf_ts b_bt get bf_tl b_bt 0
+        ret
+      end
+    end
+    bf_sa_wpush 1 b_base 0 0 0
+    ret
+  end
+  if eq b_k BF_N_UNOP
+    b_op = get bf_na b_nd
+    b_sub = get bf_nb b_nd
+    if eq b_op BF_U_MUT
+      bf_sa_wpush 8 b_sub b_tok 0 0
+      bf_sa_push_lval_subs b_sub
+      ret
+    end
+    if eq b_op BF_U_MOVE
+      bf_sa_wpush 9 b_sub b_tok 0 0
+      bf_sa_push_lval_subs b_sub
+      ret
+    end
+    bf_sa_wpush 1 b_sub 0 0 0
+    ret
+  end
+  if eq b_k BF_N_BINOP
+    bf_sa_wpush 1 get bf_nc b_nd 0 0 0
+    bf_sa_wpush 1 get bf_nb b_nd 0 0 0
+    ret
+  end
+  if or eq b_k BF_N_COALESCE or eq b_k BF_N_INDEX or eq b_k BF_N_RANGE or eq b_k BF_N_REPEAT eq b_k BF_N_TUPLE
+    bf_sa_wpush 1 get bf_nb b_nd 0 0 0
+    bf_sa_wpush 1 get bf_na b_nd 0 0 0
+    ret
+  end
+  if eq b_k BF_N_SLICE
+    bf_sa_wpush 1 get bf_nc b_nd 0 0 0
+    bf_sa_wpush 1 get bf_nb b_nd 0 0 0
+    bf_sa_wpush 1 get bf_na b_nd 0 0 0
+    ret
+  end
+  if eq b_k BF_N_CALL
+    bf_sa_expand_call b_nd
+    ret
+  end
+  if or eq b_k BF_N_ARRAY eq b_k BF_N_INTERP
+    b_c0 = get bf_na b_nd
+    b_cnt = get bf_nb b_nd
+    b_i = b_cnt
+    while gt b_i 0 bound 256
+      b_i = sub b_i 1
+      bf_sa_wpush 1 get bf_ch add b_c0 b_i 0 0 0
+    end
+    ret
+  end
+  if eq b_k BF_N_STRLIT
+    b_c0 = get bf_nb b_nd
+    b_cnt = get bf_nc b_nd
+    b_i = b_cnt
+    while gt b_i 0 bound 128
+      b_i = sub b_i 1
+      bf_sa_wpush 1 get bf_nb get bf_ch add b_c0 b_i 0 0 0
+    end
+    ret
+  end
+  if eq b_k BF_N_DOTVAR
+    b_dk = get bf_nc b_nd
+    if eq b_dk 1
+      bf_sa_wpush 1 get bf_nb b_nd 0 0 0
+    else
+      if eq b_dk 2
+        b_c0 = get bf_nb b_nd
+        b_cnt = get bf_nd b_nd
+        b_i = b_cnt
+        while gt b_i 0 bound 64
+          b_i = sub b_i 1
+          bf_sa_wpush 1 get bf_nb get bf_ch add b_c0 b_i 0 0 0
+        end
+      end
+    end
+    ret
+  end
+  if eq b_k BF_N_COMP
+    bf_sa_wpush 2 0 0 0 0
+    bf_sa_wpush 1 get bf_na b_nd 0 0 0
+    bf_sa_wpush 15 b_nd 5 0 0
+    bf_sa_wpush 1 get bf_nc b_nd 0 0 0
+    ret
+  end
+  if eq b_k BF_N_CLOSURE
+    bf_sa_wpush 2 0 0 0 0
+    bf_sa_wpush 1 get bf_nc b_nd 0 0 0
+    bf_sa_wpush 15 b_nd 6 0 0
+    ret
+  end
+  if eq b_k BF_N_LET
+    bf_sa_wpush 4 b_nd 0 0 0
+    bf_sa_wpush 1 get bf_nc b_nd 0 0 0
+    ret
+  end
+  if eq b_k BF_N_LETTUP
+    bf_sa_wpush 5 b_nd 0 0 0
+    bf_sa_wpush 1 get bf_nc b_nd 0 0 0
+    ret
+  end
+  if eq b_k BF_N_ASSIGN
+    bf_sa_wpush 7 b_nd b_tok 0 0
+    bf_sa_wpush 1 get bf_nc b_nd 0 0 0
+    ret
+  end
+  if eq b_k BF_N_DEFER
+    b_di = get bf_sa_ndef 0
+    if lt b_di 32
+      put bf_sa_defers b_di get bf_na b_nd
+      put bf_sa_ddep b_di get bf_scope_depth 0
+      put bf_sa_ndef 0 add b_di 1
+    end
+    ret
+  end
+  if or eq b_k BF_N_IS or eq b_k BF_N_RETURN or eq b_k BF_N_FAIL or eq b_k BF_N_ASSERT or eq b_k BF_N_TRYEXPR eq b_k BF_N_PROVIDE
+    bf_sa_wpush 1 get bf_na b_nd 0 0 0
+    ret
+  end
+  if or eq b_k BF_N_BLOCK or eq b_k BF_N_IF or eq b_k BF_N_MATCH or eq b_k BF_N_TRYCATCH or eq b_k BF_N_WHILE or eq b_k BF_N_LOOP or eq b_k BF_N_FOR eq b_k BF_N_LETELSE
+    bf_sa_expand_ctrl b_nd
+  end
+end
+
+fn bf_sa_do_bind b_nd ulong b_kind ulong b_extra ulong to void
+  put bf_scope_depth 0 add get bf_scope_depth 0 1
+  if eq b_kind 1
+    if eq ulong get bf_nk b_nd BF_N_IS
+      b_ibn = get bf_nc b_nd
+      if and gt b_ibn 0 not bf_tok_eq b_ibn bf_kw_uscore
+        b_isty = bf_infer_ty get bf_na b_nd BF_T_UNK
+        b_iity = BF_T_UNK
+        if eq bf_ty_kind b_isty BF_TKIND_OPTION
+          b_iity = bf_ty_arg_a b_isty
+        end
+        b_ilv = bf_sa_push_local get bf_ts b_ibn get bf_tl b_ibn b_iity 0 0 0
+      end
+    end
+    ret
+  end
+  if eq b_kind 2
+    b_p0 = get bf_na b_nd
+    b_pc = get bf_nb b_nd
+    if eq b_pc 1
+      b_pat = get bf_ch b_p0
+      b_pk = ulong get bf_nk b_pat
+      b_sty = bf_infer_ty b_extra BF_T_UNK
+      if eq b_pk BF_N_PAT_TUP
+        b_bn = get bf_nb b_pat
+        if and gt b_bn 0 not bf_tok_eq b_bn bf_kw_uscore
+          b_pty = BF_T_UNK
+          if eq bf_ty_kind b_sty BF_TKIND_OPTION
+            b_pty = bf_ty_arg_a b_sty
+          end
+          b_mlv = bf_sa_push_local get bf_ts b_bn get bf_tl b_bn b_pty 0 0 0
+        end
+      else
+        if eq b_pk BF_N_PAT_ST
+          b_vn = get bf_na b_pat
+          b_bn = get bf_nc b_pat
+          if and ne get bf_nd b_pat 0 and gt b_bn 0 not bf_tok_eq b_bn bf_kw_uscore
+            b_pty2 = BF_T_UNK
+            if eq bf_ty_kind b_sty BF_TKIND_ENUM
+              b_eid = bf_ty_arg_a b_sty
+              b_vi = bf_find_variant b_eid get bf_ts b_vn get bf_tl b_vn
+              if gt b_vi 0
+                b_pty2 = get bf_ev_pty add get bf_en_v0 b_eid sub b_vi 1
+              end
+            end
+            b_mlv2 = bf_sa_push_local get bf_ts b_bn get bf_tl b_bn b_pty2 0 0 0
+          end
+        end
+      end
+    end
+    ret
+  end
+  if eq b_kind 3
+    b_p0 = get bf_na b_nd
+    b_pc = get bf_nb b_nd
+    if eq b_pc 1
+      b_pat = get bf_ch b_p0
+      if eq ulong get bf_nk b_pat BF_N_PAT_ST
+        b_bn = get bf_nc b_pat
+        if and gt b_bn 0 not bf_tok_eq b_bn bf_kw_uscore
+          b_tlv = bf_sa_push_local get bf_ts b_bn get bf_tl b_bn BF_T_STR 0 0 0
+        end
+      end
+    end
+    ret
+  end
+  if eq b_kind 4
+    b_vt = get bf_na b_nd
+    b_it = get bf_nb b_nd
+    b_vty = BF_T_U64
+    if ne ulong get bf_nk b_it BF_N_RANGE
+      b_vty = bf_seq_elem_ty bf_infer_ty b_it BF_T_UNK
+    end
+    if not bf_tok_eq b_vt bf_kw_uscore
+      b_flv = bf_sa_push_local get bf_ts b_vt get bf_tl b_vt b_vty 0 0 0
+    end
+    ret
+  end
+  if eq b_kind 5
+    b_cvt = get bf_nb b_nd
+    b_cit = get bf_nc b_nd
+    b_cvty = BF_T_U64
+    if ne ulong get bf_nk b_cit BF_N_RANGE
+      b_cvty = bf_seq_elem_ty bf_infer_ty b_cit BF_T_UNK
+    end
+    b_clv = bf_sa_push_local get bf_ts b_cvt get bf_tl b_cvt b_cvty 0 0 0
+    ret
+  end
+  if eq b_kind 6
+    b_p1 = get bf_na b_nd
+    b_p2 = get bf_nb b_nd
+    if and gt b_p1 0 not bf_tok_eq b_p1 bf_kw_uscore
+      b_cl1 = bf_sa_push_local get bf_ts b_p1 get bf_tl b_p1 BF_T_UNK 0 0 0
+    end
+    if and gt b_p2 0 not bf_tok_eq b_p2 bf_kw_uscore
+      b_cl2 = bf_sa_push_local get bf_ts b_p2 get bf_tl b_p2 BF_T_UNK 0 0 0
+    end
+  end
+end
+
+fn bf_sa_run to void
+  while and bf_ok gt get bf_sa_wtop 0 0 bound 262144
+    b_t = sub get bf_sa_wtop 0 1
+    put bf_sa_wtop 0 b_t
+    b_op = ulong get bf_sa_wop b_t
+    b_nd = get bf_sa_wnd b_t
+    b_a = get bf_sa_wa b_t
+    b_b = get bf_sa_wb b_t
+    if eq b_op 1
+      bf_sa_expand_node b_nd
+      continue
+    end
+    if eq b_op 2
+      bf_sa_wpush 3 0 0 0 0
+      b_dep = get bf_scope_depth 0
+      while gt get bf_sa_ndef 0 0 bound 32
+        b_di = sub get bf_sa_ndef 0 1
+        if lt get bf_sa_ddep b_di b_dep
+          break
+        end
+        put bf_sa_ndef 0 b_di
+        bf_sa_wpush 1 get bf_sa_defers b_di 0 0 0
+      end
+      continue
+    end
+    if eq b_op 3
+      bf_pop_scope
+      continue
+    end
+    if eq b_op 4
+      b_nm = get bf_na b_nd
+      b_ty = get bf_nb b_nd
+      b_init = get bf_nc b_nd
+      if eq b_ty BF_T_UNK
+        b_ty = bf_infer_ty b_init BF_T_UNK
+      end
+      bf_sa_view_origin_pair b_init
+      if not bf_tok_eq b_nm bf_kw_uscore
+        b_llv = bf_sa_push_local get bf_ts b_nm get bf_tl b_nm b_ty 0 get bf_sa_vo 0 get bf_sa_vo 1
+      end
+      continue
+    end
+    if eq b_op 5
+      b_init = get bf_nc b_nd
+      b_tt = bf_infer_ty b_init BF_T_UNK
+      b_t1 = BF_T_UNK
+      b_t2 = BF_T_UNK
+      if eq bf_ty_kind b_tt BF_TKIND_TUPLE
+        b_t1 = bf_ty_arg_a b_tt
+        b_t2 = bf_ty_arg_b b_tt
+      end
+      b_n1 = get bf_na b_nd
+      b_n2 = get bf_nb b_nd
+      b_v1a = ulong 0
+      b_v1b = ulong 0
+      b_v2a = ulong 0
+      b_v2b = ulong 0
+      if eq ulong get bf_nk b_init BF_N_TUPLE
+        bf_sa_view_origin_pair get bf_na b_init
+        b_v1a = get bf_sa_vo 0
+        b_v1b = get bf_sa_vo 1
+        bf_sa_view_origin_pair get bf_nb b_init
+        b_v2a = get bf_sa_vo 0
+        b_v2b = get bf_sa_vo 1
+      end
+      if not bf_tok_eq b_n1 bf_kw_uscore
+        b_l1 = bf_sa_push_local get bf_ts b_n1 get bf_tl b_n1 b_t1 0 b_v1a b_v1b
+      end
+      if not bf_tok_eq b_n2 bf_kw_uscore
+        b_l2 = bf_sa_push_local get bf_ts b_n2 get bf_tl b_n2 b_t2 0 b_v2a b_v2b
+      end
+      continue
+    end
+    if eq b_op 6
+      if ne b_b 0
+        bf_sa_snap_load b_a get bf_nlv 0
+        put bf_sa_sdep 0 b_a
+      end
+      b_bn = get bf_nb b_nd
+      if not bf_tok_eq b_bn bf_kw_uscore
+        b_ot = bf_infer_ty get bf_nc b_nd BF_T_UNK
+        b_et = BF_T_UNK
+        if eq bf_ty_kind b_ot BF_TKIND_OPTION
+          b_et = bf_ty_arg_a b_ot
+        end
+        b_le = bf_sa_push_local get bf_ts b_bn get bf_tl b_bn b_et 0 0 0
+      end
+      continue
+    end
+    if eq b_op 7
+      b_ak = get bf_na b_nd
+      b_lhs = get bf_nb b_nd
+      b_rhs = get bf_nc b_nd
+      if and eq b_ak BF_TK_ASSIGN eq ulong get bf_nk b_lhs BF_N_IDENT
+        b_r = bf_sa_root_ident b_lhs
+        if gt b_r 0
+          b_lv = sub b_r 1
+          if ne get bf_sa_ro b_lv 0
+            bf_fail_tok b_a bf_t_err_ro
+            continue
+          end
+          bf_sa_invalidate_views b_lv
+          put bf_sa_moved b_lv 0
+          bf_sa_view_origin_pair b_rhs
+          put bf_sa_vsrc b_lv get bf_sa_vo 0
+          put bf_sa_vsrc2 b_lv get bf_sa_vo 1
+          put bf_sa_stale b_lv 0
+        end
+      else
+        bf_sa_wpush 8 b_lhs b_a 0 0
+        bf_sa_push_lval_subs b_lhs
+      end
+      continue
+    end
+    if eq b_op 8
+      bf_sa_mutate b_nd b_a
+      continue
+    end
+    if eq b_op 9
+      bf_sa_move b_nd b_a
+      continue
+    end
+    if eq b_op 10
+      if eq b_a 1
+        bf_sa_mutate b_nd b_b
+        if bf_ok
+          bf_sa_cf_add 1 b_nd b_b
+        end
+      else
+        if eq b_a 5
+          bf_sa_cf_add 1 b_nd b_b
+        else
+          if eq b_a 2
+            bf_sa_move b_nd b_b
+            if bf_ok
+              bf_sa_cf_add 1 b_nd b_b
+            end
+          else
+            bf_sa_cf_add 0 b_nd b_b
+          end
+        end
+      end
+      continue
+    end
+    if eq b_op 11
+      bf_sa_cf_finish
+      continue
+    end
+    if eq b_op 12
+      if eq b_b 0
+        bf_sa_tmp_or b_a get bf_nlv 0
+        put bf_sa_live b_a 1
+      end
+      bf_sa_snap_load b_a get bf_nlv 0
+      continue
+    end
+    if eq b_op 13
+      if ne get bf_sa_live b_a 0
+        bf_sa_tmp_apply b_a get bf_nlv 0
+      else
+        bf_sa_snap_load b_a get bf_nlv 0
+      end
+      put bf_sa_sdep 0 b_a
+      continue
+    end
+    if eq b_op 15
+      bf_sa_do_bind b_nd b_a b_b
+      continue
+    end
+    if eq b_op 16
+      bf_sa_snap_save b_a
+      bf_sa_tmp_clear b_a get bf_nlv 0
+      put bf_sa_live b_a 0
+      continue
+    end
+  end
+end
+
+fn bf_audit_safety to void
+  b_nf = get bf_nfn 0
+  for b_f ulong b_nf bound 512
+    if not bf_ok
+      ret
+    end
+    if eq get bf_fn_ext b_f 0
+      put bf_st 7 get bf_fn_ns b_f
+      put bf_nlv 0 0
+      put bf_scope_depth 0 0
+      put bf_sa_ndef 0 0
+      put bf_sa_sdep 0 0
+      put bf_sa_wtop 0 0
+      put bf_sa_cf_dep 0 0
+      b_p0 = get bf_fn_p0 b_f
+      b_pc = get bf_fn_pc b_f
+      for b_k ulong b_pc bound 32
+        b_pi = add b_p0 b_k
+        b_ro = ulong 1
+        if or ne get bf_fp_mut b_pi 0 ne get bf_fp_move b_pi 0
+          b_ro = ulong 0
+        end
+        b_plv = bf_sa_push_local get bf_fp_noff b_pi get bf_fp_nlen b_pi get bf_fp_ty b_pi b_ro 0 0
+      end
+      bf_sa_wpush 2 0 0 0 0
+      bf_sa_wpush 1 get bf_fn_body b_f 0 0 0
+      bf_sa_run
+    end
+  end
+  put bf_nlv 0 0
+  put bf_scope_depth 0 0
+  put bf_sa_ndef 0 0
+  put bf_sa_sdep 0 0
+  put bf_sa_wtop 0 0
+  put bf_sa_cf_dep 0 0
+end
+
 fn bf_resolve_entry to void
   b_nf = get bf_nfn 0
   b_ensl = get bf_entry_nsl 0
@@ -5155,6 +7066,16 @@ fn bf_infer_call_ty b_nd ulong b_exp ulong to ulong
         b_mf = bf_find_fn get bf_st 7 b_tty get bf_ts b_mt get bf_tl b_mt
         if gt b_mf 0
           ret get bf_fn_ret sub b_mf 1
+        end
+      end
+      b_tr = bf_find_trait get bf_st 7 get bf_ts b_bt get bf_tl b_bt
+      if and gt b_tr 0 gt b_ac 0
+        b_r0ty = bf_infer_ty get bf_ch b_a0 BF_T_UNK
+        if ne b_r0ty BF_T_UNK
+          b_tmf = bf_find_trait_fn get bf_st 7 b_r0ty b_tr get bf_ts b_mt get bf_tl b_mt
+          if gt b_tmf 0
+            ret get bf_fn_ret sub b_tmf 1
+          end
         end
       end
     end
@@ -8392,6 +10313,17 @@ fn bf_emit_call b_nd ulong b_exp ulong b_dst ulong to void
           ret
         end
       end
+      b_tr = bf_find_trait get bf_st 7 get bf_ts b_bt get bf_tl b_bt
+      if and gt b_tr 0 gt b_ac 0
+        b_r0ty = bf_infer_ty get bf_ch b_a0 BF_T_UNK
+        if ne b_r0ty BF_T_UNK
+          b_tmf = bf_find_trait_fn get bf_st 7 b_r0ty b_tr get bf_ts b_mt get bf_tl b_mt
+          if gt b_tmf 0
+            bf_emit_call_fn sub b_tmf 1 0 b_a0 b_ac b_dst
+            ret
+          end
+        end
+      end
     end
     if eq ulong get bf_nk b_base BF_N_PATH
       b_tty2 = bf_resolve_type_nd get bf_st 7 b_base
@@ -8407,6 +10339,10 @@ fn bf_emit_call b_nd ulong b_exp ulong b_dst ulong to void
     b_bm_ok = bf_emit_builtin_method b_base b_rt b_mt b_a0 b_ac b_dst
     put bf_st 12 b_cm
     if b_bm_ok
+      ret
+    end
+    if bf_is_ambig_trait_method b_rt get bf_ts b_mt get bf_tl b_mt
+      bf_fail_tok b_mt bf_t_err_ambig
       ret
     end
     b_uf = bf_find_fn get bf_st 7 b_rt get bf_ts b_mt get bf_tl b_mt
@@ -14315,6 +16251,10 @@ fn bf_compile_loaded b_mac bool b_metal view uchar * to ulong
     ret get bf_st 0
   end
   bf_audit_net_caps
+  if not bf_ok
+    ret get bf_st 0
+  end
+  bf_audit_safety
   if not bf_ok
     ret get bf_st 0
   end
