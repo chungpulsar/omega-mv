@@ -1,0 +1,85 @@
+target x86efi
+om2
+note SPDX-License-Identifier: MIT
+note QEMU q35 test only. Never ask to connect a real device.
+text good "PASS PCI byte counts, negative controls and end of list\n"
+text bad "FAIL PCI controls\n"
+global sample uchar 24
+fn pciTest to bool
+for j ulong len sample
+put sample j 0xa5
+end
+for s ulong 3
+need = ulong 16
+if eq s 2
+need = 20
+end
+for j ulong need bound 20
+if ne efi 14 add s 5 sample 0 j 0x8000000000000005
+ret false
+end
+end
+end
+for i ulong len sample
+if ne get sample i 0xa5
+ret false
+end
+end
+display = false
+ethernet = false
+for i ulong 281474976710656 bound 281474976710656
+id = shl i 16
+raw = efi 14 or id 5 sample 0 16
+if eq raw 0
+if ne efi 14 or id 7 sample 0 20 0
+ret false
+end
+if ne efi 14 or id 6 sample 0 16 0
+ret false
+end
+ret and display ethernet
+end
+if ne raw 16
+ret false
+end
+if and eq get sample 0 2 eq get sample 1 16
+note Refuse any AMD hardware in this emulator-only test.
+ret false
+end
+if eq get sample 11 3
+display = true
+if ne efi 14 or id 6 sample 0 16 0x8000000000000003
+ret false
+end
+end
+if eq get sample 11 2
+ethernet = true
+end
+if ne efi 14 or id 7 sample 0 20 0x8000000000000003
+ret false
+end
+for k ulong 8
+if ne get sample add k 16 0xa5
+ret false
+end
+end
+end
+ret false
+end
+
+fn sendResult s view uchar * to void
+msg = new uchar 1 0
+for i ulong len s bound 9223372036854775807
+put msg 0 get s i
+r = efi 13 0 msg 0 1
+end
+end
+
+fn main to ulong
+if pciTest
+sendResult good
+ret 0
+end
+sendResult bad
+ret 1
+end

@@ -64,7 +64,8 @@
 #   --full-seed                  Run isolated 408-byte cold-seed bootstrap fixpoint in Gate 5
 #   --gb10                       Enable Gate 6 live 48-SM Blackwell GB10 hardware verification
 #   --check-xid-logs A B         Offline fail-closed Gate 6B/6E monotonic XID check on dmesg files A B
-#   --check-board-lease FILE     Offline fail-closed Gate 6A active GPU CLAIM check on board FILE
+#   --check-board-lease FILE     Offline fail-closed legacy BOARD.md GPU CLAIM check on board FILE
+#   --check-vram-headroom FILE   Offline fail-closed Gate 6A open-GPU MemAvailable check on meminfo FILE
 #   --check-shared-lib F SO SYM  Offline fail-closed ET_DYN SONAME + GLOBAL FUNC export check
 #   --check-app-catalog FILE     Offline fail-closed Gate 1D exact embedded app catalog check
 #   --check-omev2-theorems FILE  Offline fail-closed Gate 1B compiled OMEV02 proposition AST check
@@ -94,6 +95,7 @@ RUN_GB10=0
 CHECK_XID_BEFORE=""
 CHECK_XID_AFTER=""
 CHECK_BOARD_FILE=""
+CHECK_MEMINFO_FILE=""
 CHECK_SHLIB_PATH=""
 CHECK_SHLIB_SONAME=""
 CHECK_SHLIB_SYM=""
@@ -151,6 +153,9 @@ while [ $# -gt 0 ]; do
     --check-board-lease)
       [ $# -ge 2 ] || { echo "STRICT_GATE FAIL --check-board-lease requires <board_file>" >&2; exit 2; }
       CHECK_BOARD_FILE="$2"; shift 2 ;;
+    --check-vram-headroom)
+      [ $# -ge 2 ] || { echo "STRICT_GATE FAIL --check-vram-headroom requires <meminfo_file>" >&2; exit 2; }
+      CHECK_MEMINFO_FILE="$2"; shift 2 ;;
     --check-shared-lib)
       [ $# -ge 4 ] || { echo "STRICT_GATE FAIL --check-shared-lib requires <so> <soname> <sym>" >&2; exit 2; }
       CHECK_SHLIB_PATH="$2"; CHECK_SHLIB_SONAME="$3"; CHECK_SHLIB_SYM="$4"; shift 4 ;;
@@ -230,6 +235,10 @@ if [ -n "$CHECK_XID_BEFORE" ]; then
 fi
 if [ -n "$CHECK_BOARD_FILE" ]; then
   CHECK_BOARD_FILE="$(abs_path "$CHECK_BOARD_FILE")"
+  OFFLINE_MODE=1
+fi
+if [ -n "$CHECK_MEMINFO_FILE" ]; then
+  CHECK_MEMINFO_FILE="$(abs_path "$CHECK_MEMINFO_FILE")"
   OFFLINE_MODE=1
 fi
 if [ -n "$CHECK_SHLIB_PATH" ]; then
@@ -792,6 +801,23 @@ pid_in_ancestors() {
   return 1
 }
 
+verify_gb10_vram_headroom() {
+  local meminfo_file="${1:-/proc/meminfo}"
+  local min_mib="${GB10_MIN_MEM_AVAIL_MIB:-512}"
+  case "$min_mib" in
+    ''|*[!0-9]*) fail "6A invalid GB10_MIN_MEM_AVAIL_MIB=${min_mib}" ;;
+  esac
+  [ -r "$meminfo_file" ] || fail "6A unreadable meminfo file: $meminfo_file"
+  local avail_kb
+  avail_kb="$(awk '$1 == "MemAvailable:" { print $2; exit }' "$meminfo_file")"
+  case "$avail_kb" in
+    ''|*[!0-9]*) fail "6A missing MemAvailable in $meminfo_file" ;;
+  esac
+  MEM_AVAIL_MIB=$((avail_kb / 1024))
+  [ "$MEM_AVAIL_MIB" -ge "$min_mib" ] \
+    || fail "6A insufficient unified memory headroom (${MEM_AVAIL_MIB} MiB < ${min_mib} MiB floor; keeping live jobs safe)"
+}
+
 verify_gb10_board_lease() {
   local board_file="$1"
   [ -f "$board_file" ] && [ -r "$board_file" ] || fail "6A missing or unreadable GPU lease board file: $board_file"
@@ -986,6 +1012,12 @@ fi
 if [ -n "$CHECK_BOARD_FILE" ]; then
   verify_gb10_board_lease "$CHECK_BOARD_FILE"
   printf 'BOARD_LEASE_CHECK_PASS board=%s\n' "$CHECK_BOARD_FILE"
+  exit 0
+fi
+
+if [ -n "$CHECK_MEMINFO_FILE" ]; then
+  verify_gb10_vram_headroom "$CHECK_MEMINFO_FILE"
+  printf 'VRAM_HEADROOM_CHECK_PASS mem_avail_mib=%s\n' "$MEM_AVAIL_MIB"
   exit 0
 fi
 
@@ -3288,11 +3320,12 @@ fi
 if [ "$RUN_GB10" -eq 1 ]; then
   echo "=== [Gate 6] Live 48-SM Blackwell GB10 Hardware Gate ==="
 
-  BOARD_FILE="${BOARD_FILE:-$HOME/handoffs/BOARD.md}"
-  exec {shared_gpu_fd}</tmp/aien-gb10.lock || fail "6A GB10 lock unavailable"
-  flock -sn "$shared_gpu_fd" || fail "6A incompatible GB10 lock held"
-  verify_gb10_board_lease "$BOARD_FILE"
-  pass "6A BOARD.md active GPU CLAIM verified (shared, correctness only)"
+  GPU_PROBE="$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>"$WORK/nvsmi.err")" \
+    || fail "6A nvidia-smi unavailable for live GB10 run: $(cat "$WORK/nvsmi.err")"
+  printf '%s\n' "$GPU_PROBE" | grep -Fq 'GB10' \
+    || fail "6A expected NVIDIA GB10 from nvidia-smi, got: $GPU_PROBE"
+  verify_gb10_vram_headroom /proc/meminfo
+  pass "6A GB10 open concurrent VRAM-only access verified (mem_avail_mib=${MEM_AVAIL_MIB}, correctness only)"
 
   DMESG_BEFORE="$(sudo -n dmesg 2>"$WORK/dmesg0.err")" \
     || fail "6B sudo -n dmesg failed for fail-closed XID baseline: $(cat "$WORK/dmesg0.err")"
@@ -3347,7 +3380,6 @@ if [ "$RUN_GB10" -eq 1 ]; then
   fi
   [ "$XID_DELTA" -eq 0 ] \
     || fail "6E non-zero XID_DELTA=${XID_DELTA} (new NVRM: Xid at/after ${TS0_SEC}.${TS0_UPAD})"
-  verify_gb10_board_lease "$BOARD_FILE"
   GB10_STATUS="FULL_WORKLOAD_GPU_PASS_XID_DELTA_0"
   pass "6E GB10 hardware gate XID_DELTA=0 (baseline_ts=${TS0_SEC}.${TS0_UPAD} xids_at_ts=${TS0_XIDS})"
 fi

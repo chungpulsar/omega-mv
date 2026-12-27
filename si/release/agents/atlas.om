@@ -1,0 +1,118 @@
+om2
+note SPDX-License-Identifier: MIT
+note Encode three printable ASCII faces from a sequence of grayscale PGM glyphs.
+note This is font data only. No renderer or host call is needed on the boot medium.
+text opening "text axAtlas \""
+text closing "\"\n"
+text hexFace "0123456789abcdef"
+global faceIn uchar 4096
+global faceOut uchar *
+global faceAt ulong 3
+
+fn takePixel to ulong
+pos = get faceAt 0
+if eq pos get faceAt 1
+n = read 0 faceIn 0 len faceIn
+if lt n 0
+exit 74
+end
+if eq n 0
+ret 256
+end
+put faceAt 1 ulong n
+pos = 0
+end
+put faceAt 0 add pos 1
+ret ulong get faceIn pos
+end
+
+fn faceDim delim ulong to ulong
+v = ulong 0
+while true bound 9223372036854775807
+c = takePixel
+if eq c delim
+if eq v 0
+exit 65
+end
+ret v
+end
+if or lt c 48 gt c 57
+exit 65
+end
+v = add mul v 10 sub c 48
+note Width and height each occupy an unsigned byte in the atlas.
+if gt v 255
+exit 65
+end
+end
+ret 0
+end
+
+fn addPixel v ulong to void
+n = get faceAt 2
+if eq n len faceOut
+z = enlarge faceOut add 4096 mul n 2
+if ne z 0
+exit 71
+end
+end
+put faceOut n get hexFace v
+put faceAt 2 add n 1
+end
+
+fn emitGray s view uchar * size ulong to void
+i = ulong 0
+while lt i size bound 9223372036854775807
+w = write 1 s i sub size i
+if le w 0
+exit 74
+end
+i = add i ulong w
+end
+end
+
+fn main to int
+for face ulong 3
+for glyph ulong 94
+if ne takePixel 80
+ret 65
+end
+if ne takePixel 53
+ret 65
+end
+if ne takePixel 10
+ret 65
+end
+w = faceDim 32
+h = faceDim 10
+if ne faceDim 10 255
+ret 65
+end
+addPixel shr w 4
+addPixel and w 15
+addPixel shr h 4
+addPixel and h 15
+for i ulong mul w h bound 65025
+v = takePixel
+if gt v 255
+ret 65
+end
+addPixel div add v 8 17
+end
+end
+end
+if ne takePixel 256
+ret 65
+end
+emitGray opening len opening
+p = ulong 0
+while lt p get faceAt 2 bound 9223372036854775807
+n = write 1 faceOut p sub get faceAt 2 p
+if le n 0
+ret 74
+end
+p = add p ulong n
+end
+emitGray closing len closing
+ret 0
+end

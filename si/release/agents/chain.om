@@ -1,0 +1,118 @@
+note SPDX-License-Identifier: MIT
+note Optional Aienux removable recovery image services for x86efi.
+note UEFI 2.10 pp.177,180,276-280,284,336 and section 4.6.
+note Boot services retain image verification policy. No variable services.
+note The caller checks the signed Aienux slot and the bytes before starting.
+note Like xvol these use the image handle and its own boot device only.
+fn xwireWatch seconds ulong to void
+ximm 1 seconds
+ximm 2 65536
+ximm 8 0
+ximm 9 0
+xp 3 0 256
+end
+
+fn xwireImage to void
+ximm 0 8
+xrr 57 3 0
+other = xbranch 1
+xe 3 512 0
+gi = xg 6
+br = xbranch 14
+gd = add get oc 0 4194304
+xword 156724881
+xword 299003199
+xword 2684369294
+xword 997353929
+xpatch br get oc 0
+xp 1 1 8
+xaddr 2 gi
+xp 0 8 528
+xp 3 0 152
+xrr 133 0 0
+xer 0 1 18
+xp 1 1 528
+xmem 139 6 1 24
+xrr 133 6 6
+xer 0 0 18
+xrr 137 1 6
+xaddr 2 gd
+xp 0 8 536
+xp 3 0 152
+xrr 133 0 0
+xer 0 1 18
+note LoadImage(FALSE, self, boot device path, checked buffer, length, result).
+ximm 1 0
+xp 1 2 8
+xp 1 8 536
+xrr 137 9 12
+xmem 137 13 4 32
+xp 0 0 544
+xmem 137 0 4 40
+xp 3 0 200
+xrr 133 0 0
+ok = xbranch 0
+note EFI_SECURITY_VIOLATION can still return a loaded, forbidden image.
+ximm 2 9223372036854775834
+xrr 57 0 2
+xer 0 1 47
+denied = xbranch 14
+xpatch ok get oc 0
+xp 1 1 544
+xaddr 2 gi
+xp 0 8 552
+xp 3 0 152
+xrr 133 0 0
+missing = xbranch 1
+xp 1 1 552
+xmem 139 0 1 24
+xrr 57 0 6
+wrong = xbranch 1
+xwireWatch 600
+xp 1 1 544
+ximm 2 0
+ximm 8 0
+xp 3 0 208
+xp 2 0 560
+xwireWatch 0
+xp 1 0 560
+xer 1 0 0
+xpatch missing get oc 0
+xpatch wrong get oc 0
+xpatch denied get oc 0
+xp 1 1 544
+xp 3 0 224
+ximm 0 9223372036854775856
+xer 1 0 0
+xpatch other get oc 0
+end
+
+fn xwirePower to void
+ximm 0 9
+xrr 57 3 0
+other = xbranch 1
+note ResetSystem(EfiResetCold, EFI_SUCCESS, 0, NULL).
+ximm 1 0
+ximm 2 0
+ximm 8 0
+ximm 9 0
+xp 1 11 0
+xmem 139 11 11 88
+xmem 139 11 11 104
+xb 65 255 211
+ximm 0 9223372036854775857
+xer 1 0 0
+xpatch other get oc 0
+ximm 0 10
+xrr 57 3 0
+other = xbranch 1
+xwireWatch 600
+xer 1 0 0
+xpatch other get oc 0
+ximm 0 11
+xrr 57 3 0
+other = xbranch 1
+xwireWatch 0
+xer 1 0 0
+xpatch other get oc 0
+end

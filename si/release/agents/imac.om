@@ -1,0 +1,442 @@
+note SPDX-License-Identifier: MIT
+note Aienux x86 firmware worker. Paired Pi hub protocol. No release authority.
+note Only write a diagnostic to the image's own filesystem, never a release receipt.
+text infoLine "AIENUX IMAC / X86 EFI / DIAGNOSTIC ONLY\n"
+text noGpu "RADEON COMPUTE NOT_RUN\nLINUX X86 NOT_RUN\n"
+text axTestName "TRIAL "
+text axTestNet "ETHERNET "
+text axTestPair "SPARK PAIRED, STARTS PAUSED\n"
+text axNoPair "CONTROL UNAVAILABLE\n"
+text cpuOk "CPU MATRIX PASS\n"
+text cpuBad "CPU MATRIX FAIL\n"
+text gOk "DISPLAY BLT PASS\n"
+text gBad "DISPLAY BLT FAIL\n"
+text dOk "HIVE CATALOG PASS\n"
+text dBad "HIVE CATALOG FAIL\n"
+text fileName "\\AX000000.TXT"
+global screen uchar 64
+global keybuf uchar 4
+global cpuBrand uchar 48
+global lines uchar 4096
+global used ulong 1
+global show ulong 5
+global vec ulong 32
+global mat ulong 1024
+global resultv ulong 32
+global pathbuf uchar 16
+global back uchar 4096
+global pciHeader uchar 16
+global vramReply uchar 20
+global vramMiB ulong 1
+text vramTitle "POLARIS VIDEO MEMORY MiB "
+text vramUnavailable "POLARIS VIDEO MEMORY UNKNOWN\n"
+text pciTitle "PCI DISPLAY "
+text pciNl "\n"
+text digitsHex "0123456789abcdef"
+text gap " "
+text shaderPass "GFX803 ARITHMETIC CPU CHECK PASS + MUTANT REJECTED\n"
+text shaderBad "GFX803 ARITHMETIC CPU CHECK FAIL\n"
+
+fn appendLine s view uchar * to void
+p = get used 0
+if gt add p len s len lines
+exit 71
+end
+for i ulong len s
+put lines add p i get s i
+end
+put used 0 add p len s
+end
+
+fn hexByte b uchar to void
+p = get used 0
+put lines p get digitsHex shr ulong b 4
+lo = and ulong b 15
+put lines add p 1 get digitsHex lo
+put used 0 add p 2
+end
+
+fn pciMemory idx ulong to void
+note Read through the checked firmware protocol only. No PCI writes or mapping.
+n = efi 14 or shl idx 16 7 vramReply 0 len vramReply
+if ne n len vramReply
+ret
+end
+for j ulong 4
+if ne get vramReply j get pciHeader j
+ret
+end
+end
+if ne get vramReply 8 get pciHeader 8
+ret
+end
+m = ulong 0
+for j ulong 4
+m = or m shl ulong get vramReply add j 16 mul j 8
+end
+if or eq m 0 eq m 0xffffffff
+ret
+end
+put vramMiB 0 m
+end
+
+fn reportMemory to void
+v = get vramMiB 0
+if eq v 0
+appendLine vramUnavailable
+ret
+end
+appendLine vramTitle
+tmp = new uchar 10 0
+k = len tmp
+while ne v 0 bound 10
+k = sub k 1
+put tmp k uchar add 48 rem v 10
+v = div v 10
+end
+for j ulong sub len tmp k bound 10
+put lines get used 0 get tmp add k j
+put used 0 add get used 0 1
+end
+appendLine pciNl
+end
+
+fn pciProbe to void
+put show 3 0
+put vramMiB 0 0
+shortRead = efi 14 5 pciHeader 0 15
+if ne shortRead 0x8000000000000005
+ret
+end
+for i ulong 281474976710656 bound 281474976710656
+n = efi 14 or shl i 16 5 pciHeader 0 16
+if eq n 0
+put show 3 1
+ret
+end
+if ne n 16
+ret
+end
+if eq get pciHeader 11 3
+if le get used 0 2048
+appendLine pciTitle
+hexByte get pciHeader 1
+hexByte get pciHeader 0
+appendLine gap
+hexByte get pciHeader 3
+hexByte get pciHeader 2
+appendLine gap
+hexByte get pciHeader 8
+appendLine pciNl
+end
+vendor = add mul ulong get pciHeader 1 256 ulong get pciHeader 0
+device = add mul ulong get pciHeader 3 256 ulong get pciHeader 2
+if and eq vendor 0x1002 eq device 0x67df
+put show 3 2
+if eq get pciHeader 8 0xc5
+pciMemory i
+end
+reportMemory
+ret
+end
+end
+end
+end
+
+fn read32 i ulong to ulong
+v = ulong 0
+for j ulong 4
+byteval = ulong get screen add i j
+v = or v shl byteval mul j 8
+end
+ret v
+end
+
+fn identify to void
+for i ulong 3
+r = efi 14 shl add 0x80000002 i 16 cpuBrand mul i 16 16
+if ne r 16
+ret
+end
+end
+for i ulong 48
+c = get cpuBrand i
+if or lt c 32 gt c 126
+put cpuBrand i 32
+end
+end
+appendLine cpuBrand
+put lines get used 0 10
+put used 0 add get used 0 1
+end
+
+fn matrix to bool
+note A(i,j) = i+j+1 and v(j) = j+1. Compare against a separate sum of squares.
+n = len vec
+for j ulong n
+put vec j add j 1
+for i ulong n
+put mat add mul i n j add i add j 1
+end
+end
+for i ulong n
+s = ulong 0
+for j ulong n
+s = add s mul get vec j get mat add mul i n j
+end
+put resultv i s
+end
+triangle = div mul n add n 1 2
+squares = div mul mul n add n 1 add mul 2 n 1 6
+for i ulong n
+if ne get resultv i add squares mul i triangle
+ret false
+end
+end
+ret true
+end
+
+note Decode the actual instruction stream on the CPU and compare every result.
+note No GPU completion is recorded until a hardware queue and fence exist.
+fn shaderCheck to bool
+if ne get shader 0 0x7e060280
+ret false
+end
+for lane ulong len vec
+acc = ulong 0
+for j ulong len vec
+p = add mul j 4 1
+a = get shader p
+b = get shader add p 1
+c = get shader add p 2
+d = get shader add p 3
+if or ne and a 0xffffffc0 0x32040080 ne b 0xd2850002
+ret false
+end
+if or ne and c 0xffffffc0 0x00020480 ne d 0x32060702
+ret false
+end
+acc = add acc mul add lane and ulong a 63 and ulong c 63
+end
+if ne acc get resultv lane
+ret false
+end
+end
+ret true
+end
+
+fn programCheck to bool
+if not polarisMatrix
+ret false
+end
+if not shaderCheck
+ret false
+end
+original = get shader 1
+put shader 1 xor original 1
+caught = not shaderCheck
+put shader 1 original
+ret and caught shaderCheck
+end
+
+note Pick a fresh 8.3 name on this boot volume. Never replace a previous log.
+fn nextLog to bool
+for i ulong len fileName
+put pathbuf i get fileName i
+end
+for idx ulong 1000000
+v = idx
+for digit ulong 6
+put pathbuf sub 8 digit uchar add 48 rem v 10
+v = div v 10
+end
+prev = efi 12 65280 pathbuf 0 len fileName
+if eq prev 0x8000000000000024
+ret true
+end
+if ne shr prev 63 0
+ret false
+end
+if ne efi 12 65284 back 0 0 0
+ret false
+end
+end
+ret false
+end
+fn saveLog to bool
+if not nextLog
+ret false
+end
+n = get used 0
+a = efi 12 65281 pathbuf 0 len fileName
+if ne a 0
+ret false
+end
+b = efi 12 65283 lines 0 n
+c = efi 12 65284 lines 0 0
+if or ne b n ne c 0
+ret false
+end
+d = efi 12 65280 pathbuf 0 len fileName
+if ne d n
+if eq shr d 63 0
+closed = efi 12 65284 back 0 0
+end
+ret false
+end
+e = efi 12 65282 back 0 n
+f = efi 12 65284 back 0 0
+if or ne e n ne f 0
+ret false
+end
+for i ulong n
+if ne get back i get lines i
+ret false
+end
+end
+ret true
+end
+
+fn finishTask id ulong ok bool yes view uchar * no view uchar * to void
+z = ulong 0
+if ok
+z = dag_complete_task id
+appendLine yes
+else
+z = dag_fail_task id 1
+appendLine no
+end
+if ne z DAG_OK
+exit 73
+end
+end
+
+fn trial to void
+put used 0 0
+put show 2 2
+appendLine infoLine
+appendLine axFlavor
+appendLine pciNl
+appendLine axTestName
+appendLine axTrial
+appendLine pciNl
+identify
+pciProbe
+dag_reset
+for i ulong 3
+if ne dag_add_task add i 1 1 1 DAG_OK
+exit 73
+end
+end
+ready = dag_solve_ready
+if ne ready 3
+exit 73
+end
+if ne dag_start_task 1 DAG_OK
+exit 73
+end
+finishTask 1 matrix cpuOk cpuBad
+if programCheck
+put show 4 1
+appendLine shaderPass
+else
+put show 4 0
+appendLine shaderBad
+end
+if ne dag_start_task 2 DAG_OK
+exit 73
+end
+finishTask 2 hub_init dOk dBad
+if ne dag_start_task 3 DAG_OK
+exit 73
+end
+finishTask 3 display 0 gOk gBad
+appendLine noGpu
+if eq get axLink 0 0
+if not axStart
+log_puts axOff
+put axNextLink 0 add axNow 10000
+end
+end
+appendLine axTestNet
+phase = get axPhase 0
+if eq phase 1
+appendLine axNeedCfg
+end
+if eq phase 2
+appendLine axNeedNic
+end
+if eq phase 3
+appendLine axNeedInfo
+end
+if eq phase 4
+appendLine axNeedRx
+end
+if eq phase 5
+appendLine axNeedIp
+end
+if eq phase 6
+appendLine axUp
+if ne get hc_state 0 0
+appendLine axTestPair
+else
+appendLine axNoPair
+end
+end
+appendLine pciNl
+wr = efi 13 0 lines 0 get used 0
+if saveLog
+put show 2 1
+else
+put show 2 0
+end
+end
+
+fn main to ulong
+if not axIndex
+ret 72
+end
+axSlotsStart
+trial
+shown = axStatus
+row = ulong 0
+refresh = true
+while true bound 9223372036854775807
+if refresh
+painted = display row
+refresh = false
+end
+s = efi 1 0 keybuf 0 4
+if eq s 0
+rawch = ulong get keybuf 2
+ch = or rawch 32
+if eq ch 113
+hc_clear_key
+ret 0
+end
+if eq ch 110
+row = rem add row 1 HUB_N
+refresh = true
+end
+if eq ch 112
+row = rem sub add row HUB_N 1 HUB_N
+refresh = true
+end
+if eq ch 116
+put axMode 0 rem add get axMode 0 1 4
+refresh = true
+end
+if eq ch 114
+trial
+refresh = true
+end
+end
+axStep
+axRestart
+if ne shown axStatus
+shown = axStatus
+refresh = true
+end
+end
+ret 0
+end

@@ -1,0 +1,203 @@
+note SPDX-License-Identifier: MIT
+note Compose after Physis self/observe.om and self/profitability.om.
+note GNU time m:ss.cc. One baseline followed by the nine builds.
+note All selection and linking are charged to the build. Report the range
+note alongside the median. The range is a sensitivity test, not a CI.
+global bc_arg uchar 32
+global bc_rows ulong 9
+text bc_b "reference_cs "
+text bc_lo "fastest_cs "
+text bc_med "median_cs "
+text bc_hi "slowest_cs "
+text bc_ratio "reference_over_median_x1000 "
+text bc_dec "physis_decision_with_full_range_as_uncertainty "
+text bc_read "read_cs "
+text bc_cpu "cpu_user_total_cs "
+text bc_parallel "cpu_user_div_affinity_ceil_cs "
+text bc_write "buffered_output_cs "
+text bc_path "ideal_overlap_cs "
+text bc_sum "no_overlap_cs "
+text bc_slots "available_cpus "
+text bc_case "physis_decision_ideal_overlap_vs_sum "
+global bc_mask uchar 128
+
+fn bc_parse slot ulong to ulong
+n = argread slot bc_arg 0 len bc_arg
+if or lt n 7 ge ulong n len bc_arg
+exit 64
+end
+minutes = ulong 0
+seconds = ulong 0
+cs = ulong 0
+separator = sub ulong n 6
+for i ulong ulong n bound 32
+c = get bc_arg i
+if eq i separator
+if ne c 58
+exit 64
+end
+continue
+end
+if eq i add separator 3
+if ne c 46
+exit 64
+end
+continue
+end
+if or lt c 48 gt c 57
+exit 64
+end
+digit = sub ulong c 48
+if lt i separator
+minutes = add mul minutes 10 digit
+if gt minutes div ulong 9223372036854775807 60000000000
+exit 65
+end
+else
+if lt i add separator 3
+seconds = add mul seconds 10 digit
+else
+cs = add mul cs 10 digit
+end
+end
+end
+if ge seconds 60
+exit 64
+end
+result = add mul add mul minutes 60 seconds 100 cs
+if or eq result 0 gt result div ulong 9223372036854775807 10000000
+exit 65
+end
+ret result
+end
+
+fn bc_show label view uchar * value ulong to void
+i = ulong 31
+put bc_arg 31 10
+while true bound 20
+i = sub i 1
+put bc_arg i uchar add rem value 10 48
+value = div value 10
+if eq value 0
+break
+end
+end
+r = write 1 label 0 len label
+r = write 1 bc_arg i sub 32 i
+end
+
+note GNU time user CPU seconds arrive in s.cc, with no minute separator.
+fn bc_user_time to ulong
+  n = argread 2 bc_arg 0 len bc_arg
+  if or lt n 4 ge ulong n len bc_arg
+    exit 64
+  end
+  cs = ulong 0
+  for i ulong ulong n bound 32
+    digit = get bc_arg i
+    if eq i sub ulong n 3
+      if ne digit 46
+        exit 64
+      end
+    else
+      if or lt digit 48 gt digit 57
+        exit 64
+      end
+      cs = add mul cs 10 sub ulong digit 48
+      if gt cs div ulong 9223372036854775807 10000000
+        exit 65
+      end
+    end
+  end
+  if eq cs 0
+    exit 65
+  end
+  ret cs
+end
+
+note Sensitivity model for one build. Assume all usable logical CPUs can
+note run at equal speed, no stalls, and independent byte streams. The
+note observed wall clock remains authoritative on asymmetric hardware.
+fn bc_overlap to int
+  input = bc_parse 1
+  user = bc_user_time
+  output = bc_parse 3
+  n = cpuget 0 bc_mask 0 len bc_mask
+  if le n 0
+    ret 74
+  end
+  slots = ulong 0
+  for i ulong ulong n bound 128
+    x = get bc_mask i
+    while ne x 0 bound 8
+      x = and x sub x uchar 1
+      slots = add slots 1
+    end
+  end
+  if eq slots 0
+    ret 74
+  end
+  core = div sub add user slots 1 slots
+  peak = input
+  if gt core peak
+    peak = core
+  end
+  if gt output peak
+    peak = output
+  end
+  total = add add input core output
+  if gt total div ulong 9223372036854775807 10000000
+    ret 65
+  end
+  bc_show view bc_slots slots
+  bc_show view bc_read input
+  bc_show view bc_cpu user
+  bc_show view bc_parallel core
+  bc_show view bc_write output
+  bc_show view bc_path peak
+  bc_show view bc_sum total
+  phslf_pf_reset
+  phslf_pf_stage_horizon 1 1 mul total 10000000 mul peak 10000000 0
+  phslf_pf_stage_upfront 0 0 0 0
+  phslf_pf_stage_risk 0 0 0 0 0 0
+  decision = phslf_pf_evaluate
+  bc_show view bc_case decision
+  ret 0
+end
+
+fn main to int
+if eq argcnt 4
+ret bc_overlap
+end
+if ne argcnt 11
+ret 64
+end
+base = bc_parse 1
+for i ulong 9 bound 9
+t = bc_parse add i 2
+j = i
+while gt j 0 bound 9
+a = get bc_rows sub j 1
+if le a t
+break
+end
+put bc_rows j a
+j = sub j 1
+end
+put bc_rows j t
+end
+med = get bc_rows 4
+spread = sub get bc_rows 8 get bc_rows 0
+bc_show view bc_b base
+bc_show view bc_lo get bc_rows 0
+bc_show view bc_med med
+bc_show view bc_hi get bc_rows 8
+bc_show view bc_ratio div mul base 1000 med
+phslf_pf_reset
+phslf_pf_stage_horizon 1 1 mul base 10000000 mul med 10000000 0
+phslf_pf_stage_upfront 0 0 0 0
+phslf_pf_stage_risk 0 0 0 0 0 mul spread 10000000
+decision = phslf_pf_evaluate
+bc_show view bc_dec decision
+ret 0
+end

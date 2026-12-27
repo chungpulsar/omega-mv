@@ -1,0 +1,153 @@
+note SPDX-License-Identifier: MIT
+note Owned, offline host only. The key is for this removable trial alone.
+note No arguments emits the public key. Otherwise image, revision and UTC epoch.
+note Read the private seed on stdin. Do not place a key in argv or the image.
+global axSeed uchar 32
+
+fn axStop rc int to void
+for i ulong len axSeed
+put axSeed i 0
+end
+exit rc
+end
+
+fn axLoad path view uchar * n ulong to ulong
+fd = fopen path 0 n 655360 0
+if lt fd 0
+axStop 66
+end
+atp = ulong 0
+while lt atp len axImage bound NB_OBJECT_MAX
+got = read int fd axImage atp sub len axImage atp
+if lt got 0
+axStop 74
+end
+if eq got 0
+break
+end
+atp = add atp ulong got
+end
+tailbuf = new uchar 1 0
+last = read int fd tailbuf 0 1
+closeRc = fclose int fd
+if or ne last 0 ne closeRc 0
+axStop 74
+end
+ret atp
+end
+
+fn axMake n ulong gen ulong to bool
+man = new uchar 4096 0
+for j ulong SLOT_M_COMMIT_CHARS
+put man add SLOT_M_OFF_COMMIT j get axManifest add SLOT_M_OFF_COMMIT j
+end
+for i ulong 8
+put man i get slot_m_magic i
+end
+boot_wr32_le man SLOT_M_OFF_VER SLOT_M_VERSION
+boot_wr32_le man SLOT_M_OFF_PAYLOAD SLOT_M_PAYLOAD_BOOTX64
+boot_wr32_le man SLOT_M_OFF_LABI SLOT_M_LOADER_ABI
+boot_wr32_le man SLOT_M_OFF_KABI SLOT_M_EFI_APP_ABI
+boot_wr64_le man SLOT_M_OFF_GEN gen
+boot_wr64_le man SLOT_M_OFF_PGEN gen
+boot_wr64_le man SLOT_M_OFF_MINRB gen
+boot_wr64_le man SLOT_M_OFF_TS gen
+boot_wr64_le man SLOT_M_OFF_IMGLEN n
+if ne sha2_digest 512 part axImage 0 n part man SLOT_M_OFF_IMGSHA 64 64
+ret false
+end
+for i ulong 64
+put man add SLOT_M_OFF_KSHA i get man add SLOT_M_OFF_IMGSHA i
+end
+if not axDigest axPublic part man SLOT_M_OFF_SIGNER 32
+ret false
+end
+for i ulong len axProvenance
+put man add SLOT_M_OFF_PROV i get axProvenance i
+end
+if ne slot_x64_manifest_check man SLOT_OK
+ret false
+end
+msg = new uchar 65536 0
+sg = new uchar 64 0
+for i ulong SLOT_M_TBS_BYTES
+put msg i get man i
+end
+ues_sign axSeed msg SLOT_M_TBS_BYTES sg
+for i ulong 64
+put man add SLOT_M_OFF_SIG i get sg i
+end
+for j ulong 4096
+put axManifest j get man j
+end
+if not axVerified
+ret false
+end
+ret axBytesOk
+end
+
+fn main to int
+if not or eq argcnt 1 eq argcnt 4
+ret 64
+end
+e = new uchar 1 0
+if ne read 0 axSeed 0 32 32
+axStop 65
+end
+if ne read 0 e 0 1 0
+axStop 65
+end
+if boot_all_zero axSeed 0 32
+axStop 65
+end
+pubkey = new uchar 32 0
+ues_pubkey axSeed pubkey
+for j ulong 32
+put axPublic j get pubkey j
+end
+if eq argcnt 1
+if ne write 1 axPublic 0 32 32
+axStop 74
+end
+axStop 0
+end
+argsbuf = new uchar 4096 0
+sz = argread 1 argsbuf 0 4096
+if le sz 0
+axStop 64
+end
+n = axLoad argsbuf ulong sz
+if not axTypeCheck n
+axStop 65
+end
+if ne argread 2 argsbuf 0 4096 40
+axStop 64
+end
+for i ulong 40
+put axManifest add SLOT_M_OFF_COMMIT i get argsbuf i
+end
+size = argread 3 argsbuf 0 4096
+if or le size 0 gt size 20
+axStop 64
+end
+gen = ulong 0
+for i ulong ulong size bound 20
+c = ulong get argsbuf i
+if or lt c 48 gt c 57
+axStop 64
+end
+digit = sub c 48
+if gt gen div sub 0xffffffffffffffff digit 10
+axStop 64
+end
+gen = add mul gen 10 digit
+end
+if not axMake n gen
+axStop 65
+end
+if ne write 1 axManifest 0 len axManifest long len axManifest
+axStop 74
+end
+axStop 0
+ret 1
+end

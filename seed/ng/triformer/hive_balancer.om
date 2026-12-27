@@ -26,6 +26,8 @@ global hb_belt_share ulong 6
 global hb_pair_cnt ulong 3
 global hb_pair_load ulong 3
 global hb_meta long 16
+global hb_m_in long 12
+global hb_l_in long 7
 
 fn hb_reset to void
 for i ulong 6
@@ -141,7 +143,7 @@ ret sub hi lo
 end
 
 note Compute exact rational T_tree(n) = T_swarm(n) - c * (E_swarm(n) - E_tree(n))
-fn hb_eval_tree_time m view HiveModel n ulong ts_num long ts_den long to void
+fn hb_eval_tree_time cnum long cden long n ulong ts_num long ts_den long to void
 es = hb_edges_swarm n
 ep = hb_edges_pair n
 et = hb_edges_tri n
@@ -155,7 +157,7 @@ put hb_meta 9 ts_num
 put hb_meta 10 ts_den
 
 diff_e = new Rat sub long es long etr 1
-rc = new Rat get m cnum get m cden
+rc = new Rat cnum cden
 delta = new Rat 0 1
 rat_mul view rc view diff_e edit delta
 put hb_meta 13 get delta num
@@ -168,11 +170,39 @@ put hb_meta 11 get tt num
 put hb_meta 12 get tt den
 end
 
-note Plan Satisfactory 6->3->1 Hive load balance for (m, lim).
+note Load default HiveModel + HiveLimits parameters into flat staging globals hb_m_in / hb_l_in.
+fn hb_load_base to void
+m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
+lim = new HiveLimits 0 1 0 1 0 1 16
+hive_base_params edit m edit lim
+put hb_m_in 0 get m anum
+put hb_m_in 1 get m aden
+put hb_m_in 2 get m snum
+put hb_m_in 3 get m sden
+put hb_m_in 4 get m bnum
+put hb_m_in 5 get m bden
+put hb_m_in 6 get m cnum
+put hb_m_in 7 get m cden
+put hb_m_in 8 get m r0num
+put hb_m_in 9 get m r0den
+put hb_m_in 10 get m rnum
+put hb_m_in 11 get m rden
+put hb_l_in 0 get lim hnum
+put hb_l_in 1 get lim hden
+put hb_l_in 2 get lim pnum
+put hb_l_in 3 get lim pden
+put hb_l_in 4 get lim epsnum
+put hb_l_in 5 get lim epsden
+put hb_l_in 6 long get lim maxp
+end
+
+note Plan Satisfactory 6->3->1 Hive load balance for staged (hb_m_in, hb_l_in).
 note Returns HNS_OK (0) on feasible plan, or exact Hive error code with Jidoka stop -> trit 2.
-fn hb_plan m view HiveModel lim view HiveLimits to int
+fn hb_plan_cfg to int
 hb_reset
-v = hive_validate_params m lim
+m = new HiveModel get hb_m_in 0 get hb_m_in 1 get hb_m_in 2 get hb_m_in 3 get hb_m_in 4 get hb_m_in 5 get hb_m_in 6 get hb_m_in 7 get hb_m_in 8 get hb_m_in 9 get hb_m_in 10 get hb_m_in 11
+lim = new HiveLimits get hb_l_in 0 get hb_l_in 1 get hb_l_in 2 get hb_l_in 3 get hb_l_in 4 get hb_l_in 5 ulong get hb_l_in 6
+v = hive_validate_params view m view lim
 if ne v HNS_OK
 put hb_meta 0 long v
 put hb_meta 2 1
@@ -186,7 +216,7 @@ put cap_lim maxp HB_MAX_BELTS
 end
 
 res = new SolveRes false 0 0 0 1 0 1 0.0f64 0 0 0 1 0.0f64 0 0.0f64
-st = hive_solve m view cap_lim edit res
+st = hive_solve view m view cap_lim edit res
 if ne st HNS_OK
 put hb_meta 0 long st
 put hb_meta 2 1
@@ -201,28 +231,28 @@ put hb_meta 2 0
 put hb_meta 3 long HB_TRIT_EXPLORE
 hb_assign_belts nstar
 put hb_meta 8 long hb_compute_imbalance
-hb_eval_tree_time m nstar get res opttnum get res opttden
+hb_eval_tree_time get m cnum get m cden nstar get res opttnum get res opttden
 ret HNS_OK
 end
 
-note Build workload-derived HiveModel + HiveLimits from ΩIR subgraph metrics:
+note Build workload-derived HiveModel + HiveLimits in hb_m_in / hb_l_in from ΩIR subgraph metrics:
 note   op_cnt (parallelizable work A), loop_depth (amplifies A),
 note   hazard_flags (raises per-belt failure p), budget_h (review/proof budget H).
-fn hb_workload_model op_cnt ulong loop_depth ulong hazard_flags ulong budget_h long m edit HiveModel lim edit HiveLimits to void
-hive_base_params m lim
+fn hb_workload_cfg op_cnt ulong loop_depth ulong hazard_flags ulong budget_h long to void
+hb_load_base
 work_a = mul long op_cnt add 1 long loop_depth
 if lt work_a 10
 work_a = 10
 end
-put m anum work_a
-put m aden 1
-put lim hnum budget_h
-put lim hden 1
+put hb_m_in 0 work_a
+put hb_m_in 1 1
+put hb_l_in 0 budget_h
+put hb_l_in 1 1
 if ne hazard_flags 0
-put lim pnum 1
-put lim pden 50
+put hb_l_in 2 1
+put hb_l_in 3 50
 end
-put lim maxp HB_MAX_BELTS
+put hb_l_in 6 long HB_MAX_BELTS
 end
 
 fn hb_get_active_n to ulong

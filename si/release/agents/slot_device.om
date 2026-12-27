@@ -1,0 +1,506 @@
+note SPDX-License-Identifier: MIT
+note Removable trial. BOOTX64.EFI is the immutable recovery application.
+note The controller can replace only the inactive slot, never the recovery file,
+note configuration, credentials, arbitrary files or the machine's startup choice.
+text axOwnerFile "\\AIENOS\\UPDATE.PUB"
+text axControlFile "\\AIENOS\\SLOTS.BIN"
+text axAFile "\\AIENOS\\SLT0.EFI"
+text axBFile "\\AIENOS\\SLT1.EFI"
+text axAMeta "\\AIENOS\\SLT0.MAN"
+text axBMeta "\\AIENOS\\SLT1.MAN"
+text axRecovery "Aienux recovery is running\n"
+text axTry "Starting verified Aienux update\n"
+text axTryBad "Aienux update not started, recovering\n"
+text axRoleKey ",\"managed_application\":"
+text axSlotKey ",\"installed_generation\":"
+text axCandidateKey ",\"trial_pending\":"
+text axCanKey ",\"update_ready\":"
+text axReceivedKey ",\"update_received\":"
+text axRestartKey ",\"restarting\":"
+text axRoleBase "USB recovery"
+text axRoleTrial "Signed update"
+text axRestarting "Restarting"
+global axCtl uchar 4096
+global axCompare uchar 4096
+global axPath uchar 64
+note flags: control usable, upload in progress, accepted bytes, reboot at,
+note trial watchdog, recovery forced by previous interrupted attempt, slot in use.
+global axSlots ulong 7
+
+fn axOpen path view uchar * op ulong to ulong
+if gt len path len axPath
+ret 0x8000000000000021
+end
+for i ulong len path bound 64
+put axPath i get path i
+end
+ret efi 12 or 65280 op axPath 0 len path
+end
+
+fn axClose to bool
+ret eq efi 12 65284 axPath 0 0 0
+end
+
+fn axExisting path view uchar * n ulong op ulong to bool
+size = axOpen path op
+if ne shr size 63 0
+ret false
+end
+if ne n size
+z = axClose
+ret false
+end
+ret true
+end
+
+fn axReadControl to bool
+if not axExisting axControlFile len axCtl 0
+ret false
+end
+got = efi 12 65282 axCtl 0 len axCtl
+closed = axClose
+if or ne got len axCtl not closed
+ret false
+end
+ret eq slot_control_check axCtl SLOT_OK
+end
+
+fn axSaveControl c view uchar 4096 to bool
+if ne slot_control_check c SLOT_OK
+ret false
+end
+put axSlots 0 0
+if not axExisting axControlFile len axCtl 5
+ret false
+end
+for i ulong 4096
+put axCompare i get c i
+end
+wrote = efi 12 65283 axCompare 0 4096
+closed = axClose
+if or ne wrote 4096 not closed
+ret false
+end
+if not axReadControl
+ret false
+end
+if not boot_eq_bytes c axCtl
+ret false
+end
+put axSlots 0 1
+ret true
+end
+
+fn axFiles slot uchar meta bool op ulong to ulong
+if eq slot 0
+if meta
+ret axOpen axAMeta op
+end
+ret axOpen axAFile op
+end
+if eq slot 1
+if meta
+ret axOpen axBMeta op
+end
+ret axOpen axBFile op
+end
+ret 0x8000000000000021
+end
+
+fn axLoadSlot slot uchar to bool
+n = axFiles slot true 0
+if ne shr n 63 0
+ret false
+end
+got = efi 12 65282 axManifest 0 len axManifest
+closed = axClose
+if or not closed ne n len axManifest
+ret false
+end
+if ne got n
+ret false
+end
+if not axVerified
+ret false
+end
+sz = axFiles slot false 0
+if ne shr sz 63 0
+ret false
+end
+if ne sz axImageSize
+ignored = axClose
+ret false
+end
+rd = efi 12 65282 axImage 0 sz
+ok = axClose
+if or not ok ne rd sz
+ret false
+end
+ret axBytesOk
+end
+
+fn axBusy to bool
+for i ulong HUB_N
+if hc_busy i
+ret true
+end
+end
+ret false
+end
+
+fn axDiscard to bool
+c = new uchar 4096 0
+slot_copy_bytes c axCtl 4096
+if ne slot_abandon_candidate c SLOT_OK
+ret false
+end
+ret axSaveControl c
+end
+
+fn axLaunch slot uchar candidate bool to bool
+c = new uchar 4096 0
+if not axLoadSlot slot
+ret false
+end
+previous = boot_rd64_le axCtl SLOT_C_OFF_LASTGOOD
+if candidate
+if le axGeneration previous
+ret false
+end
+if lt axGeneration boot_rd64_le axCtl SLOT_C_OFF_FLOOR
+ret false
+end
+note Consume this one trial on disk before entering it. A power loss,
+note hang, or reboot without paired acceptance returns to the previous image.
+slot_copy_bytes c axCtl 4096
+put c SLOT_C_OFF_TRIES 0
+if not axSaveControl c
+ret false
+end
+else
+if ne axGeneration previous
+ret false
+end
+end
+log_puts axTry
+returned = efi 14 8 axImage 0 axImageSize
+note A returned EFI application always goes back to the base management panel.
+log_puts axTryBad
+ret eq returned 0
+end
+
+fn axSlotsStart to void
+put axSlots 6 ulong SLOT_NONE
+if not axExisting axOwnerFile len axPublic 0
+ret
+end
+got = efi 12 65282 axPublic 0 len axPublic
+ok = axClose
+if or not ok ne got len axPublic
+ret
+end
+if boot_all_zero axPublic 0 len axPublic
+ret
+end
+if not axReadControl
+ret
+end
+put axSlots 0 1
+cand = get axCtl SLOT_C_OFF_CAND
+active = get axCtl SLOT_C_OFF_ACTIVE
+if eq AX_CHILD 1
+put axSlots 6 ulong active
+if ne cand SLOT_NONE
+if eq get axCtl SLOT_C_OFF_TRIES 0
+put axSlots 6 ulong cand
+put axSlots 4 1
+armed = efi 14 10 axPath 0 0
+end
+end
+ret
+end
+if ne cand SLOT_NONE
+if gt get axCtl SLOT_C_OFF_TRIES 0
+returned = axLaunch cand true
+if not axReadControl
+put axSlots 0 0
+ret
+end
+if ne get axCtl SLOT_C_OFF_CAND SLOT_NONE
+discarded = axDiscard
+end
+ret
+end
+if not axDiscard
+ret
+end
+put axSlots 5 1
+end
+if ne boot_rd64_le axCtl SLOT_C_OFF_LASTGOOD 0
+returned = axLaunch active false
+if not axReadControl
+put axSlots 0 0
+end
+end
+end
+
+fn axSlotInfo to void
+htx_puts axRoleKey
+axBool eq AX_CHILD 1
+htx_puts axSlotKey
+htx_dec boot_rd64_le axCtl SLOT_C_OFF_LASTGOOD
+htx_puts axCandidateKey
+axBool and eq get axSlots 0 1 ne get axCtl SLOT_C_OFF_CAND SLOT_NONE
+htx_puts axCanKey
+axBool eq get axSlots 0 1
+htx_puts axReceivedKey
+htx_dec get axSlots 2
+htx_puts axRestartKey
+axBool ne get axSlots 3 0
+end
+
+fn axStage to bool
+if or ne get axSlots 1 1 ne get axSlots 2 axImageSize
+ret false
+end
+if not axVerified
+ret false
+end
+if not axBytesOk
+ret false
+end
+if not axReadControl
+ret false
+end
+if ne get axCtl SLOT_C_OFF_CAND SLOT_NONE
+ret false
+end
+slot = xor get axCtl SLOT_C_OFF_ACTIVE 1
+if eq ulong slot get axSlots 6
+ret false
+end
+c = new uchar 4096 0
+slot_copy_bytes c axCtl 4096
+gen = axGeneration
+if ne slot_stage_candidate c slot gen SLOT_OK
+ret false
+end
+if ne axFiles slot false 1 0
+ret false
+end
+wr = efi 12 65283 axImage 0 axImageSize
+closed = axClose
+if or not closed ne wr axImageSize
+ret false
+end
+if ne axFiles slot true 1 0
+ret false
+end
+wm = efi 12 65283 axManifest 0 len axManifest
+done = axClose
+if or not done ne wm len axManifest
+ret false
+end
+put axSlots 1 0
+put axSlots 2 0
+if not axLoadSlot slot
+ret false
+end
+if ne axGeneration gen
+ret false
+end
+ret axSaveControl c
+end
+
+fn axAccept gen ulong requested view uchar * to bool
+if or ne AX_CHILD 1 ne get axSlots 4 1
+ret false
+end
+if or ne dag_get_state 1 TASK_DONE ne dag_get_state 3 TASK_DONE
+ret false
+end
+if or ne get show 2 1 ne get show 4 1
+ret false
+end
+if not axReadControl
+ret false
+end
+slot = get axCtl SLOT_C_OFF_CAND
+if or ne get axCtl SLOT_C_OFF_TRIES 0 ne ulong slot get axSlots 6
+ret false
+end
+if not axLoadSlot slot
+ret false
+end
+if or ne gen axGeneration le gen boot_rd64_le axCtl SLOT_C_OFF_LASTGOOD
+ret false
+end
+note A generation number alone does not identify the requested signed image.
+if not boot_eq_bytes requested part axManifest 0 AX_HEADER
+ret false
+end
+c = new uchar 4096 0
+slot_copy_bytes c axCtl 4096
+if ne slot_promote c slot gen gen SLOT_OK
+ret false
+end
+if not axSaveControl c
+ret false
+end
+put axSlots 4 0
+disarmed = efi 14 11 axPath 0 0
+ret eq disarmed 0
+end
+
+fn axChange action ulong id ulong p ulong n ulong to bool
+if or ne get axSlots 0 1 ne get axSlots 3 0
+ret false
+end
+if eq action AX_QUERY
+ret and eq n 0 eq id 0
+end
+if not hc_held
+ret false
+end
+if axBusy
+ret false
+end
+if eq action AX_BEGIN
+if or ne n AX_HEADER ne get axCtl SLOT_C_OFF_CAND SLOT_NONE
+ret false
+end
+put axSlots 1 0
+put axSlots 2 0
+for i ulong AX_HEADER
+put axManifest i get http_rx add p i
+end
+for i ulong sub len axManifest AX_HEADER bound 4096
+put axManifest add AX_HEADER i 0
+end
+if not axVerified
+ret false
+end
+if or ne id axGeneration le id boot_rd64_le axCtl SLOT_C_OFF_LASTGOOD
+ret false
+end
+put axSlots 1 1
+ret true
+end
+if eq action AX_WRITE
+if or ne get axSlots 1 1 ne id get axSlots 2
+ret false
+end
+if or eq n 0 gt n AX_SEGMENT
+ret false
+end
+if or gt id axImageSize gt add id n axImageSize
+ret false
+end
+for i ulong n bound AX_SEGMENT
+put axImage add id i get http_rx add p i
+end
+put axSlots 2 add id n
+ret true
+end
+if eq action AX_ACCEPT
+if ne n AX_HEADER
+ret false
+end
+ret axAccept id part http_rx p n
+end
+if ne n 0
+ret false
+end
+if eq action AX_SEAL
+if ne id axGeneration
+ret false
+end
+ret axStage
+end
+if ne id 0
+ret false
+end
+if eq action AX_CANCEL
+put axSlots 1 0
+put axSlots 2 0
+ret true
+end
+if eq action AX_UNDO
+if ne get axCtl SLOT_C_OFF_CAND SLOT_NONE
+ret axDiscard
+end
+ret false
+end
+if eq action AX_REBOOT
+if ne get axSlots 1 0
+ret false
+end
+note Let the paired HTTP acknowledgement drain before asking for a restart.
+put axSlots 3 add axNow 2000
+ret true
+end
+ret false
+end
+
+fn axManaged ip ulong to ulong
+if or ne ip HUB_SPARK eq get hc_state 0 0
+ret 403
+end
+size = get http_req 2
+if or lt size len hc_buf gt size add len hc_buf AX_SEGMENT
+ret 400
+end
+p = get http_req 5
+if or ge p len http_rx gt add p size len http_rx
+ret 400
+end
+for i ulong len hc_buf
+put hc_buf i get http_rx add p i
+end
+if not hc_unpack
+ret 403
+end
+if or ne hc_get 0 HC_APPLY ne hc_get 40 HUB_N
+ret 400
+end
+if or ne hc_get 16 get hc_state 0 ne hc_get 24 get hc_state 1
+ret 409
+end
+if or gt sub hb_uptime hc_get 32 30000 eq get hc_state 1 0xffffffffffffffff
+ret 409
+end
+pos = add p len hc_buf
+n = sub size len hc_buf
+digest = new uchar 32 0
+if not axDigest part http_rx pos n digest
+ret 400
+end
+if ne fab_ct_equal digest part hc_msg 64 32 32 1
+ret 403
+end
+action = hc_get 8
+if not axChange action hc_get 48 pos n
+ret 409
+end
+hc_inc 1
+hc_reply HUB_N HC_ACK
+hc_put 152 boot_rd64_le axCtl SLOT_C_OFF_LASTGOOD
+hc_put 160 get axSlots 2
+hc_put 168 ulong get axCtl SLOT_C_OFF_CAND
+hc_pack
+ret 200
+end
+
+fn axRestart to void
+if eq get axSlots 3 0
+ret
+end
+if lt axNow get axSlots 3
+ret
+end
+put axSlots 3 0
+hc_clear_key
+r = efi 14 9 axPath 0 0
+put hc_state 0 0
+put hc_state 2 1
+end

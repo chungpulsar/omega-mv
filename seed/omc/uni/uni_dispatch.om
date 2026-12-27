@@ -47,6 +47,8 @@ text ud_e_dis_big "omc: --disasm sm121 input exceeds 32 MiB\n"
 text ud_e_cubin_tgt "omc: --cubin is only supported for --target sm121\n"
 text ud_e_ci_io "omc: --inspect-cubin stdin read error\n"
 text ud_e_ci_bad "omc: --inspect-cubin requires a valid ELF64 EM_CUDA cubin or fatbin\n"
+text ud_e_in_open "omc: failed to open input file\n"
+text ud_e_in_read "omc: failed to read input file\n"
 
 fn ud_ens_in u_need ulong to void
   u_cur = len ud_in
@@ -147,6 +149,47 @@ fn ud_read_stdin to void
     end
   end
   put ud_st 0 u_tot
+end
+
+fn ud_read_in_file to bool
+  put ud_st 0 0
+  put ud_st 2 0
+  u_pl = get uc_st 68
+  if or eq u_pl 0 gt u_pl 1024
+    u_w0 = write 2 ud_e_in_open 0 len ud_e_in_open
+    put ud_st 2 1
+    ret false
+  end
+  u_fd0 = fopen uc_in_file 0 u_pl 0 0
+  if lt u_fd0 0
+    u_w1 = write 2 ud_e_in_open 0 len ud_e_in_open
+    put ud_st 2 1
+    ret false
+  end
+  u_fd = int u_fd0
+  u_tot = ulong 0
+  u_go = true
+  while u_go bound 1000000
+    ud_ens_in add u_tot 65536
+    u_r = read u_fd ud_in u_tot 65536
+    if lt u_r 0
+      put ud_st 2 1
+      u_go = false
+    else
+      if eq u_r 0
+        u_go = false
+      else
+        u_tot = add u_tot ulong u_r
+      end
+    end
+  end
+  u_cc = fclose u_fd
+  if ne get ud_st 2 0
+    u_w2 = write 2 ud_e_in_read 0 len ud_e_in_read
+    ret false
+  end
+  put ud_st 0 u_tot
+  ret true
 end
 
 fn ud_out_eq u_pat view uchar * to bool
@@ -1658,7 +1701,13 @@ fn ud_run to int
     ret ug_run_hsa UC_TGT_GFX1201 get ud_st 4
   end
 
-  ud_read_stdin
+  if ne get uc_st 67 0
+    if not ud_read_in_file
+      ret 2
+    end
+  else
+    ud_read_stdin
+  end
   ret ud_run_body
 end
 

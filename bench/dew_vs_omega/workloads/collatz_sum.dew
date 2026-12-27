@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+fn collatz_steps(n0: U64) -> U64 {
+    var n: U64 = n0
+    var steps: U64 = 0u64
+    while n > 1u64 {
+        if (n & 1u64) == 0u64 {
+            n = n >> 1u64
+        } else {
+            n = (n * 3u64) + 1u64
+        }
+        steps = steps + 1u64
+    }
+    steps
+}
+
+pub fn main() -> U32 {
+    var i: U64 = 1u64
+    var total: U64 = 0u64
+    while i <= 50000u64 {
+        total = total + collatz_steps(i)
+        i = i + 1u64
+    }
+    var low: U64 = total & 255u64
+    var r: U32 = 0u32
+    var bit: U32 = 1u32
+    while bit < 256u32 {
+        if (low & 1u64) != 0u64 {
+            r = r + bit
+        }
+        low = low >> 1u64
+        bit = bit * 2u32
+    }
+    r
+}

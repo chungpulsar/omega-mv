@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: MIT
+
+pub recursive fn fib(n: U64) -> U64 {
+    guard n < 2 return n
+    fib(n - 1) + fib(n - 2)
+}
+
+pub fn main() -> U64 {
+    fib(10)
+}

@@ -159,15 +159,15 @@ BASE_FLAGS=()
 if [ "$ALLOW_PRE_M8" -eq 0 ]; then
   QUAL_SCOPE="strict-omega-2.0"
   WANT_RECEIPT_MODE="strict-omega-2.0"
-  EXPECTED_MUTANTS=47
+  EXPECTED_MUTANTS=48
 else
   BASE_FLAGS=(--allow-pre-m8 --min-apps 0)
   QUAL_SCOPE="compat-pre-m8(m8=${IS_M8},uncol=${IS_UNCOL})"
   WANT_RECEIPT_MODE="compat-pre-m8"
   if [ "$IS_UNCOL" -eq 1 ]; then
-    EXPECTED_MUTANTS=47
+    EXPECTED_MUTANTS=48
   else
-    EXPECTED_MUTANTS=41
+    EXPECTED_MUTANTS=42
   fi
 fi
 
@@ -1212,6 +1212,16 @@ m47_rc=0
 ) > "$m47_log" 2>&1 || m47_rc=$?
 score_mutant_result "M47_grep_rc1_newline_only_stderr" \
   "grep-newline-probe: unexpected grep diagnostic on rc=1" "$m47_rc" "$m47_log"
+
+# M48: Gate 6A open-GPU VRAM headroom check must pass when above floor and fail closed when below floor
+printf 'MemAvailable: 2048000 kB\n' > "$WORK/m48_ok_meminfo.txt"
+m48_pos_out="$(timeout --kill-after=10s 30s bash "$GATE" --check-vram-headroom "$WORK/m48_ok_meminfo.txt" 2>&1)" \
+  || { echo "STRICT_MUTANTS FAIL positive VRAM headroom check failed: $m48_pos_out" >&2; exit 1; }
+printf '%s\n' "$m48_pos_out" | grep -F -q 'VRAM_HEADROOM_CHECK_PASS mem_avail_mib=2000' \
+  || { echo "STRICT_MUTANTS FAIL unexpected VRAM headroom positive output: $m48_pos_out" >&2; exit 1; }
+printf 'MemAvailable: 256000 kB\n' > "$WORK/m48_low_meminfo.txt"
+run_mutant "M48_vram_headroom_low" "6A insufficient unified memory headroom (250 MiB < 512 MiB floor" \
+  --check-vram-headroom "$WORK/m48_low_meminfo.txt"
 
 if [ "$TOTAL" -ne "$EXPECTED_MUTANTS" ] || [ "$KILLED" -ne "$EXPECTED_MUTANTS" ]; then
   echo "STRICT_MUTANTS FAIL mutant population mismatch for scope=${QUAL_SCOPE} (killed=${KILLED} total=${TOTAL} expected=${EXPECTED_MUTANTS})" >&2

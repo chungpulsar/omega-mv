@@ -1,0 +1,424 @@
+note SPDX-License-Identifier: MIT
+note Local controller check. Raw launch transcript is a distinct controller input.
+note Inputs are the expected revision, fresh numeric launch ID and controller log.
+note Workers supply only build/release/<target>/ files. No release authority.
+text vc_project "interplane/omega-mv\n"
+text vc_current "si/release/CURRENT.tsv"
+text vc_arm "linux-arm64"
+text vc_mac "macos-arm64"
+text vc_elf "seed/out/omc"
+text vc_mach "seed/out/omc-macos"
+text vc_karm "omc_a64_sha256\t"
+text vc_kmac "omc_macos_sha256\t"
+text vc_linux "Linux aarch64"
+text vc_darwin "Darwin arm64"
+text vc_group "build/release/"
+text vc_start "start"
+text vc_inputs "inputs"
+text vc_output "output.log"
+text vc_end "end"
+text vc_result "verdict.tsv"
+text vc_hashes "launcher.sha256"
+text vc_scope "AEGIS capture only. No publication authority.\n"
+text vc_notice "CAPTURES_COMPLETE linux-arm64 macos-arm64. RELEASE HELD.\n"
+text vc_pass "MATCH linux-arm64 macos-arm64. No release decision.\n"
+text vc_bad "REFUSED controller record or native evidence mismatch\n"
+text vc_col "  "
+text vc_run "run="
+text vc_job " job="
+text vc_sha " commit="
+text vc_target " target="
+text vc_at "start="
+text vc_until "end="
+text vc_zero "exit=0\n"
+text vc_command "command=sh si/release/test_release_gate.sh --capture "
+text vc_platform "platform="
+text vc_clock "0000-00-00T00:00:00Z\n"
+text vc_l1 "hello compile=0\n"
+text vc_l2 "PASS hello\n"
+text vc_l3 "err03_unknown_name compile=3\n"
+text vc_l4 "PASS err03_unknown_name\n"
+text vc_m1 "PASS live_a64macos_write "
+text vc_m2 "GATE-MACOS-LIB PASS\n"
+text vc_m3 "PASS neg_bad_type "
+text vc_m4 "GATE-MACOS PASS\n"
+global vc_runhash uchar 64
+global vc_manifest uchar 64
+global vc_compiler uchar 64
+global vc_digests uchar 320
+global vc_time uchar 20
+note local read cursor, trusted transcript cursor, start length, end length.
+global vc_off ulong 4
+
+fn vc_require ok bool to void
+if not ok
+cb_err vc_bad
+exit 1
+end
+end
+
+fn vc_arg i ulong to void
+vc_require cb_pa_arg i
+for j ulong get cb_n 3 bound 4096
+cb_wb_ch get cb_pa j
+end
+end
+
+fn vc_hex h view uchar 64 to void
+for j ulong 64
+cb_wb_ch get h j
+end
+end
+
+fn vc_pick mac bool a view uchar * b view uchar * to void
+if mac
+cb_wb_tx b
+else
+cb_wb_tx a
+end
+end
+
+fn vc_target_name mac bool to void
+vc_pick mac vc_arm vc_mac
+end
+
+fn vc_ident to void
+vc_require eq argcnt 4
+vc_require cb_pa_arg 1
+vc_require eq get cb_n 3 40
+for j ulong 40
+vc_require cb_is_hex get cb_pa j
+end
+vc_require cb_pa_arg 2
+vc_require ne get cb_n 3 0
+vc_require ne get cb_pa 0 48
+for j ulong get cb_n 3 bound 4096
+c = get cb_pa j
+vc_require and ge c 48 le c 57
+end
+cb_wb_clr
+cb_wb_tx vc_project
+vc_arg 2
+cb_wb_ch 10
+vc_arg 1
+cb_wb_ch 10
+n = get cb_n 1
+vc_require cb_rb_need n
+for j ulong n bound 9223372036854775807
+put cb_rb j get cb_wb j
+end
+cb_sha_rb 0 n
+for j ulong 64
+put vc_runhash j get cb_shex j
+end
+cb_pa_set vc_current
+vc_require cb_sha_file_pa
+for j ulong 64
+put vc_manifest j get cb_shex j
+end
+end
+
+fn vc_span off ulong last ulong to bool
+n = get cb_n 1
+if gt add off n last
+ret false
+end
+for j ulong n bound 9223372036854775807
+if ne get cb_rb add off j get cb_wb j
+ret false
+end
+end
+ret true
+end
+
+fn vc_take to void
+p = get vc_off 0
+vc_require vc_span p get cb_n 0
+put vc_off 0 add p get cb_n 1
+cb_wb_clr
+end
+
+fn vc_exact to void
+vc_require eq get cb_n 0 get cb_n 1
+put vc_off 0 0
+vc_take
+end
+
+fn vc_log to void
+p = get vc_off 1
+n = get cb_n 1
+vc_require le add p n get cb_n 2
+for j ulong n bound 9223372036854775807
+vc_require eq get cb_sb add p j get cb_wb j
+end
+put vc_off 1 add p n
+cb_wb_clr
+end
+
+fn vc_stamp outer bool to void
+slot = ulong 0
+if outer
+slot = 1
+end
+p = get vc_off slot
+if outer
+vc_require le add p len vc_clock get cb_n 2
+else
+vc_require le add p len vc_clock get cb_n 0
+end
+later = false
+for j ulong len vc_clock
+d = get vc_clock j
+c = uchar 0
+if outer
+c = get cb_sb add p j
+else
+c = get cb_rb add p j
+end
+if eq d 48
+vc_require and ge c 48 le c 57
+else
+vc_require eq c d
+end
+if lt j 20
+if not later
+z = get vc_time j
+vc_require ge c z
+later = gt c z
+end
+put vc_time j c
+end
+end
+put vc_off slot add p len vc_clock
+end
+
+fn vc_line to void
+p = get vc_off 0
+n = get cb_n 0
+for j ulong sub n p bound 9223372036854775807
+c = get cb_rb add p j
+vc_require ne c 0
+if eq c 10
+vc_require ne j 0
+put vc_off 0 add add p j 1
+ret
+end
+end
+vc_require false
+end
+
+fn vc_count lo ulong hi ulong to ulong
+hits = ulong 0
+newline = true
+for j ulong sub hi lo bound 9223372036854775807
+s = add lo j
+if newline
+if vc_span s hi
+hits = add hits 1
+end
+end
+newline = eq get cb_rb s 10
+end
+cb_wb_clr
+ret hits
+end
+
+fn vc_native mac bool to void
+if mac
+cb_pa_set vc_mach
+else
+cb_pa_set vc_elf
+end
+vc_require cb_sha_file_pa
+for j ulong 64
+put vc_compiler j get cb_shex j
+end
+cb_pa_set vc_current
+vc_require cb_read_pa
+cb_wb_clr
+vc_pick mac vc_karm vc_kmac
+vc_hex vc_compiler
+cb_wb_ch 10
+vc_require eq vc_count 0 get cb_n 0 1
+end
+
+fn vc_fetch mac bool file view uchar * slot ulong to void
+cb_pa_set vc_group
+if mac
+cb_pa_tx vc_mac
+else
+cb_pa_tx vc_arm
+end
+cb_pa_ch 47
+cb_pa_tx file
+vc_require cb_read_pa
+vc_require ne get cb_n 0 0
+put vc_off 0 0
+if lt slot 5
+cb_sha_rb 0 get cb_n 0
+for j ulong 64
+put vc_digests add mul slot 64 j get cb_shex j
+end
+end
+end
+
+fn vc_input_lines mac bool to void
+vc_hex vc_manifest
+cb_wb_tx vc_col
+cb_wb_tx vc_current
+cb_wb_ch 10
+vc_hex vc_compiler
+cb_wb_tx vc_col
+vc_pick mac vc_elf vc_mach
+cb_wb_ch 10
+end
+
+fn vc_begin mac bool to void
+vc_fetch mac vc_inputs 1
+vc_input_lines mac
+vc_exact
+vc_fetch mac vc_start 0
+put vc_off 2 get cb_n 0
+cb_wb_tx vc_run
+vc_hex vc_runhash
+cb_wb_tx vc_job
+vc_arg 2
+if mac
+cb_wb_ch 50
+else
+cb_wb_ch 49
+end
+cb_wb_tx vc_sha
+vc_arg 1
+cb_wb_tx vc_target
+vc_target_name mac
+cb_wb_ch 10
+cb_wb_tx vc_at
+vc_take
+vc_stamp false
+cb_wb_tx vc_command
+vc_target_name mac
+cb_wb_ch 10
+cb_wb_tx vc_platform
+vc_pick mac vc_linux vc_darwin
+cb_wb_ch 10
+vc_take
+vc_line
+vc_input_lines mac
+vc_take
+vc_line
+vc_require eq get vc_off 0 get cb_n 0
+vc_fetch mac vc_end 3
+put vc_off 3 get cb_n 0
+cb_wb_tx vc_until
+vc_take
+vc_stamp false
+cb_wb_tx vc_zero
+vc_take
+vc_require eq get vc_off 0 get cb_n 0
+end
+
+fn vc_section p ulong n ulong slot ulong to void
+cb_sha_rb p n
+for j ulong 64
+vc_require eq get cb_shex j get vc_digests add mul slot 64 j
+end
+end
+
+fn vc_trace mac bool to void
+vc_fetch mac vc_output 2
+a = get vc_off 2
+b = get vc_off 3
+n = get cb_n 0
+vc_require gt n add a b
+z = sub n b
+vc_section 0 a 0
+vc_section z b 3
+vc_pick mac vc_l1 vc_m1
+vc_require eq vc_count a z 1
+vc_pick mac vc_l2 vc_m2
+vc_require eq vc_count a z 1
+vc_pick mac vc_l3 vc_m3
+vc_require eq vc_count a z 1
+vc_pick mac vc_l4 vc_m4
+vc_require eq vc_count a z 1
+cb_wb_rb 0 n
+vc_log
+end
+
+fn vc_hashline slot ulong file view uchar * to void
+for j ulong 64
+cb_wb_ch get vc_digests add mul slot 64 j
+end
+cb_wb_tx vc_col
+cb_wb_tx file
+cb_wb_ch 10
+end
+
+fn vc_evidence mac bool to void
+vc_native mac
+if mac
+vc_arg 1
+cb_wb_ch 10
+vc_hex vc_compiler
+cb_wb_tx vc_col
+cb_wb_tx vc_mach
+cb_wb_ch 10
+vc_log
+end
+vc_begin mac
+vc_trace mac
+vc_fetch mac vc_result 4
+vc_arg 1
+cb_wb_ch 10
+vc_hex vc_runhash
+cb_wb_ch 10
+vc_hex vc_manifest
+cb_wb_ch 10
+vc_pick mac vc_linux vc_darwin
+cb_wb_ch 10
+vc_hex vc_compiler
+cb_wb_ch 10
+vc_pick mac vc_l2 vc_m2
+vc_pick mac vc_l4 vc_m4
+vc_exact
+vc_fetch mac vc_hashes 5
+vc_hashline 0 vc_start
+vc_hashline 1 vc_inputs
+vc_hashline 2 vc_output
+vc_hashline 3 vc_end
+vc_hashline 4 vc_result
+vc_exact
+cb_wb_rb 0 get cb_n 0
+vc_log
+end
+
+fn main to int
+vc_ident
+vc_require cb_pa_arg 3
+vc_require cb_read_pa
+n = get cb_n 0
+vc_require cb_sb_need n
+put cb_n 2 n
+for j ulong n bound 9223372036854775807
+put cb_sb j get cb_rb j
+end
+cb_wb_clr
+vc_arg 2
+cb_wb_ch 32
+vc_arg 1
+cb_wb_ch 10
+vc_log
+vc_stamp true
+cb_wb_tx vc_scope
+vc_log
+vc_evidence false
+vc_evidence true
+cb_wb_tx vc_notice
+cb_wb_tx vc_zero
+vc_log
+vc_stamp true
+vc_require eq get vc_off 1 n
+cb_out vc_pass
+ret 0
+end

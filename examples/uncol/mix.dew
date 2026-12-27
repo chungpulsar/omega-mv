@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: MIT
+
+pub fn helper(x: U64, y: U64) -> U64 {
+    let a: U64 = (x * 3 + y) ^ (x >> 2)
+    if a > 100 {
+        return a - 17
+    } else {
+        return a + 5
+    }
+}
+
+pub fn mix(a: U64, b: U64, c: U64) -> U64 {
+    var s: U64 = 0
+    var i: U64 = 0
+    while i < c {
+        s = s + helper(a + i, b ^ i)
+        i = i + 1
+    }
+    return s
+}
+
+pub fn main() -> I32 {
+    return (mix(7, 13, 10) & 255)
+}

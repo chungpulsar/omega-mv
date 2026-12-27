@@ -1,0 +1,17 @@
+note SPDX-License-Identifier: MIT
+fn main to int
+octets = new uchar 4 0
+if not polarisMatrix
+ret 1
+end
+for i ulong len shader
+v = get shader i
+for j ulong 4
+put octets j uchar and shr v mul j 8 255
+end
+if ne write 1 octets 0 4 4
+ret 2
+end
+end
+ret 0
+end

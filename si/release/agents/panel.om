@@ -1,0 +1,412 @@
+note SPDX-License-Identifier: MIT
+note Boot panel. axAtlas contains rasterized glyphs, axPalette comes from
+note the AienOS theme tokens. The scanline is copied through GOP Blt only.
+text axTop "AIENUX     /     INTEL IMAC"
+text axHead "System check"
+text axAegis "AEGIS"
+text axCpu "CPU calculation"
+text axVid "Display"
+text axGop "Firmware display active"
+text axMissing "No matching Radeon detected"
+text axSeen "Radeon Polaris detected"
+text axMemory " MiB of video memory"
+text axNoPci "Could not identify the graphics card"
+text axShader "Graphics program checked on CPU"
+text axCompute "Radeon calculation"
+text axPending "Not run"
+text axPass "Passed"
+text axFail "Failed"
+text axUnknown "CPU name unavailable"
+text axSaved "USB log saved"
+text axNoFile "Could not save the USB log"
+text axTasks "Hive tasks"
+text axView "Ethernet"
+text axWait "Checking Ethernet"
+text axNeedCfg "Check NET.CFG"
+text axNeedNic "No wired link"
+text axNeedInfo "Adapter error"
+text axNeedRx "No network reply"
+text axNeedIp "Address in use"
+text axDot "."
+text axRun "Accepting jobs"
+text axPause "Jobs paused"
+text axUnpaired "No pairing"
+text axLocal "Offline"
+text axOf " / "
+text axWhere "Task"
+text axNext "Next"
+text axPrev "Previous"
+text axRetry "Retest"
+text axTheme "Theme"
+text axQuit "Exit"
+text axKeyN "N"
+text axKeyP "P"
+text axKeyR "R"
+text axKeyT "T"
+text axKeyQ "Q"
+text axKeySep "    "
+text axMark "Aienux"
+global axOffset ulong 282
+global axColors ulong 7
+global axMode ulong 1
+global axCanvas uint 655360
+global axScan uchar 262144
+global axPen ulong 6
+global axCount uchar 20
+
+fn axNibble c uchar to ulong
+if and ge c 97 le c 102
+ret sub ulong c 87
+end
+if or lt c 48 gt c 57
+exit 72
+end
+ret sub ulong c 48
+end
+
+fn axByte p ulong to ulong
+ret add shl axNibble get axAtlas p 4 axNibble get axAtlas add p 1
+end
+
+fn axIndex to bool
+pos = ulong 0
+for g ulong len axOffset
+if gt add pos 4 len axAtlas
+ret false
+end
+put axOffset g pos
+w = axByte pos
+h = axByte add pos 2
+if or eq w 0 eq h 0
+ret false
+end
+pos = add add pos 4 mul w h
+end
+if ne pos len axAtlas
+ret false
+end
+ret eq len axPalette mul mul len axColors 6 4
+end
+
+fn axThemeLoad to void
+for k ulong len axColors
+base = mul 6 add k mul len axColors get axMode 0
+color = ulong 0
+for j ulong 6
+color = add shl color 4 axNibble get axPalette add base j
+end
+put axColors k color
+end
+end
+
+fn axMix a ulong b ulong v ulong to ulong
+if eq v 15
+ret b
+end
+mixed = ulong 0
+for ch ulong 3
+s = mul ch 8
+x = and shr a s 255
+y = and shr b s 255
+n = div add add mul sub 15 v x mul v y 7 15
+mixed = or mixed shl n s
+end
+ret mixed
+end
+
+fn axFill x ulong y ulong w ulong h ulong role ulong to void
+color = uint get axColors role
+if or gt add x w 1024 gt add y h 640
+exit 72
+end
+for i ulong h bound 640
+p = add x mul 1024 add y i
+for k ulong w bound 1024
+put axCanvas add p k color
+end
+end
+end
+
+fn axBox x ulong y ulong w ulong h ulong to void
+note A rounded 16px corner is a circle cut from each corner of the panel.
+for i ulong h bound 640
+d = i
+if gt d sub h add i 1
+d = sub h add i 1
+end
+q = ulong 0
+if lt d 16
+v = sub 16 d
+while gt add mul v v mul sub 16 q sub 16 q 256 bound 16
+q = add q 1
+end
+end
+axFill add x q add y i sub w mul 2 q 1 1
+end
+end
+
+fn axSet x ulong y ulong style ulong role ulong stop ulong to void
+put axPen 0 x
+put axPen 1 y
+put axPen 2 style
+put axPen 3 get axColors role
+put axPen 4 stop
+put axPen 5 x
+end
+
+fn axGlyph ch uchar to void
+x = get axPen 0
+y = get axPen 1
+fontid = get axPen 2
+if or lt ch 33 gt ch 126
+space = ulong 5
+if eq fontid 1
+space = 8
+end
+if eq fontid 2
+space = 10
+end
+put axPen 0 add x space
+ret
+end
+o = get axOffset add mul fontid 94 sub ulong ch 33
+w = axByte o
+h = axByte add o 2
+if or gt add x w get axPen 4 gt add y h 640
+put axPen 0 get axPen 4
+ret
+end
+for r ulong h bound 255
+p = add x mul add y r 1024
+src = add add o 4 mul w r
+for c ulong w bound 255
+alpha = axNibble get axAtlas add src c
+if ne alpha 0
+dst = add p c
+put axCanvas dst uint axMix ulong get axCanvas dst get axPen 3 alpha
+end
+end
+end
+put axPen 0 add x sub w 1
+end
+
+fn axType s view uchar * to void
+for i ulong len s bound 9223372036854775807
+axGlyph get s i
+end
+end
+
+fn axNumber v ulong to void
+n = v
+p = len axCount
+while true bound 20
+p = sub p 1
+put axCount p uchar add 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+for i ulong sub len axCount p bound 20
+axGlyph get axCount add p i
+end
+end
+
+fn axText s view uchar * x ulong y ulong style ulong role ulong to void
+axSet x y style role 984
+axType s
+end
+
+fn axVerdict ok bool x ulong y ulong to void
+if ok
+axText axPass x y 0 4
+else
+axText axFail x y 0 6
+end
+end
+
+fn axAction k view uchar * title view uchar * x ulong to void
+axFill x 568 32 32 1
+axText k add x 11 573 2 3
+axText title add x 44 571 0 2
+end
+
+fn axAddress to void
+phase = get axPhase 0
+axSet 762 471 2 2 966
+if eq phase 0
+axType axWait
+end
+if eq phase 1
+axType axNeedCfg
+end
+if eq phase 2
+axType axNeedNic
+end
+if eq phase 3
+axType axNeedInfo
+end
+if eq phase 4
+axType axNeedRx
+end
+if eq phase 5
+axType axNeedIp
+end
+if eq phase 6
+for octet ulong 4
+if gt octet 0
+axType axDot
+end
+axNumber and shr get ncfg_val 0 mul sub 3 octet 8 255
+end
+end
+end
+
+fn axForm row ulong to void
+axThemeLoad
+axFill 0 0 1024 640 0
+axText axTop 48 30 2 3
+if eq AX_CHILD 0
+axText axRoleBase 810 30 2 3
+else
+axText axRoleTrial 810 30 2 3
+end
+axText axHead 46 61 1 2
+if eq get show 2 2
+axText axWait 758 69 0 3
+else
+if eq get show 2 1
+axText axSaved 814 69 0 4
+else
+axText axNoFile 720 69 0 6
+end
+end
+axBox 40 123 944 218
+axText axCpu 68 144 0 2
+axVerdict eq dag_get_state 1 TASK_DONE 858 144
+axSet 364 146 2 3 832
+if eq get cpuBrand 0 0
+axType axUnknown
+else
+axType cpuBrand
+end
+axText axVid 68 188 0 2
+axText axGop 364 188 0 2
+axText axShader 68 232 0 2
+axVerdict eq get show 4 1 858 232
+axText axCompute 68 276 0 2
+if eq get show 3 2
+if eq get vramMiB 0 0
+axText axSeen 364 276 0 2
+else
+axSet 364 276 0 2 832
+axNumber get vramMiB 0
+axType axMemory
+end
+else
+if eq get show 3 1
+axText axMissing 364 276 0 2
+else
+axText axNoPci 364 276 0 2
+end
+end
+axText axPending 858 276 0 5
+axBox 40 357 944 174
+axText axTasks 68 373 1 2
+axSet 260 386 2 3 440
+axNumber add row 1
+axType axOf
+axNumber HUB_N
+axText axView 693 385 2 3
+status = axStatus
+if eq status 0
+axText axLocal 820 383 0 5
+end
+if eq status 1
+if eq get hc_state 0 0
+axText axUnpaired 820 383 0 5
+else
+axText axPause 820 383 0 5
+end
+end
+if eq status 2
+axText axRun 820 383 0 4
+end
+if eq dag_get_state 2 TASK_DONE
+axSet 68 431 0 2 962
+for i ulong sub hb_stop row 3 hb_start row 3 bound 9223372036854775807
+axGlyph get hub_rows add hb_start row 3 i
+end
+axSet 68 471 2 3 728
+for i ulong sub hb_stop row 2 hb_start row 2 bound 9223372036854775807
+axGlyph get hub_rows add hb_start row 2 i
+end
+axAddress
+else
+axText axFail 68 431 0 6
+end
+axAction axKeyP axPrev 48
+axAction axKeyN axNext 250
+axAction axKeyR axRetry 444
+axAction axKeyT axTheme 635
+axAction axKeyQ axQuit 858
+end
+
+fn axScanLine width ulong w ulong y ulong to void
+left = div sub width w 2
+for x ulong width bound 65536
+c = get axColors 0
+if and ge x left lt x add left w
+if lt y 640
+idx = add mul y 1024 div mul sub x left 1024 w
+c = ulong get axCanvas idx
+end
+end
+pos = mul 4 x
+put axScan pos uchar and c 255
+put axScan add pos 1 uchar and shr c 8 255
+put axScan add pos 2 uchar shr c 16
+end
+end
+
+fn display row ulong to bool
+r = efi 0 0 screen 0 64
+if ne r 0
+ret false
+end
+width = read32 8
+height = read32 12
+if or lt width 8 lt height 5
+ret false
+end
+note Each EFI Blt starts at x=0, with row and height in 16-bit fields.
+if or gt width div len axScan 4 gt height 65536
+ret false
+end
+w = width
+if gt w div mul height 8 5
+w = div mul height 8 5
+end
+if ge w 1024
+w = mul div w 1024 1024
+end
+h = div mul w 5 8
+top = div sub height h 2
+axForm row
+prev = ulong 641
+for k ulong height bound 65536
+y = ulong 640
+if and ge k top lt k add top h
+y = div mul sub k top 640 h
+end
+if ne y prev
+axScanLine width w y
+prev = y
+end
+st = efi 3 or width or shl ulong 1 32 shl k 48 axScan 0 mul width 4
+if ne st 0
+ret false
+end
+end
+ret true
+end

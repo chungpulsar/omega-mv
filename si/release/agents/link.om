@@ -1,0 +1,62 @@
+note SPDX-License-Identifier: MIT
+note x86efi SNP startup, between Initialize and the end of xenpr.
+note UEFI 2.10 sections 7.5.2 and 24.1.12, pp. 965-966. Let auto-negotiation
+note finish without shutting down and starting the interface between samples.
+note Same link settling interval as Aienux native/boot/net_loader.c net_probe.
+note Caller reserves 80 bytes. Calls below use at most six arguments.
+fn xwireStart to void
+xp 1 1 128
+xmem 139 2 1 120
+xhraw 0 2 0 4
+ximm 8 2
+xrr 57 0 8
+xer 0 1 6
+note Some drivers have always-on unicast. Require broadcast and request
+note unicast when advertised, as in Aienux net_loader.c net_probe.
+xhraw 0 2 24 4
+ximm 8 5
+xrr 33 0 8
+ximm 8 4
+xrr 133 0 8
+xer 0 0 3
+xrr 137 2 0
+ximm 8 0
+ximm 9 0
+ximm 0 0
+xmem 137 0 4 32
+xmem 137 0 4 40
+xp 4 128 48
+xrr 133 0 0
+xer 0 1 7
+ximm 0 div ulong 10000000 100000
+xmem 137 0 4 64
+again = get oc 0
+note Request interrupt status, without recycling a transmit buffer.
+xp 0 2 152
+ximm 8 0
+xp 4 128 88
+xrr 133 0 0
+xer 0 1 7
+xp 1 1 128
+xmem 139 2 1 120
+xhraw 0 2 651 1
+xrr 133 0 0
+unknown = xbranch 0
+xhraw 0 2 652 1
+xrr 133 0 0
+ready = xbranch 1
+xmem 139 0 4 64
+xrr 133 0 0
+xer 0 0 12
+ximm 8 1
+xrr 41 0 8
+xmem 137 0 4 64
+ximm 1 100000
+xp 3 0 248
+xrr 133 0 0
+xer 0 1 7
+back again
+xpatch unknown get oc 0
+xpatch ready get oc 0
+ximm 0 0
+end

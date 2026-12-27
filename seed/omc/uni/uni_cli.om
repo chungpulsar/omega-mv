@@ -56,6 +56,7 @@ const UC_MODE_LEAN ulong 19
 const UC_MODE_CUSTOM ulong 20
 const UC_MODE_FSHARP ulong 21
 const UC_MODE_CSHARP ulong 22
+const UC_MODE_DEW ulong 23
 
 const UC_MOD_NONE ulong 0
 const UC_MOD_BUNDLE ulong 1
@@ -140,6 +141,8 @@ note  63 = has_tier (0/1 for --tier <docs|core|compiler|release>)
 note  64 = tier_id (UC_TIER_*)
 note  65 = has_repo (0/1 for --repo <dir>)
 note  66 = repo_len (length of path in uc_repo)
+note  67 = has_in_file (0/1 for positional .dew input file)
+note  68 = in_file_len (length of path in uc_in_file)
 global uc_st ulong 80
 global uc_pos ulong 256
 global uc_out uchar 1024
@@ -154,6 +157,7 @@ global uc_fn uchar 128
 global uc_app uchar 64
 global uc_lspec uchar 1024
 global uc_repo uchar 1024
+global uc_in_file uchar 1024
 global uc_arg uchar 1024
 global uc_pkg uchar 64
 global uc_bin uchar 64
@@ -262,6 +266,7 @@ text uc_m_fsharp "fsharp"
 text uc_m_fs "fs"
 text uc_m_csharp "csharp"
 text uc_m_cs "cs"
+text uc_m_dew "dew"
 
 text uc_c_bundle "bundle"
 text uc_c_key "key"
@@ -272,9 +277,9 @@ text uc_e_arg "omc: unknown flag or argument\n"
 text uc_e_tgt "omc: invalid or missing --target value (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
 text uc_e_tgt_pfx "omc: unsupported --target '"
 text uc_e_tgt_sfx "' (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
-text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|custom)\n"
+text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|custom)\n"
 text uc_e_mode_pfx "omc: unsupported --mode '"
-text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|custom)\n"
+text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|custom)\n"
 text uc_e_out "omc: missing or invalid --out path\n"
 text uc_e_cache "omc: missing or invalid --cache path\n"
 text uc_e_chip "omc: missing or invalid --chip value\n"
@@ -308,6 +313,8 @@ text uc_e_tb_mix "omc: --tarball cannot be combined with standalone tool flags o
 text uc_e_tier "omc: invalid or missing --tier value (expected docs|core|compiler|release)\n"
 text uc_e_repo "omc: missing or invalid --repo directory\n"
 text uc_e_aegis_req "omc: --tier and --repo require --aegis-gate\n"
+text uc_e_in_dup "omc: multiple input files specified\n"
+text uc_e_in_mix "omc: positional .dew input conflicts with --mode, --lang-spec, or --print-langs\n"
 
 fn uc_fail u_msg view uchar * to ulong
   u_w = write 2 u_msg 0 len u_msg
@@ -457,7 +464,7 @@ fn uc_is_oir_target u_tid ulong to bool
 end
 
 fn uc_is_uncol_mode u_m ulong to bool
-  if and ge u_m UC_MODE_C le u_m UC_MODE_CSHARP
+  if and ge u_m UC_MODE_C le u_m UC_MODE_DEW
     ret true
   end
   ret false
@@ -533,6 +540,9 @@ fn uc_parse_mode u_l ulong to ulong
   if or uc_eq u_l uc_m_csharp uc_eq u_l uc_m_cs
     ret UC_MODE_CSHARP
   end
+  if uc_eq u_l uc_m_dew
+    ret UC_MODE_DEW
+  end
   ret 99
 end
 
@@ -550,6 +560,36 @@ fn uc_parse_modcmd u_l ulong to ulong
     ret UC_MOD_VERIFY
   end
   ret UC_MOD_NONE
+end
+
+fn uc_is_dew_file u_l ulong to bool
+  if or lt u_l 5 gt u_l 1024
+    ret false
+  end
+  if eq get uc_arg 0 45
+    ret false
+  end
+  if ne get uc_arg sub u_l 4 46
+    ret false
+  end
+  if ne get uc_arg sub u_l 3 100
+    ret false
+  end
+  if ne get uc_arg sub u_l 2 101
+    ret false
+  end
+  if ne get uc_arg sub u_l 1 119
+    ret false
+  end
+  ret true
+end
+
+fn uc_store_in_file u_l ulong to void
+  for u_i ulong u_l bound 1024
+    put uc_in_file u_i get uc_arg u_i
+  end
+  put uc_st 67 1
+  put uc_st 68 u_l
 end
 
 fn uc_store_out u_l ulong to void
@@ -1402,6 +1442,22 @@ fn uc_validate_flags to ulong
       ret uc_fail uc_e_lspec_mix
     end
   end
+  if ne get uc_st 67 0
+    if ne get uc_st 47 0
+      ret uc_fail uc_e_in_mix
+    end
+    if ne get uc_st 45 0
+      ret uc_fail uc_e_in_mix
+    end
+    u_dm = get uc_st 1
+    if eq u_dm UC_MODE_AUTO
+      put uc_st 1 UC_MODE_DEW
+    else
+      if ne u_dm UC_MODE_DEW
+        ret uc_fail uc_e_in_mix
+      end
+    end
+  end
   if ne get uc_st 45 0
     u_cm = get uc_st 1
     if eq u_cm UC_MODE_AUTO
@@ -1454,7 +1510,7 @@ fn uc_validate_flags to ulong
 end
 
 fn uc_parse to ulong
-  for u_k ulong 64
+  for u_k ulong 80
     put uc_st u_k 0
   end
   u_ac0 = argcnt
@@ -1514,6 +1570,9 @@ fn uc_parse to ulong
     end
     if eq u_saw_mod 0
       if uc_eq u_l uc_m_ommod
+        if ne get uc_st 67 0
+          ret uc_fail uc_e_in_mix
+        end
         u_saw_mod = ulong 1
         put uc_st 1 UC_MODE_OMMOD
         u_i = add u_i 1
@@ -1522,12 +1581,23 @@ fn uc_parse to ulong
     end
     u_mc = uc_parse_modcmd u_l
     if ne u_mc UC_MOD_NONE
+      if ne get uc_st 67 0
+        ret uc_fail uc_e_in_mix
+      end
       if ne get uc_st 50 0
         ret uc_fail uc_e_tb_mix
       end
       put uc_st 1 UC_MODE_OMMOD
       put uc_st 2 u_mc
       ret uc_parse_subflags add u_i 1 u_ac
+    end
+    if uc_is_dew_file u_l
+      if ne get uc_st 67 0
+        ret uc_fail uc_e_in_dup
+      end
+      uc_store_in_file u_l
+      u_i = add u_i 1
+      continue
     end
     ret uc_fail uc_e_arg
   end

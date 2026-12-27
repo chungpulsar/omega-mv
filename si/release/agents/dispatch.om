@@ -1,0 +1,292 @@
+note SPDX-License-Identifier: MIT
+note Trusted controller only, on the checked Spark checkout. No signing or publishing.
+note agent <40 lowercase hex revision> <positive decimal attempt> <target>
+note Existing capture jobs check native host, empty output, revision and controls.
+text aa_arm "linux-arm64"
+text aa_mac "macos-arm64"
+text aa_x86 "linux-x86_64"
+text aa_gpu "nvidia-gb10"
+text aa_hold "HOLD protected GPU workload requires new Lean files in this revision\n"
+text aa_ssh "/usr/bin/ssh"
+text aa_batch "-oBatchMode=yes"
+text aa_peer "mac"
+text aa_shell "/bin/sh"
+text aa_gate "si/release/test_release_gate.sh"
+text aa_cap "--capture"
+text aa_proj "CI_PROJECT_ID=interplane/omega-mv"
+text aa_run "CI_PIPELINE_ID="
+text aa_job "CI_JOB_ID="
+text aa_head "CI_COMMIT_SHA="
+text aa_path "PATH=/usr/bin:/bin:/usr/sbin:/sbin"
+text aa_tmp "TMPDIR="
+text aa_tmpname "TMPDIR"
+text aa_home "HOME"
+text aa_hp "HOME="
+text aa_cd "cd ~/work/aegis-compiler-free-1226/"
+text aa_start "/src && /usr/bin/env -i TMPDIR=../tmp "
+text aa_end " /bin/sh si/release/test_release_gate.sh --capture macos-arm64"
+text aa_err "REFUSED expected commit, numeric attempt and a native capture target\n"
+text aa_scope "AEGIS capture only. No publication authority.\n"
+text aa_pair "pair"
+text aa_scp "/usr/bin/scp"
+text aa_copy "-qr"
+text aa_src "mac:work/aegis-compiler-free-1226/"
+text aa_suffix "/src/build/release/macos-arm64"
+text aa_dest "build/release/"
+text aa_arrived "build/release/macos-arm64"
+text aa_clone "umask 077 && mkdir -p ~/work/aegis-compiler-free-1226 && mkdir ~/work/aegis-compiler-free-1226/"
+text aa_clone2 " && cd ~/work/aegis-compiler-free-1226/"
+text aa_clone3 " && mkdir tmp && export TMPDIR=$PWD/tmp && git clone --quiet --local --no-checkout ~/workspace/omega-mv src && cd src && git sparse-checkout set si/release seed/out seed/omc seed/macos seed/ng/a64/tests/macho/lib && git checkout -q --detach "
+text aa_cloned " && git rev-parse HEAD && shasum -a 256 seed/out/omc-macos"
+text aa_partial "CAPTURES_COMPLETE linux-arm64 macos-arm64. RELEASE HELD.\n"
+text aa_incomplete "CAPTURE FAILED. Dependent work blocked.\n"
+text aa_armout "build/release/linux-arm64"
+
+fn validInputs to bool
+if ne argcnt 4
+ret false
+end
+if not cb_pa_arg 1
+ret false
+end
+if ne get cb_n 3 40
+ret false
+end
+for i ulong 40
+c = get cb_pa i
+if not or and ge c 48 le c 57 and ge c 97 le c 102
+ret false
+end
+end
+if not cb_pb_arg 2
+ret false
+end
+n = get cb_n 4
+if eq n 0
+ret false
+end
+if eq get cb_pb 0 48
+ret false
+end
+for j ulong n bound 4096
+digit = get cb_pb j
+if or lt digit 48 gt digit 57
+ret false
+end
+end
+ret cb_pa_arg 3
+end
+
+fn addArg index ulong to void
+if not cb_pb_arg index
+exit 65
+end
+cb_pa_add_pb
+end
+
+fn envText s view uchar * to void
+cb_pa_set s
+cb_ev_push_env_pa
+end
+
+fn remoteMac to ulong
+cb_av_clr
+cb_av_push_tx aa_ssh
+cb_av_push_tx aa_batch
+cb_av_push_tx aa_peer
+cb_pa_set aa_cd
+addArg 2
+cb_pa_tx aa_start
+cb_pa_tx aa_path
+cb_pa_ch 32
+cb_pa_tx aa_proj
+cb_pa_ch 32
+cb_pa_tx aa_head
+addArg 1
+cb_pa_ch 32
+cb_pa_tx aa_run
+addArg 2
+cb_pa_ch 32
+cb_pa_tx aa_job
+addArg 2
+cb_pa_ch 50
+cb_pa_tx aa_end
+cb_av_push_pa
+ret cb_spawn_fds -1 -1 -1 false
+end
+
+fn nativeCapture id uchar to ulong
+cb_av_clr
+cb_av_push_tx aa_shell
+cb_av_push_tx aa_gate
+cb_av_push_tx aa_cap
+cb_av_push_pa
+cb_ev_clr
+envText aa_proj
+envText aa_path
+cb_pa_set aa_head
+addArg 1
+cb_ev_push_env_pa
+cb_pa_set aa_run
+addArg 2
+cb_ev_push_env_pa
+cb_pa_set aa_job
+addArg 2
+cb_pa_ch id
+cb_ev_push_env_pa
+if not cb_getenv aa_tmpname
+ret 65
+end
+cb_pa_set aa_tmp
+cb_pa_add_pb
+cb_ev_push_env_pa
+if not cb_getenv aa_home
+ret 65
+end
+cb_pa_set aa_hp
+cb_pa_add_pb
+cb_ev_push_env_pa
+if ne get cb_n 8 7
+ret 65
+end
+ret cb_spawn_fds -1 -1 -1 true
+end
+
+fn preparePeer to ulong
+cb_av_clr
+cb_av_push_tx aa_ssh
+cb_av_push_tx aa_batch
+cb_av_push_tx aa_peer
+cb_pa_set aa_clone
+addArg 2
+cb_pa_tx aa_clone2
+addArg 2
+cb_pa_tx aa_clone3
+addArg 1
+cb_pa_tx aa_cloned
+cb_av_push_pa
+ret cb_spawn_fds -1 -1 -1 false
+end
+
+fn retrievePeer to ulong
+cb_av_clr
+cb_av_push_tx aa_scp
+cb_av_push_tx aa_copy
+cb_av_push_tx aa_batch
+cb_pa_set aa_src
+addArg 2
+cb_pa_tx aa_suffix
+cb_av_push_pa
+cb_av_push_tx aa_dest
+ret cb_spawn_fds -1 -1 -1 false
+end
+
+fn jobResult tid ulong rc ulong to void
+if eq rc 0
+if ne dag_complete_task tid DAG_OK
+exit 70
+end
+else
+if ne dag_fail_task tid rc DAG_OK
+exit 70
+end
+end
+end
+
+fn absent name view uchar * to bool
+fd = fopen name 0 len name 0 0
+if ge fd 0
+closed = fclose int fd
+end
+ret eq fd -2
+end
+
+fn pairCaptures to ulong
+note Existing release harness rechecks all launcher hashes before publication.
+if not absent aa_armout
+ret 73
+end
+if not absent aa_arrived
+ret 73
+end
+dag_reset
+for j ulong 4
+if ne dag_add_task add j 1 1 1 DAG_OK
+ret 70
+end
+end
+if ne dag_add_dep 3 2 DAG_OK
+ret 70
+end
+if ne dag_add_dep 4 3 DAG_OK
+ret 70
+end
+if ne dag_validate_kahn DAG_OK
+ret 70
+end
+ready = dag_solve_ready
+if ne ready 2
+ret 70
+end
+for j ulong 4
+tid = add j 1
+if eq dag_get_state tid TASK_READY
+if ne dag_start_task tid DAG_OK
+ret 70
+end
+if eq tid 1
+cb_pa_set aa_arm
+jobResult tid nativeCapture 49
+end
+if eq tid 2
+jobResult tid preparePeer
+end
+if eq tid 3
+jobResult tid remoteMac
+end
+if eq tid 4
+jobResult tid retrievePeer
+end
+end
+end
+if ne dag_count_state TASK_DONE 4
+cb_err aa_incomplete
+ret 1
+end
+cb_out aa_partial
+ret 0
+end
+
+fn executeTarget to ulong
+if cb_pa_eq aa_pair
+ret pairCaptures
+end
+if cb_pa_eq aa_mac
+ret remoteMac
+end
+if cb_pa_eq aa_arm
+ret nativeCapture 49
+end
+if cb_pa_eq aa_x86
+ret nativeCapture 51
+end
+if cb_pa_eq aa_gpu
+cb_err aa_hold
+ret 77
+end
+cb_err aa_err
+ret 64
+end
+
+fn main to int
+if not validInputs
+cb_err aa_err
+ret 64
+end
+cb_err aa_scope
+rc = executeTarget
+if gt rc 255
+ret 70
+end
+ret int rc
+end

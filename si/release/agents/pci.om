@@ -1,0 +1,152 @@
+note SPDX-License-Identifier: MIT
+note Private x86 firmware compiler experiment. Subcommand 5 reads one PCI
+note header, index in ARG bits 16..63. UEFI 2.10 pp.
+note 675,677,687. Return 16 header bytes, zero at end or EFI error.
+note No config writes, controller disconnects or bus-mastering changes.
+fn xpciread to void
+xpciop 5
+xpciop 6
+xpciop 7
+end
+
+note Read CONFIG_MEMSIZE on the iMac's Polaris 10 only. No general MMIO.
+note AMD bif_5_1_d.h and gmc_v8_0.c, Linux v6.12. UEFI 2.10 pp.675,684-685.
+note Mem.Read(This, Uint32, BAR5, byte offset, 1, header + 16).
+note There is no caller-selected BAR, offset, direction or width.
+fn xpolarisMemory to void
+ximm 0 9223372036854775811
+xhraw 1 12 0 4
+ximm 2 or shl ulong 26591 16 4098
+xrr 57 1 2
+wrongId = xbranch 1
+xhraw 1 12 8 1
+ximm 2 197
+xrr 57 1 2
+wrongRevision = xbranch 1
+xhraw 1 12 11 1
+ximm 2 3
+xrr 57 1 2
+wrongClass = xbranch 1
+note Only the memory-space-enabled function, never enable it here.
+xhraw 1 12 4 2
+ximm 2 2
+xrr 133 1 2
+noMemory = xbranch 0
+xp 1 1 128
+ximm 2 2
+ximm 8 5
+ximm 9 mul ulong 5386 4
+ximm 10 1
+xmem 137 10 4 32
+ximm 10 16
+xrr 1 10 12
+xmem 137 10 4 40
+xmem 139 11 1 16
+xb 65 255 211
+xrr 133 0 0
+failed = xbranch 1
+ximm 0 20
+xpatch failed get oc 0
+xpatch noMemory get oc 0
+xpatch wrongClass get oc 0
+xpatch wrongRevision get oc 0
+xpatch wrongId get oc 0
+end
+
+note Subcommand 6 requests the firmware driver on a wired Ethernet device
+note after checking that very same handle again. UEFI 2.10 pp177-178,263-264.
+note It never accepts a caller-supplied handle, PCI class, address or driver.
+fn xpciop subop ulong to void
+xrr 137 0 3
+ximm 2 65535
+xrr 33 0 2
+ximm 2 subop
+xrr 57 0 2
+other = xbranch 1
+if eq subop 7
+xe 3 20 0
+else
+xe 3 16 0
+end
+br = xbranch 14
+guid = add get oc 0 4194304
+xword 1291170304
+xword 1285908664
+xword 1051913374
+xword 2583842879
+xpatch br get oc 0
+note LocateHandleBuffer ByProtocol using the same temporary slots as xenet.
+ximm 1 2
+xaddr 2 guid
+ximm 8 0
+xp 0 9 104
+xp 0 0 112
+xmem 137 0 4 32
+xp 3 0 312
+xrr 133 0 0
+xer 0 1 45
+xp 1 6 112
+xp 1 7 104
+xb 72 193 235
+emitb 16
+ximm 0 0
+xrr 57 3 7
+finished = xbranch 2
+xb 72 193 227
+emitb 3
+xrr 1 3 6
+xmem 139 1 3 0
+if eq subop 6
+xp 2 1 152
+end
+xaddr 2 guid
+xp 0 8 128
+xp 3 0 152
+xrr 133 0 0
+badhandle = xbranch 1
+note EFI_PCI_IO_PROTOCOL.Pci.Read(This, Uint32, 0, 4, buffer).
+xp 1 1 128
+ximm 2 2
+ximm 8 0
+ximm 9 4
+xmem 137 12 4 32
+xmem 139 11 1 48
+xb 65 255 211
+xrr 133 0 0
+badread = xbranch 1
+if eq subop 6
+note PCI_CLASS_NETWORK_ETHERNET, pci_ids.h:32. The read sampled class at byte 11.
+xhraw 1 12 10 2
+ximm 2 512
+ximm 0 9223372036854775811
+xrr 57 1 2
+otherdev = xbranch 1
+xp 1 1 152
+ximm 2 0
+ximm 8 0
+ximm 9 1
+xp 3 0 264
+xrr 133 0 0
+fwerror = xbranch 1
+ximm 0 16
+xpatch fwerror get oc 0
+xpatch otherdev get oc 0
+else
+if eq subop 7
+xpolarisMemory
+else
+ximm 0 16
+end
+end
+xpatch finished get oc 0
+xpatch badhandle get oc 0
+xpatch badread get oc 0
+xp 2 0 152
+xrr 137 1 6
+xp 3 0 72
+xrr 133 0 0
+xer 0 1 46
+xp 1 0 152
+xer 1 0 0
+xpatch other get oc 0
+end

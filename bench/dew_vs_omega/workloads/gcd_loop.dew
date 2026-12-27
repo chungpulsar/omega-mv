@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+fn gcd(a0: U64, b0: U64) -> U64 {
+    var a: U64 = a0
+    var b: U64 = b0
+    while b != 0u64 {
+        let t: U64 = a % b
+        a = b
+        b = t
+    }
+    a
+}
+
+pub fn main() -> U32 {
+    var i: U64 = 1u64
+    var acc: U64 = 0u64
+    while i <= 200000u64 {
+        let a: U64 = (i * 2654435761u64) + 1071u64
+        let b: U64 = (i * 1597334677u64) + 462u64
+        acc = acc + gcd(a, b)
+        i = i + 1u64
+    }
+    var res: U32 = 0u32
+    var x: U64 = acc & 255u64
+    while x > 0u64 {
+        res = res + 1u32
+        x = x - 1u64
+    }
+    res
+}

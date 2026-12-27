@@ -1,0 +1,236 @@
+note SPDX-License-Identifier: MIT
+note Spark only. Reuse the paired Hive controller query, fresh challenge,
+note signed boot/serial, uptime and authenticated reply. No key on argv.
+text axState "status"
+text axNew "stage"
+text axKeep "accept"
+text axReboot "restart"
+text axPrevious "discard"
+text axAbort "cancel"
+text axHow "Usage: imac-update status | stage SIGNED.MAN IMAGE.EFI | accept SIGNED.MAN | restart | discard | cancel\n"
+text axNo "No authenticated acknowledgement. Check status before acting again.\n"
+text axBadFile "Refused unsigned, invalid or mismatched Aienux update.\n"
+text axOK "Paired. Boot "
+text axCurrent ", installed generation "
+text axOffs ", received bytes "
+text axPendingSlot ", pending slot "
+text axNone "none"
+text axReady "New image verified and staged. Restart separately to try it once.\n"
+text axNL "\n"
+global axPacket uchar 4096
+global axRange ulong 1
+global axArg uchar 4096
+global axEnd uchar 1
+
+fn axTextArg i ulong name view uchar * to bool
+n = argread i axArg 0 len axArg
+if ne n long len name
+ret false
+end
+ret boot_eq_bytes part axArg 0 len name name
+end
+
+fn axAt i ulong to int
+n = argread i axArg 0 len axArg
+if le n 0
+ret -1
+end
+ret int fopen axArg 0 ulong n 655360 0
+end
+
+fn axEOF fd int to bool
+extra = read fd axEnd 0 1
+closed = fclose fd
+ret and eq extra 0 eq closed 0
+end
+
+fn axPackage image bool to bool
+pub = int fopen axCert 0 len axCert 655360 0
+if lt pub 0
+ret false
+end
+nr = read pub axPublic 0 32
+ok = axEOF pub
+if or ne nr 32 not ok
+ret false
+end
+m = axAt 2
+if lt m 0
+ret false
+end
+size = read m axManifest 0 len axManifest
+finished = axEOF m
+if or ne size long len axManifest not finished
+ret false
+end
+if not axVerified
+ret false
+end
+if not image
+ret true
+end
+fd = axAt 3
+if lt fd 0
+ret false
+end
+n = ulong 0
+while lt n axImageSize bound NB_OBJECT_MAX
+got = read fd axImage n sub axImageSize n
+if le got 0
+ag_discard fd
+ret false
+end
+n = add n ulong got
+end
+if not axEOF fd
+ret false
+end
+ret axBytesOk
+end
+
+fn axSend fd int to long
+n = add len hc_buf get axRange 0
+for i ulong len hc_buf
+put axPacket i get hc_buf i
+end
+ret write fd axPacket 0 n
+end
+
+fn axInvoke action ulong id ulong content view uchar * to bool
+if gt len content AX_SEGMENT
+ret false
+end
+if ne random ag_rand 0 len ag_rand 0 long len ag_rand
+ret false
+end
+for j ulong 16
+put hc_msg add j 128 get ag_rand j
+end
+d = new uchar 32 0
+if not axDigest content d
+ret false
+end
+for j ulong 32
+put hc_msg add 64 j get d j
+end
+for j ulong len content bound AX_SEGMENT
+put axPacket add len hc_buf j get content j
+end
+put axRange 0 len content
+ret ag_apply action id
+end
+
+fn axNoData op ulong id ulong to bool
+ret axInvoke op id part axEnd 0 0
+end
+
+fn axTransfer to bool
+if not axInvoke AX_BEGIN axGeneration part axManifest 0 AX_HEADER
+ret false
+end
+p = ulong 0
+while lt p axImageSize bound NB_OBJECT_MAX
+n = sub axImageSize p
+if gt n AX_SEGMENT
+n = AX_SEGMENT
+end
+if not axInvoke AX_WRITE p part axImage p n
+ret false
+end
+p = add p n
+if ne hc_get 160 p
+ret false
+end
+end
+if not axNoData AX_SEAL axGeneration
+ret false
+end
+if ge hc_get 168 SLOT_COUNT
+ret false
+end
+say 1 axReady
+ret true
+end
+
+fn axShow to void
+say 1 axOK
+ag_number 1 hc_get 16
+say 1 axCurrent
+ag_number 1 hc_get 152
+say 1 axOffs
+ag_number 1 hc_get 160
+say 1 axPendingSlot
+if eq hc_get 168 ulong SLOT_NONE
+say 1 axNone
+else
+ag_number 1 hc_get 168
+end
+say 1 axNL
+end
+
+fn axActionCode to ulong
+if eq argcnt 2
+if axTextArg 1 axState
+ret AX_QUERY
+end
+if axTextArg 1 axReboot
+ret AX_REBOOT
+end
+if axTextArg 1 axPrevious
+ret AX_UNDO
+end
+if axTextArg 1 axAbort
+ret AX_CANCEL
+end
+end
+if eq argcnt 3
+if axTextArg 1 axKeep
+ret AX_ACCEPT
+end
+end
+if eq argcnt 4
+if axTextArg 1 axNew
+ret AX_BEGIN
+end
+end
+ret 0
+end
+
+fn main to int
+env_init
+if not hub_init
+ret 79
+end
+a = axActionCode
+if eq a 0
+say 2 axHow
+ret 64
+end
+if or eq a AX_ACCEPT eq a AX_BEGIN
+if not axPackage eq a AX_BEGIN
+say 2 axBadFile
+ret 65
+end
+end
+hc_hash_table
+if not ag_query HUB_N
+say 2 axNo
+ret 77
+end
+ok = false
+if eq a AX_BEGIN
+ok = axTransfer
+else
+if eq a AX_ACCEPT
+ok = axInvoke a axGeneration part axManifest 0 AX_HEADER
+else
+ok = axNoData a 0
+end
+end
+if not ok
+say 2 axNo
+ret 77
+end
+axShow
+ret 0
+end

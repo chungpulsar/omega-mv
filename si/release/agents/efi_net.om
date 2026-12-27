@@ -1,0 +1,436 @@
+note SPDX-License-Identifier: MIT
+note Adapter between Aienux Hive and the Intel firmware target.
+note UEFI 2.10 physical pages 966-969. Firmware owns a queued transmit
+note buffer until GetStatus recycles it. The x86efi runtime owns that copy.
+note This unit uses the existing TCP state, HTTP service and paired controller.
+text axCfg "\\AIENOS\\NET.CFG"
+text axWake "[Aienux] no live firmware link, trying wired Ethernet driver\n"
+text axOff "[Aienux] network offline, local diagnostic remains available\n"
+text axUp "[Aienux] EFI network online, starting held\n"
+text axHw "HAILO NOT_RUN on Intel iMac. Radeon computation not run."
+text axSmp ",\"smp\":{\"scope\":\"boot CPU only\"},\"target\":\"x86efi\",\"radeon_compute\":\"NOT_RUN\""
+text axBuild ",\"trial\":\""
+text axWho "\",\"cpu\":\""
+text axCPUState "\",\"cpu_matrix\":"
+text axCheckState ",\"shader_cpu_check\":"
+text axVideoState ",\"firmware_display\":"
+text axFileState ",\"usb_verified\":"
+text axGpuState ",\"radeon_polaris\":"
+text axRamState ",\"vram_mib\":"
+text axFalse "false"
+text axTrue "true"
+text axNull "null"
+text axBlock "[Aienux] Ethernet address conflict, interface paused\n"
+text axPan "<section><h2>Intel iMac</h2>Boot CPU only. Radeon computation has not run.</section>"
+global axLink ulong 3
+global axTime uchar 8
+global axRand uchar 8
+global axFrame uchar 2056
+global axNum uchar 24
+global axBuf uchar 64
+global axPhase ulong 1
+global axNextLink ulong 1
+global axAnnounce ulong 1
+global smp_stats ulong 1
+
+fn log_puts s view uchar * to void
+for i ulong len s bound 9223372036854775807
+put axNum 0 get s i
+r = efi 13 0 axNum 0 1
+end
+end
+
+fn log_putdec v ulong to void
+p = len axNum
+x = v
+while true bound 21
+p = sub p 1
+put axNum p uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+r = efi 13 0 axNum p sub len axNum p
+end
+
+fn axNow to ulong
+st = efi 10 0 axTime 0 8
+if ne st 0
+hc_clear_key
+exit 75
+end
+t = fab_get_u64 axTime 0
+if lt t get axLink 1
+hc_clear_key
+exit 75
+end
+put axLink 1 t
+ret t
+end
+
+fn axYield to void
+note EFI boot services remain active. Give firmware timers a chance to run.
+s = efi 2 100 axTime 0 0
+end
+
+fn axBool b bool to void
+if b
+htx_puts axTrue
+else
+htx_puts axFalse
+end
+end
+
+fn su_json to void
+htx_puts axSmp
+axSlotInfo
+htx_puts axBuild
+htx_puts axTrial
+htx_puts axWho
+for i ulong len cpuBrand
+c = get cpuBrand i
+if and ge c 32 lt c 127
+htx_jch ulong c
+end
+end
+htx_puts axCPUState
+axBool eq dag_get_state 1 TASK_DONE
+htx_puts axCheckState
+axBool eq get show 4 1
+htx_puts axVideoState
+axBool eq dag_get_state 3 TASK_DONE
+htx_puts axFileState
+axBool eq get show 2 1
+htx_puts axGpuState
+if eq get show 3 0
+htx_puts axNull
+else
+axBool eq get show 3 2
+end
+htx_puts axRamState
+if eq get vramMiB 0 0
+htx_puts axNull
+else
+htx_dec get vramMiB 0
+end
+end
+
+fn su_panel to void
+htx_puts axPan
+end
+
+fn hb_hat to void
+htx_puts axHw
+end
+
+fn tlinkout n ulong to void
+when = axNow
+while true bound 9223372036854775807
+st = efi 7 0 Ttx 0 n
+if eq st 0
+ret
+end
+note EFI_NOT_READY means busy. Defer to TCP retransmission after its RTO.
+if ne st 0x8000000000000006
+break
+end
+if ge sub axNow when get Tcf 10
+break
+end
+axYield
+end
+put Tst 30 add get Tst 30 1
+end
+
+note RFC 5227 sections 2.1 and 2.4. Inspect before admitting a frame to TCP.
+fn axConflict n ulong probe bool to bool
+if lt n 42
+ret false
+end
+if or ne tr16 12 2054 ne tr16 14 1
+ret false
+end
+if or ne tr16 16 2048 ne tr16 18 1540
+ret false
+end
+if and ne tr16 20 1 ne tr16 20 2
+ret false
+end
+if eq trmac 22 tmymac
+ret false
+end
+ip = get ncfg_val 0
+if eq tr32 28 ip
+ret true
+end
+if and probe eq tr16 20 1
+ret and eq tr32 28 0 eq tr32 38 ip
+end
+ret false
+end
+
+fn axObserve n ulong probe bool to bool
+if gt n len Trx
+ret false
+end
+for j ulong n bound 2048
+put Trx j get axFrame add j 8
+end
+if axConflict n probe
+put axLink 0 0
+put axPhase 0 5
+put hc_state 2 1
+hc_clear_key
+log_puts axBlock
+ret true
+end
+if not probe
+tinput n
+end
+ret false
+end
+
+fn axQuiet delay ulong to bool
+beg = axNow
+while lt sub axNow beg delay bound 9223372036854775807
+st = efi 6 0 axFrame 0 len axFrame
+if eq st 0
+if axObserve fab_get_u64 axFrame 0 true
+ret false
+end
+else
+if ne st 0x8000000000000006
+ret false
+end
+end
+axYield
+end
+ret true
+end
+
+fn axProbe to bool
+ip = get ncfg_val 0
+put Tcf 1 0
+if not axQuiet rem trnd 1001
+ret false
+end
+for i ulong 3
+if gt i 0
+if not axQuiet add 1000 rem trnd 1001
+ret false
+end
+end
+errors = get Tst 30
+teth tBCAST 2054
+tarpmsg 1 0 ip
+if ne get Tst 30 errors
+ret false
+end
+end
+if not axQuiet 2000
+ret false
+end
+put Tcf 1 ip
+teth tBCAST 2054
+tarpmsg 1 0 ip
+put axAnnounce 0 add axNow 2000
+ret true
+end
+
+fn net_poll_once to void
+if eq get axLink 0 0
+ret
+end
+if ne get axAnnounce 0 0
+if ge axNow get axAnnounce 0
+put axAnnounce 0 0
+teth tBCAST 2054
+tarpmsg 1 0 get ncfg_val 0
+end
+end
+note Preserve fairness between the console and the network during bursts.
+for i ulong 8
+st = efi 6 0 axFrame 0 len axFrame
+if ne st 0
+if ne st 0x8000000000000006
+put axLink 2 add get axLink 2 1
+end
+break
+end
+if axObserve fab_get_u64 axFrame 0 false
+ret
+end
+end
+tstep axNow
+check_tick
+if eq get Tcb kST 0
+tlisten get ncfg_val 3
+end
+end
+
+fn axConfig to bool
+note No implicit Pi address. Without an explicit boot-volume configuration
+note this diagnostic stays local. Read-only, and close even on short input.
+for i ulong len axCfg
+put axBuf i get axCfg i
+end
+sz = efi 12 65280 axBuf 0 len axCfg
+if ne shr sz 63 0
+ret false
+end
+ok = false
+if and gt sz 0 lt sz len ncfg_raw
+got = efi 12 65282 ncfg_raw 0 sz
+ok = eq got sz
+end
+c = efi 12 65284 ncfg_raw 0 0
+if or not ok ne c 0
+ret false
+end
+put ncfg_len 0 sz
+if not ncfg_parse
+ret false
+end
+ip = get ncfg_val 0
+if or eq ip 0 eq ip get ncfg_val 2
+ret false
+end
+if or eq ip HUB_SPARK eq ip HUB_MAC
+ret false
+end
+if eq get ncfg_val 3 LIVE_PORT
+ret false
+end
+ret true
+end
+
+fn axEthernet to bool
+status = efi 8 0 axBuf 0 0
+if eq status 0
+ret true
+end
+note Only when the firmware has no live interface is a connection needed.
+if ne status 0x800000000000000e
+ret false
+end
+log_puts axWake
+for i ulong 281474976710656 bound 281474976710656
+arg = shl i 16
+n = efi 14 or arg 5 pciHeader 0 16
+if ne n 16
+ret false
+end
+if and eq get pciHeader 11 2 eq get pciHeader 10 0
+x = efi 14 or arg 6 pciHeader 0 16
+if eq x 16
+st = efi 8 0 axBuf 0 0
+if eq st 0
+ret true
+end
+end
+end
+end
+ret false
+end
+
+fn axStart to bool
+put axPhase 0 1
+if not hub_init
+ret false
+end
+if not axConfig
+ret false
+end
+put axPhase 0 2
+if not axEthernet
+ret false
+end
+put axPhase 0 3
+st = efi 0 0 axBuf 0 len axBuf
+if ne st 0
+ret false
+end
+if or eq and get axBuf 4 2 0 ne get axBuf 36 6
+ret false
+end
+for k ulong 6
+put Tmac k get axBuf add k 24
+end
+if eq AX_PHYSICAL 0
+note A test build must never start listening through a physical NIC.
+for k ulong 6
+if ne get Tmac k get axEmuMac k
+ret false
+end
+end
+end
+st = efi 5 0 axRand 0 8
+if ne st 0
+ret false
+end
+put smp_stats 0 1
+put Tcf 0 axNow
+put Tcf 1 get ncfg_val 0
+put Tcf 2 get ncfg_val 2
+put Tcf 3 get ncfg_val 1
+put Tcf 5 or fab_get_u64 axRand 0 1
+put Tcf 8 20
+tinit
+put axPhase 0 4
+if not axProbe
+ret false
+end
+put hub_state 0 axNow
+if hc_open
+log_puts hc_ready
+else
+log_puts hc_hold
+end
+tlisten get ncfg_val 3
+live_swap
+tlisten LIVE_PORT
+live_swap
+put axLink 0 1
+put axPhase 0 6
+tstep axNow
+http_reset_conn
+log_puts axUp
+ret true
+end
+
+fn axStep to void
+if ne get axLink 0 0
+net_poll_once
+if eq get axLink 0 0
+ret
+end
+http_service_step
+check_step
+live_step
+axYield
+else
+s = efi 2 20000 screen 0 0
+note Firmware SNP provides no cable-insertion event to this application.
+note Repeat only the failed network bring-up, never the USB log or workload.
+note Bad configuration or a competing IP requires local intervention.
+phase = get axPhase 0
+if and ge phase 2 le phase 4
+if ge axNow get axNextLink 0
+if not axStart
+put axNextLink 0 add axNow 10000
+end
+end
+end
+end
+end
+
+fn axStatus to ulong
+if eq get axLink 0 0
+ret 0
+end
+if hc_held
+ret 1
+end
+ret 2
+end

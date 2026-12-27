@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+fn is_prime(n: U32) -> U32 {
+    guard n < 2u32 return 0u32
+    if n == 2u32 {
+        return 1u32
+    }
+    if (n & 1u32) == 0u32 {
+        return 0u32
+    }
+    var d: U32 = 3u32
+    while d * d <= n {
+        if (n % d) == 0u32 {
+            return 0u32
+        }
+        d = d + 2u32
+    }
+    1u32
+}
+
+pub fn main() -> U32 {
+    var n: U32 = 2u32
+    var count: U32 = 0u32
+    while n <= 100000u32 {
+        count = count + is_prime(n)
+        n = n + 1u32
+    }
+    count & 255u32
+}

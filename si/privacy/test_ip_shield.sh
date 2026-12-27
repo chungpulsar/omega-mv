@@ -282,15 +282,22 @@ AUD_CL="$("$BIN" audit "$CLEAN_F")"
 printf '%s\n' "$AUD_CL" | grep -Fq "IP_SHIELD_AUDIT CLEAN" || fail "clean file flagged: $AUD_CL"
 pass "audit PASS (rc=0, IP_SHIELD_AUDIT CLEAN) on clean document"
 
-# Build synthetic dirty file dynamically (avoiding literal secret patterns in this script)
+# Build synthetic dirty file dynamically (avoiding literal secret/key patterns on any source line)
 DIRTY_F="$WORK/dirty_doc.txt"
+PEM_DASH='-----'
+PEM_B='BEG''IN '
+PEM_PK='PRI''VATE ''KEY'
+PEM_O='OPEN''SSH '
+TOK_GH_P='gh''p_'
+TOK_GHPAT_P='git''hub_''pat_'
+TOK_AWS_P='AK''IA'
 {
   printf 'line1 safe\n'
-  printf '%s%s\n' '-----BEGIN ' 'PRIVATE KEY-----'
-  printf '%s%s\n' '-----BEGIN OPENSSH ' 'PRIVATE KEY-----'
+  printf '%s%s%s%s\n' "$PEM_DASH" "$PEM_B" "$PEM_PK" "$PEM_DASH"
+  printf '%s%s%s%s%s\n' "$PEM_DASH" "$PEM_B" "$PEM_O" "$PEM_PK" "$PEM_DASH"
   printf 'API=%s%s\n' 'sk-' 'proj9876543210abcd'
-  printf 'GH=%s%s\n' 'ghp_' '9999888877776666'
-  printf 'AWS=%s%s\n' 'AKIA' 'IOSFODNN7EXAMPLE'
+  printf 'GH=%s%s\n' "$TOK_GH_P" '9999888877776666'
+  printf 'AWS=%s%s\n' "$TOK_AWS_P" 'IOSFODNN7EXAMPLE'
   printf 'Authorization: %s%s\n' 'Bearer ' 'eyJhbGciOiJIUzI1NiJ9'
   printf 'path=%s%s\n' '/home/' 'exampleuser/secrets.txt'
   printf 'mac=%s%s\n' '/Users/' 'exampleuser/Desktop'
@@ -300,6 +307,7 @@ DIRTY_F="$WORK/dirty_doc.txt"
   printf 's4=https://cdn.%s/analytics.js\n' 'segment.io'
   printf 's5=https://ad.%s.net/pixel\n' 'doubleclick'
   printf 's6=https://www.%s?id=1\n' 'facebook.net/tr'
+  printf 'GHPAT=%s%s\n' "$TOK_GHPAT_P" '11AAAABBBBCCCCDDDD'
 } > "$DIRTY_F"
 
 rc=0; AUD_FD="$("$BIN" audit "$DIRTY_F")" || rc=$?
@@ -307,20 +315,21 @@ rc=0; AUD_FD="$("$BIN" audit "$DIRTY_F")" || rc=$?
 printf '%s\n' "$AUD_FD" | grep -Fq "IP_SHIELD_AUDIT FINDINGS" || fail "missing FINDINGS summary: $AUD_FD"
 printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=2 category=PRIVATE_KEY" || fail "missed line 2 PRIVATE_KEY"
 printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=3 category=PRIVATE_KEY" || fail "missed line 3 OPENSSH PRIVATE_KEY"
-printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=4 category=SECRET_TOKEN rule=api_token_sk" || fail "missed line 4 sk-"
-printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=5 category=SECRET_TOKEN rule=github_token_ghp" || fail "missed line 5 ghp_"
-printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=6 category=SECRET_TOKEN rule=aws_access_key_akia" || fail "missed line 6 AKIA"
+printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=4 category=SECRET_TOKEN rule=api_token_sk" || fail "missed line 4 sk- token"
+printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=5 category=SECRET_TOKEN rule=github_token_ghp" || fail "missed line 5 github_token_ghp"
+printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=6 category=SECRET_TOKEN rule=aws_access_key_akia" || fail "missed line 6 aws_access_key_akia"
 printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=7 category=SECRET_TOKEN rule=bearer_auth_token" || fail "missed line 7 Bearer"
 printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=8 category=PERSONAL_PATH" || fail "missed line 8 /home/"
 printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=9 category=PERSONAL_PATH" || fail "missed line 9 /Users/"
 for ln in 10 11 12 13 14 15; do
   printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=${ln} category=TRACKER_URL" || fail "missed line ${ln} TRACKER_URL"
 done
+printf '%s\n' "$AUD_FD" | grep -Fq "FINDING line=16 category=SECRET_TOKEN rule=${TOK_GHPAT_P}token" || fail "missed line 16 fine-grained github pat token"
 # Verify secret value itself is NOT echoed into stdout
 if printf '%s\n' "$AUD_FD" | grep -Fq "proj9876543210abcd"; then
   fail "audit leaked raw secret value into stdout!"
 fi
-pass "audit detected all 14 findings across all 4 categories (rc=10) without echoing raw secrets"
+pass "audit detected all 15 findings across all 4 categories (rc=10) without echoing raw secrets"
 
 echo "=== [8] Cross-ISA x86-64 Verification (qemu-x86_64) ==="
 if command -v qemu-x86_64 >/dev/null 2>&1; then

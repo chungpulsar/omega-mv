@@ -111,9 +111,10 @@ fn gtf_phase1 to ulong
 m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
 lim = new HiveLimits 0 1 0 1 0 1 16
 hive_base_params edit m edit lim
+hb_load_base
 
 note Base Hive scenario: exact optimum n* = 6, E_tree = 6 < E_swarm = 15, T_tree = 409/10 < 169/4
-st = hb_plan view m view lim
+st = hb_plan_cfg
 if ne st HNS_OK
 ret 10
 end
@@ -155,8 +156,8 @@ ret 19
 end
 
 note Dynamic throttling on small workload A=30 -> n*=4, balanced pairs (2,1,1), E_tree=4 < E_swarm=6
-put m anum 30
-st2 = hb_plan view m view lim
+put hb_m_in 0 30
+st2 = hb_plan_cfg
 if ne st2 HNS_OK
 ret 20
 end
@@ -171,9 +172,9 @@ ret 23
 end
 
 note Infeasible review budget H=2 -> Jidoka stop -> trit 2 BASELINE
-hive_base_params edit m edit lim
-put lim hnum 2
-st3 = hb_plan view m view lim
+hb_load_base
+put hb_l_in 0 2
+st3 = hb_plan_cfg
 if ne st3 HNS_ERR_INFEASIBLE
 ret 24
 end
@@ -196,10 +197,9 @@ if ne tf_get_gen 0
 ret 31
 end
 
-m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
-lim = new HiveLimits 0 1 0 1 0 1 6
-hive_base_params edit m edit lim
-if ne hb_plan view m view lim HNS_OK
+hb_load_base
+put hb_l_in 6 6
+if ne hb_plan_cfg HNS_OK
 ret 32
 end
 
@@ -432,10 +432,8 @@ end
 note NC-5: Immortal zero-regression ratchet blocks poisoned contradictory label & rolls back bit-exact
 ta_set_mode TA_MODE_LIVE
 rt_p = gtf_build_expr 0 0
-m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
-lim = new HiveLimits 0 1 0 1 0 1 6
-hb_workload_model get eg3_cnt 0 2 0 6 edit m edit lim
-hst = hb_plan view m view lim
+hb_workload_cfg get eg3_cnt 0 2 0 6
+hst = hb_plan_cfg
 ta_extract_shape 1 2 0
 r_bad = ta_ratchet_learn HB_TRIT_BASELINE TF_REC_NONE
 if ne r_bad TA_ERR_REGRESSION

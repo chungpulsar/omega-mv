@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+fn mix_u32(x: U32, i: U32) -> U32 {
+    let a: U32 = (x * 1664525u32) + 1013904223u32
+    let s1: U32 = a << (i + 32u32)
+    let s2: U32 = a >> (i + 33u32)
+    (a ^ s1) - s2
+}
+
+pub fn main() -> U32 {
+    var x: U32 = 4294967295u32
+    var i: U32 = 0u32
+    while i < 2000001u32 {
+        x = mix_u32(x, i)
+        i = i + 1u32
+    }
+    x & 255u32
+}

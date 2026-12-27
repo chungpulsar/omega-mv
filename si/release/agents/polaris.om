@@ -1,0 +1,36 @@
+note SPDX-License-Identifier: MIT
+note gfx803 matrix-vector check for a single 32-item workgroup, no group offsets.
+note v0 is local x. s0:s1 is the GPU-visible base of a 128-byte output allocation.
+note The upper half wave must be inactive. This encoder never submits a queue.
+note AMD GCN3 rev 1.1 pp. 35,93,152,165,168,214,257,283.
+global shader uint 137
+global position ulong 1
+
+fn word v uint to void
+p = get position 0
+put shader p v
+put position 0 add p 1
+end
+
+fn polarisMatrix to bool
+put position 0 0
+note v3 = 0. For k=1..32, v3 += (v0 + k) * k.
+word 0x7e060280
+for j ulong 32
+k = add uint j 1
+word add 0x32040080 k
+word 0xd2850002
+word add 0x00020480 k
+word 0x32060702
+end
+note Address = s[0:1] + 4*v0, including carry into high half.
+word 0x24000082
+word 0x32000000
+word 0x7e020201
+word 0x38020280
+word 0xdc700000
+word 0x00000300
+word 0xbf8c0000
+word 0xbf810000
+ret eq get position 0 len shader
+end

@@ -160,7 +160,33 @@ peeled = dag_topo_order order
 if ne peeled 4
 ret false
 end
-if or ne get order 0 1 ne get order 3 4
+note Ties in the topological order follow insertion, independent of runtime priority.
+for i ulong 4
+if ne get order i add i 1
+ret false
+end
+end
+note A shorter view gets just the prefix. Count the entire graph in every case.
+for i ulong 4
+put order i 0
+end
+if ne dag_topo_order part order 0 2 4
+ret false
+end
+if ne get order 0 1
+ret false
+end
+if ne get order 1 2
+ret false
+end
+if ne get order 2 0
+ret false
+end
+put order 0 0
+if ne dag_topo_order part order 0 0 4
+ret false
+end
+if ne get order 0 0
 ret false
 end
 rdy = dag_solve_ready

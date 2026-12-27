@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MIT
+recursive fn fib(n: U32) -> U32 {
+    guard n < 2u32 return n
+    fib(n - 1u32) + fib(n - 2u32)
+}
+
+pub fn main() -> U32 {
+    fib(35u32) & 255u32
+}

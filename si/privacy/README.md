@@ -16,7 +16,7 @@
 | `ip-shield encrypt <infile> <key-hex-64> <outfile>` | Local authenticated encryption (`OMIP-ENC1`): 16-byte OS CSPRNG nonce, domain-separated SHA-256-CTR keystream, and streaming Encrypt-then-MAC HMAC-SHA256 tag. | `0` OK, `2` bad input/IO |
 | `ip-shield decrypt <infile> <key-hex-64> <outfile>` | Verifies `OMIP-ENC1` header and constant-time HMAC-SHA256 tag over the full ciphertext BEFORE creating or writing `<outfile>`. | `0` OK, `64` bad header/MAC/wrong key (no output written) |
 | `ip-shield init-tdm <dir> [--force]` | Atomically writes `robots.txt` (blocking 14 AI training crawlers), `.well-known/tdmrep.json` (W3C/EU TDM reservation), and `AI-LICENSE-NOTICE.txt`. | `0` OK, `65` `..` path traversal refused, `66` exists without `--force` |
-| `ip-shield audit <file>` | Scans `<file>` for leaked PEM private key headers, API/bearer tokens (`sk-`, `ghp_`, `github_pat_`, `AKIA`, `Bearer `), personal home paths, and third-party tracker URLs without echoing secret values. | `0` `IP_SHIELD_AUDIT CLEAN`, `10` `IP_SHIELD_AUDIT FINDINGS` |
+| `ip-shield audit <file>` | Scans `<file>` for leaked PEM private-key headers, OpenAI/GitHub/AWS API key prefixes, HTTP bearer credentials, personal home paths, and third-party tracker URLs without echoing secret values. | `0` `IP_SHIELD_AUDIT CLEAN`, `10` `IP_SHIELD_AUDIT FINDINGS` |
 
 ## Wire Formats
 

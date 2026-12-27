@@ -491,10 +491,8 @@ ta_refusal_log TA_ERR_PIN_MISMATCH
 ret TA_ERR_PIN_MISMATCH
 end
 end
-m = new HiveModel 0 1 0 1 0 1 0 1 0 1 0 1
-lim = new HiveLimits 0 1 0 1 0 1 6
-hb_workload_model get eg3_cnt 0 loop_depth hazard_flags budget_h edit m edit lim
-hst = hb_plan view m view lim
+hb_workload_cfg get eg3_cnt 0 loop_depth hazard_flags budget_h
+hst = hb_plan_cfg
 ta_extract_shape target_kind loop_depth hazard_flags
 if ne hst HNS_OK
 trit = tf_forward

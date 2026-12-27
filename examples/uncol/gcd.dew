@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: MIT
+
+pub fn gcd(a: U64, b: U64) -> U64 {
+    while b != 0 {
+        let t: U64 = a % b
+        a = b
+        b = t
+    }
+    return a
+}
+
+pub fn main() -> I32 {
+    return (gcd(1071, 462) & 255)
+}

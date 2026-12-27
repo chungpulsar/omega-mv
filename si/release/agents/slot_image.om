@@ -1,0 +1,124 @@
+note SPDX-License-Identifier: MIT
+note Private removable trial. Reuse AIENSLT1, its SHA-512 payload and Ed25519
+note signature. Only the Intel EFI application kind, never the ARM kernel kind.
+note The accepted object is constrained to the existing Aienux netboot contract.
+note One contiguous EFI source buffer. This is the current seed ceiling on
+note elements in a static array (error 23). x86efi has no Linux mmap pools.
+global axImage uchar 16777216
+global axManifest uchar 4096
+global axPublic uchar 32
+text axProvenance "Aienux x86efi USB trial"
+text axMarker "Aienux/Intel/managed-application/v"
+const AX_HEADER ulong 512
+const AX_BEGIN ulong 256
+const AX_WRITE ulong 257
+const AX_SEAL ulong 258
+const AX_ACCEPT ulong 259
+const AX_REBOOT ulong 260
+const AX_UNDO ulong 261
+const AX_QUERY ulong 262
+const AX_CANCEL ulong 263
+note A Hive record and 3 netboot chunks fit in one Linux PIPE_BUF.
+const AX_SEGMENT ulong 3072
+
+fn axImageSize to ulong
+ret boot_rd64_le axManifest SLOT_M_OFF_IMGLEN
+end
+
+fn axGeneration to ulong
+ret boot_rd64_le axManifest SLOT_M_OFF_GEN
+end
+
+fn axDigest data view uchar * target edit uchar * to bool
+ret eq sha2_digest 256 data target 32
+end
+
+fn axVerified to bool
+if ne slot_x64_manifest_check axManifest SLOT_OK
+ret false
+end
+if ne slot_manifest_check axManifest SLOT_ERR_PAYLOAD
+ret false
+end
+if not boot_eq_bytes part axManifest SLOT_M_OFF_PROV len axProvenance axProvenance
+ret false
+end
+if eq axGeneration 0
+ret false
+end
+if ne boot_rd64_le axManifest SLOT_M_OFF_PGEN axGeneration
+ret false
+end
+if ne boot_rd64_le axManifest SLOT_M_OFF_MINRB axGeneration
+ret false
+end
+if or lt axImageSize ulong NB_OBJECT_MIN gt axImageSize len axImage
+ret false
+end
+if boot_all_zero axPublic 0 32
+ret false
+end
+kid = new uchar 32 0
+if not axDigest axPublic kid
+ret false
+end
+if not boot_eq_bytes kid part axManifest SLOT_M_OFF_SIGNER 32
+ret false
+end
+msg = new uchar 65536 0
+sig = new uchar 64 0
+for i ulong SLOT_M_TBS_BYTES
+put msg i get axManifest i
+end
+for i ulong 64
+put sig i get axManifest add SLOT_M_OFF_SIG i
+end
+ret eq edverify axPublic msg SLOT_M_TBS_BYTES sig 0 1
+end
+
+fn axTypeCheck n ulong to bool
+note PE/COFF. Only a managed x64 EFI application can be submitted.
+if or lt n ulong NB_OBJECT_MIN gt n len axImage
+ret false
+end
+if ne boot_rd16_le axImage 0 0x5a4d
+ret false
+end
+p = ulong boot_rd32_le axImage 60
+if or lt p 64 gt add p 96 n
+ret false
+end
+if ne boot_rd32_le axImage p 0x4550
+ret false
+end
+if ne boot_rd16_le axImage add p 4 0x8664
+ret false
+end
+if ne boot_rd16_le axImage add p 24 0x020b
+ret false
+end
+if ne boot_rd16_le axImage add p 92 10
+ret false
+end
+for i ulong sub n len axMarker bound NB_OBJECT_MAX
+if eq get axImage i get axMarker 0
+if boot_eq_bytes part axImage i len axMarker axMarker
+if eq get axImage add i len axMarker 49
+ret true
+end
+end
+end
+end
+ret false
+end
+
+fn axBytesOk to bool
+if not axTypeCheck axImageSize
+ret false
+end
+hash = new uchar 64 0
+if ne sha2_digest 512 part axImage 0 axImageSize hash 64
+ret false
+end
+ret boot_eq_bytes hash part axManifest SLOT_M_OFF_IMGSHA 64
+end

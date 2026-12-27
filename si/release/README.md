@@ -23,10 +23,10 @@ release metadata checks. Ordinary branch tests qualify metadata only.
 | Linux x86-64 | `--capture linux-x86_64` | Native compiler, hello output and diagnostic control |
 | NVIDIA GB10 on Spark | `--capture nvidia-gb10` | Strict suite with `--gb10`, full workloads and `XID_DELTA=0` |
 
-The protected `omega-gb10` runner uses the shared GB10 lock and a shared
-Realizer lease held by the job or its ancestor. Export `GB10_LEASE_PID` and
-`GB10_LEASE_HOLDER` from the launcher. The strict suite checks the claim
-before and after device execution, even when peer events interleave.
+The protected `omega-gb10` runner uses open concurrent VRAM-only GPU access
+(no `/tmp/aien-gb10.lock` or `BOARD.md` lease): Gate 6A verifies `nvidia-smi`
+and available unified memory headroom before device execution while leaving
+live jobs intact, and Gate 6E requires `XID_DELTA=0`.
 These runs establish correctness only. An unavailable runner leaves publication pending. A failed
 workload fails the pipeline. The optional Mac cross-build diagnostic cannot
 satisfy the native Mac requirement.

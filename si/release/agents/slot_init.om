@@ -1,0 +1,13 @@
+note SPDX-License-Identifier: MIT
+note Initialize the fixed Aienux slot control record for an empty removable trial.
+fn main to int
+c = new uchar 4096 0
+slot_control_init c 0
+if ne slot_control_check c SLOT_OK
+ret 1
+end
+if ne write 1 c 0 len c long len c
+ret 2
+end
+ret 0
+end
