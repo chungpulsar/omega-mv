@@ -163,6 +163,13 @@ text t_mode_decls "decls"
 text t_mode_body "body"
 text t_mode_chip "chip-sm121"
 text t_mode_source "source:"
+text t_mode_ag_lx "aegis-linux"
+text t_mode_ag_mc "aegis-macos"
+text t_mode_ag_ef "aegis-efi"
+text t_ua_arch_1 "const UA_SELF_ARCH ulong 1\n"
+text t_ua_arch_2 "const UA_SELF_ARCH ulong 2\n"
+text t_ua_arch_3 "const UA_SELF_ARCH ulong 3\n"
+text t_ua_arch_0 "const UA_SELF_ARCH ulong 0\n"
 text t_text_decl "text "
 text t_chip_tag "sm121"
 text t_chip_decl "text og_chip "
@@ -243,7 +250,7 @@ text e_usage "omc_compose: usage: omc_compose [--manifest <path>] [--target <id>
 text e_bad_arg "omc_compose: unknown or malformed argument\n"
 text e_bad_tgt "omc_compose: invalid --target (expected a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text e_open_man "omc_compose: cannot read manifest\n"
-text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME <path>)\n"
+text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME|aegis-linux|aegis-macos|aegis-efi <path>)\n"
 text e_bad_cat "omc_compose: missing or invalid CLI declarations\n"
 text e_empty_man "omc_compose: manifest contains zero units\n"
 text e_path_len "omc_compose: path exceeds 4096 bytes\n"
@@ -1723,6 +1730,22 @@ fn release_mit_ok off ulong size ulong to bool
   ret false
 end
 
+fn tgt_is pat view uchar * to bool
+  if eq get g_has_tgt 0 0
+    ret false
+  end
+  tl = get g_tgt_len 0
+  if ne tl len pat
+    ret false
+  end
+  for i ulong tl bound 64
+    if ne get g_tgt i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
 fn run_manifest to int
   mlen = get g_man_len 0
   p = ulong 0
@@ -1812,6 +1835,15 @@ fn run_manifest to int
         mode = ulong 7
       end
     end
+    if man_eq m0 ml t_mode_ag_lx
+      mode = ulong 8
+    end
+    if man_eq m0 ml t_mode_ag_mc
+      mode = ulong 9
+    end
+    if man_eq m0 ml t_mode_ag_ef
+      mode = ulong 10
+    end
     if eq mode 99
       err_msg e_bad_man
       ret 3
@@ -1873,7 +1905,33 @@ fn run_manifest to int
     if eq mode 7
       embed_unit add m0 len t_mode_source sub ml len t_mode_source
     else
-      process_unit mode
+      if eq mode 8
+        if eq get g_has_tgt 0 0
+          out_push_txt t_ua_arch_1
+          process_unit 0
+        else
+          if tgt_is t_tgt_x86linux
+            out_push_txt t_ua_arch_2
+            process_unit 0
+          end
+        end
+      else
+        if eq mode 9
+          if tgt_is t_tgt_a64macos
+            out_push_txt t_ua_arch_3
+            process_unit 0
+          end
+        else
+          if eq mode 10
+            if ne get g_firmware 0 0
+              out_push_txt t_ua_arch_0
+              process_unit 0
+            end
+          else
+            process_unit mode
+          end
+        end
+      end
     end
     put g_unit_cnt 0 add get g_unit_cnt 0 1
   end

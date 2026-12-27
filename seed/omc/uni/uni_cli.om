@@ -66,6 +66,12 @@ const UC_MOD_VERIFY ulong 4
 const UC_DISASM_NONE ulong 0
 const UC_DISASM_SM121 ulong 1
 
+const UC_TIER_NONE ulong 0
+const UC_TIER_DOCS ulong 1
+const UC_TIER_CORE ulong 2
+const UC_TIER_COMPILER ulong 3
+const UC_TIER_RELEASE ulong 4
+
 note uc_st layout:
 note   0 = target_id (UC_TGT_*)
 note   1 = mode_id (UC_MODE_*)
@@ -127,7 +133,14 @@ note  56 = tgt_multi_seen (1 if comma or multiple --target passed)
 note  57 = bundle_cnt (0..16 --bundle-file entries)
 note  58 = tgt_dup_seen (1 if duplicate target appeared in --target)
 note  59 = streaming Rust to Linux AArch64
-global uc_st ulong 64
+note  60 = flag_print_arches (0/1 for --print-arches)
+note  61 = flag_arch_verify (0/1 for --arch-verify)
+note  62 = flag_aegis_gate (0/1 for --aegis-gate)
+note  63 = has_tier (0/1 for --tier <docs|core|compiler|release>)
+note  64 = tier_id (UC_TIER_*)
+note  65 = has_repo (0/1 for --repo <dir>)
+note  66 = repo_len (length of path in uc_repo)
+global uc_st ulong 80
 global uc_pos ulong 256
 global uc_out uchar 1024
 global uc_cache uchar 1024
@@ -140,6 +153,7 @@ global uc_memo uchar 1024
 global uc_fn uchar 128
 global uc_app uchar 64
 global uc_lspec uchar 1024
+global uc_repo uchar 1024
 global uc_arg uchar 1024
 global uc_pkg uchar 64
 global uc_bin uchar 64
@@ -186,6 +200,16 @@ text uc_f_tarball "--tarball"
 text uc_f_pkg_name "--pkg-name"
 text uc_f_bin_name "--bin-name"
 text uc_f_bundle_file "--bundle-file"
+text uc_f_print_arches "--print-arches"
+text uc_f_arch_verify "--arch-verify"
+text uc_f_aegis_gate "--aegis-gate"
+text uc_f_tier "--tier"
+text uc_f_repo "--repo"
+
+text uc_tr_docs "docs"
+text uc_tr_core "core"
+text uc_tr_comp "compiler"
+text uc_tr_rel "release"
 
 text uc_t_a64linux "a64linux"
 text uc_t_a64macos "a64macos"
@@ -281,6 +305,9 @@ text uc_e_tb_multi "omc: multiple --target values require --tarball\n"
 text uc_e_tb_dup "omc: duplicate target in --target list\n"
 text uc_e_tb_req "omc: --pkg-name, --bin-name, and --bundle-file require --tarball\n"
 text uc_e_tb_mix "omc: --tarball cannot be combined with standalone tool flags or om-mod subcommands\n"
+text uc_e_tier "omc: invalid or missing --tier value (expected docs|core|compiler|release)\n"
+text uc_e_repo "omc: missing or invalid --repo directory\n"
+text uc_e_aegis_req "omc: --tier and --repo require --aegis-gate\n"
 
 fn uc_fail u_msg view uchar * to ulong
   u_w = write 2 u_msg 0 len u_msg
@@ -1046,6 +1073,58 @@ fn uc_take_lspec u_idx ulong u_ac ulong to ulong
   ret UC_OK
 end
 
+fn uc_take_tier u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_tier
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_tier
+  end
+  u_vl = ulong u_vl0
+  if uc_eq u_vl uc_tr_docs
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_DOCS
+    ret UC_OK
+  end
+  if uc_eq u_vl uc_tr_core
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_CORE
+    ret UC_OK
+  end
+  if uc_eq u_vl uc_tr_comp
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_COMPILER
+    ret UC_OK
+  end
+  if uc_eq u_vl uc_tr_rel
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_RELEASE
+    ret UC_OK
+  end
+  ret uc_fail uc_e_tier
+end
+
+fn uc_take_repo u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_repo
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_repo
+  end
+  u_vl = ulong u_vl0
+  if gt u_vl 1024
+    ret uc_fail uc_e_repo
+  end
+  for u_i ulong u_vl bound 1024
+    put uc_repo u_i get uc_arg u_i
+  end
+  put uc_st 65 1
+  put uc_st 66 u_vl
+  ret UC_OK
+end
+
 note uc_try_ir_flag: returns 0=not matched, 1=matched 1-arg bool flag, 2=matched 2-arg val flag, 99=error
 fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
   if uc_eq u_l uc_f_chip
@@ -1208,6 +1287,30 @@ fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
     end
     ret 2
   end
+  if uc_eq u_l uc_f_print_arches
+    put uc_st 60 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_arch_verify
+    put uc_st 61 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_aegis_gate
+    put uc_st 62 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_tier
+    if ne uc_take_tier add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
+  if uc_eq u_l uc_f_repo
+    if ne uc_take_repo add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
   ret 0
 end
 
@@ -1266,9 +1369,15 @@ fn uc_validate_flags to ulong
   end
   u_t1 = add add get uc_st 33 get uc_st 37 get uc_st 38
   u_t2 = add add get uc_st 39 get uc_st 41 get uc_st 47
-  u_tcnt = add u_t1 u_t2
+  u_t3 = add add get uc_st 60 get uc_st 61 get uc_st 62
+  u_tcnt = add add u_t1 u_t2 u_t3
   if gt u_tcnt 1
     ret uc_fail uc_e_tool_mix
+  end
+  if or ne get uc_st 63 0 ne get uc_st 65 0
+    if eq get uc_st 62 0
+      ret uc_fail uc_e_aegis_req
+    end
   end
   if ne get uc_st 36 0
     if ne get uc_st 33 0

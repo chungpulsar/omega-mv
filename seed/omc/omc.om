@@ -18094,12 +18094,12 @@ end
 note Socket option allowlist. Linux asm-generic/socket.h and linux/tcp.h own these IDs.
 note Unknown options retain ENOPROTOOPT (-92); malformed scalar sizes return EINVAL (-22).
 fn hoptgate to void
-ok = new ulong 6 0
+ok = new ulong 7 0
 mimmed 4043309056 31 1 1
 tcp = get oc 0
 emit 1409286145
-for j ulong 5
-v = add j 5
+for j ulong 6
+v = add j 4
 if eq j 0
 v = ulong 2
 end
@@ -18117,14 +18117,14 @@ mimmed 4043309056 31 1 6
 badtcp = get oc 0
 emit 1409286145
 mimmed 4043309056 31 2 1
-put ok 5 get oc 0
+put ok 6 get oc 0
 emit 1409286144
 patch26 badso get oc 0
 patch19 badtcp get oc 0
 matconst 0 sub ulong 0 92
 done = get oc 0
 emit 335544320
-for j ulong 6
+for j ulong 7
 patch19 get ok j get oc 0
 end
 mimmed 4043309056 31 4 4
@@ -37579,7 +37579,7 @@ xpatch bad get oc 0
 xhdone dst x 0
 end
 fn xhsock c ulong dst ulong x ulong to void
-ok = new ulong 6 0
+ok = new ulong 7 0
 if eq c 134
 harg x 2 8
 harg x 3 8
@@ -37593,8 +37593,8 @@ xhb 10 e get a_ar add get a_rb 77 add x 21
 xhs 8 get a_ar add get a_rb 77 add x 22
 xhcmp 6 1
 tcp = xbranch 1
-for j ulong 5
-v = add j 5
+for j ulong 6
+v = add j 4
 if eq j 0
 v = ulong 2
 end
@@ -37609,12 +37609,12 @@ xpatch tcp get oc 0
 xhcmp 6 6
 badtcp = xbranch 1
 xhcmp 2 1
-put ok 5 xbranch 0
+put ok 6 xbranch 0
 xpatch badso get oc 0
 xpatch badtcp get oc 0
 ximm 0 sub ulong 0 92
 done = xbranch 14
-for j ulong 6
+for j ulong 7
 xpatch get ok j get oc 0
 end
 xhcmp 8 4

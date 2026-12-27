@@ -1240,8 +1240,8 @@ the kernel writes the output, so overlapping path and output slices are safe.
 the returned count includes its trailing zero byte. `readlnk` never appends a
 zero byte. These operations are Linux `getcwd` and `readlinkat(AT_FDCWD)`.
 `sockopt` is Linux `setsockopt`, restricted to `SOL_SOCKET` (level 1)
-`SO_REUSEADDR` (2), `SO_REUSEPORT` (15), `SO_KEEPALIVE` (9), `SO_SNDBUF` (7),
-`SO_RCVBUF` (8), and `IPPROTO_TCP` (level 6) `TCP_NODELAY` (1).
+`SO_REUSEADDR` (2), `SO_REUSEPORT` (15), `SO_BROADCAST` (6), `SO_KEEPALIVE` (9),
+`SO_SNDBUF` (7), `SO_RCVBUF` (8), and `IPPROTO_TCP` (level 6) `TCP_NODELAY` (1).
 Each value is exactly four little-endian bytes. An unlisted level/option returns
 `-92` (`ENOPROTOOPT`) without invoking the kernel; an allowed option with a
 different length returns `-22` (`EINVAL`). Kernel errors for listed operations
