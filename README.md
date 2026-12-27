@@ -16,7 +16,7 @@ Omega is designed for quiet technical independence: a clear, self-contained foun
 
 ## Overview
 
-`omc` (`v2.1.0`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 135 built-in applications (`--build-app`, including Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
+`omc` (`v2.1.0`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 136 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
 
 - **Seeded bootstrap:** Cold-bootstraps from `seed/rung0/seed0.hex` (408 bytes on Linux AArch64) or `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes on Linux x86-64) through four minimal stages to a bit-exact self-hosted fixpoint on Linux AArch64.
 - **Direct Blackwell GB10 execution:** Compiles host CPU machine code, 128-bit SM121 SASS, compile-time address-WAR and latency checks, and GPU submission into a single static ELF binary. Mode A (`driver spark`) runs on stock DGX Spark Ubuntu through the GSP; opt-in Mode B (`--build-app spark-vfio-*`) drives the GSP over Linux VFIO and ARM SMMUv3 using an in-memory early-initrd ACPI IORT patch.
@@ -38,9 +38,9 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `10,497,144` B (`10.01 MiB`) | `2dd8edff524791cd26405526785537fc2b7265d35934cbc1b2e665447a59682f` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `10,782,528` B (`10.28 MiB`) | `e4919a4ba52048cac048d274691f95496fc16a5a81a77f8f50ead7b4e0ab05e5` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `12,381,715` B (`11.81 MiB`) | `abc6b1adf0c48577dbf0f913b59f601a1b7b92ae7f802ec371b93aa46db2b32d` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `13,627,872` B (`13.00 MiB`) | `dd868a3039cc1d6281ea13cce87b58d946983ede02766a30f77e491288ed6869` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `11,905,344` B (`11.35 MiB`) | `ac1a8d39c46addee6a74cfe6b9052dfde94ae79cc713e3017880ffc884095193` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,497,204` B (`12.87 MiB`) | `ca01d0daf45f5d820407582203f4e9999ce6d5a46f737200755d09e385d6d0fc` |
 | `seed/omc/omc.om` | Rung-5 compiler source | `925,150` B (`0.88 MiB`) | `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.

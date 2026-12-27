@@ -7,7 +7,7 @@ note payloads directly from gpu/spirv/emit.om using the SHA-256-verified seed/ou
 note Pure seeded OM-2 single-source SASS/QMD/SPIR-V emitter.
 note Compose after canonical.om, payload_vm.om, verify.om, gate.om.
 
-text ug_omc_hex "2dd8edff524791cd26405526785537fc2b7265d35934cbc1b2e665447a59682f"
+text ug_omc_hex "dd868a3039cc1d6281ea13cce87b58d946983ede02766a30f77e491288ed6869"
 text ug_lean_hex "4242bcf69741fc3064f67083694e0e09f969eb4cc9ed4369d96154dc02a7238a"
 text ug_vecadd_sass_hex "39f3dfdfc529a75a8274a27900acf4e7382b7f280a211e0412c51609f44b62a1"
 text ug_default_omc "seed/out/omc"
