@@ -109,6 +109,26 @@ case "${1:-}" in
     printf 'pub fn broken(' >>"$W/feed.rs"
     if seed/out/omc --mode rust --stream --out "$W/good" <"$W/feed.rs"; then exit 1; fi
     sha256sum -c "$W/before"
+    # Same layout with different values, then one value beyond unsigned 16 bits.
+    cat >"$W/width.rs" <<'RS'
+pub fn a(x: u32) -> u32 { return x + 65534 + 1 + 2 + 3 + 4 + 5; }
+pub fn b(x: u32) -> u32 { return x + 65535 + 1 + 2 + 3 + 4 + 5; }
+pub fn c(x: u32) -> u32 { return x + 65536 + 1 + 2 + 3 + 4 + 5; }
+pub fn main() -> u8 {
+    if a(1) != 65550 { return 1; };
+    if b(1) != 65551 { return 2; };
+    if c(1) != 65552 { return 3; };
+    return 0;
+}
+RS
+    seed/out/omc --mode rust --stream --out "$W/width" <"$W/width.rs" 2>"$W/width.err"
+    test ! -s "$W/width.err"
+    "$W/width"
+    sed 's/65535/65X35/' "$W/width.rs" >"$W/invalid.rs"
+    rc=0
+    seed/out/omc --mode rust --stream --out "$W/invalid" <"$W/invalid.rs" 2>"$W/invalid.err" || rc=$?
+    test "$rc" = 61 && test ! -e "$W/invalid" || exit 1
+    grep -q 'line 2$' "$W/invalid.err"
     # Exercise both table growth and lookups beyond the former last slot.
     for helpers in 255 256 257; do
       for called in 1 "$helpers"; do

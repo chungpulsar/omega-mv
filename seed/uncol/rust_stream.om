@@ -68,6 +68,24 @@ global rsx_tn ulong 1
 global rsx_codes ulong *
 global rsx_cn ulong 1
 
+note Turing profile 1, compile-time policy generated from paired observations.
+const TS_NARROW ulong 8
+global ts_span ulong *
+global ts_saved ulong *
+global ts_count ulong 1
+global ts_may ulong 1
+global ts_start ulong 1
+global ts_first ulong 1
+global ts_end ulong 1
+global ts_fresh ulong 1
+global ts_lastline ulong 1
+global ts_ref ulong 1
+global ts_size ulong 1
+global ts_lines ulong 1
+global ts_n ulong 1
+global ts_pc ulong 1
+const TS_MIN ulong 3
+
 fn rsx_error why ulong to void
   if eq get rsx_failcode 0 0
     put rsx_failcode 0 why
@@ -99,13 +117,15 @@ end
 note Keep the final partial token contiguous. At EOF a zero sentinel
 note distinguishes the end of a token from the end of the file.
 fn rsx_fill to void
+  put ts_fresh 0 0
+  put ts_pc 0 0
   p = get rsx_cursor 0
   n = sub get rsx_limit 0 p
   for j ulong n bound 1048576
     put rsx_input j get rsx_input add p j
   end
   put rsx_cursor 0 0
-  while lt n 65 bound 66
+  while lt n 1048576 bound 1048576
     r = read 0 rsx_input n sub ulong 1048576 n
     if le r 0
       if lt r 0
@@ -291,6 +311,7 @@ fn rsx_next to void
     end
     p = add p 1
   end
+  put ts_start 0 p
   j = add p 1
   kind = get rsx_class c
   if eq kind 1
@@ -490,6 +511,11 @@ fn rsx_native to void
       end
       continue
     end
+    if eq op TS_NARROW
+      skipdata = add skipdata 2
+      rsx_emit 0x78402660
+      continue
+    end
     if eq op RSX_LITERAL
       skipdata = add skipdata 4
       rsx_emit 0xb8404660
@@ -678,6 +704,168 @@ end
 
 note Iterative precedence parser. An opening parenthesis saves either
 note a group marker or the 64-bit callee address. No recursive descent.
+note Collect only spans from numeric expression tokens. The ordinary parser
+note still validates identifiers, call targets and u32 grammar on every miss.
+fn ts_literal to void
+  if eq get ts_may 0 0
+    ret
+  end
+  if gt get rsx_val 0 65535
+    put ts_may 0 0
+    ret
+  end
+  n = get ts_count 0
+  k = mul n 2
+  if ge add k 1 len ts_span
+    g = enlarge ts_span add mul k 2 256
+    if lt g 0
+      rsx_error 74
+      ret
+    end
+  end
+  put ts_span k get ts_start 0
+  put ts_span add k 1 get rsx_cursor 0
+  put ts_count 0 add n 1
+end
+
+note Select a encoding for the entire helper. The 16-bit load zero extends.
+note Round the record up to four bytes so following instructions stay aligned.
+fn ts_pack rec ulong to bool
+  if eq get ts_may 0 0
+    ret false
+  end
+  n = get ts_count 0
+  if lt shr n 1 TS_MIN
+    ret false
+  end
+  p = add rec 8
+  if ne get rsx_pc 0 add p mul n 4
+    rsx_error 74
+    ret false
+  end
+  for i ulong n bound 9223372036854775807
+    src = add p mul i 4
+    dst = add p mul i 2
+    put rsx_body dst get rsx_body src
+    put rsx_body add dst 1 get rsx_body add src 1
+  end
+  last = add p mul n 2
+  if ne and n 1 0
+    put rsx_body last 0
+    put rsx_body add last 1 0
+    last = add last 2
+  end
+  put rsx_pc 0 last
+  h = ulong 0
+  for i ulong get rsx_ip 0 bound 9223372036854775807
+    op = get rsx_ir i
+    if eq op RSX_LITERAL
+      op = TS_NARROW
+      put rsx_ir i op
+    end
+    h = add mul h 65599 op
+  end
+  put rsx_hv 0 h
+  ret true
+end
+
+note This cache refers to validated text within the current read window only.
+note Function names are always parsed and checked outside this text.
+fn ts_save target ulong to void
+  if eq get ts_fresh 0 0
+    ret
+  end
+  n = get ts_count 0
+  if gt mul n 2 len ts_saved
+    g = enlarge ts_saved add mul n 4 256
+    if lt g 0
+      rsx_error 74
+      ret
+    end
+  end
+  for j ulong mul n 2 bound 9223372036854775807
+    put ts_saved j get ts_span j
+  end
+  put ts_n 0 n
+  put ts_ref 0 get ts_first 0
+  put ts_size 0 sub get ts_end 0 get ts_first 0
+  put ts_lines 0 get ts_lastline 0
+  put ts_pc 0 target
+end
+
+note Compare every byte outside literal spans. Each substituted span
+note must be the same width, all decimal and safely representable. No
+note parser state advances on failure. Speculative stores are uncommitted.
+fn ts_match pos ulong d ulong to bool
+  ref = get ts_ref 0
+  delta = sub pos ref
+  n = get ts_n 0
+  for j ulong n bound 9223372036854775807
+    k = mul j 2
+    a = get ts_saved k
+    while lt ref a bound 1048576
+      if ne get rsx_input ref get rsx_input add ref delta
+        ret false
+      end
+      ref = add ref 1
+    end
+    b = get ts_saved add k 1
+    v = ulong 0
+    while lt ref b bound 64
+      digit = ulong get rsx_input add ref delta
+      if or lt digit 48 gt digit 57
+        ret false
+      end
+      v = add mul v 10 sub digit 48
+      if gt v 65535
+        ret false
+      end
+      ref = add ref 1
+    end
+    put rsx_body d uchar and v 255
+    put rsx_body add d 1 uchar shr v 8
+    d = add d 2
+  end
+  stop = add get ts_ref 0 get ts_size 0
+  while lt ref stop bound 1048576
+    if ne get rsx_input ref get rsx_input add ref delta
+      ret false
+    end
+    ref = add ref 1
+  end
+  if ne and n 1 0
+    put rsx_body d 0
+    put rsx_body add d 1 0
+    d = add d 2
+  end
+  put rsx_pc 0 d
+  ret true
+end
+
+fn ts_reuse rec ulong to bool
+  if or eq get ts_pc 0 0 ne get rsx_tok 0 40
+    ret false
+  end
+  pos = get rsx_cursor 0
+  stop = add pos get ts_size 0
+  if gt stop get rsx_limit 0
+    ret false
+  end
+  if gt add add rec 12 mul get ts_n 0 2 len rsx_body
+    ret false
+  end
+  if not ts_match pos add rec 8
+    ret false
+  end
+  target = get ts_pc 0
+  rsx_patch rec uint and target 4294967295
+  rsx_patch add rec 4 uint shr target 32
+  put rsx_cursor 0 stop
+  put rsx_line 0 add get rsx_line 0 get ts_lines 0
+  rsx_next
+  ret true
+end
+
 fn rsx_expr to void
   spx = ulong 0
   operand = true
@@ -691,6 +879,7 @@ fn rsx_expr to void
         continue
       end
       if eq t RSX_NUM
+        ts_literal
         rsx_emit uint get rsx_val 0
         rsx_op RSX_LITERAL
         rsx_next
@@ -702,6 +891,7 @@ fn rsx_expr to void
         if eq get rsx_sym add s 3 get rsx_epoch 0
           rsx_op add RSX_LOAD sub get rsx_depth 0 get rsx_sym add s 4
         else
+          put ts_may 0 0
           addr = get rsx_sym add s 5
           if eq addr 0
             rsx_error 61
@@ -816,6 +1006,8 @@ fn rsx_statements to void
       continue
     end
     rsx_return
+    put ts_end 0 get rsx_cursor 0
+    put ts_lastline 0 sub get rsx_line 0 get ts_lastline 0
     rsx_take 125
     ret
   end
@@ -833,6 +1025,8 @@ fn rsx_function to void
   put rsx_epoch 0 add get rsx_epoch 0 1
   put rsx_hv 0 0
   put rsx_ip 0 0
+  put ts_count 0 0
+  put ts_may 0 0
   rec = get rsx_pc 0
   addr = rsx_here
   rsx_data64 0
@@ -858,6 +1052,14 @@ fn rsx_function to void
       rsx_error 61
       ret
     end
+    if ts_reuse rec
+      put rsx_sym add s 5 addr
+      ret
+    end
+    put ts_may 0 1
+    put ts_fresh 0 1
+    put ts_first 0 get rsx_cursor 0
+    put ts_lastline 0 get rsx_line 0
     rsx_take 40
     argid = rsx_identifier
     rsx_take 58
@@ -872,7 +1074,11 @@ fn rsx_function to void
   if ne get rsx_failcode 0 0
     ret
   end
+  packed = ts_pack rec
   targetpc = rsx_code
+  if packed
+    ts_save targetpc
+  end
   if ne get rsx_failcode 0 0
     ret
   end
@@ -927,6 +1133,7 @@ fn rsx_finish to void
   end
 end
 
+note stderr: total functions, compact misses, compact hits, pair threshold
 fn rsx_compile to int
   rsx_init
   for i ulong 30 bound 30

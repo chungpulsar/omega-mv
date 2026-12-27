@@ -2,6 +2,10 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega 2.1 (v2.1.0 release candidate)
 
+**Omega MV is the beta workshop.** Try new features here and [open pull requests in this repository](https://github.com/drakestapleton/omega-mv/pulls), including changes to the compiler.
+
+For the **stable build**, use [Omega Compiler](https://github.com/drakestapleton/omega-compiler).
+
 Omega is an independent, self-hosted computing stack built from a 408-byte AArch64 seed (and a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It brings together one compact compiler (`omc`), native CPU and GPU code generation, hardware drivers, verification tools, and the AienOS operating system layer in a single inspectable repository.
 
 Omega is designed for quiet technical independence: a clear, self-contained foundation that anyone can verify from first byte to final binary and carry forward on their own hardware.
@@ -34,9 +38,9 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `12,427,912` B (`11.85 MiB`) | `09f453995e5e8d28bb4cefcb7ca5f852271bd4047bebf5d2e42c5ec06b5b45de` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,697,888` B (`12.11 MiB`) | `7c0327c5857330d51e1dec15a1128a09398d1002eac921a64d1661569de9674a` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,923,629` B (`13.28 MiB`) | `8b79ded3190d40df147778fe33142759d98dd2f9269af3324c9e6f62b4a9c15b` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `12,431,424` B (`11.86 MiB`) | `26c22bacda75d69d832105eac32efbdf7a7ef305fb24f0148e1d638b82f8bf42` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,714,400` B (`12.13 MiB`) | `0fc082a50749718405d73f51683f9f4e506cda6696dfc69781ff0c791328f603` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,927,389` B (`13.28 MiB`) | `79a7062a5f47e321d3040abc3453411f5ed63aa3ba1784618a337a5f4c217e34` |
 | `seed/omc/omc.om` | Rung-5 compiler source | `924,817` B (`0.88 MiB`) | `c03c2a8e5b411bda18d36ae216ba98f871964baf190ad819b1796533667e6870` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
@@ -173,7 +177,7 @@ sh seed/qualification/om2/every.sh
 
 First-party Omega code and documentation are available under the [MIT License](LICENSE), including the compiler, GPU runtimes, applications and training tools. See [NOTICE](NOTICE) for attribution, separately licensed components and prior releases.
 
-Contributions go through [Interplane](https://interplane.io/drakestapleton/omega-mv):
+On GitHub, [open a pull request in Omega MV](https://github.com/drakestapleton/omega-mv/pulls). To submit a patch through [Interplane](https://interplane.io/drakestapleton/omega-mv), run
 
 ```sh
 interplane patch drakestapleton/omega-mv

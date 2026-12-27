@@ -8,9 +8,9 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 
 - Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `12,427,912 B`): `09f453995e5e8d28bb4cefcb7ca5f852271bd4047bebf5d2e42c5ec06b5b45de`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `12,697,888 B`): `7c0327c5857330d51e1dec15a1128a09398d1002eac921a64d1661569de9674a`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,923,629 B`): `8b79ded3190d40df147778fe33142759d98dd2f9269af3324c9e6f62b4a9c15b`
+  - `seed/out/omc` (Linux ARM64, `12,431,424 B`): `26c22bacda75d69d832105eac32efbdf7a7ef305fb24f0148e1d638b82f8bf42`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `12,714,400 B`): `0fc082a50749718405d73f51683f9f4e506cda6696dfc69781ff0c791328f603`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,927,389 B`): `79a7062a5f47e321d3040abc3453411f5ed63aa3ba1784618a337a5f4c217e34`
   - `seed/omc/omc.om` (Rung-5 compiler source, `924,817 B`): `c03c2a8e5b411bda18d36ae216ba98f871964baf190ad819b1796533667e6870`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
@@ -77,4 +77,4 @@ On Linux ARM64, use a clean checkout and run `sh si/release/test_release_gate.sh
 
 The GitLab CI job `release-governance-gate` checks the release metadata. Before publication require `sh si/release/test_release_gate.sh --publish` with fresh passes on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU. See `si/release/README.md`.
 
-For large scalar Rust inputs on Linux ARM64, try `seed/out/omc --mode rust --stream --out app < input.rs`. This experimental mode reads standard input once and writes a Linux ARM64 executable. Define helpers before calling them. It supports a limited subset of Rust. Run `sh si/release/test_release_gate.sh --rust-scale` to check both normal and streaming modes.
+For large scalar Rust inputs on Linux ARM64, try `seed/out/omc --mode rust --stream --out app < input.rs`. This experimental mode reads standard input once and writes a Linux ARM64 executable. Define helpers before calling them. The compiler packs small constants and reuses a checked layout only when the next helper matches it. Wider constants retain their full value. It supports a limited subset of Rust. Run `sh si/release/test_release_gate.sh --rust-scale` to check both normal and streaming modes.
