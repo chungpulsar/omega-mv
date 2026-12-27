@@ -6,7 +6,8 @@
 # Vault daemon for Spark/MacBook agent traces and Omega LLM training examples.
 #
 # Default storage is 100% local encrypted Cortex on disk (0600 Pure-OM-2
-# ChaCha20-Poly1305 OMTV01 slabs keyed by TPM atlas-vault CORTEX_TRACE_KEY).
+# ChaCha20-Poly1305 OMTV01 slabs keyed by TPM atlas-vault, macOS Keychain,
+# Linux keyring, Pure-OM-2 OMKV01 passphrase envelope, 0600 keyfile, or env).
 # Zero Hugging Face or external cloud upload happens by default; external
 # offload requires explicit --remote-offload --consent-confirmed and a
 # user-configured target.
@@ -25,20 +26,43 @@ RECEIPTS_DIR="$STATE_DIR/receipts"
 SLAB_DIR="${OMEGA_VAULT_SLAB_DIR:-$HOME_DIR/.local/share/omega-realizer/trace-vault}"
 SEALER_BIN="${OMEGA_VAULT_SEALER_BIN:-$HOME/.local/bin/omega-vault-seal}"
 ATLAS_VAULT_BIN="${OMEGA_VAULT_ATLAS_VAULT_BIN:-$HOME/.local/bin/atlas-vault}"
+SECURITY_BIN="${OMEGA_VAULT_SECURITY_BIN:-security}"
+SECRET_TOOL_BIN="${OMEGA_VAULT_SECRET_TOOL_BIN:-secret-tool}"
+KEYCTL_BIN="${OMEGA_VAULT_KEYCTL_BIN:-keyctl}"
+HOST_OS="${OMEGA_VAULT_OS:-$(uname -s)}"
 OMCT_BIN="${OMEGA_VAULT_OMCT_BIN:-$HOME/.local/bin/omct}"
+CORTEX_URL_EXPLICIT=0
+if [ -n "${OMEGA_VAULT_CORTEX_URL:-}" ]; then
+  CORTEX_URL_EXPLICIT=1
+fi
 CORTEX_URL="${OMEGA_VAULT_CORTEX_URL:-http://127.0.0.1:18080}"
 CORTEX_SPACE="${OMEGA_VAULT_CORTEX_SPACE:-trace-vault}"
+CORTEX_MODE="${OMEGA_VAULT_CORTEX_MODE:-auto}"
 MACBOOK_HOST="${OMEGA_VAULT_MACBOOK_HOST:-macbook}"
 SKIP_MACBOOK="${OMEGA_VAULT_SKIP_MACBOOK:-0}"
 NO_ATLAS_VAULT="${OMEGA_VAULT_NO_ATLAS_VAULT:-0}"
+KEY_BACKEND_EXPLICIT=0
+if [ -n "${OMEGA_VAULT_KEY_BACKEND:-}" ]; then
+  KEY_BACKEND_EXPLICIT=1
+  KEY_BACKEND="$OMEGA_VAULT_KEY_BACKEND"
+elif [ "$NO_ATLAS_VAULT" -eq 1 ]; then
+  KEY_BACKEND="env"
+else
+  KEY_BACKEND="auto"
+fi
+KEY_FILE="${OMEGA_VAULT_KEY_FILE:-$STATE_DIR/trace.key}"
+PASSPHRASE_ENVELOPE="${OMEGA_VAULT_PASSPHRASE_ENVELOPE:-$STATE_DIR/key.omkv}"
 PRUNE_AGE_DAYS="${OMEGA_VAULT_PRUNE_AGE_DAYS:-14}"
 MIN_FREE_GIB="${OMEGA_VAULT_MIN_FREE_GIB:-20}"
 ZSTD_THREADS="${OMEGA_VAULT_ZSTD_THREADS:-4}"
 REMOTE_TARGET="${OMEGA_VAULT_REMOTE_TARGET:-}"
 REMOTE_HELPER_BIN="${OMEGA_VAULT_REMOTE_HELPER_BIN:-$HOME/.local/bin/hf}"
 CLEANUP_PATH=""
+RESOLVED_BACKEND=""
+RESOLVED_TRACE_KEY=""
 
 cleanup_temp() {
+  RESOLVED_TRACE_KEY=""
   if [ -n "${CLEANUP_PATH:-}" ]; then
     rm -rf "$CLEANUP_PATH"
   fi
@@ -50,47 +74,340 @@ log() {
 }
 
 die() {
+  RESOLVED_TRACE_KEY=""
   log "ERROR: $*" >&2
   exit 1
+}
+
+file_mode_octal() {
+  local p="$1"
+  if stat -c '%a' "$p" >/dev/null 2>&1; then
+    stat -c '%a' "$p"
+  else
+    stat -f '%Lp' "$p"
+  fi
+}
+
+file_size_bytes() {
+  local p="$1"
+  if stat -c '%s' "$p" >/dev/null 2>&1; then
+    stat -c '%s' "$p"
+  else
+    stat -f '%z' "$p"
+  fi
+}
+
+file_mtime_epoch() {
+  local p="$1"
+  if stat -c '%Y' "$p" >/dev/null 2>&1; then
+    stat -c '%Y' "$p"
+  else
+    stat -f '%m' "$p"
+  fi
+}
+
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+sha256_write_file() {
+  local dir="$1" fname="$2" out_name="$3"
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$dir" && sha256sum "$fname" > "$out_name")
+  else
+    (cd "$dir" && shasum -a 256 "$fname" > "$out_name")
+  fi
+}
+
+sha256_check_file() {
+  local dir="$1" sha_name="$2"
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$dir" && sha256sum -c "$sha_name" >/dev/null)
+  else
+    (cd "$dir" && shasum -a 256 -c "$sha_name" >/dev/null)
+  fi
+}
+
+bin_available() {
+  local b="$1"
+  if [ -x "$b" ]; then
+    return 0
+  fi
+  command -v "$b" >/dev/null 2>&1
+}
+
+validate_hex_key() {
+  local k="$1"
+  [[ "$k" =~ ^[0-9a-fA-F]{64}$ ]]
+}
+
+generate_csprng_key() {
+  head -c 32 /dev/urandom | od -v -An -tx1 | tr -d ' \n'
+}
+
+atlas_vault_has_key() {
+  local name="$1"
+  [ "$NO_ATLAS_VAULT" -ne 1 ] || return 1
+  [ -x "$ATLAS_VAULT_BIN" ] || return 1
+  "$ATLAS_VAULT_BIN" list 2>/dev/null | grep -qx "$name"
+}
+
+validate_key_backend() {
+  case "$1" in
+    auto|atlas-vault|keychain|keyring|passphrase|keyfile|env) return 0 ;;
+    *) die "Unsupported --key-backend '$1' (expected: auto|atlas-vault|keychain|keyring|passphrase|keyfile|env)" ;;
+  esac
+}
+
+validate_cortex_mode() {
+  case "$1" in
+    auto|require|local) return 0 ;;
+    *) die "Unsupported --cortex-mode '$1' (expected: auto|require|local)" ;;
+  esac
 }
 
 usage() {
   cat <<'EOF'
 Usage:
-  omega-trace-vault queue [--session-end] [--topic NAME] [--src DIR]
-  omega-trace-vault flush [--full] [--dry-run] [--no-prune] [--prune-age-days N]
+  omega-trace-vault [GLOBAL_OPTS] init-key [--key-backend BACKEND] [--key-file PATH] [--force]
+  omega-trace-vault [GLOBAL_OPTS] queue [--session-end] [--topic NAME] [--src DIR]
+  omega-trace-vault [GLOBAL_OPTS] flush [--full] [--dry-run] [--no-prune] [--prune-age-days N]
+                          [--key-backend BACKEND] [--key-file PATH] [--cortex-mode MODE]
                           [--remote-offload --consent-confirmed --remote-target TARGET]
-  omega-trace-vault inspect <slab.omtv>
-  omega-trace-vault restore <slab.omtv> <out_dir>
+  omega-trace-vault [GLOBAL_OPTS] inspect [--key-backend BACKEND] [--key-file PATH] <slab.omtv>
+  omega-trace-vault [GLOBAL_OPTS] restore [--key-backend BACKEND] [--key-file PATH] <slab.omtv> <out_dir>
 
-Default behavior is 100% local encrypted Cortex storage (zero cloud/HF upload).
+Global / per-command options:
+  --key-backend <auto|atlas-vault|keychain|keyring|passphrase|keyfile|env>
+                      Key custody backend (env: OMEGA_VAULT_KEY_BACKEND, default: auto).
+                      auto order: atlas-vault -> keychain (macOS) -> keyring (Linux) ->
+                      passphrase ($STATE_DIR/key.omkv) -> keyfile (0600/0400) -> env.
+  --key-file <path>   Path to 0600/0400 hex keyfile (env: OMEGA_VAULT_KEY_FILE,
+                      default: $STATE_DIR/trace.key).
+  --cortex-mode <auto|require|local>
+                      Metadata indexing mode (env: OMEGA_VAULT_CORTEX_MODE, default: auto).
+                      auto uses 'require' when atlas-vault or OMEGA_VAULT_CORTEX_URL is
+                      configured, and 'local' ($STATE_DIR/catalog.jsonl, 0600) on
+                      standalone non-Spark hosts without Cortex.
+
+Default behavior is 100% local encrypted storage (zero cloud/HF upload).
 External offload is strictly opt-in and requires both --remote-offload and
 --consent-confirmed plus an explicit --remote-target.
 EOF
 }
 
+prompt_passphrase_tty() {
+  local prompt_msg="$1"
+  local val=""
+  [ -r /dev/tty ] && [ -w /dev/tty ] || return 1
+  local saved_tty=""
+  saved_tty=$(stty -g </dev/tty 2>/dev/null || true)
+  stty -echo </dev/tty 2>/dev/null || true
+  printf '%s' "$prompt_msg" >/dev/tty
+  if ! IFS= read -r val </dev/tty; then
+    if [ -n "$saved_tty" ]; then stty "$saved_tty" </dev/tty 2>/dev/null || true; else stty echo </dev/tty 2>/dev/null || true; fi
+    printf '\n' >/dev/tty
+    return 1
+  fi
+  if [ -n "$saved_tty" ]; then stty "$saved_tty" </dev/tty 2>/dev/null || true; else stty echo </dev/tty 2>/dev/null || true; fi
+  printf '\n' >/dev/tty
+  printf '%s' "$val"
+}
+
+load_key_from_keychain() {
+  [ "$HOST_OS" = "Darwin" ] || return 1
+  bin_available "$SECURITY_BIN" || return 1
+  local val=""
+  val=$("$SECURITY_BIN" find-generic-password -s omega-trace-vault -a CORTEX_TRACE_KEY -w 2>/dev/null | tr -d '\r\n' || true)
+  [ -n "$val" ] || return 1
+  validate_hex_key "$val" || die "Key in macOS Keychain (omega-trace-vault/CORTEX_TRACE_KEY) is not 64 hex characters"
+  RESOLVED_TRACE_KEY="$val"
+  return 0
+}
+
+load_key_from_keyring() {
+  [ "$HOST_OS" = "Linux" ] || return 1
+  local val=""
+  if bin_available "$SECRET_TOOL_BIN"; then
+    val=$("$SECRET_TOOL_BIN" lookup service omega-trace-vault account CORTEX_TRACE_KEY 2>/dev/null | tr -d '\r\n' || true)
+    if [ -n "$val" ]; then
+      validate_hex_key "$val" || die "Key in Linux secret-tool (omega-trace-vault/CORTEX_TRACE_KEY) is not 64 hex characters"
+      RESOLVED_TRACE_KEY="$val"
+      return 0
+    fi
+  fi
+  if bin_available "$KEYCTL_BIN"; then
+    local kid=""
+    kid=$("$KEYCTL_BIN" request user omega-trace-vault:CORTEX_TRACE_KEY 2>/dev/null | tr -d '\r\n' || true)
+    if [ -n "$kid" ]; then
+      val=$("$KEYCTL_BIN" pipe "$kid" 2>/dev/null | tr -d '\r\n' || true)
+      if [ -n "$val" ]; then
+        validate_hex_key "$val" || die "Key in Linux keyctl (omega-trace-vault:CORTEX_TRACE_KEY) is not 64 hex characters"
+        RESOLVED_TRACE_KEY="$val"
+        return 0
+      fi
+    fi
+  fi
+  return 1
+}
+
+load_key_from_passphrase() {
+  local env_file="$PASSPHRASE_ENVELOPE"
+  [ -f "$env_file" ] || return 1
+  [ -x "$SEALER_BIN" ] || die "Sealer binary not executable: $SEALER_BIN"
+  local val=""
+  if [ -n "${OMEGA_VAULT_PASSPHRASE:-}" ]; then
+    if ! val=$(OMEGA_VAULT_PASSPHRASE="$OMEGA_VAULT_PASSPHRASE" "$SEALER_BIN" unwrap-key "$env_file" | tr -d '\r\n'); then
+      die "Failed to unwrap passphrase envelope $env_file (wrong passphrase or tampered OMKV01 envelope)"
+    fi
+  elif [ -r /dev/tty ] && [ -w /dev/tty ]; then
+    local pass=""
+    pass=$(prompt_passphrase_tty "Enter omega-trace-vault passphrase: ") \
+      || die "Passphrase entry canceled for $env_file"
+    if ! val=$(printf '%s\n' "$pass" | env -u OMEGA_VAULT_PASSPHRASE "$SEALER_BIN" unwrap-key "$env_file" | tr -d '\r\n'); then
+      pass=""
+      die "Failed to unwrap passphrase envelope $env_file (wrong passphrase or tampered OMKV01 envelope)"
+    fi
+    pass=""
+  else
+    die "Passphrase envelope exists at $env_file, but OMEGA_VAULT_PASSPHRASE is unset and no TTY is available"
+  fi
+  validate_hex_key "$val" || die "Unwrapped key from $env_file is not 64 hex characters"
+  RESOLVED_TRACE_KEY="$val"
+  return 0
+}
+
+load_key_from_keyfile() {
+  local kf="$KEY_FILE"
+  [ -e "$kf" ] || return 1
+  [ -f "$kf" ] && [ ! -L "$kf" ] || die "REFUSING non-regular or symlink keyfile: $kf"
+  local perms=""
+  perms=$(file_mode_octal "$kf")
+  if [ "$perms" != "600" ] && [ "$perms" != "400" ]; then
+    die "REFUSING insecure keyfile permissions on $kf (mode=$perms; must be 0600 or 0400). Fix with: chmod 0600 '$kf'"
+  fi
+  local val=""
+  val=$(head -n 1 "$kf" | tr -d ' \t\r\n')
+  validate_hex_key "$val" || die "Invalid key in $kf (expected 64 hex characters)"
+  RESOLVED_TRACE_KEY="$val"
+  return 0
+}
+
+load_key_from_env() {
+  [ -n "${CORTEX_TRACE_KEY:-}" ] || return 1
+  local val=""
+  val=$(printf '%s' "$CORTEX_TRACE_KEY" | tr -d '\r\n')
+  validate_hex_key "$val" || die "Invalid CORTEX_TRACE_KEY in environment (expected 64 hex characters)"
+  RESOLVED_TRACE_KEY="$val"
+  return 0
+}
+
+resolve_key_backend() {
+  if [ -n "$RESOLVED_BACKEND" ]; then
+    return 0
+  fi
+  validate_key_backend "$KEY_BACKEND"
+  case "$KEY_BACKEND" in
+    atlas-vault)
+      [ "$NO_ATLAS_VAULT" -ne 1 ] || die "--key-backend atlas-vault requested while OMEGA_VAULT_NO_ATLAS_VAULT=1"
+      atlas_vault_has_key CORTEX_TRACE_KEY || die "atlas-vault key CORTEX_TRACE_KEY not found (run: omega-trace-vault init-key --key-backend atlas-vault)"
+      RESOLVED_BACKEND="atlas-vault"
+      ;;
+    keychain)
+      load_key_from_keychain || die "macOS Keychain key omega-trace-vault/CORTEX_TRACE_KEY not found (run: omega-trace-vault init-key --key-backend keychain)"
+      RESOLVED_BACKEND="keychain"
+      ;;
+    keyring)
+      load_key_from_keyring || die "Linux keyring key omega-trace-vault/CORTEX_TRACE_KEY not found via secret-tool or keyctl (run: omega-trace-vault init-key --key-backend keyring)"
+      RESOLVED_BACKEND="keyring"
+      ;;
+    passphrase)
+      [ -f "$PASSPHRASE_ENVELOPE" ] || die "Passphrase key envelope not found at $PASSPHRASE_ENVELOPE (run: omega-trace-vault init-key --key-backend passphrase)"
+      load_key_from_passphrase || die "Failed to load key from passphrase envelope $PASSPHRASE_ENVELOPE"
+      RESOLVED_BACKEND="passphrase"
+      ;;
+    keyfile)
+      [ -e "$KEY_FILE" ] || die "Keyfile not found at $KEY_FILE (run: omega-trace-vault init-key --key-backend keyfile)"
+      load_key_from_keyfile || die "Failed to load key from keyfile $KEY_FILE"
+      RESOLVED_BACKEND="keyfile"
+      ;;
+    env)
+      load_key_from_env || die "CORTEX_TRACE_KEY not set in environment (export a 64-hex key or run: omega-trace-vault init-key)"
+      RESOLVED_BACKEND="env"
+      ;;
+    auto)
+      # Priority 1: TPM atlas-vault (Spark default)
+      if atlas_vault_has_key CORTEX_TRACE_KEY; then
+        RESOLVED_BACKEND="atlas-vault"
+        return 0
+      fi
+      # Priority 2: macOS Keychain
+      if load_key_from_keychain; then
+        RESOLVED_BACKEND="keychain"
+        return 0
+      fi
+      # Priority 3: Linux keyring (secret-tool or keyctl)
+      if load_key_from_keyring; then
+        RESOLVED_BACKEND="keyring"
+        return 0
+      fi
+      # Priority 4: Pure-OM-2 passphrase envelope ($STATE_DIR/key.omkv)
+      if [ -f "$PASSPHRASE_ENVELOPE" ]; then
+        load_key_from_passphrase
+        RESOLVED_BACKEND="passphrase"
+        return 0
+      fi
+      # Priority 5: Strict 0600/0400 keyfile ($KEY_FILE) - fails closed if loose perms
+      if [ -e "$KEY_FILE" ]; then
+        load_key_from_keyfile
+        RESOLVED_BACKEND="keyfile"
+        return 0
+      fi
+      # Priority 6: Environment variable (1Password/age/pass)
+      if load_key_from_env; then
+        RESOLVED_BACKEND="env"
+        return 0
+      fi
+      die "No vault encryption key found (tried: atlas-vault, keychain, keyring, passphrase [$PASSPHRASE_ENVELOPE], keyfile [$KEY_FILE], env). Run 'omega-trace-vault init-key' to create one."
+      ;;
+  esac
+}
+
+resolve_cortex_mode() {
+  validate_cortex_mode "$CORTEX_MODE"
+  if [ "$CORTEX_MODE" != "auto" ]; then
+    printf '%s' "$CORTEX_MODE"
+    return 0
+  fi
+  if [ "$CORTEX_URL_EXPLICIT" -eq 1 ]; then
+    printf 'require'
+    return 0
+  fi
+  if [ "$NO_ATLAS_VAULT" -ne 1 ] && [ -x "$ATLAS_VAULT_BIN" ]; then
+    printf 'require'
+    return 0
+  fi
+  printf 'local'
+}
+
 run_sealer() {
   [ -x "$SEALER_BIN" ] || die "Sealer binary not executable: $SEALER_BIN"
-  if [ "$NO_ATLAS_VAULT" -eq 1 ]; then
-    "$SEALER_BIN" "$@"
-  else
+  resolve_key_backend
+  if [ "$RESOLVED_BACKEND" = "atlas-vault" ]; then
     [ -x "$ATLAS_VAULT_BIN" ] || die "atlas-vault binary not executable: $ATLAS_VAULT_BIN"
     "$ATLAS_VAULT_BIN" run CORTEX_TRACE_KEY -- "$SEALER_BIN" "$@"
+  else
+    CORTEX_TRACE_KEY="$RESOLVED_TRACE_KEY" "$SEALER_BIN" "$@"
   fi
 }
 
 cortex_post_json() {
   local url="$1" json_file="$2" out_file="$3"
-  if [ "$NO_ATLAS_VAULT" -eq 1 ]; then
-    local tok="${CORTEX_TOKEN:-sandbox-test-token}"
-    printf 'header = "Authorization: Bearer %s"\n' "$tok" \
-      | curl --noproxy '*' -fsS --max-time 30 \
-          -H 'Content-Type: application/json' \
-          --data-binary "@$json_file" \
-          -o "$out_file" \
-          -K - "$url"
-  else
-    [ -x "$ATLAS_VAULT_BIN" ] || die "atlas-vault binary not executable: $ATLAS_VAULT_BIN"
+  if atlas_vault_has_key CORTEX_TOKEN; then
     "$ATLAS_VAULT_BIN" run CORTEX_TOKEN -- sh -c '
       printf "header = \"Authorization: Bearer %s\"\n" "$CORTEX_TOKEN" \
         | curl --noproxy "*" -fsS --max-time 30 \
@@ -99,25 +416,196 @@ cortex_post_json() {
             -o "$3" \
             -K - "$1"
     ' _ "$url" "$json_file" "$out_file"
+  elif [ -n "${CORTEX_TOKEN:-}" ] || [ "$NO_ATLAS_VAULT" -eq 1 ]; then
+    local tok="${CORTEX_TOKEN:-sandbox-test-token}"
+    printf 'header = "Authorization: Bearer %s"\n' "$tok" \
+      | curl --noproxy '*' -fsS --max-time 30 \
+          -H 'Content-Type: application/json' \
+          --data-binary "@$json_file" \
+          -o "$out_file" \
+          -K - "$url"
+  else
+    die "CORTEX_TOKEN unavailable (neither atlas-vault CORTEX_TOKEN nor CORTEX_TOKEN env var set)"
   fi
 }
 
 cortex_get() {
   local url="$1" out_file="$2"
-  if [ "$NO_ATLAS_VAULT" -eq 1 ]; then
-    local tok="${CORTEX_TOKEN:-sandbox-test-token}"
-    printf 'header = "Authorization: Bearer %s"\n' "$tok" \
-      | curl --noproxy '*' -fsS --max-time 30 \
-          -o "$out_file" \
-          -K - "$url"
-  else
-    [ -x "$ATLAS_VAULT_BIN" ] || die "atlas-vault binary not executable: $ATLAS_VAULT_BIN"
+  if atlas_vault_has_key CORTEX_TOKEN; then
     "$ATLAS_VAULT_BIN" run CORTEX_TOKEN -- sh -c '
       printf "header = \"Authorization: Bearer %s\"\n" "$CORTEX_TOKEN" \
         | curl --noproxy "*" -fsS --max-time 30 \
             -o "$2" \
             -K - "$1"
     ' _ "$url" "$out_file"
+  elif [ -n "${CORTEX_TOKEN:-}" ] || [ "$NO_ATLAS_VAULT" -eq 1 ]; then
+    local tok="${CORTEX_TOKEN:-sandbox-test-token}"
+    printf 'header = "Authorization: Bearer %s"\n' "$tok" \
+      | curl --noproxy '*' -fsS --max-time 30 \
+          -o "$out_file" \
+          -K - "$url"
+  else
+    die "CORTEX_TOKEN unavailable (neither atlas-vault CORTEX_TOKEN nor CORTEX_TOKEN env var set)"
+  fi
+}
+
+cmd_init_key() {
+  local force_init=0
+  local req_backend="$KEY_BACKEND"
+  if [ "$KEY_BACKEND_EXPLICIT" -eq 0 ] && [ "$NO_ATLAS_VAULT" -eq 1 ]; then
+    req_backend="auto"
+  fi
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --key-backend) req_backend="${2:?missing key backend}"; KEY_BACKEND_EXPLICIT=1; shift 2 ;;
+      --key-file) KEY_FILE="${2:?missing key file}"; shift 2 ;;
+      --force) force_init=1; shift ;;
+      -h|--help) usage; exit 0 ;;
+      *) echo "Unknown init-key option: $1" >&2; exit 2 ;;
+    esac
+  done
+  validate_key_backend "$req_backend"
+  if [ "$req_backend" = "env" ]; then
+    die "init-key does not store into 'env'; choose atlas-vault, keychain, keyring, passphrase, or keyfile, or inject a 64-hex CORTEX_TRACE_KEY from your secret manager"
+  fi
+
+  local target_backend="$req_backend"
+  if [ "$target_backend" = "auto" ]; then
+    if [ "$NO_ATLAS_VAULT" -ne 1 ] && [ -x "$ATLAS_VAULT_BIN" ]; then
+      target_backend="atlas-vault"
+    elif [ "$HOST_OS" = "Darwin" ] && bin_available "$SECURITY_BIN"; then
+      target_backend="keychain"
+    elif [ "$HOST_OS" = "Linux" ] && { bin_available "$SECRET_TOOL_BIN" || bin_available "$KEYCTL_BIN"; }; then
+      target_backend="keyring"
+    else
+      target_backend="passphrase"
+    fi
+  fi
+
+  umask 0077
+  mkdir -p "$STATE_DIR"
+  chmod 0700 "$STATE_DIR" 2>/dev/null || true
+
+  local new_key=""
+  case "$target_backend" in
+    atlas-vault)
+      [ "$NO_ATLAS_VAULT" -ne 1 ] || die "atlas-vault disabled by OMEGA_VAULT_NO_ATLAS_VAULT=1"
+      [ -x "$ATLAS_VAULT_BIN" ] || die "atlas-vault binary not executable: $ATLAS_VAULT_BIN"
+      if atlas_vault_has_key CORTEX_TRACE_KEY && [ "$force_init" -ne 1 ]; then
+        die "atlas-vault already holds CORTEX_TRACE_KEY (refusing to overwrite without --force)"
+      fi
+      new_key=$(generate_csprng_key)
+      validate_hex_key "$new_key" || die "CSPRNG key generation failed"
+      printf '%s\n' "$new_key" | "$ATLAS_VAULT_BIN" add CORTEX_TRACE_KEY >/dev/null
+      new_key=""
+      log "KEY_INITIALIZED: backend=atlas-vault name=CORTEX_TRACE_KEY"
+      ;;
+    keychain)
+      [ "$HOST_OS" = "Darwin" ] || die "--key-backend keychain is only supported on macOS (Darwin)"
+      bin_available "$SECURITY_BIN" || die "macOS security CLI not found: $SECURITY_BIN"
+      if [ "$force_init" -ne 1 ] && "$SECURITY_BIN" find-generic-password -s omega-trace-vault -a CORTEX_TRACE_KEY -w >/dev/null 2>&1; then
+        die "macOS Keychain already holds omega-trace-vault/CORTEX_TRACE_KEY (refusing to overwrite without --force)"
+      fi
+      new_key=$(generate_csprng_key)
+      validate_hex_key "$new_key" || die "CSPRNG key generation failed"
+      if [ "$force_init" -eq 1 ]; then
+        "$SECURITY_BIN" add-generic-password -U -s omega-trace-vault -a CORTEX_TRACE_KEY -w "$new_key" >/dev/null
+      else
+        "$SECURITY_BIN" add-generic-password -s omega-trace-vault -a CORTEX_TRACE_KEY -w "$new_key" >/dev/null
+      fi
+      new_key=""
+      log "KEY_INITIALIZED: backend=keychain service=omega-trace-vault account=CORTEX_TRACE_KEY"
+      ;;
+    keyring)
+      [ "$HOST_OS" = "Linux" ] || die "--key-backend keyring is only supported on Linux"
+      local stored=0
+      new_key=$(generate_csprng_key)
+      validate_hex_key "$new_key" || die "CSPRNG key generation failed"
+      if bin_available "$SECRET_TOOL_BIN"; then
+        if [ "$force_init" -ne 1 ]; then
+          local existing=""
+          existing=$("$SECRET_TOOL_BIN" lookup service omega-trace-vault account CORTEX_TRACE_KEY 2>/dev/null || true)
+          if [ -n "$existing" ]; then
+            new_key=""
+            die "Linux keyring already holds omega-trace-vault/CORTEX_TRACE_KEY (refusing to overwrite without --force)"
+          fi
+        fi
+        if printf '%s' "$new_key" | "$SECRET_TOOL_BIN" store --label="Omega Trace Vault Key" service omega-trace-vault account CORTEX_TRACE_KEY >/dev/null 2>&1; then
+          stored=1
+          new_key=""
+          log "KEY_INITIALIZED: backend=keyring provider=secret-tool service=omega-trace-vault account=CORTEX_TRACE_KEY"
+        fi
+      fi
+      if [ "$stored" -eq 0 ] && bin_available "$KEYCTL_BIN"; then
+        if [ "$force_init" -ne 1 ] && "$KEYCTL_BIN" request user omega-trace-vault:CORTEX_TRACE_KEY >/dev/null 2>&1; then
+          new_key=""
+          die "Linux keyctl already holds omega-trace-vault:CORTEX_TRACE_KEY (refusing to overwrite without --force)"
+        fi
+        if printf '%s' "$new_key" | "$KEYCTL_BIN" padd user omega-trace-vault:CORTEX_TRACE_KEY @u >/dev/null 2>&1; then
+          stored=1
+          new_key=""
+          log "KEY_INITIALIZED: backend=keyring provider=keyctl desc=omega-trace-vault:CORTEX_TRACE_KEY"
+        fi
+      fi
+      new_key=""
+      if [ "$stored" -eq 0 ]; then
+        if [ "$req_backend" = "auto" ]; then
+          log "Linux keyring unavailable (no active secret-service/keyctl session); falling back to Pure-OM-2 passphrase envelope."
+          target_backend="passphrase"
+        else
+          die "Failed to store key in Linux keyring (secret-tool/keyctl unavailable or session bus inactive)"
+        fi
+      fi
+      ;;
+    passphrase|keyfile) ;;
+  esac
+
+  if [ "$target_backend" = "passphrase" ]; then
+    [ -x "$SEALER_BIN" ] || die "Sealer binary not executable: $SEALER_BIN"
+    if [ -f "$PASSPHRASE_ENVELOPE" ] && [ "$force_init" -ne 1 ]; then
+      die "Passphrase key envelope already exists at $PASSPHRASE_ENVELOPE (refusing to overwrite without --force)"
+    fi
+    mkdir -p "$(dirname "$PASSPHRASE_ENVELOPE")"
+    local tmp_env="${PASSPHRASE_ENVELOPE}.tmp.$$"
+    CLEANUP_PATH="$tmp_env"
+    rm -f "$tmp_env"
+    if [ -n "${OMEGA_VAULT_PASSPHRASE:-}" ]; then
+      env -u CORTEX_TRACE_KEY OMEGA_VAULT_PASSPHRASE="$OMEGA_VAULT_PASSPHRASE" \
+        "$SEALER_BIN" wrap-key "$tmp_env" >/dev/null
+    elif [ -r /dev/tty ] && [ -w /dev/tty ]; then
+      local p1="" p2=""
+      p1=$(prompt_passphrase_tty "Create omega-trace-vault passphrase: ") || die "Passphrase entry canceled"
+      p2=$(prompt_passphrase_tty "Confirm omega-trace-vault passphrase: ") || die "Passphrase confirmation canceled"
+      if [ -z "$p1" ] || [ "$p1" != "$p2" ]; then
+        p1=""; p2=""
+        die "Passphrases did not match or were empty"
+      fi
+      p2=""
+      printf '%s\n' "$p1" | env -u CORTEX_TRACE_KEY -u OMEGA_VAULT_PASSPHRASE \
+        "$SEALER_BIN" wrap-key "$tmp_env" >/dev/null
+      p1=""
+    else
+      die "init-key --key-backend passphrase requires OMEGA_VAULT_PASSPHRASE or an interactive TTY"
+    fi
+    chmod 0600 "$tmp_env"
+    mv -f "$tmp_env" "$PASSPHRASE_ENVELOPE"
+    CLEANUP_PATH=""
+    log "KEY_INITIALIZED: backend=passphrase envelope=$PASSPHRASE_ENVELOPE mode=0600 format=OMKV01"
+  elif [ "$target_backend" = "keyfile" ]; then
+    if [ -e "$KEY_FILE" ] && [ "$force_init" -ne 1 ]; then
+      die "Keyfile already exists at $KEY_FILE (refusing to overwrite without --force)"
+    fi
+    mkdir -p "$(dirname "$KEY_FILE")"
+    local tmp_kf="${KEY_FILE}.tmp.$$"
+    CLEANUP_PATH="$tmp_kf"
+    new_key=$(generate_csprng_key)
+    validate_hex_key "$new_key" || die "CSPRNG key generation failed"
+    printf '%s\n' "$new_key" > "$tmp_kf"
+    new_key=""
+    chmod 0600 "$tmp_kf"
+    mv -f "$tmp_kf" "$KEY_FILE"
+    CLEANUP_PATH=""
+    log "KEY_INITIALIZED: backend=keyfile path=$KEY_FILE mode=0600"
   fi
 }
 
@@ -495,6 +983,9 @@ cmd_flush() {
       --dry-run) dry_run=1; shift ;;
       --no-prune) no_prune=1; shift ;;
       --prune-age-days) PRUNE_AGE_DAYS="${2:?missing days}"; shift 2 ;;
+      --key-backend) KEY_BACKEND="${2:?missing key backend}"; KEY_BACKEND_EXPLICIT=1; shift 2 ;;
+      --key-file) KEY_FILE="${2:?missing key file}"; shift 2 ;;
+      --cortex-mode) CORTEX_MODE="${2:?missing cortex mode}"; shift 2 ;;
       --remote-offload) remote_offload=1; shift ;;
       --consent-confirmed) consent_confirmed=1; shift ;;
       --remote-target) remote_target="${2:?missing target}"; shift 2 ;;
@@ -502,6 +993,8 @@ cmd_flush() {
       *) echo "Unknown flush option: $1" >&2; exit 2 ;;
     esac
   done
+  validate_key_backend "$KEY_BACKEND"
+  validate_cortex_mode "$CORTEX_MODE"
 
   if [ "$remote_offload" -eq 1 ]; then
     if [ "$consent_confirmed" -ne 1 ] || [ -z "$remote_target" ]; then
@@ -522,7 +1015,7 @@ cmd_flush() {
   fi
 
   local free_gib
-  free_gib=$(df -BG --output=avail "$ARCHIVE_DIR" | tail -n 1 | tr -dc '0-9')
+  free_gib=$(df -Pk "$ARCHIVE_DIR" | awk 'NR==2 {printf "%d\n", $4 / 1048576}')
   if [ -n "$free_gib" ] && [ "$free_gib" -lt "$MIN_FREE_GIB" ]; then
     die "Insufficient free space on $ARCHIVE_DIR (${free_gib}G < ${MIN_FREE_GIB}G minimum)"
   fi
@@ -602,7 +1095,7 @@ cmd_flush() {
     [ -f "$src" ] || return 0
     if [ "$since_epoch" -gt 0 ]; then
       local mtime
-      mtime=$(stat -c %Y "$src" 2>/dev/null || echo 0)
+      mtime=$(file_mtime_epoch "$src" 2>/dev/null || echo 0)
       [ "$mtime" -ge "$since_epoch" ] || return 0
     fi
     mkdir -p "$dst_dir"
@@ -765,18 +1258,23 @@ EOF
   log "Compressing $raw_file_count raw files + $compiled_records compiled records ($uncomp_size, $expected_entries entries)..."
   local out_tmp="${archive_path}.tmp.$$"
   rm -f "$out_tmp"
-  tar --sort=name -C "$work_root" -cf - "$pkg_name" \
-    | zstd "-T$ZSTD_THREADS" -3 --long=27 -q -o "$out_tmp"
+  if tar --version 2>/dev/null | grep -qi 'GNU tar'; then
+    tar --sort=name -C "$work_root" -cf - "$pkg_name" \
+      | zstd "-T$ZSTD_THREADS" -3 --long=27 -q -o "$out_tmp"
+  else
+    tar -C "$work_root" -cf - "$pkg_name" \
+      | zstd "-T$ZSTD_THREADS" -3 --long=27 -q -o "$out_tmp"
+  fi
   chmod 0600 "$out_tmp"
   mv -f "$out_tmp" "$archive_path"
 
-  (cd "$ARCHIVE_DIR" && sha256sum "$(basename "$archive_path")" > "$(basename "$sha_path")")
+  sha256_write_file "$ARCHIVE_DIR" "$(basename "$archive_path")" "$(basename "$sha_path")"
   chmod 0600 "$sha_path"
   local archive_sha archive_bytes actual_entries
   archive_sha=$(awk '{print $1}' "$sha_path")
-  archive_bytes=$(stat -c %s "$archive_path")
+  archive_bytes=$(file_size_bytes "$archive_path")
 
-  (cd "$ARCHIVE_DIR" && sha256sum -c "$(basename "$sha_path")" >/dev/null)
+  sha256_check_file "$ARCHIVE_DIR" "$(basename "$sha_path")"
   actual_entries=$(zstd -d -c "$archive_path" | tar -tf - | wc -l)
   if [ "$actual_entries" -ne "$expected_entries" ]; then
     die "Local archive entry-count verification failed: expected=$expected_entries actual=$actual_entries"
@@ -788,8 +1286,9 @@ EOF
     exit 0
   fi
 
-  # Step 6: Seal into 0600 Pure-OM-2 ChaCha20-Poly1305 OMTV01 slab
-  log "Sealing encrypted OMTV01 slab -> $slab_path..."
+  # Step 6: Resolve key backend once and seal into 0600 Pure-OM-2 ChaCha20-Poly1305 OMTV01 slab
+  resolve_key_backend
+  log "Sealing encrypted OMTV01 slab -> $slab_path (key_backend=$RESOLVED_BACKEND)..."
   local slab_tmp="${slab_path}.tmp.$$"
   rm -f "$slab_tmp"
   run_sealer seal "$archive_path" "$slab_tmp"
@@ -813,12 +1312,13 @@ EOF
     die "SLAB VERIFY MISMATCH: expected sha=$archive_sha bytes=$archive_bytes, got sha=${verified_sha:-none} bytes=${verified_bytes:-none}. Plaintext preserved at $archive_path."
   fi
   local slab_sha slab_bytes
-  slab_sha=$(sha256sum "$slab_path" | awk '{print $1}')
-  slab_bytes=$(stat -c %s "$slab_path")
-  log "Slab verify PASS: slab_bytes=$slab_bytes slab_sha256=$slab_sha plaintext_sha256=$verified_sha"
+  slab_sha=$(sha256_file "$slab_path")
+  slab_bytes=$(file_size_bytes "$slab_path")
+  log "Slab verify PASS (key_backend=$RESOLVED_BACKEND): slab_bytes=$slab_bytes slab_sha256=$slab_sha plaintext_sha256=$verified_sha"
 
-  # Step 8: Index searchable metadata in Cortex (space trace-vault) + verify read-back via /api/cortex/get
-  log "Indexing slab metadata in Cortex ($CORTEX_URL, space=$CORTEX_SPACE)..."
+  # Step 8: Index searchable metadata in Cortex (require mode) or local 0600 catalog.jsonl (local mode)
+  local effective_cortex_mode
+  effective_cortex_mode=$(resolve_cortex_mode)
   local topics_summary redaction_summary payload_json write_resp get_resp
   topics_summary=$(find "$stage/raw" -mindepth 1 -maxdepth 3 -type d 2>/dev/null \
     | sed "s|^$stage/raw/||" | sort -u | head -n 40 | paste -sd ', ' - || true)
@@ -834,6 +1334,7 @@ EOF
     --arg slab_path "$slab_path" \
     --arg slab_sha "$slab_sha" \
     --arg plain_sha "$archive_sha" \
+    --arg key_backend "$RESOLVED_BACKEND" \
     --arg created_utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --arg topics "${topics_summary:-none}" \
     --arg redaction_receipt "${redaction_summary:-none}" \
@@ -853,6 +1354,7 @@ EOF
       content: (
         "Encrypted Cortex Trace Vault slab " + $pkg +
         " | cipher=OMTV01-ChaCha20-Poly1305" +
+        " | key_backend=" + $key_backend +
         " | slab_path=" + $slab_path +
         " | slab_sha256=" + $slab_sha +
         " | plaintext_sha256=" + $plain_sha +
@@ -866,6 +1368,7 @@ EOF
       metadata: {
         package: $pkg,
         cipher: "OMTV01-ChaCha20-Poly1305",
+        keyBackend: $key_backend,
         slabPath: $slab_path,
         slabBytes: $slab_bytes,
         slabSha256: $slab_sha,
@@ -882,35 +1385,65 @@ EOF
       confidence: 1.0
     }' > "$payload_json"
 
-  if ! cortex_post_json "${CORTEX_URL%/}/api/cortex/write" "$payload_json" "$write_resp"; then
-    die "CORTEX WRITE FAILED ($CORTEX_URL)! Plaintext preserved at $archive_path; zero deletions."
-  fi
+  local target_id=""
+  if [ "$effective_cortex_mode" = "local" ]; then
+    local catalog_file="$STATE_DIR/catalog.jsonl"
+    target_id="local-${pkg_name}"
+    log "Indexing slab metadata locally (cortex_mode=local, catalog=$catalog_file)..."
+    local catalog_line=""
+    catalog_line=$(jq -c --arg id "$target_id" '. + {id: $id, cortexMode: "local"}' "$payload_json") \
+      || die "Failed to build local catalog JSONL record; plaintext preserved at $archive_path."
+    (
+      umask 0077
+      touch "$catalog_file"
+      chmod 0600 "$catalog_file"
+      printf '%s\n' "$catalog_line" >> "$catalog_file"
+    ) || die "Failed to append local catalog $catalog_file; plaintext preserved at $archive_path."
+    local cat_perms rb_sha rb_slab rb_id
+    cat_perms=$(file_mode_octal "$catalog_file")
+    [ "$cat_perms" = "600" ] || die "Local catalog $catalog_file mode=$cat_perms expected 600"
+    tail -n 1 "$catalog_file" > "$get_resp"
+    rb_id=$(jq -r '.id // empty' "$get_resp" 2>/dev/null || true)
+    rb_sha=$(jq -r '.metadata.plaintextSha256 // empty' "$get_resp" 2>/dev/null || true)
+    rb_slab=$(jq -r '.metadata.slabPath // empty' "$get_resp" 2>/dev/null || true)
+    if [ "$rb_id" != "$target_id" ] || [ "$rb_sha" != "$archive_sha" ] || [ "$rb_slab" != "$slab_path" ]; then
+      die "LOCAL CATALOG READ-BACK MISMATCH (id=${rb_id:-none}, sha=${rb_sha:-none}, slab=${rb_slab:-none}). Plaintext preserved at $archive_path; zero deletions."
+    fi
+    log "Local catalog index PASS: id=$target_id catalog=$catalog_file mode=0600"
+  else
+    log "Indexing slab metadata in Cortex ($CORTEX_URL, space=$CORTEX_SPACE, mode=$effective_cortex_mode)..."
+    if ! cortex_post_json "${CORTEX_URL%/}/api/cortex/write" "$payload_json" "$write_resp"; then
+      die "CORTEX WRITE FAILED ($CORTEX_URL)! Plaintext preserved at $archive_path; zero deletions."
+    fi
 
-  local recorded target_id
-  recorded=$(jq -r '.recorded // false' "$write_resp" 2>/dev/null || echo false)
-  target_id=$(jq -r '.receipt.targetId // .receipt.id // .id // empty' "$write_resp" 2>/dev/null || true)
-  if [ "$recorded" != "true" ] || [ -z "$target_id" ]; then
-    die "CORTEX WRITE REJECTED (recorded=$recorded target_id=${target_id:-empty}). Plaintext preserved at $archive_path; zero deletions."
-  fi
+    local recorded
+    recorded=$(jq -r '.recorded // false' "$write_resp" 2>/dev/null || echo false)
+    target_id=$(jq -r '.receipt.targetId // .receipt.id // .id // empty' "$write_resp" 2>/dev/null || true)
+    if [ "$recorded" != "true" ] || [ -z "$target_id" ]; then
+      die "CORTEX WRITE REJECTED (recorded=$recorded target_id=${target_id:-empty}). Plaintext preserved at $archive_path; zero deletions."
+    fi
 
-  local get_url="${CORTEX_URL%/}/api/cortex/get?id=${target_id}&space=${CORTEX_SPACE}"
-  if ! cortex_get "$get_url" "$get_resp"; then
-    die "CORTEX READ-BACK FAILED ($get_url)! Plaintext preserved at $archive_path; zero deletions."
-  fi
+    local get_url="${CORTEX_URL%/}/api/cortex/get?id=${target_id}&space=${CORTEX_SPACE}"
+    if ! cortex_get "$get_url" "$get_resp"; then
+      die "CORTEX READ-BACK FAILED ($get_url)! Plaintext preserved at $archive_path; zero deletions."
+    fi
 
-  local rb_sha rb_slab
-  rb_sha=$(jq -r '.metadata.plaintextSha256 // empty' "$get_resp" 2>/dev/null || true)
-  rb_slab=$(jq -r '.metadata.slabPath // empty' "$get_resp" 2>/dev/null || true)
-  if [ "$rb_sha" != "$archive_sha" ] || [ "$rb_slab" != "$slab_path" ]; then
-    die "CORTEX READ-BACK MISMATCH (sha=${rb_sha:-none}, slab=${rb_slab:-none}). Plaintext preserved at $archive_path; zero deletions."
+    local rb_sha rb_slab
+    rb_sha=$(jq -r '.metadata.plaintextSha256 // empty' "$get_resp" 2>/dev/null || true)
+    rb_slab=$(jq -r '.metadata.slabPath // empty' "$get_resp" 2>/dev/null || true)
+    if [ "$rb_sha" != "$archive_sha" ] || [ "$rb_slab" != "$slab_path" ]; then
+      die "CORTEX READ-BACK MISMATCH (sha=${rb_sha:-none}, slab=${rb_slab:-none}). Plaintext preserved at $archive_path; zero deletions."
+    fi
+    log "Cortex index PASS: id=$target_id space=$CORTEX_SPACE"
   fi
-  log "Cortex index PASS: id=$target_id space=$CORTEX_SPACE"
 
   # Write durable local receipt
   local receipt_file="$RECEIPTS_DIR/${pkg_name}.receipt"
   cat > "$receipt_file" <<EOF
 package=$pkg_name
 vaulted_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+key_backend=$RESOLVED_BACKEND
+cortex_mode=$effective_cortex_mode
 slab_path=$slab_path
 slab_bytes=$slab_bytes
 slab_sha256=$slab_sha
@@ -976,21 +1509,50 @@ EOF
 }
 
 cmd_inspect() {
-  local slab="${1:?missing slab.omtv path}"
+  local slab=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --key-backend) KEY_BACKEND="${2:?missing key backend}"; KEY_BACKEND_EXPLICIT=1; shift 2 ;;
+      --key-file) KEY_FILE="${2:?missing key file}"; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      -*) echo "Unknown inspect option: $1" >&2; exit 2 ;;
+      *)
+        if [ -z "$slab" ]; then slab="$1"; shift
+        else echo "Unexpected inspect argument: $1" >&2; exit 2; fi
+        ;;
+    esac
+  done
+  [ -n "$slab" ] || { echo "missing slab.omtv path" >&2; exit 2; }
   [ -f "$slab" ] || die "Slab not found: $slab"
+  resolve_key_backend
   local perms slab_bytes slab_sha verify_out
-  perms=$(stat -c %a "$slab")
-  slab_bytes=$(stat -c %s "$slab")
-  slab_sha=$(sha256sum "$slab" | awk '{print $1}')
+  perms=$(file_mode_octal "$slab")
+  slab_bytes=$(file_size_bytes "$slab")
+  slab_sha=$(sha256_file "$slab")
   verify_out=$(run_sealer verify "$slab")
-  printf 'SLAB=%s\nPERMS=%s\nSLAB_BYTES=%s\nSLAB_SHA256=%s\n%s\n' \
-    "$slab" "$perms" "$slab_bytes" "$slab_sha" "$verify_out"
+  printf 'SLAB=%s\nPERMS=%s\nSLAB_BYTES=%s\nSLAB_SHA256=%s\nKEY_BACKEND=%s\n%s\n' \
+    "$slab" "$perms" "$slab_bytes" "$slab_sha" "$RESOLVED_BACKEND" "$verify_out"
 }
 
 cmd_restore() {
-  local slab="${1:?missing slab.omtv path}"
-  local out_dir="${2:?missing out_dir}"
+  local slab="" out_dir=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --key-backend) KEY_BACKEND="${2:?missing key backend}"; KEY_BACKEND_EXPLICIT=1; shift 2 ;;
+      --key-file) KEY_FILE="${2:?missing key file}"; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      -*) echo "Unknown restore option: $1" >&2; exit 2 ;;
+      *)
+        if [ -z "$slab" ]; then slab="$1"; shift
+        elif [ -z "$out_dir" ]; then out_dir="$1"; shift
+        else echo "Unexpected restore argument: $1" >&2; exit 2; fi
+        ;;
+    esac
+  done
+  [ -n "$slab" ] || { echo "missing slab.omtv path" >&2; exit 2; }
+  [ -n "$out_dir" ] || { echo "missing out_dir" >&2; exit 2; }
   [ -f "$slab" ] || die "Slab not found: $slab"
+  resolve_key_backend
   umask 0077
   local tmp_dir
   tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/omega-vault-restore.XXXXXX")
@@ -1006,21 +1568,32 @@ cmd_restore() {
   chmod 0600 "$plain_arc"
 
   local actual_sha
-  actual_sha=$(sha256sum "$plain_arc" | awk '{print $1}')
+  actual_sha=$(sha256_file "$plain_arc")
   if [ "$actual_sha" != "$expected_sha" ]; then
     die "Decrypted SHA-256 mismatch: expected=$expected_sha actual=$actual_sha"
   fi
 
   mkdir -p "$out_dir"
   zstd -d -c "$plain_arc" | tar -xf - -C "$out_dir"
-  log "RESTORE_COMPLETE: slab=$slab out_dir=$out_dir sha256=$actual_sha"
+  log "RESTORE_COMPLETE: slab=$slab out_dir=$out_dir sha256=$actual_sha key_backend=$RESOLVED_BACKEND"
 }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --key-backend) KEY_BACKEND="${2:?missing key backend}"; KEY_BACKEND_EXPLICIT=1; shift 2 ;;
+    --key-file) KEY_FILE="${2:?missing key file}"; shift 2 ;;
+    --cortex-mode) CORTEX_MODE="${2:?missing cortex mode}"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) break ;;
+  esac
+done
 
 SUBCMD="${1:-}"
 [ -n "$SUBCMD" ] || { usage >&2; exit 2; }
 shift
 
 case "$SUBCMD" in
+  init-key) cmd_init_key "$@" ;;
   queue) cmd_queue "$@" ;;
   flush) cmd_flush "$@" ;;
   inspect) cmd_inspect "$@" ;;

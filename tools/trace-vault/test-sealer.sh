@@ -21,7 +21,7 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n' "$1" >&2; }
 flip_byte() {
   src="$1"; off="$2"; dst="$3"
   cp "$src" "$dst"
-  orig="$(dd if="$src" bs=1 skip="$off" count=1 2>/dev/null | od -An -tu1 | tr -d ' \n')"
+  orig="$(dd if="$src" bs=1 skip="$off" count=1 2>/dev/null | od -v -An -tu1 | tr -d ' \n')"
   flipped=$(( orig ^ 1 ))
   oct="$(printf '%03o' "$flipped")"
   printf "\\$oct" | dd of="$dst" bs=1 seek="$off" count=1 conv=notrunc 2>/dev/null
@@ -235,6 +235,121 @@ else
   else
     fail "same_path_clobbered_input"
   fi
+fi
+
+echo "=== 3. OMKV01 passphrase key-envelope tests & mutants ==="
+KV_PASS="alpha-omega-passphrase-2026"
+KV_ENV="$TMPDIR_T/key_explicit.omkv"
+kv_wrap_out="$(OMEGA_VAULT_PASSPHRASE="$KV_PASS" CORTEX_TRACE_KEY="$KEY_A" "$BIN" wrap-key "$KV_ENV")"
+kv_mode="$(stat -c '%a' "$KV_ENV")"
+kv_sz="$(stat -c '%s' "$KV_ENV")"
+kv_magic="$(dd if="$KV_ENV" bs=1 count=8 2>/dev/null | od -v -An -tx1 | tr -d ' \n')"
+kv_iter_hex="$(dd if="$KV_ENV" bs=1 skip=8 count=4 2>/dev/null | od -v -An -tx1 | tr -d ' \n')"
+kv_unwrapped="$(OMEGA_VAULT_PASSPHRASE="$KV_PASS" "$BIN" unwrap-key "$KV_ENV")"
+if [ "$kv_wrap_out" = "OMKV01 ITER=200000 BYTES=88" ] && [ "$kv_mode" = "600" ] && [ "$kv_sz" = "88" ] && \
+   [ "$kv_magic" = "4f4d4b5630310001" ] && [ "$kv_iter_hex" = "400d0300" ] && [ "$kv_unwrapped" = "$KEY_A" ]; then
+  ok "omkv01_roundtrip_explicit_key (88B, mode 0600, PBKDF2 200000, exact key)"
+else
+  fail "omkv01_roundtrip_explicit_key (out='$kv_wrap_out' mode='$kv_mode' sz='$kv_sz' magic='$kv_magic' iter='$kv_iter_hex')"
+fi
+
+# Auto-generated random 32B key + stdin passphrase (when CORTEX_TRACE_KEY & OMEGA_VAULT_PASSPHRASE unset)
+KV_GEN1="$TMPDIR_T/key_gen1.omkv"
+KV_GEN2="$TMPDIR_T/key_gen2.omkv"
+printf '%s\n' "$KV_PASS" | env -u CORTEX_TRACE_KEY -u OMEGA_VAULT_PASSPHRASE "$BIN" wrap-key "$KV_GEN1" >/dev/null
+printf '%s\n' "$KV_PASS" | env -u CORTEX_TRACE_KEY -u OMEGA_VAULT_PASSPHRASE "$BIN" wrap-key "$KV_GEN2" >/dev/null
+k_gen1="$(printf '%s\n' "$KV_PASS" | env -u OMEGA_VAULT_PASSPHRASE "$BIN" unwrap-key "$KV_GEN1")"
+k_gen2="$(printf '%s\n' "$KV_PASS" | env -u OMEGA_VAULT_PASSPHRASE "$BIN" unwrap-key "$KV_GEN2")"
+if [ "${#k_gen1}" -eq 64 ] && [ "${#k_gen2}" -eq 64 ] && [ "$k_gen1" != "$k_gen2" ] && ! cmp -s "$KV_GEN1" "$KV_GEN2"; then
+  ok "omkv01_random_keygen_and_stdin_passphrase (distinct 64-hex keys + distinct salts/nonces)"
+else
+  fail "omkv01_random_keygen_and_stdin_passphrase"
+fi
+
+# Long passphrase (>64B, exercises RFC 2104 key-hashing branch)
+KV_LONG_PASS="long-passphrase-beyond-one-sha256-block-sixty-four-bytes-rfc2104-key-hash-path-verified"
+KV_LONG="$TMPDIR_T/key_long.omkv"
+OMEGA_VAULT_PASSPHRASE="$KV_LONG_PASS" CORTEX_TRACE_KEY="$KEY_B" "$BIN" wrap-key "$KV_LONG" >/dev/null
+k_long="$(OMEGA_VAULT_PASSPHRASE="$KV_LONG_PASS" "$BIN" unwrap-key "$KV_LONG")"
+if [ "$k_long" = "$KEY_B" ]; then
+  ok "omkv01_long_passphrase_gt64B"
+else
+  fail "omkv01_long_passphrase_gt64B"
+fi
+
+expect_kv_reject() {
+  label="$1"; pass="$2"; env_file="$3"
+  out=""
+  if out="$(OMEGA_VAULT_PASSPHRASE="$pass" "$BIN" unwrap-key "$env_file" 2>/dev/null)"; then
+    fail "omkv01_${label}_should_fail"
+    return
+  fi
+  if [ -n "$out" ]; then
+    fail "omkv01_${label}_leaked_stdout"
+    return
+  fi
+  ok "omkv01_reject_${label}"
+}
+
+# Wrong passphrase
+expect_kv_reject "wrong_passphrase" "wrong-passphrase-2026" "$KV_ENV"
+
+# 1-bit flips across every OMKV01 field: magic(0), iterations(8), salt(14), nonce(30), ciphertext(45), tag(80)
+flip_byte "$KV_ENV" 0 "$TMPDIR_T/kv_flip_magic.omkv"
+expect_kv_reject "1bit_magic" "$KV_PASS" "$TMPDIR_T/kv_flip_magic.omkv"
+
+flip_byte "$KV_ENV" 8 "$TMPDIR_T/kv_flip_iter.omkv"
+expect_kv_reject "1bit_iterations" "$KV_PASS" "$TMPDIR_T/kv_flip_iter.omkv"
+
+flip_byte "$KV_ENV" 14 "$TMPDIR_T/kv_flip_salt.omkv"
+expect_kv_reject "1bit_salt" "$KV_PASS" "$TMPDIR_T/kv_flip_salt.omkv"
+
+flip_byte "$KV_ENV" 30 "$TMPDIR_T/kv_flip_nonce.omkv"
+expect_kv_reject "1bit_nonce" "$KV_PASS" "$TMPDIR_T/kv_flip_nonce.omkv"
+
+flip_byte "$KV_ENV" 45 "$TMPDIR_T/kv_flip_ct.omkv"
+expect_kv_reject "1bit_ciphertext" "$KV_PASS" "$TMPDIR_T/kv_flip_ct.omkv"
+
+flip_byte "$KV_ENV" 80 "$TMPDIR_T/kv_flip_tag.omkv"
+expect_kv_reject "1bit_tag" "$KV_PASS" "$TMPDIR_T/kv_flip_tag.omkv"
+
+# Truncated envelope (87B and 16B) and trailing garbage (89B)
+cp "$KV_ENV" "$TMPDIR_T/kv_trunc87.omkv"
+truncate -s 87 "$TMPDIR_T/kv_trunc87.omkv"
+expect_kv_reject "truncated_87B" "$KV_PASS" "$TMPDIR_T/kv_trunc87.omkv"
+
+cp "$KV_ENV" "$TMPDIR_T/kv_trunc16.omkv"
+truncate -s 16 "$TMPDIR_T/kv_trunc16.omkv"
+expect_kv_reject "truncated_16B" "$KV_PASS" "$TMPDIR_T/kv_trunc16.omkv"
+
+cp "$KV_ENV" "$TMPDIR_T/kv_trail89.omkv"
+printf 'Z' >> "$TMPDIR_T/kv_trail89.omkv"
+expect_kv_reject "trailing_garbage_89B" "$KV_PASS" "$TMPDIR_T/kv_trail89.omkv"
+
+# Empty passphrase and malformed key in wrap-key
+if OMEGA_VAULT_PASSPHRASE="" "$BIN" wrap-key "$TMPDIR_T/kv_empty_pass.omkv" >/dev/null 2>&1; then
+  fail "omkv01_empty_pass_should_fail"
+else
+  ok "omkv01_reject_empty_passphrase"
+fi
+
+if OMEGA_VAULT_PASSPHRASE="$KV_PASS" CORTEX_TRACE_KEY="not-hex" "$BIN" wrap-key "$TMPDIR_T/kv_bad_key.omkv" >/dev/null 2>&1; then
+  fail "omkv01_bad_key_should_fail"
+else
+  ok "omkv01_reject_malformed_key"
+fi
+
+# Known-answer RFC 8018 PBKDF2-HMAC-SHA256 (200000 iters) + RFC 8439 ChaCha20-Poly1305 OMKV01 vector
+# Independently cross-verified against OpenSSL PBKDF2-HMAC-SHA256 (200000 iters) + ChaCha20
+KV_KAT_HEX="4f4d4b5630310001400d03000e03202974dc95c7c06dabc35bfeec6d80fac0be3a484fa2ae82330652a00133c9ed6fd0fa9851534faff68edd60110211f85d99029c3e888c06ff894c61d8cf487bc989f1de87c77dfea358"
+KV_KAT_FILE="$TMPDIR_T/key_kat.omkv"
+perl -e 'binmode STDOUT; print pack("H*", $ARGV[0])' "$KV_KAT_HEX" > "$KV_KAT_FILE"
+chmod 0600 "$KV_KAT_FILE"
+kv_kat_out="$(OMEGA_VAULT_PASSPHRASE="rfc8018-known-answer-passphrase" "$BIN" unwrap-key "$KV_KAT_FILE" 2>/dev/null || true)"
+if [ "$kv_kat_out" = "$KEY_A" ]; then
+  ok "omkv01_rfc8018_pbkdf2_200k_kat (bit-exact PBKDF2-HMAC-SHA256 200000 iters)"
+else
+  fail "omkv01_rfc8018_pbkdf2_200k_kat (got '$kv_kat_out')"
 fi
 
 echo "=== SUMMARY: PASS=${PASS} FAIL=${FAIL} ==="

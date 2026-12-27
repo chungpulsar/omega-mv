@@ -2,38 +2,65 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega Encrypted Cortex Trace Vault (`tools/trace-vault/`)
 
-Think of your agent sessions like lab notebooks: every solved compiler bug, verified `.om` example, and multi-step debug trace has lasting training value, while raw scratch folders left across disk leak disk space and secrets. The Encrypted Cortex Trace Vault gives you automatic local archival with zero cloud exposure by default: every session queues its artifacts in under a second, a quiet local supervisor compiles clean redacted training examples alongside a lossless raw archive, seals the result into an authenticated `0600` Pure Seeded OM-2 ChaCha20-Poly1305 `.omtv` slab locked to your local TPM key, indexes searchable recall metadata in Cortex (`trace-vault`), and deletes plaintext only after cryptographic verification and Cortex read-back succeed.
+Think of your agent sessions like lab notebooks: every solved compiler bug, verified `.om` example, and multi-step debug trace has lasting training value, while raw scratch folders left across disk leak disk space and secrets. The Encrypted Cortex Trace Vault gives you automatic local archival with zero cloud exposure by default: every session queues its artifacts in under a second, compiles clean redacted training examples alongside a lossless raw archive, seals the result into an authenticated `0600` Pure Seeded OM-2 ChaCha20-Poly1305 `.omtv` slab locked to your host's key backend (Spark TPM `atlas-vault`, macOS Keychain, Linux `secret-tool`/`keyctl` keyring, Pure-OM-2 `OMKV01` passphrase envelope, strict `0600` keyfile, or environment secret manager), indexes searchable recall metadata in Cortex (`trace-vault`) or a local `0600` `catalog.jsonl` index on standalone laptops, and deletes plaintext only after cryptographic verification and index read-back succeed.
 
 ## What This Unlocks
 
-- **Local encrypted storage by default:** All traces and compiled training corpora stay on your machine inside `0600` authenticated `.omtv` slabs (`OMTV01` v1 streaming chunked RFC 8439 ChaCha20-Poly1305). Nothing is uploaded to Hugging Face or any third-party cloud unless you explicitly opt in.
+- **Local encrypted storage by default on any machine (TPM or non-TPM):** All traces and compiled training corpora stay on your machine inside `0600` authenticated `.omtv` slabs (`OMTV01` v1 streaming chunked RFC 8439 ChaCha20-Poly1305). Works day-one on DGX Spark (TPM `atlas-vault`), macOS laptops (Apple Keychain), Linux desktops and servers (`secret-tool`/`keyctl` keyring), and headless VMs or containers without a TPM (Pure-OM-2 `OMKV01` PBKDF2-HMAC-SHA256 passphrase envelope, strict `0600` keyfile, or `env`). Nothing is uploaded to Hugging Face or any third-party cloud unless you explicitly opt in.
 - **Dual-track output from every session:** One run produces both redacted, training-ready JSONL (`Track A`) for future Omega model training and a lossless raw archive (`Track B`) for exact forensic replay, with credential files blocked fail-closed.
-- **Searchable recall without keeping plaintext on disk:** Cortex (`trace-vault`) stores the manifest summary, entry counts, redaction receipt, SHA-256 digests, and slab path so agents can search past sessions immediately while raw `.tar.zst` archives and closed cold traces (>14 days) are safely reclaimed.
+- **Searchable recall without keeping plaintext on disk:** Cortex (`trace-vault`) on Spark, or a `0600` local append-only `catalog.jsonl` index (`--cortex-mode local`) on standalone non-Spark hosts, stores the manifest summary, entry counts, redaction receipt, SHA-256 digests, and slab path so agents can search past sessions immediately while raw `.tar.zst` archives and closed cold traces (>14 days) are safely reclaimed.
 - **Mechanical scratch and leakage control:** `omega-trace-guard check` catches stray `.jsonl` dumps, unindexed corpora, and secret files or tokens before they enter a commit or pile up outside `$TMPDIR`.
 
 ## Components
 
 | File | Role |
 | --- | --- |
-| `omega_vault_seal.om` | Pure Seeded OM-2 streaming chunked RFC 8439 ChaCha20-Poly1305 AEAD sealer (`seal`, `open`, `verify`) composed from `om/tls/chacha.om` and `om/sha256/sha256-om2.om`. |
-| `build-sealer.sh` | Reproducible native build script compiling `omega_vault_seal.om` via `omc` into `omega-vault-seal`. |
-| `test-sealer.sh` | Round-trip and 1-bit tamper/truncation/swap/wrong-key negative control suite for `omega-vault-seal` (24/24 checks). |
-| `omega-trace-vault` | Session-end `queue`, incremental dual-track `flush`, `inspect`, and `restore` CLI. |
+| `omega_vault_seal.om` | Pure Seeded OM-2 streaming chunked RFC 8439 ChaCha20-Poly1305 AEAD sealer (`seal`, `open`, `verify`) and PBKDF2-HMAC-SHA256 (`200000` iterations) `OMKV01` passphrase key wrapper (`wrap-key`, `unwrap-key`) composed from `om/tls/chacha.om` and `om/sha256/sha256-om2.om`. |
+| `build-sealer.sh` | Reproducible native build script compiling `omega_vault_seal.om` via `omc` into `omega-vault-seal` across Linux ARM64 (`a64linux`), Apple Silicon macOS (`a64macos`), and Linux x86-64 (`x86linux`). |
+| `test-sealer.sh` | Round-trip, RFC 8018 known-answer PBKDF2-HMAC-SHA256 check, and 1-bit tamper/truncation/swap/wrong-key/wrong-passphrase negative control suite for `omega-vault-seal` (40/40 checks). |
+| `omega-trace-vault` | Cross-platform `init-key`, session-end `queue`, incremental dual-track `flush`, `inspect`, and `restore` CLI with pluggable key backends and `--cortex-mode <auto|require|local>`. |
 | `omega-trace-guard` | Mechanical pre-commit and session-end leakage and stray-scratch scanner (`check`). |
-| `omega-trace-vault-test` | Sandboxed positive and mutation test suite (tampered slab, forced secret file, unreachable Cortex, lock contention, guard checks). |
+| `omega-trace-vault-test` | Sandboxed positive, non-TPM backend, standalone `--cortex-mode local`, and mutation test suite (13/13 checks). |
 | `OMC-2.1-AGENT-SKILL-ADDENDUM.md` | Portable, zero-host-path addendum ready to fold into Omega 2.1 `seed/omc/uni/agent/SKILL.md` (`omc --agent skill`). |
 
 ## Architecture & Guarantees
 
-### 1. Local Encrypted Cortex `trace-vault` Default
+### 1. Local Encrypted Storage & Portable Key Custody (`OMTV01` + `OMKV01`)
 
 `omega-vault-seal` encrypts archives in streaming 1 MiB chunks using constant memory (~4 MiB RAM) and the `OMTV01\x00\x01` framing format:
 
 - **24-byte header:** 8-byte magic `OMTV01\x00\x01`, 8-byte random nonce prefix from the kernel `getrandom` syscall, 4-byte chunk size, and 4-byte flags.
 - **Per-chunk authenticated encryption:** 12-byte nonce `prefix_8B || u32_le(chunk_idx)` and AAD `magic(8) || u64_le(chunk_idx) || u32_le(plain_len) || u8(is_final)`. Each frame carries `u32_le(plain_len) || u8(is_final) || ciphertext || tag(16)`.
 - **Fail-closed verification:** The final frame requires `is_final=1` followed immediately by EOF, so truncation, chunk reordering, ciphertext bit flips, tag bit flips, and wrong keys all exit non-zero and emit no plaintext.
-- **Key custody:** The 32-byte key is read strictly from `CORTEX_TRACE_KEY` (64 hex characters injected in memory by TPM `atlas-vault run CORTEX_TRACE_KEY --`) and zeroed before process exit. Keys are never printed or written to disk.
-- **Slab storage and Cortex index:** Sealed slabs are written with mode `0600` under `~/.local/share/omega-realizer/trace-vault/<pkg>.omtv`. Metadata, dataset lists, redaction receipts, and SHA-256 digests are written to Cortex (`http://127.0.0.1:18080/api/cortex/write`, space `trace-vault`, authorized via `atlas-vault run CORTEX_TOKEN --`) and verified via `/api/cortex/get` before any plaintext is deleted.
+
+For machines without a hardware TPM, `omega-vault-seal` also provides a zero-dependency Pure-OM-2 passphrase key envelope (`OMKV01\x00\x01`, 88 bytes, mode `0600` + `fsync`):
+
+- **Layout:** `magic(8) || u32_le(iterations=200000) || salt(16) || nonce(12) || ciphertext(32) || tag(16)`.
+- **Derivation & AEAD:** RFC 8018 PBKDF2-HMAC-SHA256 (`200000` iterations) derives a 32-byte key-encryption key from the passphrase and random 16-byte salt; RFC 8439 ChaCha20-Poly1305 wraps the 32-byte vault key with AAD binding `magic || iterations || salt`. All passphrase and key buffers are zeroed before exit.
+
+`omega-trace-vault` supports `--key-backend <auto|atlas-vault|keychain|keyring|passphrase|keyfile|env>` (env `OMEGA_VAULT_KEY_BACKEND`, default `auto`) and `--key-file <path>` (env `OMEGA_VAULT_KEY_FILE`, default `$STATE_DIR/trace.key`). In `auto` mode it checks backends in strict priority order:
+
+| Priority | Backend | Platform / Mechanism | Security Controls |
+| --- | --- | --- | --- |
+| 1 | `atlas-vault` | Spark TPM (`atlas-vault run CORTEX_TRACE_KEY --`) | Hardware TPM custody; raw key injected only in child process memory. |
+| 2 | `keychain` | macOS (`security find-generic-password -s omega-trace-vault -a CORTEX_TRACE_KEY -w`) | OS Keychain custody (Apple Silicon / macOS laptops). |
+| 3 | `keyring` | Linux (`secret-tool` or `keyctl`) | OS desktop secret service or kernel user keyring. |
+| 4 | `passphrase` | Any Linux/macOS/VM (`$STATE_DIR/key.omkv`, `OMKV01`) | Pure-OM-2 PBKDF2-HMAC-SHA256 (200k iters) + ChaCha20-Poly1305; reads `OMEGA_VAULT_PASSPHRASE` or `stty -echo` TTY prompt; fails closed on wrong passphrase or 1-bit tamper. |
+| 5 | `keyfile` | Any host (`$KEY_FILE`, default `$STATE_DIR/trace.key`) | Strictly enforces `0600` or `0400` permissions; fails closed on loose modes such as `0644`. |
+| 6 | `env` | Any host (`CORTEX_TRACE_KEY` from 1Password, `age`, `pass`, CI secret) | 64-hex key injected in memory (`OMEGA_VAULT_NO_ATLAS_VAULT=1` kept as backward-compatible alias). |
+
+Initialize a fresh 32-byte CSPRNG key on any machine with zero stdout key echo:
+
+```sh
+# Auto-selects best available backend (atlas-vault -> keychain -> keyring -> passphrase)
+omega-trace-vault init-key
+
+# Or pick a specific backend explicitly
+omega-trace-vault init-key --key-backend passphrase
+omega-trace-vault init-key --key-backend keyfile --key-file ~/.local/state/omega-trace-vault/trace.key
+```
+
+- **Slab storage and metadata index (`--cortex-mode <auto|require|local>`):** Sealed slabs are written with mode `0600` under `~/.local/share/omega-realizer/trace-vault/<pkg>.omtv`. In `require` mode (default when `atlas-vault` or `OMEGA_VAULT_CORTEX_URL` is configured), metadata, dataset lists, redaction receipts, and SHA-256 digests are written to Cortex (`/api/cortex/write`, space `trace-vault`) and verified via `/api/cortex/get` before any plaintext is deleted, failing closed if Cortex is unreachable. In `local` mode (default in `auto` on standalone non-Spark hosts without `atlas-vault` or `OMEGA_VAULT_CORTEX_URL`), metadata is appended to a `0600` `$STATE_DIR/catalog.jsonl` index and verified by read-back before plaintext cleanup.
 
 ### 2. Dual-Track Compilation Format
 
@@ -93,14 +120,14 @@ Before enabling any external offload:
 
 ## Verification
 
-Build the Pure Seeded OM-2 sealer and run its 24-check round-trip and tamper suite:
+Build the Pure Seeded OM-2 sealer and run its 40-check round-trip, RFC 8018 PBKDF2-HMAC-SHA256, and tamper suite:
 
 ```sh
 sh tools/trace-vault/build-sealer.sh
 sh tools/trace-vault/test-sealer.sh
 ```
 
-Run the sandboxed positive and mutation suite (uses isolated temp directories and a mock Cortex endpoint; never touches live Spark state):
+Run the sandboxed 13-check positive, non-TPM backend, standalone `--cortex-mode local`, and mutation suite (uses isolated temp directories and a mock Cortex endpoint; never touches live host state):
 
 ```sh
 tools/trace-vault/omega-trace-vault-test tools/trace-vault/omega-trace-vault tools/trace-vault/omega-trace-guard

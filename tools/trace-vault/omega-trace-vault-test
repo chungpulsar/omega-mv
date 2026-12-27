@@ -28,7 +28,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Ephemeral 32-byte test key (64 hex chars, never touches TPM atlas-vault)
-TEST_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+TEST_KEY=$(head -c 32 /dev/urandom | od -v -An -tx1 | tr -d ' \n')
 TEST_CORTEX_TOKEN="sandbox-cortex-tok-0001"
 
 # Construct synthetic test secrets via concatenation so static source scans stay clean
@@ -354,4 +354,236 @@ printf '%s\n' "$OUT_NOOP" | grep -q "No new traces or training examples" \
   || { echo "FAIL T2: duplicate slab created on incremental no-op!"; exit 1; }
 echo "PASS [TEST 2]"
 
-echo "ALL_VAULT_TESTS_AND_MUTANTS_PASSED (7/7)"
+run_vault_portable() {
+  local case_dir="$1"; shift
+  local env_args=(
+    -u CORTEX_TRACE_KEY
+    -u OMEGA_VAULT_KEY_BACKEND
+    -u OMEGA_VAULT_KEY_FILE
+    -u OMEGA_VAULT_CORTEX_URL
+    -u OMEGA_VAULT_CORTEX_MODE
+    -u OMEGA_VAULT_NO_ATLAS_VAULT
+    "OMEGA_VAULT_HOME=$case_dir/home"
+    "OMEGA_VAULT_STATE_DIR=$case_dir/home/.local/state/omega-trace-vault"
+    "OMEGA_VAULT_ARCHIVE_DIR=$case_dir/home/archive/agent-traces"
+    "OMEGA_VAULT_SLAB_DIR=$case_dir/home/.local/share/omega-realizer/trace-vault"
+    "OMEGA_VAULT_SEALER_BIN=$SEALER_BIN"
+    "OMEGA_VAULT_ATLAS_VAULT_BIN=/nonexistent-atlas-vault"
+    "OMEGA_VAULT_SECURITY_BIN=${MOCK_SECURITY_BIN:-/nonexistent-security}"
+    "OMEGA_VAULT_SECRET_TOOL_BIN=${MOCK_SECRET_TOOL_BIN:-/nonexistent-secret-tool}"
+    "OMEGA_VAULT_KEYCTL_BIN=/nonexistent-keyctl"
+    "OMEGA_VAULT_OS=${MOCK_OS:-Linux}"
+    "OMEGA_VAULT_SKIP_MACBOOK=1"
+    "OMEGA_VAULT_MIN_FREE_GIB=1"
+  )
+  if [ -n "${PORTABLE_TRACE_KEY:-}" ]; then
+    env_args+=("CORTEX_TRACE_KEY=$PORTABLE_TRACE_KEY")
+  fi
+  if [ -n "${PORTABLE_CORTEX_URL:-}" ]; then
+    env_args+=("OMEGA_VAULT_CORTEX_URL=$PORTABLE_CORTEX_URL")
+  fi
+  if [ -n "${PORTABLE_CORTEX_TOKEN:-}" ]; then
+    env_args+=("CORTEX_TOKEN=$PORTABLE_CORTEX_TOKEN")
+  fi
+  env "${env_args[@]}" "$VAULT_BIN" "$@"
+}
+
+echo "=== [BACKEND 1] passphrase (init-key -> queue -> flush -> inspect -> restore + wrong-passphrase mutant) ==="
+B1=$(setup_sandbox backend_passphrase)
+B1_PASS="portable-laptop-passphrase-2026"
+INIT_OUT=$(OMEGA_VAULT_PASSPHRASE="$B1_PASS" run_vault_portable "$B1" init-key --key-backend passphrase)
+printf '%s\n' "$INIT_OUT" | grep -q 'backend=passphrase' || { echo "FAIL B1: init-key output missing backend=passphrase"; exit 1; }
+if printf '%s\n' "$INIT_OUT" | grep -qE '[0-9a-fA-F]{64}'; then
+  echo "FAIL B1: init-key leaked 64-hex key on stdout!"; exit 1
+fi
+B1_ENV="$B1/home/.local/state/omega-trace-vault/key.omkv"
+[ -f "$B1_ENV" ] || { echo "FAIL B1: key.omkv missing"; exit 1; }
+[ "$(stat -c %a "$B1_ENV")" = "600" ] || { echo "FAIL B1: key.omkv perms != 600"; exit 1; }
+[ "$(stat -c %s "$B1_ENV")" -eq 88 ] || { echo "FAIL B1: key.omkv size != 88"; exit 1; }
+# Refuse accidental overwrite without --force
+if OMEGA_VAULT_PASSPHRASE="$B1_PASS" run_vault_portable "$B1" init-key --key-backend passphrase >/dev/null 2>&1; then
+  echo "FAIL B1: init-key overwrote existing key.omkv without --force!"; exit 1
+fi
+run_vault_portable "$B1" queue --session-end --topic pass-demo --src "$B1/session-artifacts"
+OMEGA_VAULT_PASSPHRASE="$B1_PASS" PORTABLE_CORTEX_URL="$MOCK_CORTEX_URL" PORTABLE_CORTEX_TOKEN="$TEST_CORTEX_TOKEN" \
+  run_vault_portable "$B1" flush --full --key-backend auto
+B1_SLAB=$(find "$B1/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | head -n 1)
+[ -f "$B1_SLAB" ] || { echo "FAIL B1: slab missing"; exit 1; }
+B1_INSP=$(OMEGA_VAULT_PASSPHRASE="$B1_PASS" run_vault_portable "$B1" inspect --key-backend passphrase "$B1_SLAB")
+printf '%s\n' "$B1_INSP" | grep -q 'KEY_BACKEND=passphrase' || { echo "FAIL B1: inspect missing KEY_BACKEND=passphrase"; exit 1; }
+OMEGA_VAULT_PASSPHRASE="$B1_PASS" run_vault_portable "$B1" restore --key-backend passphrase "$B1_SLAB" "$B1/restored"
+[ -f "$(find "$B1/restored" -name 'training-examples.jsonl' | head -n 1)" ] || { echo "FAIL B1: restore missing Track A"; exit 1; }
+# Wrong passphrase mutant MUST fail closed
+if OMEGA_VAULT_PASSPHRASE="wrong-passphrase-9999" run_vault_portable "$B1" inspect --key-backend passphrase "$B1_SLAB" >/dev/null 2>&1; then
+  echo "FAIL B1 MUTANT: wrong passphrase was NOT rejected on inspect!"; exit 1
+fi
+if OMEGA_VAULT_PASSPHRASE="wrong-passphrase-9999" run_vault_portable "$B1" restore --key-backend passphrase "$B1_SLAB" "$B1/restored_bad" >/dev/null 2>&1; then
+  echo "FAIL B1 MUTANT: wrong passphrase was NOT rejected on restore!"; exit 1
+fi
+[ ! -e "$B1/restored_bad" ] || { echo "FAIL B1 MUTANT: wrong passphrase created restore output!"; exit 1; }
+echo "PASS [BACKEND 1: passphrase + wrong-passphrase mutant]"
+
+echo "=== [BACKEND 2] keyfile (0600/0400 PASS + 0644 loose-perms FAIL-CLOSED mutant) ==="
+B2=$(setup_sandbox backend_keyfile)
+B2_KF="$B2/home/.local/state/omega-trace-vault/trace.key"
+INIT_KF_OUT=$(run_vault_portable "$B2" init-key --key-backend keyfile --key-file "$B2_KF")
+printf '%s\n' "$INIT_KF_OUT" | grep -q 'backend=keyfile' || { echo "FAIL B2: init-key output missing backend=keyfile"; exit 1; }
+if printf '%s\n' "$INIT_KF_OUT" | grep -qE '[0-9a-fA-F]{64}'; then
+  echo "FAIL B2: init-key leaked keyfile key on stdout!"; exit 1
+fi
+[ "$(stat -c %a "$B2_KF")" = "600" ] || { echo "FAIL B2: keyfile mode != 600"; exit 1; }
+PORTABLE_CORTEX_URL="$MOCK_CORTEX_URL" PORTABLE_CORTEX_TOKEN="$TEST_CORTEX_TOKEN" \
+  run_vault_portable "$B2" flush --full --key-backend keyfile --key-file "$B2_KF"
+B2_SLAB=$(find "$B2/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | head -n 1)
+[ -f "$B2_SLAB" ] || { echo "FAIL B2: slab missing"; exit 1; }
+B2_INSP=$(run_vault_portable "$B2" inspect --key-backend auto --key-file "$B2_KF" "$B2_SLAB")
+printf '%s\n' "$B2_INSP" | grep -q 'KEY_BACKEND=keyfile' || { echo "FAIL B2: auto did not resolve keyfile"; exit 1; }
+# Mode 0400 must also pass
+chmod 0400 "$B2_KF"
+run_vault_portable "$B2" restore --key-backend keyfile --key-file "$B2_KF" "$B2_SLAB" "$B2/restored"
+[ -f "$(find "$B2/restored" -name 'training-examples.jsonl' | head -n 1)" ] || { echo "FAIL B2: restore with 0400 keyfile failed"; exit 1; }
+# Mutant: 0644 loose permissions MUST FAIL CLOSED in BOTH explicit keyfile and auto modes!
+chmod 0644 "$B2_KF"
+if run_vault_portable "$B2" inspect --key-backend keyfile --key-file "$B2_KF" "$B2_SLAB" >/dev/null 2>&1; then
+  echo "FAIL B2 MUTANT: 0644 keyfile was NOT rejected in keyfile mode!"; exit 1
+fi
+if run_vault_portable "$B2" inspect --key-backend auto --key-file "$B2_KF" "$B2_SLAB" >/dev/null 2>&1; then
+  echo "FAIL B2 MUTANT: 0644 keyfile was NOT rejected in auto mode!"; exit 1
+fi
+chmod 0600 "$B2_KF"
+echo "PASS [BACKEND 2: keyfile 0600/0400 + 0644 fail-closed mutant]"
+
+echo "=== [BACKEND 3] env backend (explicit --key-backend env + missing-key fail-closed mutant) ==="
+B3=$(setup_sandbox backend_env)
+PORTABLE_TRACE_KEY="$TEST_KEY" PORTABLE_CORTEX_URL="$MOCK_CORTEX_URL" PORTABLE_CORTEX_TOKEN="$TEST_CORTEX_TOKEN" \
+  run_vault_portable "$B3" flush --full --key-backend env
+B3_SLAB=$(find "$B3/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | head -n 1)
+[ -f "$B3_SLAB" ] || { echo "FAIL B3: slab missing"; exit 1; }
+B3_INSP=$(PORTABLE_TRACE_KEY="$TEST_KEY" run_vault_portable "$B3" inspect --key-backend env "$B3_SLAB")
+printf '%s\n' "$B3_INSP" | grep -q 'KEY_BACKEND=env' || { echo "FAIL B3: inspect missing KEY_BACKEND=env"; exit 1; }
+# Missing key in auto mode with no backends configured MUST fail closed and mention init-key
+MISSING_ERR=$(run_vault_portable "$B3" inspect --key-backend auto "$B3_SLAB" 2>&1 || true)
+if run_vault_portable "$B3" inspect --key-backend auto "$B3_SLAB" >/dev/null 2>&1; then
+  echo "FAIL B3 MUTANT: missing key in auto mode did not fail!"; exit 1
+fi
+printf '%s\n' "$MISSING_ERR" | grep -q 'init-key' || { echo "FAIL B3: missing-key error did not suggest init-key ($MISSING_ERR)"; exit 1; }
+echo "PASS [BACKEND 3: env + missing-key fail-closed]"
+
+echo "=== [BACKEND 4] Mock macOS security (keychain) backend ==="
+B4=$(setup_sandbox backend_keychain)
+MOCK_SEC="$SANDBOX/mock-security"
+MOCK_SEC_DB="$B4/mock-keychain.db"
+cat > "$MOCK_SEC" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+DB="$MOCK_SEC_DB"
+cmd="\${1:-}"; shift || true
+svc=""; acc=""; val=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    -s) svc="\$2"; shift 2 ;;
+    -a) acc="\$2"; shift 2 ;;
+    -w)
+      if [ "\$cmd" = "add-generic-password" ]; then val="\$2"; shift 2; else shift; fi ;;
+    -U) shift ;;
+    *) shift ;;
+  esac
+done
+[ "\$svc" = "omega-trace-vault" ] && [ "\$acc" = "CORTEX_TRACE_KEY" ] || exit 44
+case "\$cmd" in
+  add-generic-password)
+    printf '%s\n' "\$val" > "\$DB"
+    chmod 0600 "\$DB"
+    ;;
+  find-generic-password)
+    [ -f "\$DB" ] || exit 44
+    cat "\$DB"
+    ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$MOCK_SEC"
+MOCK_OS="Darwin" MOCK_SECURITY_BIN="$MOCK_SEC" run_vault_portable "$B4" init-key --key-backend keychain
+[ -s "$MOCK_SEC_DB" ] || { echo "FAIL B4: mock keychain db empty"; exit 1; }
+MOCK_OS="Darwin" MOCK_SECURITY_BIN="$MOCK_SEC" PORTABLE_CORTEX_URL="$MOCK_CORTEX_URL" PORTABLE_CORTEX_TOKEN="$TEST_CORTEX_TOKEN" \
+  run_vault_portable "$B4" flush --full --key-backend auto
+B4_SLAB=$(find "$B4/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | head -n 1)
+[ -f "$B4_SLAB" ] || { echo "FAIL B4: slab missing"; exit 1; }
+B4_INSP=$(MOCK_OS="Darwin" MOCK_SECURITY_BIN="$MOCK_SEC" run_vault_portable "$B4" inspect --key-backend auto "$B4_SLAB")
+printf '%s\n' "$B4_INSP" | grep -q 'KEY_BACKEND=keychain' || { echo "FAIL B4: auto did not resolve keychain ($B4_INSP)"; exit 1; }
+MOCK_OS="Darwin" MOCK_SECURITY_BIN="$MOCK_SEC" run_vault_portable "$B4" restore --key-backend keychain "$B4_SLAB" "$B4/restored"
+[ -f "$(find "$B4/restored" -name 'training-examples.jsonl' | head -n 1)" ] || { echo "FAIL B4: restore failed"; exit 1; }
+echo "PASS [BACKEND 4: mock macOS keychain]"
+
+echo "=== [BACKEND 5] Mock Linux secret-tool (keyring) backend ==="
+B5=$(setup_sandbox backend_keyring)
+MOCK_ST="$SANDBOX/mock-secret-tool"
+MOCK_ST_DB="$B5/mock-keyring.db"
+cat > "$MOCK_ST" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+DB="$MOCK_ST_DB"
+cmd="\${1:-}"; shift || true
+svc=""; acc=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    --label=*) shift ;;
+    --label) shift 2 ;;
+    service) svc="\$2"; shift 2 ;;
+    account) acc="\$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ "\$svc" = "omega-trace-vault" ] && [ "\$acc" = "CORTEX_TRACE_KEY" ] || exit 1
+case "\$cmd" in
+  store)
+    cat > "\$DB"
+    chmod 0600 "\$DB"
+    ;;
+  lookup)
+    [ -f "\$DB" ] || exit 1
+    cat "\$DB"
+    ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$MOCK_ST"
+MOCK_OS="Linux" MOCK_SECRET_TOOL_BIN="$MOCK_ST" run_vault_portable "$B5" init-key --key-backend keyring
+[ -s "$MOCK_ST_DB" ] || { echo "FAIL B5: mock keyring db empty"; exit 1; }
+MOCK_OS="Linux" MOCK_SECRET_TOOL_BIN="$MOCK_ST" PORTABLE_CORTEX_URL="$MOCK_CORTEX_URL" PORTABLE_CORTEX_TOKEN="$TEST_CORTEX_TOKEN" \
+  run_vault_portable "$B5" flush --full --key-backend auto
+B5_SLAB=$(find "$B5/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | head -n 1)
+[ -f "$B5_SLAB" ] || { echo "FAIL B5: slab missing"; exit 1; }
+B5_INSP=$(MOCK_OS="Linux" MOCK_SECRET_TOOL_BIN="$MOCK_ST" run_vault_portable "$B5" inspect --key-backend auto "$B5_SLAB")
+printf '%s\n' "$B5_INSP" | grep -q 'KEY_BACKEND=keyring' || { echo "FAIL B5: auto did not resolve keyring ($B5_INSP)"; exit 1; }
+MOCK_OS="Linux" MOCK_SECRET_TOOL_BIN="$MOCK_ST" run_vault_portable "$B5" restore --key-backend keyring "$B5_SLAB" "$B5/restored"
+[ -f "$(find "$B5/restored" -name 'training-examples.jsonl' | head -n 1)" ] || { echo "FAIL B5: restore failed"; exit 1; }
+echo "PASS [BACKEND 5: mock Linux secret-tool keyring]"
+
+echo "=== [STANDALONE] --cortex-mode local (0600 catalog.jsonl, no Cortex server, cleans plaintext) ==="
+B6=$(setup_sandbox standalone_local)
+B6_PASS="standalone-laptop-pass-2026"
+OMEGA_VAULT_PASSPHRASE="$B6_PASS" run_vault_portable "$B6" init-key --key-backend passphrase
+run_vault_portable "$B6" queue --session-end --topic laptop-local --src "$B6/session-artifacts"
+# Run with NO Cortex URL and NO atlas-vault -> auto resolves to local catalog.jsonl
+OMEGA_VAULT_PASSPHRASE="$B6_PASS" run_vault_portable "$B6" flush --full --cortex-mode local
+B6_CAT="$B6/home/.local/state/omega-trace-vault/catalog.jsonl"
+B6_SLAB=$(find "$B6/home/.local/share/omega-realizer/trace-vault" -name '*.omtv' | head -n 1)
+[ -f "$B6_SLAB" ] || { echo "FAIL B6: slab missing in local mode"; exit 1; }
+[ "$(stat -c %a "$B6_SLAB")" = "600" ] || { echo "FAIL B6: slab perms != 600"; exit 1; }
+[ -f "$B6_CAT" ] || { echo "FAIL B6: catalog.jsonl missing"; exit 1; }
+[ "$(stat -c %a "$B6_CAT")" = "600" ] || { echo "FAIL B6: catalog.jsonl perms != 600"; exit 1; }
+jq -e '.cortexMode == "local" and .metadata.keyBackend == "passphrase" and (.metadata.plaintextSha256 | length == 64)' "$B6_CAT" >/dev/null \
+  || { echo "FAIL B6: catalog.jsonl schema/content check failed"; exit 1; }
+# Plaintext archive and inbox MUST be cleaned after verified local catalog write
+[ "$(find "$B6/home/archive/agent-traces" -maxdepth 1 -name '*.tar.zst' | wc -l)" -eq 0 ] \
+  || { echo "FAIL B6: plaintext .tar.zst not cleaned in local mode"; exit 1; }
+[ "$(find "$B6/home/archive/agent-traces/auto-offload" -mindepth 1 -maxdepth 1 | wc -l)" -eq 0 ] \
+  || { echo "FAIL B6: inbox not cleaned in local mode"; exit 1; }
+# Also verify --cortex-mode auto resolves to local when atlas-vault and OMEGA_VAULT_CORTEX_URL are absent
+run_vault_portable "$B6" queue --session-end --topic laptop-auto --src "$B6/session-artifacts"
+OMEGA_VAULT_PASSPHRASE="$B6_PASS" run_vault_portable "$B6" flush --full --cortex-mode auto
+[ "$(wc -l < "$B6_CAT")" -eq 2 ] || { echo "FAIL B6: expected 2 lines in append-only catalog.jsonl"; exit 1; }
+echo "PASS [STANDALONE: --cortex-mode local & auto->local]"
+
+echo "ALL_VAULT_TESTS_AND_MUTANTS_PASSED (13/13)"

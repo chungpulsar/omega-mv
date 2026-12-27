@@ -1,6 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note omega_vault_seal.om: Pure Seeded OM-2 streaming chunked AEAD slab sealer (OMTV01 v1).
+note omega_vault_seal.om: Pure Seeded OM-2 streaming chunked AEAD slab sealer (OMTV01 v1)
+note and passphrase key envelope wrapper (OMKV01 v1).
 note Composed by build-sealer.sh with om/sha256/sha256-om2.om and om/tls/chacha.om.
 note
 note Format OMTV01 v1:
@@ -14,9 +15,20 @@ note     nonce(12) = prefix(8) || u32_le(i)
 note     aad(21)   = magic(8) || u64_le(i) || u32_le(plain_len) || u8(is_final)
 note     frame     = u32_le(plain_len) || u8(is_final) || ciphertext(plain_len) || tag(16)
 note   Final frame MUST have is_final=1 and EOF immediately after.
+note
+note Format OMKV01 v1 (88 B total, mode 0600):
+note   [0..8)   magic = "OMKV01\x00\x01"
+note   [8..12)  u32_le(iterations) = 200000 (PBKDF2-HMAC-SHA256)
+note   [12..28) random 16-byte salt
+note   [28..40) random 12-byte nonce
+note   [40..72) 32-byte ChaCha20-Poly1305 ciphertext (wrapped 32-byte key)
+note   [72..88) 16-byte Poly1305 tag (AAD = magic || iterations || salt = bytes [0..28))
 
-text err_usage "usage: omega-vault-seal <seal in out | open in out | verify in>\n"
+text err_usage "usage: omega-vault-seal <seal in out | open in out | verify in | wrap-key out | unwrap-key in>\n"
 text err_key "error: missing or invalid CORTEX_TRACE_KEY (expected 64 hex chars)\n"
+text err_pass "error: missing or invalid OMEGA_VAULT_PASSPHRASE (1..512 bytes)\n"
+text err_kv_hdr "error: invalid OMKV01 key envelope\n"
+text err_kv_iter "error: unsupported OMKV01 iteration count\n"
 text err_same "error: input and output paths must differ\n"
 text err_open_in "error: failed to open input file\n"
 text err_open_out "error: failed to open output file\n"
@@ -33,13 +45,17 @@ text err_trail "error: unexpected trailing bytes after final chunk\n"
 text err_limit "error: chunk counter exceeded 32-bit nonce limit\n"
 text err_path "error: invalid path argument\n"
 text env_key_pfx "CORTEX_TRACE_KEY="
+text env_pass_pfx "OMEGA_VAULT_PASSPHRASE="
 text cmd_seal_txt "seal"
 text cmd_open_txt "open"
 text cmd_verify_txt "verify"
+text cmd_wrap_txt "wrap-key"
+text cmd_unwrap_txt "unwrap-key"
 text hex_digits "0123456789abcdef"
 text out_pfx_sha "SHA256="
 text out_mid_bytes " BYTES="
 text out_mid_chunks " CHUNKS="
+text out_kv_ok "OMKV01 ITER=200000 BYTES=88\n"
 text out_nl "\n"
 
 fn write_all fd int buf view uchar * off ulong n ulong to long
@@ -201,8 +217,9 @@ end
 ret 0
 end
 
-note Load 32-byte key from CORTEX_TRACE_KEY env var (64 hex chars). Zeroes scratch before return.
-fn load_key_env key edit uchar 32 to int
+note Load 32-byte key from CORTEX_TRACE_KEY env var (64 hex chars).
+note Returns 1 if valid key loaded, 0 if env var absent, -1 if malformed or duplicate.
+fn load_key_env_opt key edit uchar 32 to int
 ebuf = new uchar 256 0
 ec = envcnt
 if lt ec 0
@@ -241,13 +258,556 @@ end
 for j ulong 256
 put ebuf j 0
 end
-if or bad not found
+if bad
 for k ulong 32
 put key k 0
 end
 ret -1
 end
+if not found
+for k ulong 32
+put key k 0
+end
 ret 0
+end
+ret 1
+end
+
+fn load_key_env key edit uchar 32 to int
+r = load_key_env_opt key
+if eq r 1
+ret 0
+end
+ret -1
+end
+
+note Load passphrase from OMEGA_VAULT_PASSPHRASE env var: >0 len, 0 not found, -1 error.
+fn load_passphrase_env pass edit uchar 512 to long
+ebuf = new uchar 544 0
+ec = envcnt
+if lt ec 0
+ret -1
+end
+found = false
+bad = false
+plen = ulong 0
+for i ulong ulong ec bound 65536
+r = envread i ebuf 0 544
+if eq r -105
+continue
+end
+if lt r 0
+bad = true
+break
+end
+if ge ulong r 23
+if bytes_eq view part ebuf 0 23 env_pass_pfx
+if found
+bad = true
+break
+end
+plen = sub ulong r 23
+if or eq plen 0 gt plen 512
+bad = true
+break
+end
+for j ulong plen bound 512
+put pass j get ebuf add 23 j
+end
+found = true
+end
+end
+end
+for j ulong 544
+put ebuf j 0
+end
+if bad
+for j ulong 512
+put pass j 0
+end
+ret -1
+end
+if found
+ret long plen
+end
+ret 0
+end
+
+note Load one passphrase line (1..512 bytes) from stdin.
+fn load_passphrase_stdin pass edit uchar 512 to long
+ch = new uchar 1 0
+n = ulong 0
+too_long = false
+while lt n 514 bound 520
+rk = read 0 ch 0 1
+if eq rk -4
+continue
+end
+if lt rk 0
+too_long = true
+break
+end
+if eq rk 0
+break
+end
+b = get ch 0
+put ch 0 0
+if eq b 10
+break
+end
+if ge n 512
+too_long = true
+break
+end
+put pass n b
+n = add n 1
+end
+put ch 0 0
+if and not too_long gt n 0
+if eq get pass sub n 1 13
+put pass sub n 1 0
+n = sub n 1
+end
+end
+if or too_long eq n 0
+for k ulong 512
+put pass k 0
+end
+ret -1
+end
+ret long n
+end
+
+note Load passphrase (1..512 bytes) from OMEGA_VAULT_PASSPHRASE env var, or one line from stdin.
+note Returns byte length (> 0) on success, -1 on missing/empty/overlong/error.
+fn load_passphrase pass edit uchar 512 to long
+r = load_passphrase_env pass
+if ne r 0
+ret r
+end
+ret load_passphrase_stdin pass
+end
+
+fn write_kv_magic dst edit uchar * off ulong to void
+put dst off 0x4f
+put dst add off 1 0x4d
+put dst add off 2 0x4b
+put dst add off 3 0x56
+put dst add off 4 0x30
+put dst add off 5 0x31
+put dst add off 6 0x00
+put dst add off 7 0x01
+end
+
+fn check_kv_magic src view uchar * to bool
+if ne get src 0 0x4f
+ret false
+end
+if ne get src 1 0x4d
+ret false
+end
+if ne get src 2 0x4b
+ret false
+end
+if ne get src 3 0x56
+ret false
+end
+if ne get src 4 0x30
+ret false
+end
+if ne get src 5 0x31
+ret false
+end
+if ne get src 6 0x00
+ret false
+end
+if ne get src 7 0x01
+ret false
+end
+ret true
+end
+
+fn sha256_words_to_bytes s view uint 8 dst edit uchar * to void
+for i ulong 8 unroll
+v = ulong get s i
+put dst mul i 4 uchar and shr v 24 0xff
+put dst add mul i 4 1 uchar and shr v 16 0xff
+put dst add mul i 4 2 uchar and shr v 8 0xff
+put dst add mul i 4 3 uchar and v 0xff
+end
+end
+
+fn hmac_sha256_hash_pad k0 view uchar 64 xor_b uchar out_st edit uint 16 off ulong kt view uint 64 to void
+blk = new uchar 64 0
+w = new uint 64 0
+s = new uint 8 0
+for i ulong 64 unroll
+put blk i xor get k0 i xor_b
+end
+iv s
+compress s w kt view blk 0
+for i ulong 8 unroll
+put out_st add off i get s i
+put s i 0
+end
+for i ulong 64 unroll
+put blk i 0
+put w i 0
+end
+end
+
+fn hmac_sha256_init_states pass view uchar * st edit uint 16 kt view uint 64 to void
+k0 = new uchar 64 0
+dg = new uchar 32 0
+if gt len pass 64
+sha256_hash pass dg
+for i ulong 32 unroll
+put k0 i get dg i
+put dg i 0
+end
+else
+for i ulong len pass bound 64
+put k0 i get pass i
+end
+end
+hmac_sha256_hash_pad view k0 0x36 st 0 kt
+hmac_sha256_hash_pad view k0 0x5c st 8 kt
+for i ulong 64 unroll
+put k0 i 0
+end
+end
+
+fn hmac_sha256_u1 st view uint 16 kt view uint 64 salt view uchar * u edit uchar 32 to void
+s = new uint 8 0
+w = new uint 64 0
+blk = new uchar 64 0
+for i ulong 8 unroll
+put s i get st i
+end
+for i ulong 16 unroll
+put blk i get salt i
+end
+put blk 19 1
+put blk 20 0x80
+put blk 62 0x02
+put blk 63 0xa0
+compress s w kt view blk 0
+for i ulong 64 unroll
+put blk i 0
+end
+sha256_words_to_bytes view s blk
+put blk 32 0x80
+put blk 62 0x03
+put blk 63 0x00
+for i ulong 8 unroll
+put s i get st add 8 i
+end
+compress s w kt view blk 0
+sha256_words_to_bytes view s u
+for i ulong 8 unroll
+put s i 0
+end
+for i ulong 64 unroll
+put w i 0
+put blk i 0
+end
+end
+
+fn hmac_sha256_next st view uint 16 kt view uint 64 u edit uchar 32 w edit uint 64 blk edit uchar 64 to void
+s = new uint 8 0
+for i ulong 8 unroll
+put s i get st i
+end
+for i ulong 32 unroll
+put blk i get u i
+end
+compress s w kt view blk 0
+sha256_words_to_bytes view s blk
+for i ulong 8 unroll
+put s i get st add 8 i
+end
+compress s w kt view blk 0
+sha256_words_to_bytes view s u
+for i ulong 8 unroll
+put s i 0
+end
+end
+
+fn pbkdf2_loop st view uint 16 kt view uint 64 iters ulong u edit uchar 32 dk edit uchar 32 to void
+w = new uint 64 0
+blk = new uchar 64 0
+put blk 32 0x80
+put blk 62 0x03
+put blk 63 0x00
+c = ulong 1
+while lt c iters bound 5000000
+hmac_sha256_next st kt u w blk
+for i ulong 32 unroll
+put dk i xor get dk i get u i
+end
+c = add c 1
+end
+for i ulong 64 unroll
+put w i 0
+put blk i 0
+end
+end
+
+fn pbkdf2_hmac_sha256 pass view uchar * salt view uchar * iters ulong dk edit uchar 32 to void
+kt = new uint 64 0
+st = new uint 16 0
+u = new uchar 32 0
+kinit kt
+hmac_sha256_init_states pass st view kt
+hmac_sha256_u1 view st view kt salt u
+for i ulong 32 unroll
+put dk i get u i
+end
+pbkdf2_loop view st view kt iters u dk
+for i ulong 16 unroll
+put st i 0
+end
+for i ulong 32 unroll
+put u i 0
+end
+end
+
+fn kv_seal_envelope kek view uchar 32 key view uchar 32 env edit uchar 88 to int
+kn = new uchar 44 0
+ct = new uchar 48 0
+for i ulong 32 unroll
+put kn i get kek i
+put ct i get key i
+end
+for i ulong 12 unroll
+put kn add 32 i get env add 28 i
+end
+rc = aead_chacha_seal view kn view part env 0 28 ct
+for i ulong 48 unroll
+put env add 40 i get ct i
+put ct i 0
+end
+for i ulong 44 unroll
+put kn i 0
+end
+if ne rc 0
+ret -1
+end
+ret 0
+end
+
+fn kv_open_envelope kek view uchar 32 env view uchar * out_key edit uchar 32 to int
+kn = new uchar 44 0
+ct = new uchar 48 0
+for i ulong 32 unroll
+put kn i get kek i
+end
+for i ulong 12 unroll
+put kn add 32 i get env add 28 i
+end
+for i ulong 48 unroll
+put ct i get env add 40 i
+end
+rc = aead_chacha_open view kn view part env 0 28 ct
+for i ulong 44 unroll
+put kn i 0
+end
+if ne rc 0
+for i ulong 48 unroll
+put ct i 0
+end
+ret -1
+end
+for i ulong 32 unroll
+put out_key i get ct i
+end
+for i ulong 48 unroll
+put ct i 0
+end
+ret 0
+end
+
+fn write_kv_file out_path view uchar * env view uchar 88 to int
+fd_l = fopen out_path 0 len out_path 524865 384
+if lt fd_l 0
+print_err err_open_out
+ret 1
+end
+fd = int fd_l
+if lt fchmod fd 384 0
+fd_l = long fclose fd
+fd_l = unlink out_path 0 len out_path
+print_err err_chmod
+ret 1
+end
+if lt write_all fd view env 0 88 0
+fd_l = long fclose fd
+fd_l = unlink out_path 0 len out_path
+print_err err_io_w
+ret 1
+end
+if lt fsync fd 0
+fd_l = long fclose fd
+fd_l = unlink out_path 0 len out_path
+print_err err_fsync
+ret 1
+end
+fd_l = long fclose fd
+ret 0
+end
+
+fn zero_kv_buf buf edit uchar * n ulong to void
+for i ulong n bound 512
+put buf i 0
+end
+end
+
+fn print_hex_key key edit uchar 32 to int
+hex = new uchar 65 0
+for i ulong 32
+b = ulong get key i
+put hex mul i 2 get hex_digits shr b 4
+put hex add mul i 2 1 get hex_digits and b 15
+put key i 0
+end
+put hex 64 10
+wr = write_all 1 view hex 0 65
+for i ulong 65
+put hex i 0
+end
+z = scrub 2048
+if lt wr 0
+print_err err_io_w
+ret 1
+end
+ret 0
+end
+
+fn read_kv_file in_path view uchar * raw edit uchar 89 to int
+fd_l = fopen in_path 0 len in_path 524288 0
+if lt fd_l 0
+print_err err_open_in
+ret 1
+end
+nr = read_up_to int fd_l raw 0 89
+fd_l = long fclose int fd_l
+if ne nr 88
+zero_kv_buf raw 89
+print_err err_kv_hdr
+ret 1
+end
+if not check_kv_magic view part raw 0 8
+zero_kv_buf raw 89
+print_err err_kv_hdr
+ret 1
+end
+ret 0
+end
+
+fn do_wrap_key out_path view uchar * to int
+pass = new uchar 512 0
+key = new uchar 32 0
+kek = new uchar 32 0
+env = new uchar 88 0
+
+plen_l = load_passphrase pass
+if le plen_l 0
+z = scrub 2048
+print_err err_pass
+ret 1
+end
+
+rc = load_key_env_opt key
+if lt rc 0
+zero_kv_buf pass 512
+z = scrub 2048
+print_err err_key
+ret 1
+end
+if eq rc 0
+if ne fill_random key 0 32 0
+zero_kv_buf pass 512
+zero_kv_buf key 32
+z = scrub 2048
+print_err err_rand
+ret 1
+end
+end
+
+write_kv_magic env 0
+put_u32_le env 8 200000
+if ne fill_random env 12 28 0
+zero_kv_buf pass 512
+zero_kv_buf key 32
+z = scrub 2048
+print_err err_rand
+ret 1
+end
+
+pbkdf2_hmac_sha256 view part pass 0 ulong plen_l view part env 12 16 200000 kek
+zero_kv_buf pass 512
+
+rc = kv_seal_envelope view kek view key env
+zero_kv_buf kek 32
+zero_kv_buf key 32
+if ne rc 0
+zero_kv_buf env 88
+z = scrub 2048
+print_err err_auth
+ret 1
+end
+
+rc = write_kv_file out_path view env
+zero_kv_buf env 88
+z = scrub 2048
+if ne rc 0
+ret rc
+end
+if lt write_all 1 out_kv_ok 0 len out_kv_ok 0
+ret 1
+end
+ret 0
+end
+
+fn do_unwrap_key in_path view uchar * to int
+pass = new uchar 512 0
+raw = new uchar 89 0
+kek = new uchar 32 0
+key = new uchar 32 0
+
+if ne read_kv_file in_path raw 0
+ret 1
+end
+
+iters = get_u32_le view raw 8
+if or lt iters 10000 gt iters 5000000
+zero_kv_buf raw 89
+print_err err_kv_iter
+ret 1
+end
+
+plen_l = load_passphrase pass
+if le plen_l 0
+zero_kv_buf raw 89
+z = scrub 2048
+print_err err_pass
+ret 1
+end
+
+pbkdf2_hmac_sha256 view part pass 0 ulong plen_l view part raw 12 16 iters kek
+zero_kv_buf pass 512
+
+rc = kv_open_envelope view kek view part raw 0 88 key
+zero_kv_buf kek 32
+zero_kv_buf raw 89
+if ne rc 0
+zero_kv_buf key 32
+z = scrub 2048
+print_err err_auth
+ret 1
+end
+
+ret print_hex_key key
 end
 
 fn fmt_u64 dst edit uchar 32 v ulong to ulong
@@ -731,13 +1291,21 @@ else
 if bytes_eq view part cmd 0 ulong n_l cmd_verify_txt
 mode = 3
 else
+if bytes_eq view part cmd 0 ulong n_l cmd_wrap_txt
+mode = 4
+else
+if bytes_eq view part cmd 0 ulong n_l cmd_unwrap_txt
+mode = 5
+else
 print_err err_usage
 ret 2
 end
 end
 end
+end
+end
 
-if eq mode 3
+if ge mode 3
 if ne ac 3
 print_err err_usage
 ret 2
@@ -755,6 +1323,14 @@ print_err err_path
 ret 2
 end
 il = ulong n_l
+
+if eq mode 4
+ret do_wrap_key view part in_path 0 il
+end
+
+if eq mode 5
+ret do_unwrap_key view part in_path 0 il
+end
 
 ol = ulong 0
 if ne mode 3
