@@ -4,16 +4,16 @@
 
 ## Omega 2.1.0
 
-One [Rung-6 manifest](omc/uni/omc-uni.units) builds [both commands](../gpu/tile/OMGC.md) for each host. The `omgc` names link to the matching `omc` binaries in [out/](out/). Each accepts all 22 built-in front-end modes (10 external UNCOL source modes + 12 internal modes) + runtime `--lang-spec`, all 19 compiler targets + embedded `chips.tsv`, 10 single-file `driver` directives, 95 embedded `--build-app` native applications, native program strands, Discovery pairs, and memory compiler commands. For Tile input, `omgc` defaults to raw SM121 code and `omc` defaults to HXP. [Try the 60-second GPU and UNCOL examples](../docs/SPARK-GPU-DRIVER.md#4-run-in-60-seconds-with-omc) and see [docs/COMPATIBILITY.md](../docs/COMPATIBILITY.md) for tested compatibility.
+One [Rung-6 manifest](omc/uni/omc-uni.units) builds [both commands](../gpu/tile/OMGC.md) for each host. The `omgc` names link to the matching `omc` binaries in [out/](out/). Each includes the self-describing `omc --agent` (`omega.agent.v1`) interface, all 23 built-in front-end modes (11 external UNCOL source modes incl. Dew + 12 internal modes) + runtime `--lang-spec`, all 19 compiler targets + embedded `chips.tsv`, 10 single-file `driver` directives, embedded `--aegis-gate`/`--arch-verify`/`--print-arches`, 95 embedded `--build-app` native applications, native program strands, Discovery pairs, and memory compiler commands. For Tile input, `omgc` defaults to raw SM121 code and `omc` defaults to HXP. [Try the 60-second GPU and UNCOL examples](../docs/SPARK-GPU-DRIVER.md#4-run-in-60-seconds-with-omc) and see [docs/COMPATIBILITY.md](../docs/COMPATIBILITY.md) for tested compatibility.
 
 Historical result from the previous release. The sample kernel compiled to the same 5,120 bytes on Apple Silicon, AArch64 Linux and x86-64 Linux under QEMU. Execution of this sample on a physical GB10 was `NOT_RUN`.
 
 | Artifact | Bytes | SHA-256 |
 |---|---:|---|
-| `seed/out/omc` (AArch64 Linux) | 12,440,480 | `001bbb995cd5d15fa781bf6757ae1fc696555d5566c9861c3f82e2fa97293b21` |
-| `seed/out/omc-macos` (Apple Silicon) | 12,714,400 | `3dc38c1f8e1a6803bfba43b05da7c021e1a99069699696de500693458d5cc802` |
-| `seed/out/omc-x86_64` (x86-64 Linux) | 13,938,300 | `b52929ef3304b6b3c97059109e0e1cde80048cedccf8f243dd74bbc8ea6983a4` |
-| `seed/omc/omc.om` (Rung-5 source) | 925,150 | `a684cb3ebb1968c412400427a553f2385533f21fc3cfd450dd0cbe6676ea1fe2` |
+| `seed/out/omc` (AArch64 Linux) | 12,885,280 | `3b93b81339baf172f3a9a023f68c83ef50b4a545c84554d9c5c75c939bc87bd0` |
+| `seed/out/omc-macos` (Apple Silicon) | 13,176,768 | `99a5c5da0d4113fa4ce55c2940a813904df6928794ee6f02b9daf03d7cbbc94a` |
+| `seed/out/omc-x86_64` (x86-64 Linux) | 14,420,473 | `a0160514321ffe5fafd3a6053b1847a91fa7dc3647895a93dc1d5858ade1f16f` |
+| `seed/omc/omc.om` (Rung-5 source) | 925,150 | `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470` |
 | `seed/rung4/om4.bin` | 16,200 | `69c30a419c7d6dc6ed34266159bdc90d27ad98a76ac88b833ac002fa00f4bb77` |
 
 Compiler verification runs all **15 stages** of `seed/omc/verify-compiler.sh` (`[1/15]` corpus, `[2/15]` differential, `[3/15]` encoding, `[4/15]` compiler suites, `[5/15]` AIEN Crucible, `[6/15]..[13/15]` `gate-uni-m1.sh`..`gate-uni-m8.sh`, `[14/15]` `test_omega_201.sh`, `[15/15]` `gate-release-strict.sh`, with shared NUL-safe `seed/omc/omc-manifest.sh`).
@@ -37,7 +37,7 @@ Compiler verification runs all **15 stages** of `seed/omc/verify-compiler.sh` (`
 | `seed/nki/` | OSC IR to AWS Trainium/Inferentia NKI emitter (`irnki.om`) |
 | `seed/node/` | Omega Node shared-memory transport, supervision, scheduling, journal, and release |
 | `seed/omc/uni/` | Rung-6 unified `omc` M1-M8 composition units (`omc-uni.units`, `uni_*.om`, `omc_compose.om`) |
-| `seed/uncol/` | Data-driven symmetric UNCOL front-end lifter (`uncol_front.om`, `test_uncol_front.sh`: 22 built-in modes + `--lang-spec`) |
+| `seed/uncol/` | Data-driven symmetric UNCOL front-end lifter (`uncol_front.om`, `test_uncol_front.sh`: 23 built-in modes + `--lang-spec`) |
 | `seed/oxir/` | Omega X `OXIR v1` hypergraph IR and `OMWT0002` spec |
 | `seed/physics0/` | Pure-`.om` PD0 deterministic stream primitives |
 | `seed/rv64/` | Pure-`.om` RISC-V RV64 backend and simulator (`rv64_lib.om`, `rv64_sim.om`) |

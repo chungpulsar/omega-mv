@@ -1591,7 +1591,7 @@ fn ud_run_auto_src u_he ulong u_m4 ulong to int
     ret ud_run_omi ulong u_oe2
   end
   if ne u_m4 0
-    ret ut_run_src_target u_m4 u_he
+    ret ut_run_src_target u_m4 u_he true
   end
   u_te2 = ud_match_tile_at u_fp2
   if ge u_te2 0
@@ -1611,10 +1611,10 @@ fn ud_run_auto_src u_he ulong u_m4 ulong to int
     ret ux_run_mlir u_he
   end
   if ne get uc_st 48 0
-    ret ut_run_src_target UC_CAP_RAW_IR u_he
+    ret ut_run_src_target UC_CAP_RAW_IR u_he true
   end
   if ne get uc_st 19 0
-    ret ut_run_src_target UC_CAP_SEM_ID u_he
+    ret ut_run_src_target UC_CAP_SEM_ID u_he true
   end
   ret ud_run_compile false
 end

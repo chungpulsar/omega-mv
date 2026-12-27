@@ -3,7 +3,7 @@ message: "If you use this software, please cite it as below."
 type: software
 title: "Omega Systems Core"
 version: "2.1.0"
-date-released: "2026-12-26"
+date-released: "2026-12-27"
 authors:
   - family-names: Stapleton
     given-names: Drake

@@ -4,19 +4,24 @@
 
 Drop this prompt into any coding agent session working on Pure Seeded Omega (`.om`) or using Omega 2.1 (`omc`). It matches `si/release/CURRENT.tsv` and is checked on matching branches (`main`, `feat/*`, `ci/submit-*`), merge requests, and `v*.*.*` tags (non-scheduled) by the blocking `release-governance-gate` GitLab CI job.
 
+## Self-Describing Compiler Discovery (`omega.agent.v1`)
+
+- Start every agent session by running `omc --agent` on the exact compiler binary you will invoke (`--agent`, `--agent skill`, `--agent lookup WORD`, `--agent explain CODE|101..114|trap:N|irwasm:CODE|D<site>`, `--agent errors`, `--agent topics`, `--agent topic ID`, `--agent examples`, `--agent example [FILE]`, `--agent spec`).
+- **Executable SHA-256 cache binding:** Compute `sha256sum /path/to/omc` on the active compiler executable before caching any `--agent` output; invalidate and re-query immediately whenever that executable SHA-256 changes. Never trust hardcoded release SHAs copied from prose or older sessions.
+
 ## Compiler Identity (Omega 2.1.0, `v2.1.0`)
 
 - Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `12,440,480 B`): `001bbb995cd5d15fa781bf6757ae1fc696555d5566c9861c3f82e2fa97293b21`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `12,714,400 B`): `3dc38c1f8e1a6803bfba43b05da7c021e1a99069699696de500693458d5cc802`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,938,300 B`): `b52929ef3304b6b3c97059109e0e1cde80048cedccf8f243dd74bbc8ea6983a4`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `925,150 B`): `a684cb3ebb1968c412400427a553f2385533f21fc3cfd450dd0cbe6676ea1fe2`
+  - `seed/out/omc` (Linux ARM64, `12,885,280 B`): `3b93b81339baf172f3a9a023f68c83ef50b4a545c84554d9c5c75c939bc87bd0`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `13,176,768 B`): `99a5c5da0d4113fa4ce55c2940a813904df6928794ee6f02b9daf03d7cbbc94a`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `14,420,473 B`): `a0160514321ffe5fafd3a6053b1847a91fa7dc3647895a93dc1d5858ade1f16f`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `925,150 B`): `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
 ## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities
 
-- **22 built-in front ends + runtime `--lang-spec <tsv>`:** `--mode <c|python|rust|go|zig|js|cuda|lean|csharp|fsharp|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|auto>`, `--print-langs`, `--emit-om2`, `--emit-ir`, `--emit-evp`, `--sem-id` (11-way identical `OSC1IR` and SHA-256 `SEMANTIC_ID`; parsed-AST CUDA `__global__` to SM121 SASS/cubin, WGSL, SPIR-V, and WASM; Lean 4 `theorem` to zero-axiom Evidentia `.evp`).
+- **23 built-in front ends + runtime `--lang-spec <tsv>`:** `--mode <c|python|rust|go|zig|js|cuda|lean|fsharp|csharp|dew|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|auto>`, positional `<file.dew>`, `--print-langs`, `--emit-om2`, `--emit-ir`, `--emit-evp`, `--sem-id` (11-way identical `OSC1IR` and SHA-256 `SEMANTIC_ID`; parsed-AST CUDA `__global__` to SM121 SASS/cubin, WGSL, SPIR-V, and WASM; Lean 4 `theorem` to zero-axiom Evidentia `.evp`).
 - **19 compiler targets + embedded `chips.tsv`:** `--target <a64linux|x86linux|a64macos|a64efi|x86efi|rv64|wasm|wgsl|spirv|stablehlo|nki|sm90|sm103|sm121|gfx942|gfx1201|intel-xe|tile-a64|cil>`, `--print-chips`, `--chips <tsv>`.
 - **10 single-file drivers & built-in GPU toolkit:** `driver spark[-nvrm|-blas|-dnn|-math|-all]`, `driver amd-kfd`, `driver intel-xe`, `driver memlend`, `driver hailo`, `kernel <name> target sm121 chip sm121 ... end`, `--disasm sm121 [--pairs]`, `--cubin [--fn NAME]`, `--inspect-cubin`, `--gpu-doctor`, and 95 empty-directory `--build-app <name|list>` native apps. See `docs/SPARK-GPU-DRIVER.md`.
 

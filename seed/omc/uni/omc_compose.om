@@ -1846,13 +1846,13 @@ fn run_manifest to int
       end
     end
     if man_eq m0 ml t_mode_ag_lx
-      mode = ulong 8
+      mode = ulong 11
     end
     if man_eq m0 ml t_mode_ag_mc
-      mode = ulong 9
+      mode = ulong 12
     end
     if man_eq m0 ml t_mode_ag_ef
-      mode = ulong 10
+      mode = ulong 13
     end
     if eq mode 99
       err_msg e_bad_man
@@ -1915,8 +1915,8 @@ fn run_manifest to int
     if eq mode 7
       embed_unit add m0 len t_mode_source sub ml len t_mode_source
     else
-      if eq mode 8
-        if eq get g_has_tgt 0 0
+      if eq mode 11
+        if or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux
           out_push_txt t_ua_arch_1
           process_unit 0
         else
@@ -1926,13 +1926,13 @@ fn run_manifest to int
           end
         end
       else
-        if eq mode 9
+        if eq mode 12
           if tgt_is t_tgt_a64macos
             out_push_txt t_ua_arch_3
             process_unit 0
           end
         else
-          if eq mode 10
+          if eq mode 13
             if ne get g_firmware 0 0
               out_push_txt t_ua_arch_0
               process_unit 0
