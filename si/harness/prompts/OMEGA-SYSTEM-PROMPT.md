@@ -8,9 +8,9 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 
 - Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `12,431,424 B`): `26c22bacda75d69d832105eac32efbdf7a7ef305fb24f0148e1d638b82f8bf42`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `12,714,400 B`): `0fc082a50749718405d73f51683f9f4e506cda6696dfc69781ff0c791328f603`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,927,389 B`): `79a7062a5f47e321d3040abc3453411f5ed63aa3ba1784618a337a5f4c217e34`
+  - `seed/out/omc` (Linux ARM64, `12,440,012 B`): `2992a1914dfc8aa7be6c68ebe13a0675399c5100747259cbf5f2ef942e758ef6`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `12,714,400 B`): `5ee4aa39befb4447303c75a64bc93edc631c4ba28446a9b0bba39087609b142e`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,937,628 B`): `d2ebb378409b44a99e90f88bbfd21d2b35d799fc46b18adc84e75e22b0ba7a7e`
   - `seed/omc/omc.om` (Rung-5 compiler source, `924,817 B`): `c03c2a8e5b411bda18d36ae216ba98f871964baf190ad819b1796533667e6870`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
