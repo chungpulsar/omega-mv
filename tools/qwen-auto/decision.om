@@ -5,28 +5,53 @@ fn qaIndex src view uchar * tab view uint * t ulong to ulong
 if ne js_type tab t jsstr
 ret 3
 end
-if qaName src tab t qA
+off = js_off tab t
+if qaName src off qA
 ret 0
 end
-if qaName src tab t qB
+if qaName src off qB
 ret 1
 end
-if qaName src tab t qC
+if qaName src off qC
 ret 2
 end
 ret 3
 end
 fn qaTop src view uchar * tab view uint * to ulong
-choices = qaField src tab 0 qChoices
+qaKey qChoices
+choices = qaField src tab 0
 if ne js_type tab choices jsarr
 ret jsnone
 end
-lp = qaField src tab js_first tab choices qLog
-items = qaField src tab lp qContent
+qaKey qLog
+lp = qaField src tab js_first tab choices
+qaKey qContent
+items = qaField src tab lp
 if ne js_type tab items jsarr
 ret jsnone
 end
-ret qaField src tab js_first tab items qPrices
+qaKey qPrices
+ret qaField src tab js_first tab items
+end
+fn qaStoreScores src view uchar * tab view uint * raw view ulong 3 to void
+qaKey qUsage
+usage = qaField src tab 0
+qaKey qPromptN
+n = qaNum src tab qaField src tab usage
+if eq get qStat qaCalls 2
+for j ulong 3
+put qStat add qaNatural j get raw j
+end
+put qStat qaTokens add n get qStat qaTokens
+put qStat qaGuided qaSteer get raw 0 get raw 1 get raw 2
+put qStat qaMethodOk 1
+ret
+end
+for j ulong 3
+put qStat j get raw j
+end
+put qStat qaTokens n
+put qStat qaDecision qaChoice get raw 0 get raw 1 get raw 2
 end
 fn qaReadScores src view uchar * tab view uint * to bool
 entries = qaTop src tab
@@ -41,12 +66,14 @@ seen = ulong 0
 total = ulong 0
 e = js_first tab entries
 for i ulong 3
-idx = qaIndex src tab qaField src tab e qToken
+qaKey qToken
+idx = qaIndex src tab qaField src tab e
 if ge idx 3
 ret false
 end
 seen = or seen shl 1 idx
-v = qaField src tab e qProb
+qaKey qProb
+v = qaField src tab e
 if ne js_type tab v jsnum
 ret false
 end
@@ -61,22 +88,7 @@ end
 if or ne seen 7 or lt total qaSumLo gt total qaSumHi
 ret false
 end
-usage = qaField src tab 0 qUsage
-n = qaNum src tab qaField src tab usage qPromptN
-if eq get qStat qaCalls 2
-for j ulong 3
-put qStat add qaNatural j get raw j
-end
-put qStat qaTokens add n get qStat qaTokens
-put qStat qaGuided qaSteer get raw 0 get raw 1 get raw 2
-put qStat qaMethodOk 1
-ret true
-end
-for j ulong 3
-put qStat j get raw j
-end
-put qStat qaTokens n
-put qStat qaDecision qaChoice get raw 0 get raw 1 get raw 2
+qaStoreScores src tab view raw
 ret true
 end
 

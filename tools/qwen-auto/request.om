@@ -1,6 +1,9 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton
 
+global qFKey uchar 64
+global qFKeyN ulong 1
+
 fn qaNew to void
 put qSize 0 0
 end
@@ -41,18 +44,29 @@ end
 end
 qaAppend view part digits i sub 20 i
 end
-fn qaName src view uchar * tab view uint * k ulong name view uchar * to bool
-ret js_streq src js_off tab k name
+fn qaKey name view uchar * to void
+n = len name
+if gt n 64
+n = 64
+end
+for i ulong n bound 64
+put qFKey i get name i
+end
+put qFKeyN 0 n
+end
+fn qaName src view uchar * off ulong name view uchar * to bool
+ret js_streq src off name
 end
 note The tape is already validated. Ambiguous decision fields are refused.
-fn qaField src view uchar * tab view uint * obj ulong name view uchar * to ulong
+fn qaField src view uchar * tab view uint * obj ulong to ulong
 if ne js_type tab obj jsobj
 ret jsnone
 end
 found = jsnone
 k = js_first tab obj
+kn = get qFKeyN 0
 for i ulong js_nkids tab obj
-if qaName src tab k name
+if qaName src js_off tab k view part qFKey 0 kn
 if ne found jsnone
 ret jsbads
 end
@@ -137,7 +151,7 @@ k = add msgs idx
 if ne js_type tab k jskey
 continue
 end
-if not qaName src tab k qUrl
+if not qaName src js_off tab k qUrl
 continue
 end
 v = add k 1
@@ -165,9 +179,10 @@ prevUser = jsnone
 current = jsnone
 msg = js_first tab arr
 for i ulong js_nkids tab arr
-roleKey = qaField src tab msg qRole
+qaKey qRole
+roleKey = qaField src tab msg
 if eq js_type tab roleKey jsstr
-if qaName src tab roleKey qUser
+if qaName src js_off tab roleKey qUser
 prevUser = current
 current = msg
 end
@@ -199,13 +214,14 @@ end
 end
 
 fn qaControlled src view uchar * tab view uint * k ulong to bool
-if or qaName src tab k qEff qaName src tab k qThink
+off = js_off tab k
+if or qaName src off qEff qaName src off qThink
 ret true
 end
-if or qaName src tab k qLimit qaName src tab k qLimitMsg
+if or qaName src off qLimit qaName src off qLimitMsg
 ret true
 end
-ret or qaName src tab k qThinking qaName src tab k qReason
+ret or qaName src off qThinking qaName src off qReason
 end
 fn qaCopy src view uchar * tab view uint * k ulong to void
 qaByte 44
@@ -237,23 +253,26 @@ fn qaAccept src view uchar * tab view uint * to bool
 if ne js_type tab 0 jsobj
 ret false
 end
-m = qaField src tab 0 qModel
+qaKey qModel
+m = qaField src tab 0
 if ne m jsnone
 if ne js_type tab m jsstr
 ret false
 end
-if not qaName src tab m qName
+if not qaName src js_off tab m qName
 ret false
 end
 end
-msgs = qaField src tab 0 qMessages
+qaKey qMessages
+msgs = qaField src tab 0
 if ne js_type tab msgs jsarr
 ret false
 end
 if eq js_nkids tab msgs 0
 ret false
 end
-opt = qaField src tab 0 qParams
+qaKey qParams
+opt = qaField src tab 0
 if ne opt jsnone
 if ne js_type tab opt jsobj
 ret false
@@ -261,12 +280,15 @@ end
 end
 put qStat qaMsgs msgs
 put qStat qaOptions opt
-ceiling = qaNum src tab qaField src tab 0 qCompMax
+qaKey qCompMax
+ceiling = qaNum src tab qaField src tab 0
 if eq ceiling 0
-ceiling = qaNum src tab qaField src tab 0 qMax
+qaKey qMax
+ceiling = qaNum src tab qaField src tab 0
 end
 if eq ceiling 0
-ceiling = qaNum src tab qaField src tab 0 qNP
+qaKey qNP
+ceiling = qaNum src tab qaField src tab 0
 end
 put qStat qaLimit ceiling
 ret true
@@ -280,11 +302,12 @@ arr = get qStat qaMsgs
 if ne js_nkids tab arr 1
 ret
 end
-role = qaField src tab js_first tab arr qRole
+qaKey qRole
+role = qaField src tab js_first tab arr
 if ne js_type tab role jsstr
 ret
 end
-if not qaName src tab role qUser
+if not qaName src js_off tab role qUser
 ret
 end
 if qaHint get qStat qaDecision get qStat 0 get qStat 1 get qStat 2
@@ -314,7 +337,8 @@ startAt = add js_off tab msgs 1
 qaAppend view part src startAt sub js_span tab msgs 1
 else
 if not qaControlled src tab k
-if not or qaName src tab k qModel qaName src tab k qParams
+koff = js_off tab k
+if not or qaName src koff qModel qaName src koff qParams
 qaCopy src tab k
 end
 end

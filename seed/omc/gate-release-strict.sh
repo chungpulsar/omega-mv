@@ -1589,11 +1589,11 @@ if [ "$HAS_UNCOL" -eq 1 ]; then
       seen[$1] = 1; rows++
     }
     END {
-      split("c python rust go zig js cuda lean fsharp csharp", req, " ")
+      split("c python rust go zig js cuda lean fsharp csharp dew", req, " ")
       for (i in req) {
         if (!(req[i] in seen)) { print "MISSING_" req[i]; exit 1 }
       }
-      if (rows != 10) { print "BAD_COUNT_" rows; exit 1 }
+      if (rows != 11) { print "BAD_COUNT_" rows; exit 1 }
       print "OK_LANGS_" rows
     }
   ' "$WORK/uncol/printed_langs.tsv")" || fail "1B --print-langs schema check failed: $LANGS_CHK"

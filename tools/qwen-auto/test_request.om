@@ -53,17 +53,22 @@ fn qaInspectTest src view uchar * tab edit uint * to int
 if not qaTestParse src tab
 ret 30
 end
-if ne qaNum src tab qaField src tab 0 qLimit get qStat qaSpend
+qaKey qLimit
+if ne qaNum src tab qaField src tab 0 get qStat qaSpend
 ret 31
 end
-if ne js_nkids tab qaField src tab 0 qMessages 4
+qaKey qMessages
+if ne js_nkids tab qaField src tab 0 4
 ret 32
 end
-opt = qaField src tab 0 qParams
-if ne qaNum src tab qaField src tab opt qaCustom 7
+qaKey qParams
+opt = qaField src tab 0
+qaKey qaCustom
+if ne qaNum src tab qaField src tab opt 7
 ret 33
 end
-if ne js_type tab qaField src tab opt qThink 8
+qaKey qThink
+if ne js_type tab qaField src tab opt 8
 ret 34
 end
 ret 0
