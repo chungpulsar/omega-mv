@@ -1,0 +1,676 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note examples/macos/omega-vs-blood/test_metal_bridge.om:
+note End-to-end live Apple Silicon Metal verification for all 23 bc_* functions
+note in seed/uncol/blood_metal_macos.om.
+note
+note Build on Spark (AArch64 -> macOS ARM64 Mach-O, zero clang, zero ObjC):
+note   { printf 'target a64macos\nom2\n'; cat seed/uncol/blood_metal_macos.om examples/macos/omega-vs-blood/test_metal_bridge.om; } | seed/out/omc > /tmp/test_metal_bridge
+note Sign & run on Apple Silicon MacBook:
+note   chmod +x test_metal_bridge && codesign -s - -f test_metal_bridge && ./test_metal_bridge
+
+text tb_s_write "write"
+text tb_s_clk "clock_gettime_nsec_np"
+
+text tb_p_data "/System/Volumes/Data"
+text tb_p_hosts "/etc/hosts"
+text tb_p_bad "/nonexistent_omega_metal_bridge_path_xyz"
+
+text tb_k_add "add"
+text tb_k_argmax "argmax"
+text tb_k_bad "no_such_omega_kernel_xyz"
+text tb_k_q40 "mul_mm_dec_q4_0_r16"
+text tb_k_q41 "mul_mm_dec_q4_1_r16"
+text tb_k_q6k "mul_mm_dec_q6_K_r16"
+text tb_k_q4k "mul_mm_dec_q4_K_r16"
+text tb_k_q80 "mul_mm_dec_q8_0_r16"
+text tb_k_f16 "mul_mm_dec_f16_r16"
+text tb_k_bf16 "mul_mm_dec_bf16_r16"
+text tb_k_pq40 "mul_mm_pre_q4_0"
+text tb_k_pq41 "mul_mm_pre_q4_1"
+text tb_k_pq6k "mul_mm_pre_q6_K"
+text tb_k_pq4k "mul_mm_pre_q4_K"
+text tb_k_pq80 "mul_mm_pre_q8_0"
+text tb_k_pf16 "mul_mm_pre_f16"
+text tb_k_pbf16 "mul_mm_pre_bf16"
+text tb_k_apre "attn_prefix_b8_r3_d128"
+text tb_k_amrg "attn_merge"
+text tb_k_rmsn "rms_norm"
+text tb_k_swig "swiglu"
+
+text tb_m_hdr "=== Pure-Omega Metal Bridge Live M2 Test (23 bc_* fns) ===\n"
+text tb_m_ok_disk "[PASS] bc_disk_free + negative control: free_bytes="
+text tb_m_ok_dev "[PASS] bc_device_open + bc_device_info: max_buf="
+text tb_m_ws " rec_ws="
+text tb_m_alloc " alloc="
+text tb_m_a9 " apple9="
+text tb_m_pg " page="
+text tb_m_ok_buf "[PASS] bc_buffer_new/write/read/copy (overlap + empty + neg controls)\n"
+text tb_m_ok_map "[PASS] bc_map_file (/etc/hosts) + neg control: file_len="
+text tb_m_ok_lib "[PASS] bc_library_new (embedded blood.cpp MSL) + neg control: lib_us="
+text tb_m_ok_pip "[PASS] bc_pipeline_new (20 kernels) + bc_pipeline_info: pipes_us="
+text tb_m_mtg " max_tg="
+text tb_m_simd " simd="
+text tb_m_tgm " static_tg="
+text tb_m_ok_gpu "[PASS] live M2 GPU dispatch (add -> barrier -> argmax): argmax="
+text tb_m_gpuns " gpu_ns="
+text tb_m_ok_arc "[PASS] MTLBinaryArchive + lazy PSO: hits="
+text tb_m_miss " misses="
+text tb_m_lazy " lazy="
+text tb_m_flush " flushes="
+text tb_m_openus " open_us="
+text tb_m_all "ALL 23 bc_* METAL BRIDGE CHECKS PASSED ON APPLE SILICON\n"
+text tb_m_fail "[FAIL] step="
+text tb_m_err " err="
+text tb_nl "\n"
+
+global tb_fn ulong 4
+global tb_out uchar 64
+global tb_str uchar 256
+global tb_err uchar 512
+global tb_b1 uchar 128
+global tb_b2 uchar 128
+global tb_fa uchar 1024
+global tb_fb uchar 1024
+global tb_fo uchar 1024
+global tb_tok uchar 16
+global tb_vp uchar 16
+global tb_fc uchar 32
+global tb_rset uchar 64
+global tb_pipes ulong 24
+global tb_num uchar 32
+global tb_rev uchar 32
+
+fn tb_out_u64 idx ulong to ulong
+  v = ulong 0
+  o = mul idx 8
+  for i ulong 8
+    v = or v shl ulong get tb_out add o i mul i 8
+  end
+  ret v
+end
+
+fn tb_rset_put idx ulong v ulong to void
+  o = mul idx 8
+  for i ulong 8
+    put tb_rset add o i uchar and shr v mul i 8 255
+  end
+end
+
+fn tb_init_io to void
+  ok = bm_init_sys
+  put tb_fn 0 bm_dlsym tb_s_write
+  put tb_fn 1 bm_dlsym tb_s_clk
+end
+
+fn tb_now_ns to ulong
+  ret bm_c1 get tb_fn 1 6
+end
+
+fn tb_puts s view uchar * to void
+  n = len s
+  if gt n 250
+    n = ulong 250
+  end
+  for i ulong n bound 256
+    put tb_str i get s i
+  end
+  z = bm_c3 get tb_fn 0 1 ulong libptr tb_str 0 256 n
+end
+
+fn tb_putu v ulong to void
+  if eq v 0
+    put tb_num 0 uchar 48
+    z0 = bm_c3 get tb_fn 0 1 ulong libptr tb_num 0 32 1
+    ret
+  end
+  n = ulong 0
+  cur = v
+  while gt cur 0 bound 24
+    put tb_num n uchar add 48 rem cur 10
+    cur = div cur 10
+    n = add n 1
+  end
+  for i ulong n bound 24
+    put tb_rev i get tb_num sub sub n 1 i
+  end
+  z1 = bm_c3 get tb_fn 0 1 ulong libptr tb_rev 0 32 n
+end
+
+fn tb_copy_s s view uchar * to ulong
+  n = len s
+  for i ulong n bound 256
+    put tb_str i get s i
+  end
+  ret n
+end
+
+fn tb_die step ulong to void
+  tb_puts tb_m_fail
+  tb_putu step
+  tb_puts tb_m_err
+  el = bc_last_error ulong libptr tb_err 0 512 500
+  if gt el 0
+    z = bm_c3 get tb_fn 0 1 ulong libptr tb_err 0 512 el
+  end
+  tb_puts tb_nl
+  exit int step
+end
+
+fn tb_put_u32_at buf edit uchar * o ulong v uint to void
+  put buf o uchar and v 255
+  put buf add o 1 uchar and shr v 8 255
+  put buf add o 2 uchar and shr v 16 255
+  put buf add o 3 uchar and shr v 24 255
+end
+
+fn tb_get_u32_at buf view uchar * o ulong to uint
+  b0 = uint get buf o
+  b1 = uint get buf add o 1
+  b2 = uint get buf add o 2
+  b3 = uint get buf add o 3
+  ret or or b0 shl b1 8 or shl b2 16 shl b3 24
+end
+
+fn tb_set_fc to void
+  note FC_ROWS=16, FC_HEADS=24, FC_KV_HEADS=8, FC_HEAD_DIM=128, FC_CHUNK=128
+  put tb_fc 0 uchar 16
+  put tb_fc 1 uchar 0
+  put tb_fc 2 uchar 0
+  put tb_fc 3 uchar 0
+  put tb_fc 4 uchar 24
+  put tb_fc 5 uchar 0
+  put tb_fc 6 uchar 0
+  put tb_fc 7 uchar 0
+  put tb_fc 8 uchar 8
+  put tb_fc 9 uchar 0
+  put tb_fc 10 uchar 0
+  put tb_fc 11 uchar 0
+  put tb_fc 12 uchar 128
+  put tb_fc 13 uchar 0
+  put tb_fc 14 uchar 0
+  put tb_fc 15 uchar 0
+  put tb_fc 16 uchar 128
+  put tb_fc 17 uchar 0
+  put tb_fc 18 uchar 0
+  put tb_fc 19 uchar 0
+end
+
+fn tb_mk_pipe idx ulong dev ulong lib ulong kn view uchar * n_cs ulong to void
+  nl = tb_copy_s kn
+  cs_p = ulong 0
+  if gt n_cs 0
+    cs_p = ulong libptr tb_fc 0 32
+  end
+  lens = or and nl 4294967295 shl n_cs 32
+  rc = bc_pipeline_new dev lib ulong libptr tb_str 0 256 cs_p lens add ulong libptr tb_out 0 64 0
+  if ne rc 0
+    tb_die add 40 idx
+  end
+  put tb_pipes idx tb_out_u64 0
+end
+
+fn tb_test_disk to void
+  nl = tb_copy_s tb_p_data
+  rc = bc_disk_free ulong libptr tb_str 0 256 nl ulong libptr tb_out 0 64
+  if ne rc 0
+    tb_die 1
+  end
+  fb = tb_out_u64 0
+  if lt fb 1000000000
+    tb_die 2
+  end
+  nl2 = tb_copy_s tb_p_bad
+  rc2 = bc_disk_free ulong libptr tb_str 0 256 nl2 ulong libptr tb_out 0 64
+  if eq rc2 0
+    tb_die 3
+  end
+  el = bc_last_error ulong libptr tb_err 0 512 500
+  if eq el 0
+    tb_die 4
+  end
+  tb_puts tb_m_ok_disk
+  tb_putu fb
+  tb_puts tb_nl
+end
+
+fn tb_test_buffers dev ulong to void
+  rc1 = bc_buffer_new dev 4096 ulong libptr tb_out 0 64
+  if ne rc1 0
+    tb_die 10
+  end
+  b1 = tb_out_u64 0
+  rc2 = bc_buffer_new dev 4096 add ulong libptr tb_out 0 64 8
+  if ne rc2 0
+    tb_die 11
+  end
+  b2 = tb_out_u64 1
+  for i ulong 64
+    put tb_b1 i uchar add 33 i
+    put tb_b2 i uchar 0
+  end
+  if ne bc_buffer_write b1 16 ulong libptr tb_b1 0 128 64 0
+    tb_die 12
+  end
+  note Empty slice write/read/copy with ptr=0 must succeed
+  if ne bc_buffer_write b1 16 0 0 0
+    tb_die 13
+  end
+  if ne bc_buffer_read b1 16 0 0 0
+    tb_die 14
+  end
+  if ne bc_buffer_copy b2 0 b1 0 0 0
+    tb_die 14
+  end
+  if ne bc_last_error 0 0 0
+    tb_die 14
+  end
+  bc_release 0
+  if ne bc_buffer_read b1 16 ulong libptr tb_b2 0 128 64 0
+    tb_die 15
+  end
+  for i ulong 64
+    if ne get tb_b2 i get tb_b1 i
+      tb_die 16
+    end
+  end
+  note Non-overlapping copy b1[16..80] -> b2[32..96]
+  if ne bc_buffer_copy b2 32 b1 16 64 0
+    tb_die 17
+  end
+  for i ulong 64
+    put tb_b2 i uchar 0
+  end
+  if ne bc_buffer_read b2 32 ulong libptr tb_b2 0 128 64 0
+    tb_die 18
+  end
+  for i ulong 64
+    if ne get tb_b2 i get tb_b1 i
+      tb_die 19
+    end
+  end
+  note Overlapping copy b1[16..48] -> b1[24..56] (memmove semantics)
+  if ne bc_buffer_copy b1 24 b1 16 32 0
+    tb_die 20
+  end
+  if ne bc_buffer_read b1 24 ulong libptr tb_b2 0 128 32 0
+    tb_die 21
+  end
+  for i ulong 32
+    if ne get tb_b2 i get tb_b1 i
+      tb_die 22
+    end
+  end
+  note Negative controls: out-of-range write/read/copy
+  if eq bc_buffer_write b1 4090 ulong libptr tb_b1 0 128 16 0
+    tb_die 23
+  end
+  if eq bc_buffer_read b1 4090 ulong libptr tb_b2 0 128 16 0
+    tb_die 24
+  end
+  if eq bc_buffer_copy b2 4090 b1 0 16 0
+    tb_die 25
+  end
+  if eq bc_buffer_copy 0 0 b1 0 16 0
+    tb_die 26
+  end
+  bc_release b1
+  bc_release b2
+  tb_puts tb_m_ok_buf
+end
+
+fn tb_test_map dev ulong to void
+  nl = tb_copy_s tb_p_hosts
+  rc = bc_map_file dev ulong libptr tb_str 0 256 nl ulong libptr tb_out 0 64 add ulong libptr tb_out 0 64 8
+  if ne rc 0
+    tb_die 30
+  end
+  mb = tb_out_u64 0
+  fl = tb_out_u64 1
+  if or eq mb 0 eq fl 0
+    tb_die 31
+  end
+  if ne bc_buffer_read mb 0 ulong libptr tb_b2 0 128 4 0
+    tb_die 32
+  end
+  bc_release mb
+  nl2 = tb_copy_s tb_p_bad
+  if eq bc_map_file dev ulong libptr tb_str 0 256 nl2 ulong libptr tb_out 0 64 add ulong libptr tb_out 0 64 8 0
+    tb_die 33
+  end
+  tb_puts tb_m_ok_map
+  tb_putu fl
+  tb_puts tb_nl
+end
+
+fn tb_fill_f32_inputs to void
+  for i ulong 256
+    va = f32 add i 1
+    vb = f32 mul add i 1 10
+    if eq i 173
+      va = 9999.0f32
+      vb = 1.5f32
+    end
+    ua = bitcast uint va
+    ub = bitcast uint vb
+    o = mul i 4
+    put tb_fa o uchar and ua 255
+    put tb_fa add o 1 uchar and shr ua 8 255
+    put tb_fa add o 2 uchar and shr ua 16 255
+    put tb_fa add o 3 uchar and shr ua 24 255
+    put tb_fb o uchar and ub 255
+    put tb_fb add o 1 uchar and shr ub 8 255
+    put tb_fb add o 2 uchar and shr ub 16 255
+    put tb_fb add o 3 uchar and shr ub 24 255
+  end
+  note VecParams { n=256, n_rows=1, row_bytes=1024 }
+  put tb_vp 0 uchar 0
+  put tb_vp 1 uchar 1
+  put tb_vp 2 uchar 0
+  put tb_vp 3 uchar 0
+  put tb_vp 4 uchar 1
+  put tb_vp 5 uchar 0
+  put tb_vp 6 uchar 0
+  put tb_vp 7 uchar 0
+  put tb_vp 8 uchar 0
+  put tb_vp 9 uchar 4
+  put tb_vp 10 uchar 0
+  put tb_vp 11 uchar 0
+end
+
+fn tb_check_gpu_out to void
+  for i ulong 256
+    o = mul i 4
+    b0 = uint get tb_fo o
+    b1 = uint get tb_fo add o 1
+    b2 = uint get tb_fo add o 2
+    b3 = uint get tb_fo add o 3
+    got = or or b0 shl b1 8 or shl b2 16 shl b3 24
+    expf = f32 mul add i 1 11
+    if eq i 173
+      expf = 10000.5f32
+    end
+    expu = bitcast uint expf
+    if ne got expu
+      tb_die 80
+    end
+  end
+  t0 = uint get tb_tok 0
+  t1 = uint get tb_tok 1
+  t2 = uint get tb_tok 2
+  t3 = uint get tb_tok 3
+  tok = or or t0 shl t1 8 or shl t2 16 shl t3 24
+  if ne tok 173
+    tb_die 81
+  end
+end
+
+fn tb_mk_pipes dev ulong lib ulong to void
+  tb_set_fc
+  t_p0 = tb_now_ns
+  tb_mk_pipe 0 dev lib tb_k_add 0
+  tb_mk_pipe 1 dev lib tb_k_argmax 0
+  tb_mk_pipe 2 dev lib tb_k_q40 5
+  tb_mk_pipe 3 dev lib tb_k_q41 5
+  tb_mk_pipe 4 dev lib tb_k_q6k 5
+  tb_mk_pipe 5 dev lib tb_k_q4k 5
+  tb_mk_pipe 6 dev lib tb_k_q80 5
+  tb_mk_pipe 7 dev lib tb_k_f16 5
+  tb_mk_pipe 8 dev lib tb_k_bf16 5
+  tb_mk_pipe 9 dev lib tb_k_pq40 5
+  tb_mk_pipe 10 dev lib tb_k_pq41 5
+  tb_mk_pipe 11 dev lib tb_k_pq6k 5
+  tb_mk_pipe 12 dev lib tb_k_pq4k 5
+  tb_mk_pipe 13 dev lib tb_k_pq80 5
+  tb_mk_pipe 14 dev lib tb_k_pf16 5
+  tb_mk_pipe 15 dev lib tb_k_pbf16 5
+  tb_mk_pipe 16 dev lib tb_k_apre 5
+  tb_mk_pipe 17 dev lib tb_k_amrg 5
+  tb_mk_pipe 18 dev lib tb_k_rmsn 5
+  tb_mk_pipe 19 dev lib tb_k_swig 0
+  t_p1 = tb_now_ns
+  note Negative control: nonexistent kernel must fail
+  nlb = tb_copy_s tb_k_bad
+  if eq bc_pipeline_new dev lib ulong libptr tb_str 0 256 0 nlb ulong libptr tb_out 0 64 0
+    tb_die 62
+  end
+  p_arg = get tb_pipes 1
+  mtg = bc_pipeline_info p_arg 0
+  sw = bc_pipeline_info p_arg 1
+  stg = bc_pipeline_info p_arg 2
+  if or lt mtg 256 or ne sw 32 lt stg 256
+    tb_die 63
+  end
+  tb_puts tb_m_ok_pip
+  tb_putu div sub t_p1 t_p0 1000
+  tb_puts tb_m_mtg
+  tb_putu mtg
+  tb_puts tb_m_simd
+  tb_putu sw
+  tb_puts tb_m_tgm
+  tb_putu stg
+  tb_puts tb_nl
+end
+
+fn tb_run_dispatch queue ulong ba ulong bb ulong bo ulong bt ulong to void
+  if ne bc_cb_begin queue ulong libptr tb_out 0 64 add ulong libptr tb_out 0 64 8 0
+    tb_die 71
+  end
+  cb = tb_out_u64 0
+  enc = tb_out_u64 1
+
+  note Negative controls on encoder bindings
+  if eq bc_enc_buffer enc 31 ba 0 0
+    tb_die 72
+  end
+  if eq bc_enc_buffer enc 0 ba 1024 0
+    tb_die 73
+  end
+  if eq bc_enc_u32s enc 3 ulong libptr tb_vp 0 16 0 0
+    tb_die 74
+  end
+  if eq bc_enc_threadgroup_mem enc 0 12 0
+    tb_die 75
+  end
+  if ne bc_enc_threadgroup_mem enc 0 64 0
+    tb_die 76
+  end
+
+  note Dispatch 1: add(ba, bb, bo, VecParams{256, 1, 1024})
+  gxy = or ulong 1 shl ulong 1 32
+  gz_tx = or ulong 1 shl ulong 64 32
+  tyz = or ulong 1 shl ulong 1 32
+  if ne bc_enc_pipeline enc get tb_pipes 0 0
+    tb_die 77
+  end
+  if ne bc_enc_buffer enc 0 ba 0 0
+    tb_die 77
+  end
+  if ne bc_enc_buffer enc 1 bb 0 0
+    tb_die 77
+  end
+  if ne bc_enc_buffer enc 2 bo 0 0
+    tb_die 77
+  end
+  if ne bc_enc_u32s enc 3 ulong libptr tb_vp 0 16 3 0
+    tb_die 77
+  end
+  if ne bc_enc_dispatch enc gxy gz_tx tyz 0
+    tb_die 77
+  end
+
+  note Memory barrier between add and argmax in concurrent compute encoder
+  if ne bc_enc_barrier enc 0
+    tb_die 78
+  end
+
+  note Dispatch 2: argmax(bo, bt, VecParams{256, 1, 1024})
+  if ne bc_enc_pipeline enc get tb_pipes 1 0
+    tb_die 79
+  end
+  if ne bc_enc_buffer enc 0 bo 0 0
+    tb_die 79
+  end
+  if ne bc_enc_buffer enc 1 bt 0 0
+    tb_die 79
+  end
+  if ne bc_enc_u32s enc 2 ulong libptr tb_vp 0 16 3 0
+    tb_die 79
+  end
+  if ne bc_enc_dispatch enc gxy gz_tx tyz 0
+    tb_die 79
+  end
+
+  if ne bc_cb_commit cb enc 0
+    tb_die 82
+  end
+  if ne bc_cb_wait cb ulong libptr tb_out 0 64 add ulong libptr tb_out 0 64 8 0
+    tb_die 83
+  end
+  gt0 = tb_out_u64 0
+  gt1 = tb_out_u64 1
+  if or eq gt0 0 lt gt1 gt0
+    tb_die 84
+  end
+
+  if ne bc_buffer_read bo 0 ulong libptr tb_fo 0 1024 1024 0
+    tb_die 85
+  end
+  if ne bc_buffer_read bt 0 ulong libptr tb_tok 0 16 4 0
+    tb_die 86
+  end
+  tb_check_gpu_out
+
+  tb_puts tb_m_ok_gpu
+  tb_putu 173
+  tb_puts tb_m_gpuns
+  tb_putu sub gt1 gt0
+  tb_puts tb_nl
+end
+
+fn tb_test_gpu dev ulong queue ulong lib ulong to void
+  tb_mk_pipes dev lib
+
+  if ne bc_buffer_new dev 1024 ulong libptr tb_out 0 64 0
+    tb_die 64
+  end
+  ba = tb_out_u64 0
+  if ne bc_buffer_new dev 1024 ulong libptr tb_out 0 64 0
+    tb_die 65
+  end
+  bb = tb_out_u64 0
+  if ne bc_buffer_new dev 1024 ulong libptr tb_out 0 64 0
+    tb_die 66
+  end
+  bo = tb_out_u64 0
+  if ne bc_buffer_new dev 16 ulong libptr tb_out 0 64 0
+    tb_die 67
+  end
+  bt = tb_out_u64 0
+
+  note Empty residency set (n=0, ptr=0) must succeed
+  if ne bc_residency_new dev queue 0 0 ulong libptr tb_out 0 64 0
+    tb_die 68
+  end
+  bc_release tb_out_u64 0
+
+  tb_rset_put 0 ba
+  tb_rset_put 1 bb
+  tb_rset_put 2 bo
+  tb_rset_put 3 bt
+  if ne bc_residency_new dev queue ulong libptr tb_rset 0 64 4 ulong libptr tb_out 0 64 0
+    tb_die 68
+  end
+  rset = tb_out_u64 0
+
+  tb_fill_f32_inputs
+  if ne bc_buffer_write ba 0 ulong libptr tb_fa 0 1024 1024 0
+    tb_die 69
+  end
+  if ne bc_buffer_write bb 0 ulong libptr tb_fb 0 1024 1024 0
+    tb_die 70
+  end
+
+  tb_run_dispatch queue ba bb bo bt
+
+  tb_puts tb_m_ok_arc
+  tb_putu bm_arc_stats_get 0
+  tb_puts tb_m_miss
+  tb_putu bm_arc_stats_get 1
+  tb_puts tb_m_lazy
+  tb_putu bm_arc_stats_get 2
+  tb_puts tb_m_flush
+  tb_putu bm_arc_stats_get 3
+  tb_puts tb_nl
+
+  bc_release rset
+  for i ulong 20
+    bc_release get tb_pipes i
+  end
+  bc_release ba
+  bc_release bb
+  bc_release bo
+  bc_release bt
+end
+
+fn main to int
+  tb_init_io
+  tb_puts tb_m_hdr
+  tb_test_disk
+
+  t0 = tb_now_ns
+  if ne bc_device_open ulong libptr tb_out 0 64 add ulong libptr tb_out 0 64 8 0
+    tb_die 5
+  end
+  t1 = tb_now_ns
+  dev = tb_out_u64 0
+  queue = tb_out_u64 1
+  if or eq dev 0 eq queue 0
+    tb_die 6
+  end
+  mbuf = bc_device_info dev 0
+  rws = bc_device_info dev 1
+  cal = bc_device_info dev 2
+  a9 = bc_device_info dev 3
+  pgs = bc_device_info dev 5
+  if or lt mbuf 268435456 or lt rws 1000000000 ne pgs 16384
+    tb_die 7
+  end
+  tb_puts tb_m_ok_dev
+  tb_putu mbuf
+  tb_puts tb_m_ws
+  tb_putu rws
+  tb_puts tb_m_alloc
+  tb_putu cal
+  tb_puts tb_m_a9
+  tb_putu a9
+  tb_puts tb_m_pg
+  tb_putu pgs
+  tb_puts tb_m_openus
+  tb_putu div sub t1 t0 1000
+  tb_puts tb_nl
+
+  tb_test_buffers dev
+  tb_test_map dev
+
+  tl0 = tb_now_ns
+  if ne bc_library_new dev ulong libptr tb_out 0 64 0
+    tb_die 35
+  end
+  tl1 = tb_now_ns
+  lib = tb_out_u64 0
+  if eq lib 0
+    tb_die 36
+  end
+  tb_puts tb_m_ok_lib
+  tb_putu div sub tl1 tl0 1000
+  tb_puts tb_nl
+
+  tb_test_gpu dev queue lib
+
+  bc_release lib
+  bc_release queue
+  bc_release dev
+  tb_puts tb_m_all
+  ret 0
+end
