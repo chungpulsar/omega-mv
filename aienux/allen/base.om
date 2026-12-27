@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note L694 fixed-buffer utilities. No platform effects in product functions.
 global In uchar 8192
 global Inlen ulong 1

@@ -1,4 +1,6 @@
 target macos
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 om2
 note om/server/serve_macos.om: Pure seeded OM-2 Darwin ARM64 OS & loopback socket shim.
 note Compiled via Omega NG (@ng front-ir -> @ng opt -> @ng a64 macho) in standalone Pure Omega.

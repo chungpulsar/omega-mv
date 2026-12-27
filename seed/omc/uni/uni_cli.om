@@ -143,6 +143,9 @@ note  65 = has_repo (0/1 for --repo <dir>)
 note  66 = repo_len (length of path in uc_repo)
 note  67 = has_in_file (0/1 for positional .dew input file)
 note  68 = in_file_len (length of path in uc_in_file)
+note  69 = has_build_os (0/1 for --build-os <profile|list>)
+note  70 = build_os_len (length of profile name in uc_os)
+note  71 = has_disk_img (0/1 for --disk-img)
 global uc_st ulong 80
 global uc_pos ulong 256
 global uc_out uchar 1024
@@ -155,6 +158,7 @@ global uc_hxp uchar 1024
 global uc_memo uchar 1024
 global uc_fn uchar 128
 global uc_app uchar 64
+global uc_os uchar 64
 global uc_lspec uchar 1024
 global uc_repo uchar 1024
 global uc_in_file uchar 1024
@@ -195,6 +199,8 @@ text uc_f_cubin "--cubin"
 text uc_f_insp_cubin "--inspect-cubin"
 text uc_f_gpu_doc "--gpu-doctor"
 text uc_f_build_app "--build-app"
+text uc_f_build_os "--build-os"
+text uc_f_disk_img "--disk-img"
 text uc_f_print_chips "--print-chips"
 text uc_f_lang_spec "--lang-spec"
 text uc_f_print_langs "--print-langs"
@@ -294,6 +300,9 @@ text uc_e_disasm "omc: invalid or missing --disasm architecture (expected sm121)
 text uc_e_pairs "omc: --pairs requires --disasm sm121\n"
 text uc_e_cubin_mix "omc: --cubin cannot be combined with --disasm\n"
 text uc_e_app "omc: missing or invalid --build-app name\n"
+text uc_e_os "omc: missing or invalid --build-os profile\n"
+text uc_e_disk_req "omc: --disk-img requires --build-os\n"
+text uc_e_os_tgt "omc: --build-os requires a host target (a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text uc_e_tool_mix "omc: cannot combine --disasm, --inspect-cubin, --gpu-doctor, --build-app, --print-chips, --print-langs, or --cubin\n"
 text uc_e_app_tgt "omc: --build-app requires a host target (a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text uc_e_chips_mix "omc: --chips cannot be combined with --print-chips\n"
@@ -1093,6 +1102,26 @@ fn uc_take_app u_idx ulong u_ac ulong to ulong
   ret UC_OK
 end
 
+fn uc_take_os u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_os
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_os
+  end
+  u_vl = ulong u_vl0
+  if gt u_vl 64
+    ret uc_fail uc_e_os
+  end
+  for u_i ulong u_vl bound 64
+    put uc_os u_i get uc_arg u_i
+  end
+  put uc_st 69 1
+  put uc_st 70 u_vl
+  ret UC_OK
+end
+
 fn uc_take_lspec u_idx ulong u_ac ulong to ulong
   if ge u_idx u_ac
     ret uc_fail uc_e_lspec
@@ -1283,6 +1312,16 @@ fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
     end
     ret 2
   end
+  if uc_eq u_l uc_f_build_os
+    if ne uc_take_os add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
+  if uc_eq u_l uc_f_disk_img
+    put uc_st 71 1
+    ret 1
+  end
   if uc_eq u_l uc_f_print_chips
     put uc_st 41 1
     ret 1
@@ -1410,9 +1449,19 @@ fn uc_validate_flags to ulong
   u_t1 = add add get uc_st 33 get uc_st 37 get uc_st 38
   u_t2 = add add get uc_st 39 get uc_st 41 get uc_st 47
   u_t3 = add add get uc_st 60 get uc_st 61 get uc_st 62
-  u_tcnt = add add u_t1 u_t2 u_t3
+  u_tcnt = add add add u_t1 u_t2 u_t3 get uc_st 69
   if gt u_tcnt 1
     ret uc_fail uc_e_tool_mix
+  end
+  if ne get uc_st 71 0
+    if eq get uc_st 69 0
+      ret uc_fail uc_e_disk_req
+    end
+  end
+  if ne get uc_st 69 0
+    if gt get uc_st 0 UC_TGT_X86EFI
+      ret uc_fail uc_e_os_tgt
+    end
   end
   if or ne get uc_st 63 0 ne get uc_st 65 0
     if eq get uc_st 62 0

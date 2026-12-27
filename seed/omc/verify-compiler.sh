@@ -374,18 +374,24 @@ echo "=== [12/16] gate-uni-m7.sh ==="
 sh seed/omc/gate-uni-m7.sh "$OMC" --self-host
 UNI_M7_STATUS="PASS"
 
-echo "=== [13/16] gate-uni-m8.sh ==="
+echo "=== [13/17] gate-uni-m8.sh ==="
 [ -f seed/omc/gate-uni-m8.sh ] \
   || { echo "VERIFY_COMPILER FAIL missing seed/omc/gate-uni-m8.sh" >&2; exit 1; }
 sh seed/omc/gate-uni-m8.sh "$OMC" --self-host --match-compiler
 UNI_M8_STATUS="PASS"
 
-echo "=== [14/16] gate-archive.sh ==="
+echo "=== [14/17] gate-uni-m9.sh ==="
+[ -f seed/omc/gate-uni-m9.sh ] \
+  || { echo "VERIFY_COMPILER FAIL missing seed/omc/gate-uni-m9.sh" >&2; exit 1; }
+sh seed/omc/gate-uni-m9.sh "$OMC"
+UNI_M9_STATUS="PASS"
+
+echo "=== [15/17] gate-archive.sh ==="
 [ -f seed/omc/gate-archive.sh ] \
   || { echo "VERIFY_COMPILER FAIL missing seed/omc/gate-archive.sh" >&2; exit 1; }
 sh seed/omc/gate-archive.sh "$OMC"
 ARCHIVE_STATUS="PASS"
-echo "=== [15/16] test_omega_201.sh ==="
+echo "=== [16/17] test_omega_201.sh ==="
 [ -f seed/uncol/test_omega_201.sh ] \
   || { echo "VERIFY_COMPILER FAIL missing seed/uncol/test_omega_201.sh" >&2; exit 1; }
 if [ "$OS" = "Linux" ]; then
@@ -395,7 +401,7 @@ else
   OMEGA_201_STATUS="NOT_RUN_NON_LINUX"
 fi
 
-echo "=== [16/16] gate-release-strict.sh ==="
+echo "=== [17/17] gate-release-strict.sh ==="
 [ -f seed/omc/gate-release-strict.sh ] \
   || { echo "VERIFY_COMPILER FAIL missing seed/omc/gate-release-strict.sh" >&2; exit 1; }
 if [ "$OS" = "Linux" ]; then
@@ -420,7 +426,7 @@ if [ "$OS" = "Linux" ]; then
   fi
   STRICT_STATUS="PASS"
   ALL_UNI_PASS=1
-  for ust in "$UNI_M1_STATUS" "$UNI_M2_STATUS" "$UNI_M3_STATUS" "$UNI_M4_STATUS" "$UNI_M5_STATUS" "$UNI_M6_STATUS" "$UNI_M7_STATUS" "$UNI_M8_STATUS"; do
+  for ust in "$UNI_M1_STATUS" "$UNI_M2_STATUS" "$UNI_M3_STATUS" "$UNI_M4_STATUS" "$UNI_M5_STATUS" "$UNI_M6_STATUS" "$UNI_M7_STATUS" "$UNI_M8_STATUS" "$UNI_M9_STATUS"; do
     [ "$ust" = "PASS" ] || ALL_UNI_PASS=0
   done
   if [ "$CRUC_STATUS" != "PASS" ]; then
@@ -503,6 +509,7 @@ uni_m5=$UNI_M5_STATUS
 uni_m6=$UNI_M6_STATUS
 uni_m7=$UNI_M7_STATUS
 uni_m8=$UNI_M8_STATUS
+uni_m9=$UNI_M9_STATUS
 archive=$ARCHIVE_STATUS
 omega_201=$OMEGA_201_STATUS
 strict_release=$STRICT_STATUS
@@ -516,4 +523,4 @@ cp "$RUN/receipt" "$RUN/publish"
 [ "$(cat "$RUNS/latest")" = "$RUN_ID" ] ||
   { echo "VERIFY_COMPILER FAIL superseded by a newer attempt" >&2; exit 1; }
 mv -f "$RUN/publish" "$STAMP"
-echo "VERIFY_COMPILER $VERDICT_TAG stamp=$STAMP scope=$QUAL_SCOPE composition_manifest_sha256=$COMP_MANIFEST_SHA manifest_files=$COMP_MANIFEST_FILES omc_om_sha256=$OM_SHA crucible=$CRUC_STATUS crucible_wall_ms=$CRUC_WALL crucible_min_ms=$CRUC_MIN crucible_base_ms=$BASE_MIN uni_m1=$UNI_M1_STATUS uni_m2=$UNI_M2_STATUS uni_m3=$UNI_M3_STATUS uni_m4=$UNI_M4_STATUS uni_m5=$UNI_M5_STATUS uni_m6=$UNI_M6_STATUS uni_m7=$UNI_M7_STATUS uni_m8=$UNI_M8_STATUS archive=$ARCHIVE_STATUS omega_201=$OMEGA_201_STATUS strict_release=$STRICT_STATUS diff_pipeline=$DIFF_PIPE_STATUS"
+echo "VERIFY_COMPILER $VERDICT_TAG stamp=$STAMP scope=$QUAL_SCOPE composition_manifest_sha256=$COMP_MANIFEST_SHA manifest_files=$COMP_MANIFEST_FILES omc_om_sha256=$OM_SHA crucible=$CRUC_STATUS crucible_wall_ms=$CRUC_WALL crucible_min_ms=$CRUC_MIN crucible_base_ms=$BASE_MIN uni_m1=$UNI_M1_STATUS uni_m2=$UNI_M2_STATUS uni_m3=$UNI_M3_STATUS uni_m4=$UNI_M4_STATUS uni_m5=$UNI_M5_STATUS uni_m6=$UNI_M6_STATUS uni_m7=$UNI_M7_STATUS uni_m8=$UNI_M8_STATUS uni_m9=$UNI_M9_STATUS archive=$ARCHIVE_STATUS omega_201=$OMEGA_201_STATUS strict_release=$STRICT_STATUS diff_pipeline=$DIFF_PIPE_STATUS"

@@ -1,4 +1,6 @@
 om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Pure seeded OM-2 vRAM Lossless 4 KiB Tensor-Page Codec (magic VOMV).
 note Modes:
 note   0 = Uniform Fill        (2 B: tag=0, byte)

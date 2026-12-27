@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note look-night.om: the night, ported from native/kernel/ui/night.c at aienux 4b24df65 (integer for integer).
 note Needs look-paint.om (pk*, Lg, Nfrm, Nsky, Slin, Ssrgb) and look-sky.om (skmake, sktwink, Sktw*, Skg*) before it;
 note pkinit must have run (the integrator does that once; ntinit does not).

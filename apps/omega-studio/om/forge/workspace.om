@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note om/forge/workspace.om
 note Shared by both Studio listeners. All selections are indices into public
 note manifests. No shell, arbitrary paths, credentials, network or write calls.

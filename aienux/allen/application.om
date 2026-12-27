@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Native application binding: conversation state, courier lifecycle and reply/code.
 note A initialized, queued AGAIN bytes, per-call event, reserved.
 note Events:0 none,1 visible answer/ack,2 AGAIN queued,3 code give-up,

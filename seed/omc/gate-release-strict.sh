@@ -89,7 +89,7 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=95
+MIN_APPS=135
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
@@ -624,6 +624,14 @@ EXPECTED_STRICT_APPS=(
   halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client
   memlend-server memlend-cli hailo-sovereign
   omarc omds omkc
+  aienux-spark-efi aienux-spark-efi-qemu aienux-allen-fw
+  aienux-spark-image aienux-imac-image aienux-mk-qemu-disk aienux-spec-audit
+  aienux-allen aienux-watchdog aienux-nvme aienux-rtl8127 aienux-tcpd
+  aienux-immune aienux-immune-vaccine aienux-atlas aienux-debugger aienux-pi-register
+  aienos-serve aienos-hud aienos-forge-app aienos-verdant-neural aienos-verdant-raster
+  aienos-vram aienos-aqm aienos-cortex aienos-cortex-import aienos-mind4d aienos-mind4d-cli
+  aienos-evidentia-store aienos-proc aienos-ollm aienos-ollm-gb10 aienos-loom aienos-immortal
+  aienos-halo aienos-halo-omsd aienos-edge aienos-omega-field aienos-telepathy-mac
 )
 
 verify_app_catalog_file() {
@@ -2315,9 +2323,28 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
     (cd "$EMPTY" && run_t ./omc --build-app "$app" --out "$app_bin" > "$WORK/apps/${app}.stdout" 2>"$WORK/apps/${app}.err") \
       || fail "1D --build-app $app empty-dir build failed: $(cat "$WORK/apps/${app}.err")"
     [ ! -s "$WORK/apps/${app}.stdout" ] || fail "1D --build-app $app --out leaked stdout"
-    verify_elf64 "$app_bin" "b700" "1D app $app"
-    chmod 755 "$app_bin"
-    APPS_BUILT=$((APPS_BUILT + 1))
+    case "$app" in
+      aienux-spark-efi|aienux-spark-efi-qemu)
+        verify_pecoff_efi "$app_bin" "64aa" "1D app $app"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        continue
+        ;;
+      aienux-allen-fw)
+        verify_pecoff_efi "$app_bin" "6486" "1D app $app"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        continue
+        ;;
+      aienos-hud|aienos-forge-app|aienos-telepathy-mac)
+        verify_macho_arm64_codesig "$app_bin" "1D app $app"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        continue
+        ;;
+      *)
+        verify_elf64 "$app_bin" "b700" "1D app $app"
+        chmod 755 "$app_bin"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        ;;
+    esac
 
     case "$app" in
       spark-vfio-boot)
@@ -2728,6 +2755,34 @@ EOF
           || fail "1D halo-exit-client selftest failed: $(cat "$WORK/apps/${app}.test")"
         grep -F -q 'OMEGA-EXIT-CLIENT SELFTEST PASS' "$WORK/apps/${app}.test" \
           || fail "1D halo-exit-client missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienux-spec-audit)
+        (cd "$EMPTY" && run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienux-spec-audit empty-dir run failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'SPEC_AUDIT PASS sites=84' "$WORK/apps/${app}.test" \
+          || fail "1D aienux-spec-audit missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienos-serve)
+        (cd "$EMPTY" && OMEGA_SERVE_TEST=1 run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienos-serve self-test failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA_SERVER_SELF_TEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D aienos-serve missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienos-halo)
+        (cd "$EMPTY" && run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienos-halo selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D aienos-halo missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienos-loom)
+        (cd "$EMPTY" && run_t "$app_bin" --selftest > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienos-loom --selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'LOOM_CORE_SELFTEST_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D aienos-loom missing PASS"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       *)
@@ -3143,7 +3198,7 @@ fi
 if [ -f "$REPO_ROOT/seed/omc/uni/omc-uni.units" ]; then
   while IFS= read -r upath; do
     [ -n "$upath" ] && [ -f "$REPO_ROOT/$upath" ] && PERSONAL_TARGETS+=("$REPO_ROOT/$upath")
-  done < <(awk '$1 ~ /^source:/ { print $2 }' "$REPO_ROOT/seed/omc/uni/omc-uni.units")
+  done < <(awk '$1 ~ /^(source|zsource|zasset):/ { print $2 }' "$REPO_ROOT/seed/omc/uni/omc-uni.units")
 fi
 if [ "${#PERSONAL_TARGETS[@]}" -gt 0 ]; then
   scan_grep_zero "4B hardcoded personal path found" E s "$PERSONAL_PAT" "${PERSONAL_TARGETS[@]}"

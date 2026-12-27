@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Bounded model scene input. Existing scene stays the strict canonical parser.
 note Nm thinking,normalized bytes,tidying count,hidden lines,line bytes,mood seen,
 note invalid/overflow,plain candidate bytes,canonical line count. Input restored.

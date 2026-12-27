@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note RFC8446 bounded TLS1.3 client: api.github.com, X25519, 1303, CV0403.
 note Concatenate tls-crypto.om and tls-cert.om before this file. No platform I/O.
 note tlsinput(n): NEW bytes in Tlsin[0..n); internal residual retained; Tlsinlen becomes0.

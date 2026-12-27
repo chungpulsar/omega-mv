@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Intent vocabulary frozen from svc/allen_intent.c. It selects jobs, never answers.
 global Fold uchar 160
 global Fn ulong 2

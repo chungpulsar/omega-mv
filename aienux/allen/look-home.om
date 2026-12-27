@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note look-home.om: Allen's home (allen_ui.c at aienux 4b24df65): the timeline, the merger flash, his words, the bar.
 note Frame order (the integrator): ntat t; hmstep t; mdat t; then ntbase/ntlights, hmflash, mddraw, hmtext per band.
 note hminit after pkinit, ntinit, mdinit (reads Lg 0..4). Keys: hmkey c (byte, 8 backspace, 13 enter -> Hmline/Hmlinen/Hmask).

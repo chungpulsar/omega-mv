@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Scene state: tone,water,has-say,nthings,used,lines,rejected,over.
 global Sc ulong 8
 global Things ulong 64

@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Restored note catalog and bounded model-job context. No storage provider.
 note Cx declared count,visited count,ready,damaged,loading. Damaged notes stay gone.
 global Cx ulong 5

@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Courier client lifecycle; injected monotonic milliseconds, no host clock/socket.
 note T lastclock, HIvalid, HIat, HELLOvalid, HELLOat, active, acked, jobat,
 note joblength, cursor, pendingkind, pendingpart, reserved, GOTpart, reserved, reserved.

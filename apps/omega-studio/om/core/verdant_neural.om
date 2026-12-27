@@ -1,4 +1,6 @@
 om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Pure seeded OM-2 persistent neural & tensor worker for Verdant Engine.
 note Implements bit-exact:
 note   op 1: kernel10 (step_neuromorphic_lif_ssm_ring, exact 128-bit accumulation)

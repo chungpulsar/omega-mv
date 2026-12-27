@@ -1,4 +1,6 @@
 om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Pure seeded OM-2 Verdant AQM Exact Algebraic Quantum Engine (magic VOMA).
 note Two zero-float exact algebraic substrates:
 note   1. StabilizerTableau over F_2 bit-planes (up to 1024 qubits = 16 u64 words/row):

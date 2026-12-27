@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Handwritten bounded Allen stroke rasterizer. Legacy C is an external oracle only.
 global Af ulong 6
 global Ab long 4

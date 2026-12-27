@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Bounded text surface at native scale. See SURFACE.md. The screens lay out on a logical
 note 768 x 384 grid (Cv); every glyph and fill lands in the native frame Nfrm (look-paint.om) at
 note Cvs[0] native pixels per logical pixel, centred by Cvs[2], Cvs[3]. Glyphs are rasterised at

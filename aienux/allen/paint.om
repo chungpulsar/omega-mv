@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Handwritten Omega port of paint.h ck_add, ck_scale, ck_mix and paint.c ck_glow.
 note Bounded192x128 RAM canvas. This is rendering core, not full sky/font/device UI.
 global Frame uint 24576

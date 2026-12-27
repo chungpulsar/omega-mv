@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note om/macos/forge_app.om
 note Assemble after the Studio HUD runtime, replacing only its entry point.
 note Finder entry for the local Studio. NSBundle resolves the signed sibling

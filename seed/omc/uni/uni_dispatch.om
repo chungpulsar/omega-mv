@@ -1669,6 +1669,9 @@ fn ud_run to int
   if ne get uc_st 39 0
     ret uapp_run
   end
+  if ne get uc_st 69 0
+    ret uos_run
+  end
   if ne get uc_st 38 0
     ret ud_run_gpu_doctor
   end

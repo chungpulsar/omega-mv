@@ -13,9 +13,9 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 
 - Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `12,885,280 B`): `3b93b81339baf172f3a9a023f68c83ef50b4a545c84554d9c5c75c939bc87bd0`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `13,176,768 B`): `99a5c5da0d4113fa4ce55c2940a813904df6928794ee6f02b9daf03d7cbbc94a`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `14,420,473 B`): `a0160514321ffe5fafd3a6053b1847a91fa7dc3647895a93dc1d5858ade1f16f`
+  - `seed/out/omc` (Linux ARM64, `9,862,384 B`): `e19c9681f31ad4e71d146cc83f1249aec460b01e927e23d1b0dab72df39b34b4`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `10,122,048 B`): `da4aa02e2892c75a924951ac3c222a68f7e36817d1dd29b1d716671fd4f65f8d`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `11,415,619 B`): `038938faf919c48edec6bb199b03b83db01007cb2f39953ce0f8a9f6fcf2434b`
   - `seed/omc/omc.om` (Rung-5 compiler source, `925,150 B`): `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
@@ -23,7 +23,7 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 
 - **23 built-in front ends + runtime `--lang-spec <tsv>`:** `--mode <c|python|rust|go|zig|js|cuda|lean|fsharp|csharp|dew|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|auto>`, positional `<file.dew>`, `--print-langs`, `--emit-om2`, `--emit-ir`, `--emit-evp`, `--sem-id` (11-way identical `OSC1IR` and SHA-256 `SEMANTIC_ID`; parsed-AST CUDA `__global__` to SM121 SASS/cubin, WGSL, SPIR-V, and WASM; Lean 4 `theorem` to zero-axiom Evidentia `.evp`).
 - **19 compiler targets + embedded `chips.tsv`:** `--target <a64linux|x86linux|a64macos|a64efi|x86efi|rv64|wasm|wgsl|spirv|stablehlo|nki|sm90|sm103|sm121|gfx942|gfx1201|intel-xe|tile-a64|cil>`, `--print-chips`, `--chips <tsv>`.
-- **10 single-file drivers & built-in GPU toolkit:** `driver spark[-nvrm|-blas|-dnn|-math|-all]`, `driver amd-kfd`, `driver intel-xe`, `driver memlend`, `driver hailo`, `kernel <name> target sm121 chip sm121 ... end`, `--disasm sm121 [--pairs]`, `--cubin [--fn NAME]`, `--inspect-cubin`, `--gpu-doctor`, and 95 empty-directory `--build-app <name|list>` native apps. See `docs/SPARK-GPU-DRIVER.md`.
+- **10 single-file drivers & built-in GPU/OS toolkit:** `driver spark[-nvrm|-blas|-dnn|-math|-all]`, `driver amd-kfd`, `driver intel-xe`, `driver memlend`, `driver hailo`, `kernel <name> target sm121 chip sm121 ... end`, `--disasm sm121 [--pairs]`, `--cubin [--fn NAME]`, `--inspect-cubin`, `--gpu-doctor`, 134 empty-directory `--build-app <name|list>` native apps (including Core Aienux and Core AienOS), and 4 `--build-os <spark-baremetal|spark-qemu|x86-efi|host|list> [--disk-img] --out <dir>` suite builders. See `docs/SPARK-GPU-DRIVER.md`.
 
 ## Three Native Targets
 

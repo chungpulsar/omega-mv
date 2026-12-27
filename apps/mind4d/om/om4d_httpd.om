@@ -2,7 +2,7 @@ om2
 note SPDX-License-Identifier: MIT
 note om4d_httpd.om -- Pure seeded OM-2 HTTP/1.1 server for the Local 4D Visual Explorer
 note Serves ui/index.html and live OM4D01/OM4D02 graph/cone/holonomy/path/impact JSON on 127.0.0.1:18140.
-note Build: /home/drakestapleton/omega-mv/seed/out/omc < om/om4d_httpd.om > build/om4d_httpd
+note Build: omc < om/om4d_httpd.om > build/om4d_httpd
 note Run:   ./build/om4d_httpd [slab_path] [ui_path] [port] [collider_executable] [principia_library_json]
 
 const MAX_NODES ulong 16384
@@ -135,14 +135,14 @@ text j_err_slab "{\"error\":\"slab_unavailable\"}"
 text j_err_ui "{\"error\":\"ui_file_not_found\"}"
 text j_err_busy "{\"error\":\"triage_already_running\"}"
 text j_err_noundo "{\"error\":\"no_undo_journal\"}"
-text dr_sdir "/home/drakestapleton/.local/state/mind4d-droid"
-text dr_udir "/home/drakestapleton/.local/state/mind4d-droid/undo"
-text dr_lck "/home/drakestapleton/.local/state/mind4d-droid/triage.lock"
-text dr_evp "/home/drakestapleton/.local/state/mind4d-droid/events.omw"
-text dr_lat "/home/drakestapleton/.local/state/mind4d-droid/undo/latest.run"
-text dr_prp "/home/drakestapleton/.local/state/mind4d-droid/last_proposals.tsv"
-text dr_gbrd "/home/drakestapleton/handoffs/BOARD.md"
-text dr_defroot "/home/drakestapleton/workspace/omega-mind4d"
+text dr_sdir ".local/state/mind4d-droid"
+text dr_udir ".local/state/mind4d-droid/undo"
+text dr_lck ".local/state/mind4d-droid/triage.lock"
+text dr_evp ".local/state/mind4d-droid/events.omw"
+text dr_lat ".local/state/mind4d-droid/undo/latest.run"
+text dr_prp ".local/state/mind4d-droid/last_proposals.tsv"
+text dr_gbrd "handoffs/BOARD.md"
+text dr_defroot "."
 text dr_b_tri "/build/mind4d-triage"
 text dr_b_app "/build/mind4d-apply"
 text dr_a_app "apply"

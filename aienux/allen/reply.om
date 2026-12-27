@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note SAY/WAIT parser, staged folded bytes. Native CODE receive remains separate.
 global Say uchar 160
 global S ulong 5

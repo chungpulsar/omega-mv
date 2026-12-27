@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Exact legacy code row wrapping, at most4096 rows; full code retained.
 global Rowst ulong 4096
 global Rowlen ulong 4096

@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Shared fail-closed certificate precedence and merge unit (single source of truth).
 note Precedence: CERT_INVALID(5) > CERT_INC_RNG(4) > CERT_VIOL(2) > CERT_INC_PREC(3) > CERT_SAFE(1).
 note Any unrecognized certificate code ranks 5 (CERT_INVALID) so it never merges to CERT_SAFE.

@@ -291,6 +291,45 @@ hailo-sovereign 0 25
 omarc 0 0
 omds 0 0
 omkc 0 0
+aienux-spark-efi 2 2 2
+aienux-spark-efi-qemu 2 2 2
+aienux-allen-fw 2 2 2
+aienux-spark-image 0 0
+aienux-imac-image 0 0
+aienux-mk-qemu-disk 0 0
+aienux-spec-audit 0 0
+aienux-allen 0 0
+aienux-watchdog 0 2
+aienux-nvme 0 2
+aienux-rtl8127 0 2
+aienux-tcpd 0 2
+aienux-immune 0 2
+aienux-immune-vaccine 0 2
+aienux-atlas 0 0
+aienux-debugger 0 0
+aienux-pi-register 0 0
+aienos-serve 0 0
+aienos-hud 2 0 2
+aienos-forge-app 2 0 2
+aienos-verdant-neural 0 0
+aienos-verdant-raster 0 0
+aienos-vram 0 0
+aienos-aqm 0 0
+aienos-cortex 0 2
+aienos-cortex-import 0 2
+aienos-mind4d 0 2
+aienos-mind4d-cli 0 0
+aienos-evidentia-store 0 0
+aienos-proc 0 2
+aienos-ollm 0 2
+aienos-ollm-gb10 2 2
+aienos-loom 0 0
+aienos-immortal 0 0
+aienos-halo 0 0
+aienos-halo-omsd 0 0
+aienos-edge 2 2
+aienos-omega-field 0 2
+aienos-telepathy-mac 2 0 2
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '
@@ -327,6 +366,7 @@ check_app() {
         atlas) app_diag="omc: atlas requires a64linux or x86linux" ;;
         amd-rdna) app_diag="omc: amd-rdna requires a64linux or x86linux" ;;
         gpu-omtrace|gpu-tilelab) app_diag="omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos" ;;
+        aienux-*|aienos-*) app_diag="omc: incompatible --target for this embedded Aienux/AienOS app" ;;
         *) fail "1a $name $target missing expected platform diagnostic" ;;
       esac
       exact_line "$dest.err" "$app_diag" || fail "1a $name $target wrong platform diagnostic"
@@ -364,8 +404,8 @@ check_app() {
     codesign --verify --strict "$dest" || fail "1a $name invalid Mach-O signature"
   fi
 }
-while read -r app x86_rc mac_rc; do
-  check_app "$app" a64linux 0
+while read -r app x86_rc mac_rc a64_rc; do
+  check_app "$app" a64linux "${a64_rc:-0}"
   check_app "$app" x86linux "$x86_rc"
   check_app "$app" a64macos "$mac_rc"
 done < "$TMP/app_matrix"
@@ -1595,7 +1635,7 @@ fi
 # 7. omc --help & < 16 MiB binary image ceiling
 # ---------------------------------------------------------------------------
 "$OMC" --help > "$TMP/help.txt" 2>"$TMP/help.err" || fail "7a omc --help failed"
-for tok in '--build-app <name|list>' '--print-chips' '--print-langs' '--lang-spec <spec.tsv>' '--inspect-cubin' '--gpu-doctor' '--target sm103' '--disasm sm121' '--cubin' 'driver spark[-nvrm|-blas|-dnn|-math|-all]' 'driver amd-kfd' 'driver intel-xe'; do
+for tok in '--build-app <name|list>' '--build-os <profile|list>' '--print-chips' '--print-langs' '--lang-spec <spec.tsv>' '--inspect-cubin' '--gpu-doctor' '--target sm103' '--disasm sm121' '--cubin' 'driver spark[-nvrm|-blas|-dnn|-math|-all]' 'driver amd-kfd' 'driver intel-xe'; do
   grep -F -q -- "$tok" "$TMP/help.txt" || fail "7a --help missing $tok"
 done
 OMC_SZ=$(wc -c < "$OMC" | tr -d ' ')

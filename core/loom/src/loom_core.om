@@ -96,7 +96,7 @@ text s_inf2       "inf"
 text s_inf3       "+Inf"
 text s_inf4       "-Inf"
 
-text p_sp2_synth  "/home/drakestapleton/.local/share/omega-droids/strands/synth.sp2"
+text p_sp2_synth  ".local/share/omega-droids/strands/synth.sp2"
 
 note Certificate state labels
 text st_safe      "CERTIFIED_SAFE"

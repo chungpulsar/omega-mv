@@ -1,4 +1,6 @@
 om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Pure seeded OM-2 deterministic 16x16 tile-aligned depth-buffered PBR rasterizer.
 note Matches verdant-tensor::render_triangles_tile_framebuffer (RGBA8 + f32 depth)
 note over a persistent little-endian binary stdin/stdout pipe (magic VOMR).
@@ -171,19 +173,25 @@ fn is_f32_finite x f32 to bool
   ret lt exp uint 255
 end
 
-fn fill_sky_row y ulong r uchar g uchar b uchar to void
+fn fill_sky_row y ulong rgb ulong to void
   w = get cfg_u ulong 0
-  x = ulong 0
-  while lt x w bound 1000000000
-    pidx = add (mul y w) x
+  pidx = mul y w
+  lim = add pidx w
+  while lt pidx lim bound 1000000000
     put depth_buf pidx 1.0f32
     off = add ulong 8 (mul pidx ulong 4)
-    put resp_buf off r
-    put resp_buf (add off ulong 1) g
-    put resp_buf (add off ulong 2) b
+    put resp_buf off (uchar and rgb ulong 255)
+    put resp_buf (add off ulong 1) (uchar and (shr rgb ulong 8) ulong 255)
+    put resp_buf (add off ulong 2) (uchar and (shr rgb ulong 16) ulong 255)
     put resp_buf (add off ulong 3) uchar 255
-    x = add x ulong 1
+    pidx = add pidx ulong 1
   end
+end
+
+fn sky_ch i0 ulong i1 ulong omt f32 t f32 to uchar
+  c0 = mul (get cfg_f i0) omt
+  c1 = mul (get cfg_f i1) t
+  ret f32_to_u8 (add c0 c1)
 end
 
 fn fill_sky_and_depth to void
@@ -196,10 +204,11 @@ fn fill_sky_and_depth to void
   while lt y h bound 1000000000
     t = div (f32 y) (f32 hm)
     omt = sub 1.0f32 t
-    r = f32_to_u8 (add (mul (get cfg_f ulong 0) omt) (mul (get cfg_f ulong 3) t))
-    g = f32_to_u8 (add (mul (get cfg_f ulong 1) omt) (mul (get cfg_f ulong 4) t))
-    b = f32_to_u8 (add (mul (get cfg_f ulong 2) omt) (mul (get cfg_f ulong 5) t))
-    fill_sky_row y r g b
+    r = ulong sky_ch ulong 0 ulong 3 omt t
+    g = ulong sky_ch ulong 1 ulong 4 omt t
+    b = ulong sky_ch ulong 2 ulong 5 omt t
+    rgb = or r (or (shl g ulong 8) (shl b ulong 16))
+    fill_sky_row y rgb
     y = add y ulong 1
   end
 end

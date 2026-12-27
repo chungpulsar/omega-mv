@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Pure courier datagrams. Q session, current seq, last LINE, head, count.
 global Q ulong 8
 global N ulong 8

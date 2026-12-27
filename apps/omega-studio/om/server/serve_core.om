@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note om/server/serve_core.om: 100% Pure Seeded OM-2 Local HTTP/1.1 + Compute + SSE Server Core.
 note Shared unchanged across Darwin ARM64 (serve_macos.om) and Linux AArch64 (serve_linux.om).
 note Pure Seeded Omega. Strict 127.0.0.1 loopback only.
@@ -116,6 +118,17 @@ text t_f_index "web/index.html"
 text t_f_css "web/studio.css"
 text t_f_js "web/studio.mjs"
 text t_f_gl "web/webgl2.mjs"
+text t_fl_wdir "--web-dir"
+text t_b_index "index.html"
+text t_b_css "studio.css"
+text t_b_js "studio.mjs"
+text t_b_gl "webgl2.mjs"
+text sc_emb_index ""
+text sc_emb_css ""
+text sc_emb_js ""
+text sc_emb_gl ""
+global g_wdir uchar 384
+global g_wdir_len ulong 1
 text t_f_lock "om/omc.lock"
 text t_b_neural "om/bin/verdant-neural"
 text t_b_raster "om/bin/verdant-raster"
@@ -2817,6 +2830,142 @@ end
 
 note ================= Static File Serving & Main Router =================
 
+fn sc_arg_eq idx ulong pat view uchar * to bool
+  k = argread idx g_env ulong 0 ulong 256
+  if ne k long len pat
+    ret false
+  end
+  for i ulong len pat bound 64
+    if ne (get g_env i) (get pat i)
+      ret false
+    end
+  end
+  ret true
+end
+
+fn sc_parse_cli to void
+  put g_wdir_len ulong 0 ulong 0
+  ac = argcnt
+  if le ac long 1
+    ret
+  end
+  i = ulong 1
+  lim = ulong ac
+  while lt i lim bound 64
+    if sc_arg_eq i t_fl_wdir
+      if lt (add i ulong 1) lim
+        k = argread (add i ulong 1) g_wdir ulong 0 ulong 380
+        if gt k long 0
+          put g_wdir_len ulong 0 (ulong k)
+        end
+        i = add i ulong 2
+        continue
+      end
+    end
+    i = add i ulong 1
+  end
+end
+
+fn set_gpath_wdir bname view uchar * to ulong
+  wl = get g_wdir_len ulong 0
+  bn = len bname
+  if gt (add (add wl ulong 1) bn) ulong 500
+    ret ulong 0
+  end
+  for i ulong wl bound 384
+    put g_path i (get g_wdir i)
+  end
+  p = wl
+  if and gt p ulong 0 ne (get g_wdir (sub p ulong 1)) uchar 47
+    put g_path p uchar 47
+    p = add p ulong 1
+  end
+  for j ulong bn bound 64
+    put g_path (add p j) (get bname j)
+  end
+  tot = add p bn
+  put g_path tot uchar 0
+  ret tot
+end
+
+fn serve_embedded cfd int emb view uchar * ctype ulong to bool
+  en = len emb
+  if or eq en ulong 0 gt en ulong 262000
+    ret false
+  end
+  for i ulong en bound 262144
+    put g_resp i (get emb i)
+  end
+  put g_rlen ulong 0 en
+  send_http cfd ulong 200 ctype
+  ret true
+end
+
+fn serve_static_id cfd int sid ulong ctype ulong to void
+  if gt (get g_wdir_len ulong 0) ulong 0
+    wplen = ulong 0
+    if eq sid ulong 0
+      wplen = set_gpath_wdir t_b_index
+    else
+      if eq sid ulong 1
+        wplen = set_gpath_wdir t_b_css
+      else
+        if eq sid ulong 2
+          wplen = set_gpath_wdir t_b_js
+        else
+          wplen = set_gpath_wdir t_b_gl
+        end
+      end
+    end
+    wn = os_read_file_to_resp wplen
+    if ge wn long 0
+      put g_rlen ulong 0 (ulong wn)
+      send_http cfd ulong 200 ctype
+      ret
+    end
+  end
+  plen = ulong 0
+  if eq sid ulong 0
+    plen = set_gpath t_f_index
+  else
+    if eq sid ulong 1
+      plen = set_gpath t_f_css
+    else
+      if eq sid ulong 2
+        plen = set_gpath t_f_js
+      else
+        plen = set_gpath t_f_gl
+      end
+    end
+  end
+  n = os_read_file_to_resp plen
+  if ge n long 0
+    put g_rlen ulong 0 (ulong n)
+    send_http cfd ulong 200 ctype
+    ret
+  end
+  eok = false
+  if eq sid ulong 0
+    eok = serve_embedded cfd sc_emb_index ctype
+  else
+    if eq sid ulong 1
+      eok = serve_embedded cfd sc_emb_css ctype
+    else
+      if eq sid ulong 2
+        eok = serve_embedded cfd sc_emb_js ctype
+      else
+        eok = serve_embedded cfd sc_emb_gl ctype
+      end
+    end
+  end
+  if eok
+    ret
+  end
+  rb_reset
+  rb_str t_err404
+  send_http cfd ulong 404 ulong 0
+end
+
 fn serve_static cfd int fpath view uchar * ctype ulong to void
   plen = set_gpath fpath
   n = os_read_file_to_resp plen
@@ -2868,19 +3017,19 @@ fn handle_client cfd int to void
   end
   if eq meth ulong 1
     if or (path_eq poff plen t_p_root) (path_eq poff plen t_p_index)
-      serve_static cfd t_f_index ulong 1
+      serve_static_id cfd ulong 0 ulong 1
       ret
     end
     if path_eq poff plen t_p_css
-      serve_static cfd t_f_css ulong 2
+      serve_static_id cfd ulong 1 ulong 2
       ret
     end
     if path_eq poff plen t_p_js
-      serve_static cfd t_f_js ulong 3
+      serve_static_id cfd ulong 2 ulong 3
       ret
     end
     if path_eq poff plen t_p_gl
-      serve_static cfd t_f_gl ulong 3
+      serve_static_id cfd ulong 3 ulong 3
       ret
     end
     if path_eq poff plen t_p_health
@@ -3061,6 +3210,7 @@ fn main to int
     print_stdout t_selftest_fail
     ret int 2
   end
+  sc_parse_cli
   if os_is_test_mode
     ret run_self_test
   end

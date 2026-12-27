@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note CODE protocol: C seq, parts, bytes, crc, got. D parsed header.
 global C ulong 8
 global D ulong 8

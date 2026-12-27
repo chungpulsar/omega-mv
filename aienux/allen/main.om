@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Development stdio boundary. Lines ASK, SAY, WAIT, CODE, CANCEL, RESET,
 note and TIME milliseconds. stdout courier jobs; stderr actual visible text.
 note No socket, clock, model, framebuffer, keyboard, filesystem or EFI provider.

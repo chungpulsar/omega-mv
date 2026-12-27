@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Host provider stream core. PROVIDER.md is the framing/state contract.
 global Ph uchar 40
 global Pb uchar 4096

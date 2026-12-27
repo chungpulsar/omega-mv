@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Stable application presentation; see PRESENTATION.md for scope and ownership.
 global Ds ulong 8
 global Dt ulong 64

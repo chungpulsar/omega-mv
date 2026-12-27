@@ -434,7 +434,9 @@ EOF
 
 # Optional parity vs standalone dsl_fuse when sibling omega-inspector is available
 INSP_DIR=""
-if [ -f "$ROOT/../omega-inspector/src/core/capsule.om" ]; then
+if [ -f "$ROOT/si/inspector/src/core/capsule.om" ]; then
+  INSP_DIR="$ROOT/si/inspector"
+elif [ -f "$ROOT/../omega-inspector/src/core/capsule.om" ]; then
   INSP_DIR="$ROOT/../omega-inspector"
 elif [ -f "$HOME/workspace/omega-inspector/src/core/capsule.om" ]; then
   INSP_DIR="$HOME/workspace/omega-inspector"

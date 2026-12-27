@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Native bounded single HTTPS client. RFC826/791/768/2131/2132/1035/9293/6298.
 note Caller provides Ethernet frames without FCS, checked monotonic milliseconds,
 note six-byte unicast Nmac before netinit, and 32 fresh EFI entropy bytes in

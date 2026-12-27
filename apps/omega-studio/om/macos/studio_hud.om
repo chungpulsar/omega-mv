@@ -1,4 +1,6 @@
 target macos
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 om2
 note omega-verdant/om/macos/studio_hud.om
 note Native Apple Silicon macOS ARM64 Mach-O AppKit Studio HUD for omega-verdant.

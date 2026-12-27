@@ -1,3 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note R: seq, active, kind (1 chat 2 code 3 more), asked, heard, slow,
 note code-visible, prompt length, answer length, history count, session.
 global R ulong 16

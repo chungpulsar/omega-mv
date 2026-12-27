@@ -528,10 +528,13 @@ fn uapp_find_id to ulong
   if uapp_name_eq uapp_n_omkc
     ret UAPP_OMKC
   end
-  ret UAPP_NONE
+  ret uapp_os_find_id
 end
 
 fn uapp_is_om1 u_id ulong to bool
+  if ge u_id UAPP_AIENUX_SPARK_EFI
+    ret uapp_os_is_om1 u_id
+  end
   if or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
     ret true
   end
@@ -597,6 +600,11 @@ fn uapp_starts_export_fn u_s view uchar * u_ls ulong u_le ulong to bool
 end
 
 fn uapp_push_raw u_s view uchar * to void
+  if uomz_is_z u_s
+    u_zn = uomz_decode u_s
+    uomz_push_buf_raw u_zn
+    ret
+  end
   u_n = len u_s
   if eq u_n 0
     ret
@@ -656,6 +664,11 @@ fn uapp_push_om2_span u_s view uchar * u_start ulong u_n ulong to void
 end
 
 fn uapp_push_no_export u_s view uchar * to void
+  if uomz_is_z u_s
+    u_zn = uomz_decode u_s
+    uomz_push_buf_om2_span 0 u_zn true
+    ret
+  end
   u_n = len u_s
   if eq u_n 0
     ret
@@ -699,6 +712,11 @@ fn uapp_push_no_export u_s view uchar * to void
 end
 
 fn uapp_push_om2 u_s view uchar * to void
+  if uomz_is_z u_s
+    u_zn = uomz_decode u_s
+    uomz_push_buf_om2_span 0 u_zn false
+    ret
+  end
   uapp_push_om2_span u_s 0 len u_s
 end
 
@@ -975,13 +993,12 @@ end
 
 note The standalone qualifier includes its Linux directory operations.
 note Select the host implementation once while assembling the embedded app.
-fn uapp_mv_boundary u_tag view uchar * to ulong
-  u_n = len uapp_u_mv_qual
+fn uapp_mv_boundary u_tag view uchar * u_n ulong to ulong
   u_p = ulong 0
   while le add u_p len u_tag u_n bound 16777216
     u_i = ulong 0
     while lt u_i len u_tag bound 128
-      if ne get uapp_u_mv_qual add u_p u_i get u_tag u_i
+      if ne get uomz_buf add u_p u_i get u_tag u_i
         break
       end
       u_i = add u_i 1
@@ -991,7 +1008,7 @@ fn uapp_mv_boundary u_tag view uchar * to ulong
     end
     while lt u_p u_n bound 16777216
       u_p = add u_p 1
-      if eq get uapp_u_mv_qual sub u_p 1 10
+      if eq get uomz_buf sub u_p 1 10
         break
       end
     end
@@ -1000,14 +1017,16 @@ fn uapp_mv_boundary u_tag view uchar * to ulong
 end
 
 fn uapp_asm_mv_mac to bool
-  u_first = uapp_mv_boundary uapp_mv_linux
-  u_last = uapp_mv_boundary uapp_mv_shared
-  if or ge u_first u_last ge u_last len uapp_u_mv_qual
+  u_n = uomz_decode uapp_u_mv_qual
+  u_first = uapp_mv_boundary uapp_mv_linux u_n
+  u_last = uapp_mv_boundary uapp_mv_shared u_n
+  if or ge u_first u_last ge u_last u_n
     ret false
   end
-  uapp_push_om2_span uapp_u_mv_qual 0 u_first
+  uomz_push_buf_om2_span 0 u_first false
   uapp_push_om2 uapp_u_mv_darwin
-  uapp_push_om2_span uapp_u_mv_qual u_last len uapp_u_mv_qual
+  u_n2 = uomz_decode uapp_u_mv_qual
+  uomz_push_buf_om2_span u_last u_n2 false
   ret true
 end
 
@@ -1640,46 +1659,15 @@ fn uapp_run_list to int
   if ne ud_redir_out 0
     ret 2
   end
-  ret uapp_write_all uapp_catalog
+  u_rc = uapp_write_all uapp_catalog
+  if ne u_rc 0
+    ret u_rc
+  end
+  ret uapp_write_all uapp_catalog_os
 end
 
-fn uapp_run to int
-  if uapp_name_eq uapp_n_list
-    ret uapp_run_list
-  end
-  if uapp_name_eq uapp_n_atlas
-    u_target = get uc_st 0
-    if and ne u_target UC_TGT_NONE and ne u_target UC_TGT_A64LINUX ne u_target UC_TGT_X86LINUX
-      u_err = write 2 uapp_e_atlas 0 len uapp_e_atlas
-      ret 2
-    end
-    put ud_st 1 0
-    ud_push_cli_target
-    uapp_push_raw uapp_u_atlas
-    put ud_st 2 0
-    put ud_st 3 1
-    ret rz_omc_main
-  end
-  u_id = uapp_find_id
-  if eq u_id UAPP_NONE
-    u_w0 = write 2 uapp_e_unknown 0 len uapp_e_unknown
-    ret 2
-  end
-  u_tid = get uc_st 0
-  if and eq u_tid UC_TGT_A64MACOS or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
-    u_wp = write 2 uapp_e_process 0 len uapp_e_process
-    ret 2
-  end
-  if eq u_id UAPP_AMD_RDNA
-    if and ne u_tid UC_TGT_NONE and ne u_tid UC_TGT_A64LINUX ne u_tid UC_TGT_X86LINUX
-      u_we = write 2 uapp_e_rdna 0 len uapp_e_rdna
-      ret 2
-    end
-  end
-  if gt u_tid UC_TGT_X86EFI
-    u_w1 = write 2 uapp_e_tgt 0 len uapp_e_tgt
-    ret 2
-  end
+fn uapp_assemble_id u_id ulong u_tid ulong to bool
+  put uc_st 0 u_tid
   put ud_st 1 0
   ud_push_cli_target
   if not uapp_is_om1 u_id
@@ -1706,8 +1694,7 @@ fn uapp_run to int
               if or le u_id UAPP_MULTI_VENDOR_QUAL eq u_id UAPP_AMD_RDNA
                 if and eq u_id UAPP_MULTI_VENDOR_QUAL eq u_tid UC_TGT_A64MACOS
                   if not uapp_asm_mv_mac
-                    u_we = write 2 uapp_e_mv 0 len uapp_e_mv
-                    ret 2
+                    ret false
                   end
                 else
                   uapp_asm_vendors u_id
@@ -1737,7 +1724,11 @@ fn uapp_run to int
                               if le u_id UAPP_HAILO_SOVEREIGN
                                 uapp_asm_privacy u_id
                               else
-                                uapp_asm_archive u_id
+                                if le u_id UAPP_OMKC
+                                  uapp_asm_archive u_id
+                                else
+                                  uapp_os_assemble u_id u_tid
+                                end
                               end
                             end
                           end
@@ -1755,5 +1746,61 @@ fn uapp_run to int
   end
   put ud_st 2 0
   put ud_st 3 1
+  ret true
+end
+
+fn uapp_run to int
+  if uapp_name_eq uapp_n_list
+    ret uapp_run_list
+  end
+  if uapp_name_eq uapp_n_atlas
+    u_target = get uc_st 0
+    if and ne u_target UC_TGT_NONE and ne u_target UC_TGT_A64LINUX ne u_target UC_TGT_X86LINUX
+      u_err = write 2 uapp_e_atlas 0 len uapp_e_atlas
+      ret 2
+    end
+    put ud_st 1 0
+    ud_push_cli_target
+    uapp_push_raw uapp_u_atlas
+    put ud_st 2 0
+    put ud_st 3 1
+    ret rz_omc_main
+  end
+  u_id = uapp_find_id
+  if eq u_id UAPP_NONE
+    u_w0 = write 2 uapp_e_unknown 0 len uapp_e_unknown
+    ret 2
+  end
+  u_tid = get uc_st 0
+  if ge u_id UAPP_AIENUX_SPARK_EFI
+    u_eff = uapp_os_resolve_tgt u_id
+    if eq u_eff 0
+      u_wo = write 2 uapp_e_os_tgt 0 len uapp_e_os_tgt
+      ret 2
+    end
+    u_tid = u_eff
+  else
+    if and eq u_tid UC_TGT_A64MACOS or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
+      u_wp = write 2 uapp_e_process 0 len uapp_e_process
+      ret 2
+    end
+    if eq u_id UAPP_AMD_RDNA
+      if and ne u_tid UC_TGT_NONE and ne u_tid UC_TGT_A64LINUX ne u_tid UC_TGT_X86LINUX
+        u_we = write 2 uapp_e_rdna 0 len uapp_e_rdna
+        ret 2
+      end
+    end
+    if gt u_tid UC_TGT_X86EFI
+      u_w1 = write 2 uapp_e_tgt 0 len uapp_e_tgt
+      ret 2
+    end
+  end
+  if not uapp_assemble_id u_id u_tid
+    u_we2 = write 2 uapp_e_mv 0 len uapp_e_mv
+    ret 2
+  end
+  if or eq u_tid UC_TGT_A64EFI eq u_tid UC_TGT_X86EFI
+    ret uos_emit_checked_efi u_tid
+  end
   ret rz_omc_main
 end

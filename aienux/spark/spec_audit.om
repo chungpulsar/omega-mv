@@ -94,6 +94,12 @@ text sa_p_main "aienux/spark/spark_main.om"
 text sa_p_pgb10 "aienux/spark/plat_gb10.om"
 text sa_p_pqemu "aienux/spark/plat_qemu.om"
 text sa_p_e2e "aienux/spark/test_spark_e2e.om"
+text sa_fl_spec "--spec"
+text sa_emb_tsv ""
+text sa_emb_main ""
+text sa_emb_pgb10 ""
+text sa_emb_pqemu ""
+text sa_emb_e2e ""
 
 text sa_hdr_tsv "stage\tconst_name\tcode\tsubc\tsource_file\tcaller_fn\tspec_ref\tdescription"
 text sa_kw_note "note"
@@ -1229,6 +1235,41 @@ fn sa_audit_file_literal path view uchar * to ulong
   ret sa_scan_src_buf
 end
 
+fn sa_copy_emb_to_tsv s view uchar * to bool
+  n = len s
+  if or eq n 0 ge n sub SA_TSV_CAP 256
+    ret false
+  end
+  for i ulong n bound 131072
+    put sa_tsv_buf i get s i
+  end
+  put sa_tsv_len 0 n
+  ret true
+end
+
+fn sa_copy_emb_to_src s view uchar * to bool
+  n = len s
+  if or eq n 0 ge n sub SA_SRC_CAP 256
+    ret false
+  end
+  for i ulong n bound 262144
+    put sa_src_buf i get s i
+  end
+  put sa_src_len 0 n
+  ret true
+end
+
+fn sa_audit_file_emb p view uchar * emb view uchar * to ulong
+  sa_set_path p
+  if not sa_read_path_to_src
+    if not sa_copy_emb_to_src emb
+      ret SA_ERR_IO
+    end
+  end
+  sa_set_cur_file_pa
+  ret sa_scan_src_buf
+end
+
 fn sa_run_default to int
   if not sa_test_trap5_helper
     ret sa_fail_msg SA_ERR_TRAP5_CAST 0
@@ -1237,26 +1278,28 @@ fn sa_run_default to int
   put sa_state 6 1
   sa_set_path sa_p_tsv
   if not sa_read_path_to_tsv
-    ret sa_fail_msg SA_ERR_IO 0
+    if not sa_copy_emb_to_tsv sa_emb_tsv
+      ret sa_fail_msg SA_ERR_IO 0
+    end
   end
   err = sa_parse_tsv_buf
   if ne err SA_OK
     ret sa_fail_msg err get sa_state 4
   end
-  err2 = sa_audit_file_literal sa_p_main
+  err2 = sa_audit_file_emb sa_p_main sa_emb_main
   if ne err2 SA_OK
     ret sa_fail_msg err2 get sa_state 4
   end
   sa_backup_main_tsv
-  err3 = sa_audit_file_literal sa_p_pgb10
+  err3 = sa_audit_file_emb sa_p_pgb10 sa_emb_pgb10
   if ne err3 SA_OK
     ret sa_fail_msg err3 get sa_state 4
   end
-  err4 = sa_audit_file_literal sa_p_pqemu
+  err4 = sa_audit_file_emb sa_p_pqemu sa_emb_pqemu
   if ne err4 SA_OK
     ret sa_fail_msg err4 get sa_state 4
   end
-  err5 = sa_audit_file_literal sa_p_e2e
+  err5 = sa_audit_file_emb sa_p_e2e sa_emb_e2e
   if ne err5 SA_OK
     ret sa_fail_msg err5 get sa_state 4
   end
@@ -1330,12 +1373,66 @@ fn sa_run_cli ac ulong to int
   ret 0
 end
 
+fn sa_arg_eq_spec idx ulong to bool
+  if not sa_arg_to_path idx
+    ret false
+  end
+  if ne get sa_path_len 0 len sa_fl_spec
+    ret false
+  end
+  for i ulong len sa_fl_spec bound 16
+    if ne get sa_path i get sa_fl_spec i
+      ret false
+    end
+  end
+  ret true
+end
+
 fn main to int
   ac_i = argcnt
   if le ac_i 1
     ret sa_run_default
   end
   ac = ulong ac_i
+  if and ge ac 4 sa_arg_eq_spec 1
+    sa_reset_scan
+    put sa_state 6 0
+    if not sa_arg_to_path 2
+      ret sa_fail_msg SA_ERR_IO 0
+    end
+    if not sa_read_path_to_tsv
+      ret sa_fail_msg SA_ERR_IO 0
+    end
+    err = sa_parse_tsv_buf
+    if ne err SA_OK
+      ret sa_fail_msg err get sa_state 4
+    end
+    ai = ulong 3
+    while lt ai ac bound 64
+      if not sa_arg_to_path ai
+        ret sa_fail_msg SA_ERR_IO ai
+      end
+      if not sa_read_path_to_src
+        ret sa_fail_msg SA_ERR_IO ai
+      end
+      sa_set_cur_file_pa
+      errf = sa_scan_src_buf
+      if ne errf SA_OK
+        ret sa_fail_msg errf get sa_state 4
+      end
+      ai = add ai 1
+    end
+    errb = sa_verify_bijection
+    if ne errb SA_OK
+      ret sa_fail_msg errb get sa_state 4
+    end
+    sa_wtx 1 sa_msg_cli
+    sa_wnum 1 get sa_s_cnt 0
+    sa_wtx 1 sa_msg_pass2
+    sa_wnum 1 get sa_r_cnt 0
+    sa_wtx 1 sa_msg_nl
+    ret 0
+  end
   if lt ac 3
     ret sa_fail_msg SA_ERR_IO 0
   end
