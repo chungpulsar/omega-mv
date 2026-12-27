@@ -2,20 +2,30 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton
 fn main to int
 if eq argcnt 3
-if not heq argview 1 scBack
-scError scUsage 2
-end
 p = qaPort 2
 if eq p 0
 scError scUsage 2
 end
 put qPorts 1 p
+if heq argview 1 scBack
 if not scBackend
 scError scBadBackend 6
 end
 scWrite 1 scGood
 ret 0
 end
+if heq argview 1 scReport
+put scState scShow 2
+scWrite 1 scHeader
+scWrite 2 scColumnTitle
+else
+if not heq argview 1 scTerminal
+scError scUsage 2
+end
+put scState scShow 1
+scWrite 1 scColumnTitle
+end
+else
 if ne argcnt 2
 scError scUsage 2
 end
@@ -28,6 +38,7 @@ scError scUsage 2
 end
 put qPorts 1 port
 scWrite 1 scHeader
+end
 end
 scCases
 if ne get scState scDry 0

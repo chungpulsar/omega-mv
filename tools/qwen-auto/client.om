@@ -360,6 +360,124 @@ qaDec div sub t get scState scStart 1000
 end
 end
 
+note Render the same fields the CSV writer just checked. Column widths
+note set minimum spacing only. Digits before the point are never clipped.
+fn scPad have ulong want ulong to void
+if lt have want
+for i ulong sub want have
+qaByte 32
+end
+else
+qaByte 32
+end
+end
+
+fn scDigits v ulong to ulong
+n = ulong 1
+a = v
+while ge a 10 bound 20
+n = add n 1
+a = div a 10
+end
+ret n
+end
+
+fn scSeconds stamp ulong width ulong to void
+if eq stamp 0
+scPad len scNone width
+qaAppend scNone
+ret
+end
+u = div sub stamp get scState scStart 1000000
+s = div u 1000
+scPad add scDigits s 4 width
+qaDec s
+qaByte 46
+qaByte uchar add 48 rem div u 100 10
+qaByte uchar add 48 rem div u 10 10
+qaByte uchar add 48 rem u 10
+end
+
+fn scCell from ulong n ulong to void
+for i ulong n bound 9223372036854775807
+qaByte get qWire add from i
+end
+end
+
+fn scCol column ulong edge ulong to ulong
+col = ulong 0
+for i ulong edge bound 9223372036854775807
+if eq col column
+ret i
+end
+if eq get qWire i 44
+col = add col 1
+end
+end
+ret edge
+end
+
+fn scRate column ulong edge ulong width ulong to void
+p = scCol column edge
+z = scCol add column 1 edge
+if le z add p 1
+scPad len scNone width
+qaAppend scNone
+ret
+end
+n = sub sub z p 1
+point = n
+for i ulong n bound 9223372036854775807
+b = get qWire add p i
+if eq b 46
+point = i
+end
+if or eq b 101 eq b 69
+point = n
+break
+end
+end
+if gt n add point 3
+n = add point 3
+end
+scPad n width
+scCell p n
+end
+
+fn scPretty edge ulong finish ulong good bool to void
+p = scCol 1 edge
+z = scCol 2 edge
+scCell 0 sub p 1
+qaByte 32
+scCell p sub sub z p 1
+scPad sub z 1 19
+scSeconds get scState scFirst 7
+scSeconds get scState scVisible 10
+scRate 9 edge 9
+scRate 10 edge 9
+scSeconds finish 10
+qaByte 32
+qaByte 32
+qaByte 32
+if good
+qaAppend scMatch
+else
+qaAppend scWrong
+end
+qaByte 10
+end
+
+fn scSendRow fd int from ulong to void
+p = from
+while lt p get qSize 0 bound 9223372036854775807
+r = write fd qWire p sub get qSize 0 p
+if le r 0
+exit 70
+end
+p = add p ulong r
+end
+end
+
 fn scResult finish ulong to void
 if eq get scState scStats 0
 put scState scMissing 1
@@ -377,20 +495,24 @@ put scState scMissing 1
 end
 qaDec sub 1 get scState scMissing
 qaByte 44
-if and eq n get scState scGoldLen eq get scState scMiss 0
+good = and eq n get scState scGoldLen eq get scState scMiss 0
+if good
 qaByte 49
 else
 qaByte 48
 put scState scFails 1
 end
 qaByte 10
-p = ulong 0
-while lt p get qSize 0 bound 9223372036854775807
-r = write 1 qWire p sub get qSize 0 p
-if le r 0
-exit 70
+note In report mode send the machine row to stdout before formatting
+note the exact same sample on stderr. No second inference is made.
+mode = get scState scShow
+if ne mode 1
+scSendRow 1 0
 end
-p = add p ulong r
+if ne mode 0
+p = get qSize 0
+scPretty p finish good
+scSendRow int mode p
 end
 end
 

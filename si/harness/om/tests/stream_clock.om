@@ -1,0 +1,103 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Focused offline test for the Omega chat client. From si/harness/om,
+note concatenate om2, src/{defs,os_linux,json,http}.om and this file.
+text ut_reason "{\"choices\":[{\"delta\":{\"reasoning_content\":\"a\"}}],\"usage\":{\"completion_tokens\":19}}"
+text ut_ans "{\"choices\":[{\"delta\":{\"content\":\"a\"}}]}"
+text ut_tool "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"f\"}}]}}]}"
+text ut_role_only "{\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}"
+text ut_counts "{\"choices\":[],\"timings\":{\"prompt_n\":21,\"cache_n\":9,\"predicted_n\":2,\"prompt_per_second\":2468.129,\"predicted_per_second\":31.5}}"
+text ut_late_usage "{\"choices\":[],\"usage\":{\"completion_tokens\":3}}"
+
+fn ut_time_event event view uchar * to bool
+  json_scan_set_slice event len event
+  if ne json_parse_scan_completion long 0
+    ret false
+  end
+  http_sse_record_ttft
+  ret true
+end
+
+fn ut_test_stream_clock to bool
+  http_reset_stream_state
+  put g_sse_start_ns ulong 0 os_monons
+  if not ut_time_event ut_role_only
+    ret false
+  end
+  if ne get g_sse_first_tok ulong 0 ulong 0
+    ret false
+  end
+  if not ut_time_event ut_reason
+    ret false
+  end
+  if ne get g_sse_first_tok ulong 0 ulong 1
+    ret false
+  end
+  first = get g_sse_ttft_ns ulong 0
+  if not ut_time_event ut_counts
+    ret false
+  end
+  if ne get g_sse_comp_tokens ulong 0 long 19
+    ret false
+  end
+  if ne get g_sse_ttft_ns ulong 0 first
+    ret false
+  end
+  http_reset_stream_state
+  if not ut_time_event ut_counts
+    ret false
+  end
+  if ne get g_sse_comp_tokens ulong 0 long 2
+    ret false
+  end
+  if not ut_time_event ut_late_usage
+    ret false
+  end
+  if ne get g_sse_first_tok ulong 0 ulong 0
+    ret false
+  end
+  if ne get g_sse_comp_tokens ulong 0 long 3
+    ret false
+  end
+  if ne get g_sse_read_x100 ulong 0 long 246812
+    ret false
+  end
+  if ne get g_sse_rate_x100 ulong 0 long 3150
+    ret false
+  end
+  if ne get g_sse_prompt_n ulong 0 long 21
+    ret false
+  end
+  if ne get g_sse_cache_n ulong 0 long 9
+    ret false
+  end
+  http_reset_stream_state
+  if ne get g_sse_read_x100 ulong 0 long -1
+    ret false
+  end
+  if ne get g_sse_rate_x100 ulong 0 long -1
+    ret false
+  end
+  ret eq get g_sse_comp_tokens ulong 0 long -1
+end
+
+fn ut_first event view uchar * to bool
+  http_reset_stream_state
+  if not ut_time_event event
+    ret false
+  end
+  ret eq get g_sse_first_tok ulong 0 ulong 1
+end
+
+fn main to int
+  if not ut_test_stream_clock
+    ret 61
+  end
+  if not ut_first ut_ans
+    ret 62
+  end
+  if not ut_first ut_tool
+    ret 63
+  end
+  ret 0
+end

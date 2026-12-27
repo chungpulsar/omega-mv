@@ -15,6 +15,13 @@ text stLimit "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\
 text stEnd "data: [DONE]\n\n"
 text stOK "Stream, grade and message isolation checks passed.\n"
 
+note Exercise alignment and precision offline. Long names, long integer parts
+note and missing rates must stay distinct, including on a failed comparison.
+text stLine "copy,direct,10,1,12,0,5,1,4,38.8477,1.54,3801000,3801000,7040000,2,1,1\n"
+text stOut "copy direct          3.801     3.801    38.84     1.54     7.040   PASS\n"
+text stOther "case-with-long-name,check,10,1,12,0,5,1,4,123456789.01,,3801000,,7040000,2,0,0\n"
+text stFail "case-with-long-name check   3.801         - 123456789.01        -     7.040   FAIL\n"
+
 fn stClear to void
 for i ulong scFails
 put scState i 0
@@ -117,7 +124,34 @@ end
 ret stWire
 end
 
+fn stPretty line view uchar * expected view uchar * good bool to bool
+stClear
+qaAppend line
+put scState scStart 1000000000
+put scState scFirst 4801000000
+if good
+put scState scVisible 4801000000
+end
+edge = get qSize 0
+scPretty edge 8040000000 good
+if ne get qSize 0 add edge len expected
+ret false
+end
+for i ulong len expected
+if ne get qWire add edge i get expected i
+ret false
+end
+end
+ret true
+end
+
 fn main to int
+if not stPretty stLine stOut true
+ret 51
+end
+if not stPretty stOther stFail false
+ret 52
+end
 if not stLarge
 ret 50
 end

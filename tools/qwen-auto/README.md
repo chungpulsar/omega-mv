@@ -5,7 +5,18 @@ Start with [the portable starter](START.md) for a Linux build, a backend check, 
 
 Send a normal chat request. Qwen estimates its own need for extra work, then the same local Qwen answers. This program runs on loopback and has no remote model, prompt database, filesystem tool or model weights. It scores effort using one generated token and can spend one more token choosing a method. The backend and your client can have their own logging and session policies.
 
-## Start
+## Serve a model
+
+Use the [three-terminal setup](START.md#connect-a-local-model). Once the gateway is up, run the following from the extracted starter directory. In a source checkout, set `bin` to the directory printed by the [source build](START.md#optional-source-build).
+
+```bash
+bin="bin/$(uname -m)"
+"$bin/qwen-check" --terminal 8081 < tools/qwen-auto/examples.jsonl
+```
+
+Each row shows Qwen's decision, time to first text, time to the first visible answer, prompt and decode rates, total time and exact answer match. [Save the same measurements as CSV](START.md#read-the-results) with `--report`. No effort selection is required.
+
+## Build just the gateway
 
 Use a native Linux AArch64 build of the compiler pinned by `si/release/CURRENT.tsv` and `seed/out/omc.sha256`. Run the following commands from the repository root in Bash. Use a fresh output directory for each run. The example assumes a Qwen4-35B-A3B Q8_0 llama-server listening on loopback on port 8080 with alias `qwen4-35b-a3b-q8_0`, a Jinja chat template, support for reasoning budgets, and post-sampling probabilities. The A, B and C token IDs must be 32, 33 and 34 in that order. Check them with the backend tokenizer after changing weights.
 

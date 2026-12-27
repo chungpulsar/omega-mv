@@ -14,6 +14,7 @@ bin="bin/$(uname -m)"
 cases=tools/qwen-auto/examples.jsonl
 "$bin/qwen-check" --lint < "$cases"
 "$bin/test-stream"
+"$bin/test-clock"
 "$bin/check-policy"
 "$bin/test-request"
 "$bin/evidentia_kernel_v2" --verify-v2 proof/rule.omev2 --no-axioms
@@ -59,6 +60,16 @@ do
     esac
   } | "$omc" --out "$out/$name"
 done
+{
+  if test -n "$target"
+  then
+    printf '%s\n' "$target"
+  fi
+  printf 'om2\n'
+  cat si/harness/om/src/{defs,os_linux,json,http}.om
+  cat si/harness/om/tests/stream_clock.om
+} | "$omc" --out "$out/test-clock"
+"$out/test-clock"
 "$out/test-stream"
 "$out/qwen-check" --lint < "$m/examples.jsonl"
 printf 'Built in %s\n' "$out"
@@ -85,7 +96,7 @@ bin="bin/$(uname -m)"
 "$bin/qwen-check" --backend 8080 && "$bin/qwen-auto" 8081 8080
 ```
 
-**Terminal 3** sends an ordinary request, then runs six synthetic cases. The client writes only the CSV to standard output. Use a fresh output file for each run.
+**Terminal 3** sends a request, then runs six synthetic cases. The terminal shows one row as each answer finishes. The same requests produce a CSV in a fresh directory.
 
 ```bash
 set -euo pipefail
@@ -94,9 +105,11 @@ curl --fail-with-body -i http://127.0.0.1:8081/v1/chat/completions \
   -d '{"messages":[{"role":"user","content":"Reply with only READY."}]}'
 bin="bin/$(uname -m)"
 out=$(mktemp -d)
-"$bin/qwen-check" 8081 < tools/qwen-auto/examples.jsonl | tee "$out/results.csv"
+"$bin/qwen-check" --report 8081 < tools/qwen-auto/examples.jsonl > "$out/results.csv"
 printf 'Saved %s\n' "$out/results.csv"
 ```
+
+Use `--terminal` instead of `--report` and remove the output redirection to show just the table. Omit both flags for CSV only. In report mode the table goes to standard error and the CSV goes to standard output. A failed answer still gets a row and the process exits with status 5. The test client keeps the expected answers local.
 
 Point a chat client at `http://127.0.0.1:8081/v1` with the model ID `qwen4-35b-a3b-q8_0`. Skip the model field for direct HTTP requests if you like. The gateway handles effort fields automatically. If you already have the Omega coding client, an example for a read-only conversation is
 
@@ -120,6 +133,10 @@ Alternate plain user and assistant messages and finish with a user turn. Omit to
 The starter contains no user profile, private prompt set, account, log, model weights or host configuration. Model clients and inference servers can keep logs and prompt caches. Keep those local and follow their retention settings. To export a run, copy the CSV. To remove your own records, delete that run directory and any private case file you created. This does not erase server logs.
 
 ## Read the results
+
+**TTFT** measures time to the first text event, including reasoning. **Visible** measures time to the first answer text. **Total** runs through the end of the stream. All three are in seconds and include the gateway's decision time. **Read** measures new prompt tokens per second. **Decode** measures generated tokens per second. The server supplies both rates for the answer call. A dash means a value was unavailable. **Match** checks the exact visible answer. A fast wrong answer still fails.
+
+The Omega chat client prints timings after each model response. It also shows the uncached and cached prompt counts when supplied. A streamed tool name or argument starts its TTFT clock too. A tool-only response can have no visible answer. The client prints `n/a` for unavailable measurements and labels stream chunks separately when there is no token count. Use the CSV for finer timing.
 
 * `decision` records direct, check or deliberate. The next four fields give scorer time in microseconds, call count, scoring prompt tokens and the requested thinking allowance.
 * `uncached_tokens`, `cached_tokens` and `output_tokens` describe the answer call. `read_tok_s` and `decode_tok_s` are backend rates. Decoding includes generated reasoning.

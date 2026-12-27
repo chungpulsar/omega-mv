@@ -600,7 +600,8 @@ C-to-OM retirement check: `parity_check.sh` (run by `make check-retirement`, mk/
 
 ## `tools/qwen-auto/`
 
-Loopback gateway for automatic Qwen reasoning. Includes the seeded Omega selector, HTTP relay, portable streaming test client, synthetic starter cases, request and decision tests, and native Evidentia proofs for the loss comparisons.
+Loopback gateway for automatic Qwen reasoning. Includes the seeded Omega selector, HTTP relay, portable streaming test client with terminal and CSV output, synthetic starter cases, request and decision tests, and native Evidentia proofs for the loss comparisons.
+
 ## `tools/reservoir/`
 
 Gate 2 tooling for the reservoir (omega#440): in-house zlib inflate and MAT v5 reader, the archived-reference comparison (res_qualify), benchmarks and timing (res_bench), and qualify_reservoir.sh, which writes the content-addressed receipt under evidence/RESERVOIR. No Python; reads the untrusted archive as data only.

@@ -4,7 +4,7 @@ note Standalone acceptance client for a Qwen Auto gateway on IPv4 loopback.
 note Only messages go on the wire. Never print prompts, replies or reasoning.
 global scInput uchar *
 global scGold uchar *
-global scState ulong 15
+global scState ulong 16
 const scStart ulong 0
 const scFirst ulong 1
 const scVisible ulong 2
@@ -20,8 +20,15 @@ const scDry ulong 11
 const scGoldLen ulong 12
 const scField ulong 13
 const scN ulong 14
+const scShow ulong 15
+text scTerminal "--terminal"
+text scReport "--report"
+text scColumnTitle "Case / decision       TTFT   Visible     Read   Decode     Total   Match\n                         s         s    tok/s    tok/s         s\n"
+text scMatch "PASS"
+text scWrong "FAIL"
+text scNone "  -"
 text scHeader "id,decision,decision_us,decision_calls,decision_prompt_tokens,budget,uncached_tokens,cached_tokens,output_tokens,read_tok_s,decode_tok_s,first_text_us,first_visible_us,total_us,visible_bytes,complete_metrics,correct\n"
-text scUsage "Use qwen-check --lint < examples.jsonl, qwen-check --backend PORT, or qwen-check PORT < examples.jsonl\n"
+text scUsage "Use qwen-check --lint < examples.jsonl, qwen-check --backend PORT, or qwen-check [--terminal|--report] PORT < examples.jsonl\n"
 text scGood "Backend ready. Alias, A/B/C token IDs and scoring verified.\n"
 text scBadBackend "Backend check failed. Check loopback port, model alias, tokenizer and score support.\n"
 text scBadInput "Expected one case per line with id, messages and expected text. No request sent for this case.\n"
