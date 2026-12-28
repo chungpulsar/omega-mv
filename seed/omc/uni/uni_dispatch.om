@@ -151,10 +151,8 @@ fn ud_read_stdin to void
   put ud_st 0 u_tot
 end
 
-fn ud_read_in_file to bool
-  put ud_st 0 0
-  put ud_st 2 0
-  u_pl = get uc_st 68
+fn ud_append_dew u_arg ulong to bool
+  u_pl = ulong argread u_arg uc_in_file 0 1024
   if or eq u_pl 0 gt u_pl 1024
     u_w0 = write 2 ud_e_in_open 0 len ud_e_in_open
     put ud_st 2 1
@@ -167,7 +165,7 @@ fn ud_read_in_file to bool
     ret false
   end
   u_fd = int u_fd0
-  u_tot = ulong 0
+  u_tot = get ud_st 0
   u_go = true
   while u_go bound 1000000
     ud_ens_in add u_tot 65536
@@ -189,6 +187,24 @@ fn ud_read_in_file to bool
     ret false
   end
   put ud_st 0 u_tot
+  ret true
+end
+
+fn ud_read_in_file to bool
+  put ud_st 0 0
+  put ud_st 2 0
+  for u_i ulong get uc_st 67
+    if ne u_i 0
+      note A file boundary terminates a trailing line comment even without LF.
+      u_at = get ud_st 0
+      ud_ens_in add u_at 1
+      put ud_in u_at 10
+      put ud_st 0 add u_at 1
+    end
+    if not ud_append_dew get uc_dew_args u_i
+      ret false
+    end
+  end
   ret true
 end
 
