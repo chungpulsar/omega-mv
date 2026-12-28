@@ -740,6 +740,16 @@ global irv_fa0 ulong 32770
 global irv_fa1 ulong 32770
 global irv_ca ulong 32770
 global irv_casp ulong 1
+note Shared CPS continuation frame stack for Slice 2C rdval SCC elimination.
+global rvc_sp ulong 1
+global rvc_fk uchar 32770
+global rvc_fm ulong 32770
+global rvc_fe ulong 32770
+global rvc_fd ulong 32770
+global rvc_ff ulong 32770
+global rvc_fa0 ulong 32770
+global rvc_fa1 ulong 32770
+global rvc_fa2 ulong 32770
 fn poolc0 i ulong to ulong
 if lt i 7
 ret i
@@ -21719,12 +21729,43 @@ vdec
 ret
 end
 
-fn rdval_c88 c ulong exp ulong dst ulong to void
-t = ulong 10
-if eq c 89
-t = ulong 11
+fn rvc_push k ulong m ulong e ulong d ulong f ulong to void
+s = get rvc_sp 0
+if ge s 32768
+note d2site 188|rdval: capacity exceeded; condition if ge s 32768
+put d2site 0 188
+fail 14
 end
-rdval 0 0 255 0
+put rvc_fk s uchar k
+put rvc_fm s m
+put rvc_fe s e
+put rvc_fd s d
+put rvc_ff s f
+put rvc_fa0 s 0
+put rvc_fa1 s 0
+put rvc_fa2 s 0
+put rvc_sp 0 add s 1
+end
+
+fn rvc_push3 k ulong a0 ulong a1 ulong a2 ulong to void
+s = get rvc_sp 0
+if ge s 32768
+note d2site 188|rdval: capacity exceeded; condition if ge s 32768
+put d2site 0 188
+fail 14
+end
+put rvc_fk s uchar k
+put rvc_fm s 0
+put rvc_fe s 0
+put rvc_fd s 0
+put rvc_ff s 0
+put rvc_fa0 s a0
+put rvc_fa1 s a1
+put rvc_fa2 s a2
+put rvc_sp 0 add s 1
+end
+
+fn rvc_c88_done t ulong to void
 if or ge get rt 0 64 ne isvec get rt 0 0
 note d2site 203|rdval: type mismatch; condition if ge get rt 0 64
 put d2site 0 203
@@ -21750,7 +21791,15 @@ fwreq
 vt_conv t
 recld 255
 vdec
-ret
+end
+
+fn rdval_c88 c ulong exp ulong dst ulong to void
+t = ulong 10
+if eq c 89
+t = ulong 11
+end
+rvc_push3 1 t exp dst
+rvc_push 0 0 0 255 0
 end
 
 fn rdval_c90 exp ulong dst ulong to void
@@ -22064,7 +22113,7 @@ recl a_g 77 add x 30 dst
 vdec
 end
 
-fn rdval mode ulong exp ulong dst ulong fe ulong to void
+fn rdval_body mode ulong exp ulong dst ulong fe ulong to void
 note fwtake: rdval's entry: keep the caller's fpw request for this depth (none on x86, which has no twins)
 if eq get xtarget 0 0
 a_p 78 add get depth 0 1 get fpw 0
@@ -22484,6 +22533,42 @@ vdec
 ret
 end
 rdval_bin c exp dst
+end
+
+fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 1
+rvc_c88_done a0
+end
+end
+
+fn rvc_run_eval s ulong to void
+m = get rvc_fm s
+e = get rvc_fe s
+d = get rvc_fd s
+f = get rvc_ff s
+rdval_body m e d f
+end
+
+fn rvc_run_cont s ulong k ulong to void
+a0 = get rvc_fa0 s
+a1 = get rvc_fa1 s
+a2 = get rvc_fa2 s
+rvc_cont k a0 a1 a2
+end
+
+fn rdval mode ulong exp ulong dst ulong fe ulong to void
+bsp = get rvc_sp 0
+rvc_push 0 mode exp dst fe
+while gt get rvc_sp 0 bsp bound 9223372036854775807
+s = sub get rvc_sp 0 1
+put rvc_sp 0 s
+k = ulong get rvc_fk s
+if eq k 0
+rvc_run_eval s
+else
+rvc_run_cont s k
+end
+end
 end
 
 note cond: read a condition (a bool value); emit a branch taken when it is false: B.cond with the opposite
