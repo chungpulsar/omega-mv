@@ -21781,28 +21781,7 @@ put d2site 0 187
 fail 9
 end
 end
-i = ulong 0
-while lt i get a_ar add get a_rb 88 add cb 24 bound 9223372036854775807
-p = add mul sub fe 1 8 i
-if eq uchar get a_ar add get a_rb 37 p 0
-a_p 88 add cb 27 get nslot 0
-if ne isfloat ulong uchar get a_ar add get a_rb 35 p 0
-put fpw 0 1
-end
-rdval 0 ulong uchar get a_ar add get a_rb 35 p 255 0
-ca_scal p add cb mul i 3
-ca_scal_sp cb i
-else
-if ge uchar get a_ar add get a_rb 37 p 6
-ca_st fe i cb
-else
-ca_arr fe i cb
-fz_arg get rt 0
-end
-end
-i = add i 1
-end
-ca_end fe dst cb
+rvc_m2_step fe dst 0
 ret
 end
 
@@ -22479,28 +22458,12 @@ range get tw 0 c get tbig 0
 vdone 3 get tw 0 c
 ret
 end
+rvc_push3 153 c dst 0
 if and ne get om2 0 0 eq get xtarget 0 0
-rdval 1 0 dst 0
+rvc_push 0 1 0 dst 0
 else
-rdval 1 0 255 0
+rvc_push 0 1 0 255 0
 end
-if or ge get rt 0 64 ne isvec get rt 0 0
-note d2site 210|rdval: type mismatch; condition if ge get rt 0 64
-put d2site 0 210
-fail 7
-end
-if eq get rk 0 2
-range get rv 0 c get rt 0
-vdone 3 get rv 0 c
-ret
-end
-vt_conv c
-if and ne get om2 0 0 eq get xtarget 0 0
-recld dst
-else
-recld 255
-end
-vdec
 ret
 end
 if eq c 223
@@ -22510,47 +22473,14 @@ range get tw 0 13 get tbig 0
 vdone 3 get tw 0 13
 ret
 end
-rdval 1 0 255 0
-if eq get rk 0 6
-note d2site 212|rdval: type mismatch; condition if eq get rk 0 6
-put d2site 0 212
-fail 7
-end
-if or ge get rt 0 64 ne isvec get rt 0 0
-note d2site 213|rdval: type mismatch; condition if ge get rt 0 64
-put d2site 0 213
-fail 7
-end
-if eq get rk 0 2
-note d2site 214|rdval: bare number without a type from its context; condition if eq get rk 0 2
-put d2site 0 214
-fail 11
-end
-vt_conv 13
-recld 255
-vdec
+rvc_push3 154 0 0 0
+rvc_push 0 1 0 255 0
 ret
 end
 if eq c 74
 put fpw 0 a_g 78 get depth 0
-rdval 0 exp dst 0
-tok
-if ne get tk 0 1
-note d2site 215|rdval: syntax: unknown or misplaced word; condition if ne get tk 0 1
-put d2site 0 215
-fail 16
-end
-if gt get tl 0 8
-note d2site 216|rdval: syntax: unknown or misplaced word; condition if gt get tl 0 8
-put d2site 0 216
-fail 16
-end
-if ne kw get tw 0 75
-note d2site 217|rdval: syntax: unknown or misplaced word; condition if ne kw get tw 0 75
-put d2site 0 217
-fail 16
-end
-vdec
+rvc_push3 155 0 0 0
+rvc_push 0 0 exp dst 0
 ret
 end
 if or eq c 77 eq c 193
@@ -22579,9 +22509,8 @@ hostval c dst
 ret
 end
 if eq c 186
-rdval 0 0 255 0
-ab_open
-vdec
+rvc_push3 156 0 0 0
+rvc_push 0 0 0 255 0
 ret
 end
 if eq c 185
@@ -22602,12 +22531,8 @@ if ne ly_get e dst 0
 vdec
 ret
 end
-rdval 0 5 255 0
-fz_get e
-fwreq
-vt_get e dst
-recld dst
-vdec
+rvc_push3 157 e dst 0
+rvc_push 0 0 5 255 0
 ret
 end
 if eq c 52
@@ -22634,14 +22559,8 @@ v2_nopur
 note read and write compile the same in a native object as in function mode (no image state).
 x = mul get depth 0 32
 put a_ar add get a_rb 77 add x 8 get nslot 0
-rdval 0 8 255 0
-vs_fd x
-e = arrname 1
-vs_arr c e
-rdval 0 5 255 0
-vs_off x
-rdval 0 5 255 0
-vs_end c e dst x
+rvc_push3 158 c dst x
+rvc_push 0 0 8 255 0
 ret
 end
 if eq c 55
@@ -22653,15 +22572,8 @@ vdone 3 0 1
 ret
 end
 if or eq c 61 eq c 62
-rdval 0 5 255 0
-if ne get rt 0 5
-note d2site 716|rdval: bit operation requires an unsigned 64-bit operand
-put d2site 0 716
-fail 7
-end
-vt_bit c dst
-recld dst
-vdec
+rvc_push3 161 c dst 0
+rvc_push 0 0 5 255 0
 ret
 end
 if and gt sub c 33 17 gt sub c 59 1
@@ -22676,29 +22588,8 @@ fail 16
 end
 if and ge c 49 le c 50
 put fpw 0 1
-rdval 0 exp 255 0
-if ge get rt 0 64
-note d2site 224|rdval: type mismatch; condition if ge get rt 0 64
-put d2site 0 224
-fail 7
-end
-if and eq c 50 eq get rk 0 4
-put rv 0 xor get rv 0 1
-if eq get oc 0 get rg_c_oc 0
-put rg_c_op 0 rg_negop get rg_c_op 0
-end
-vdec
-ret
-end
-if eq get rk 0 2
-note d2site 225|rdval: bare number without a type from its context; condition if eq get rk 0 2
-put d2site 0 225
-fail 11
-end
-fwreq
-vt_un c dst
-recld dst
-vdec
+rvc_push3 162 c dst 0
+rvc_push 0 0 exp 255 0
 ret
 end
 rdval_bin c exp dst
@@ -22983,6 +22874,205 @@ rvc_vaddw_12 a0 a1 a2
 end
 end
 
+fn rvc_m2_step fe ulong dst ulong i ulong to void
+cb = mul get depth 0 32
+while lt i get a_ar add get a_rb 88 add cb 24 bound 9223372036854775807
+p = add mul sub fe 1 8 i
+if eq uchar get a_ar add get a_rb 37 p 0
+a_p 88 add cb 27 get nslot 0
+if ne isfloat ulong uchar get a_ar add get a_rb 35 p 0
+put fpw 0 1
+end
+rvc_push3 151 fe dst add i 1
+rvc_push3 152 fe i 0
+rvc_push 0 0 ulong uchar get a_ar add get a_rb 35 p 255 0
+ret
+end
+if ge uchar get a_ar add get a_rb 37 p 6
+ca_st fe i cb
+else
+ca_arr fe i cb
+fz_arg get rt 0
+end
+i = add i 1
+end
+ca_end fe dst cb
+end
+
+fn rvc_m2_scal fe ulong i ulong to void
+cb = mul get depth 0 32
+p = add mul sub fe 1 8 i
+ca_scal p add cb mul i 3
+ca_scal_sp cb i
+end
+
+fn rvc_body_conv_done c ulong dst ulong to void
+if or ge get rt 0 64 ne isvec get rt 0 0
+note d2site 210|rdval: type mismatch; condition if ge get rt 0 64
+put d2site 0 210
+fail 7
+end
+if eq get rk 0 2
+range get rv 0 c get rt 0
+vdone 3 get rv 0 c
+ret
+end
+vt_conv c
+if and ne get om2 0 0 eq get xtarget 0 0
+recld dst
+else
+recld 255
+end
+vdec
+end
+
+fn rvc_body_c223_done to void
+if eq get rk 0 6
+note d2site 212|rdval: type mismatch; condition if eq get rk 0 6
+put d2site 0 212
+fail 7
+end
+if or ge get rt 0 64 ne isvec get rt 0 0
+note d2site 213|rdval: type mismatch; condition if ge get rt 0 64
+put d2site 0 213
+fail 7
+end
+if eq get rk 0 2
+note d2site 214|rdval: bare number without a type from its context; condition if eq get rk 0 2
+put d2site 0 214
+fail 11
+end
+vt_conv 13
+recld 255
+vdec
+end
+
+fn rvc_body_c74_done to void
+tok
+if ne get tk 0 1
+note d2site 215|rdval: syntax: unknown or misplaced word; condition if ne get tk 0 1
+put d2site 0 215
+fail 16
+end
+if gt get tl 0 8
+note d2site 216|rdval: syntax: unknown or misplaced word; condition if gt get tl 0 8
+put d2site 0 216
+fail 16
+end
+if ne kw get tw 0 75
+note d2site 217|rdval: syntax: unknown or misplaced word; condition if ne kw get tw 0 75
+put d2site 0 217
+fail 16
+end
+vdec
+end
+
+fn rvc_body_rw_1 c ulong dst ulong x ulong to void
+vs_fd x
+e = arrname 1
+vs_arr c e
+rvc_push3 159 c e dst
+rvc_push 0 0 5 255 0
+end
+
+fn rvc_body_rw_2 c ulong e ulong dst ulong to void
+x = mul get depth 0 32
+vs_off x
+rvc_push3 160 c e dst
+rvc_push 0 0 5 255 0
+end
+
+fn rvc_body_bit_done c ulong dst ulong to void
+if ne get rt 0 5
+note d2site 716|rdval: bit operation requires an unsigned 64-bit operand
+put d2site 0 716
+fail 7
+end
+vt_bit c dst
+recld dst
+vdec
+end
+
+fn rvc_body_un_done c ulong dst ulong to void
+if ge get rt 0 64
+note d2site 224|rdval: type mismatch; condition if ge get rt 0 64
+put d2site 0 224
+fail 7
+end
+if and eq c 50 eq get rk 0 4
+put rv 0 xor get rv 0 1
+if eq get oc 0 get rg_c_oc 0
+put rg_c_op 0 rg_negop get rg_c_op 0
+end
+vdec
+ret
+end
+if eq get rk 0 2
+note d2site 225|rdval: bare number without a type from its context; condition if eq get rk 0 2
+put d2site 0 225
+fail 11
+end
+fwreq
+vt_un c dst
+recld dst
+vdec
+end
+
+fn rvc_cont_2c_e k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 151
+rvc_m2_step a0 a1 a2
+ret
+end
+if eq k 152
+rvc_m2_scal a0 a1
+ret
+end
+if eq k 153
+rvc_body_conv_done a0 a1
+ret
+end
+if eq k 154
+rvc_body_c223_done
+ret
+end
+if eq k 155
+rvc_body_c74_done
+ret
+end
+if eq k 156
+ab_open
+vdec
+ret
+end
+if eq k 157
+fz_get a0
+fwreq
+vt_get a0 a1
+recld a1
+vdec
+ret
+end
+if eq k 158
+rvc_body_rw_1 a0 a1 a2
+ret
+end
+if eq k 159
+rvc_body_rw_2 a0 a1 a2
+ret
+end
+if eq k 160
+vs_end a0 a1 a2 mul get depth 0 32
+ret
+end
+if eq k 161
+rvc_body_bit_done a0 a1
+ret
+end
+if eq k 162
+rvc_body_un_done a0 a1
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -23002,6 +23092,9 @@ ret
 end
 if eq k 5
 rvc_bin_r a0 a1 a2
+end
+if and ge k 150 le k 179
+rvc_cont_2c_e k a0 a1 a2
 end
 if and ge k 120 le k 149
 rvc_cont_2c_d k a0 a1 a2
