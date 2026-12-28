@@ -3,7 +3,7 @@
 c4cdd93ac70fe25b664c71dff5380032ad3d6b0b4474c43ad4d0edf7c7881fb2  docs/licenses/Apache-2.0-WITH-LLVM-exception.txt
 f3931e72ddc5e6462bdf4bacc62ab26dbbe726db2f8cb79f4464d1f0618be8b5  docs/licenses/omega-bridge-NOTICE.txt
 fbfaf25a299ff722c1feb82cf09163b359b844b4efd78312fea0e11f9dccef79  README.md
-a13376611ebf41fe65264f04fbfc62a52ae977bccde444b80ddca8dffb66ea87  docs/releases/v2.1.1.md
+a82e90c51f5c80991d7c6252b9eae2599bafe74f3b1c38f2aa13430b32fc4edf  docs/releases/v2.1.1.md
 5b217bd51dc0937604d498a897325d068c46666187cd35692388b7e0058ee3af  docs/img/launch/32-Omega-2-0-Hero.jpg
 a89936f76520a8403efd15d33e5228fd1b13876cabaa0bdbf0b798a15913d047  docs/img/launch/33-Omega-2-0-Social.jpg
 f9694ecf10afa3ff780ac745a9014602bdec7d5042fd04fc587210508c04415a  docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg
@@ -17,4 +17,4 @@ b4c0db0e09b12e248edef18f99219313134fe97e93b8f2abacf5c5f9d12c69ff  seed/omc/proof
 5ee06ca1e7d442749aa5a8ef983796749685b95197596960ce401bb52404ada2  si/release/CURRENT.tsv
 364e0b7c76903ba3367f9a5bafed5c76e91af9ae0810ac17e9e8cfbbed70be2c  docs/PROMPT-KIT.md
 776bf2354d15cfa4324996b2ccce8e519d162277faa18265ad0b07a26752c8c9  si/harness/prompts/OMEGA-SYSTEM-PROMPT.md
-af9a28945879c2cc988acd783df58c985aec04e387c116ef2b38a0a711e613b4  AGENTS.md
+998ec54dac256eb983898b7e12ac3aec97a116fb9fa6f19c9db95e5ee7b71018  AGENTS.md
