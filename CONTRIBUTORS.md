@@ -4,6 +4,7 @@
 Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AIEN (Artificial Intelligence Engineering Network) and Omegese. The table below credits the AI contributions to the project.
 
 | Model | What it did |
+| Codex (under Drake Stapleton’s direction) | Reused the global array address in X16 within AArch64 counted loops and added controls for register pressure, control flow and bounds checks. |
 |---|---|
 | Codex and Gemini Neon High (under Drake Stapleton’s direction) | Built Symphony (`tools/symphony/`, `sym`, embedded `omc sym` and `--build-app sym`), a pure seeded Omega fork of Oh My Pi with 137 embedded offline references, Turing-calibrated hive dispatch, 9-language conversion/comparison, local Atlas conversations, RPC/MCP/ACP protocols, and standalone/embedded parity. |
 | Codex (under Drake Stapleton’s direction) | Separated Qwen’s reasoning allowance from its choice of method. Tested the decision on unequal costs, ties, and messages with client tools. |
