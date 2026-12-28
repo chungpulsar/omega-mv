@@ -1,0 +1,53 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
+# Pure Seeded OM-2 Testing Contracts (4-Node Fleet Prototype)
+
+This directory holds a **local-only** Pure Seeded OM-2 prototype (`omega-tc`) for exchanging signed pre-PR Testing Contracts (`OMTC01`) and Result Receipts (`OMTR01`) across Drake's four machines (**Spark**, **Pi 5**, **MacBook**, and **Cloud x86-64**) without requiring GitHub pull requests or manual copy-paste relays.
+
+> **Status:** Local-only prototype verified strictly against offline fixtures and disposable `$TMPDIR` repositories. Nothing is deployed, no network or security settings were modified, no persistent credentials were created, and nothing was pushed. Live Cloud transport remains **`NOT_RUN` / unproven** (legacy Codex Cloud no longer accepts new tasks or follow-ups; the contract engine keeps the transport boundary replaceable for whatever 0.188/Cloud or HTTPS carrier is selected).
+
+## What This Unlocks
+
+Instead of direct machine-to-machine shells or forcing half-baked work through GitHub PRs, every machine exchanges signed **Testing Contracts** (work orders) and **Result Receipts** over a **replaceable transport boundary**:
+
+- **Cloud -> Spark (pre-PR):** A remote agent packs uncommitted tracked and untracked changes via a temporary `GIT_INDEX_FILE` (leaving its working tree untouched), signs an `OMTC01` contract for an allowlisted Spark gate, and receives a signed `OMTR01` receipt plus the full verbatim log blob in `inbox/cloud-x86/`.
+- **Spark / MacBook / Pi 5 -> Cloud (pre-PR x86-64):** A local agent stages uncommitted changes for `cloud-x86`, runs native Linux x86-64 tests in a disposable `git worktree`, and receives back both the full verbatim log and an optional result-only return fix patch ready to apply locally without a PR.
+- **Reuses Bazinga (`zinga`):** Across the home LAN fleet (**Spark <-> Pi 5 <-> MacBook**), Bazinga (`:8850/udp`, Dual-Root Ed25519 `HOT_ROOT` + `COLD_GUARDIAN`, SHA-256 content-addressed blobs) is already the live cryptographic ledger. `omega-tc` layers Testing Contract policy, patch-path firewalling, and disposable-worktree receipts onto Bazinga instead of building a parallel LAN mesh, while isolating remote Cloud transport behind a single replaceable HTTPS TCP 443 adapter boundary.
+
+## Components
+
+| File | Purpose |
+|---|---|
+| `tc_policy.om` | 4-node fleet allowlist (`spark`, `pi5`, `macbook`, `cloud-x86`), 17 per-target allowlisted gates, 6 allowlisted verdict statuses (`PASS`, `FAIL`, `NOT_RUN`, `BLOCKED_HARDWARE`, `BLOCKED_OPERATOR`, `UNCERTAIN`), strict hunk-aware unified patch path and mode firewall (blocks `.aien/`, `tests/gates/`, `.github/workflows/`, `evidence/`, `..`, `.`/`./` segments, `//`, leading `/`, C-quoted `"`/`\`/whitespace paths, all `120xxx` symlink and `160000` gitlink modes, and headerless `+++ ` lines), lowercase hex/int validators, and timestamp skew (`+/-60s`). |
+| `tc_cli.om` | Standalone Pure Seeded OM-2 `omega-tc` CLI composing `protocol/edge/om/revtun/{sha256,sha512,ed25519,ed_sign}.om` + `tc_policy.om`. Enforces `O_EXCL` atomic `keygen` and nonce/contract claims before publish, unlimited streaming `nonces.log` + O(1) `nonces/<nonce>.seen` replay checks, 4 MiB overflow-probed file reads (zero silent truncation), path/argument overflow guards, strict `OMTC01`/`OMTR01` line-0 magic + unique key parsing, full contract-to-result binding (including `PASS => exit_code=0`, origin/target signer match, stored contract signature verification, and `return_patch_sha256` artifact verification), SHA-256 re-verification on `fetch-artifact`, and `UNCERTAIN -> PASS/FAIL` reconciliation with append-only `.uncertain.omtr` archiving. Compiles natively to `a64linux` (zero unconditional `dit` ops, Pi 5 ARMv8.2-A safe), `x86linux`, and `a64macos` Mach-O. |
+| `test_contracts.sh` | Offline fixture & regression suite (`85` checks) using disposable `$TMPDIR` git repositories, temporary `GIT_INDEX_FILE` patch packing, disposable `git worktree` application, ephemeral Ed25519 keys, ephemeral Bazinga Dual-Root `zinga init`/`verify`, and full negative controls (`NC1..NC10`, `F01..F11`, `M02`). |
+
+## Conservative Reconciliation & Result Delivery
+
+- **No blind retries; explicit `UNCERTAIN` reconciliation:** Because no verified upstream submission idempotency key exists for remote Cloud dispatches, `omega-tc` refuses duplicate `contract_id` submissions (`O_EXCL`, `rc=67`). A timed-out dispatch records a signed `UNCERTAIN` receipt (`exit_code=-1`). Once reconciled, `submit-result` permits a one-way transition from `UNCERTAIN` to a terminal verdict (`PASS`, `FAIL`, `NOT_RUN`, `BLOCKED_HARDWARE`, `BLOCKED_OPERATOR`), preserving the prior `UNCERTAIN` receipt append-only at `results/<id>.uncertain.omtr`. Terminal receipts remain immutable (`rc=67` on overwrite).
+- **Full log delivery independent of CLI polling:** `codex-cli 0.180.0` has no `codex cloud` subcommand (`error: unrecognized subcommand 'cloud'`), legacy Codex Cloud no longer accepts new tasks, and large-log streaming has not been verified live. `OMTR01` therefore pins `log_sha256` to a content-addressed `.log` artifact delivered alongside the signed receipt to `inbox/<origin>/`.
+
+## Fleet Node Constraints (Read-Only Assessment)
+
+| Node | Existing Transport | Key Prerequisite / Constraint |
+|---|---|---|
+| `spark` | Bazinga `:8850/udp`, `omega-revtun-home` (`6/8` `--fwd` slots used) | Host of the single-tester `forge` lane and loopback HTTPS bridge port (e.g., `4452`). |
+| `pi5` | LAN `omega-tunnel` (`OMTN01`) + Bazinga `:8850/udp` | Cortex-A76 is ARMv8.2-A **without `FEAT_DIT`** (verified: zero unconditional `dit` ops in `omega-tc`). Stage disposable worktrees/artifacts only on `/mnt/omega-sd` (117 GiB MicroSD) or `/tmp`, never USB root `/dev/sda2` (28 GiB). |
+| `macbook` | Bazinga `:8850/udp` + `OML301` LAN + `OMWH01` blind-relay wormhole | Native `omc-macos` (`a64macos`), Apple Silicon Mach-O fixpoint, and `codesign --verify`. |
+| `cloud-x86` | Replaceable outbound HTTPS TCP 443 boundary (raw TCP/UDP and VPN disabled) | Live Cloud transport currently **`NOT_RUN`** (legacy Codex Cloud stopped accepting tasks; 0.188/Cloud route under separate investigation). |
+
+## Running Offline Tests
+
+```sh
+sh si/harness/om/contracts/test_contracts.sh
+```
+
+## Approval-Dependent Activation Steps (NOT Activated)
+
+None of the steps below have been executed. They require explicit owner approval before activation:
+
+1. **Resolve live Cloud transport route:** Select the active Cloud execution route (e.g., 0.188/Cloud or alternative x86-64 HTTPS worker) behind the replaceable transport boundary.
+2. **Dedicated HTTPS bridge subdomain & loopback port:** Allocate one unused `omega-revtun-home` forward slot (`6/8` currently used) to a dedicated subdomain terminating TLS 1.3 on Spark loopback (e.g., `127.0.0.1:4452`) via VPS L4 SNI passthrough, keeping all 6 public sites untouched.
+3. **Cloud domain allowlist:** Add that dedicated bridge domain to the active Cloud environment's allowed domains list.
+4. **Persistent node Ed25519 identities:** Provision per-node Ed25519 keys via Bazinga Dual-Root (`HOT_ROOT` + `COLD_GUARDIAN` revocation) and `atlas-vault` (never plaintext in repo or `.env`).
+5. **Loopback HTTPS adapter & fleet workers:** Add a Pure-OM-2 HTTPS/1.1 adapter in front of `omega-tc` (enforcing Ed25519 `KeyId` + `+/-60s` timestamp + nonce replay ring fail-closed before dispatch) and register local dispatchers on Spark (`forge` lane), Pi 5 (`/mnt/omega-sd`), and MacBook (`droid-patrol-macos`).

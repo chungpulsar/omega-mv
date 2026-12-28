@@ -1,0 +1,611 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note si/harness/om/contracts/tc_policy.om: Pure Seeded OM-2 Testing Contract (OMTC01/OMTR01)
+note policy library: 4-node fleet allowlist (spark, pi5, macbook, cloud-x86), per-target gate
+note allowlist, strict unified patch path/mode firewall, status/int validators, SHA-256 hex
+note helpers, and timestamp skew checks. Compose after sha256.om, sha512.om, ed25519.om, ed_sign.om.
+
+const TC_OK ulong 0
+const TC_ERR_SIG ulong 61
+const TC_ERR_SHA ulong 62
+const TC_ERR_GATE ulong 63
+const TC_ERR_PATH ulong 64
+const TC_ERR_REVOKED ulong 65
+const TC_ERR_EXPIRED ulong 66
+const TC_ERR_REPLAY ulong 67
+const TC_ERR_ACL ulong 68
+const TC_ERR_IO ulong 69
+const TC_MAX_SKEW ulong 60
+const TC_MAX_PATCH ulong 4194304
+
+text tc_n_spark "spark"
+text tc_n_pi5 "pi5"
+text tc_n_mac "macbook"
+text tc_n_cloud "cloud-x86"
+
+note Allowlisted gates per target node (strict static table, zero arbitrary shell)
+text tc_g_seed "seed"
+text tc_g_omunits "om-units"
+text tc_g_gpu2 "test-gpu-stage2-host"
+text tc_g_num "test-numeric-om"
+text tc_g_real "test-realize"
+text tc_g_zds "zero-disk-secrets"
+text tc_g_vc "verify-compiler"
+text tc_g_rg "test-release-gate"
+
+text tc_g_x86_seed "test-seed-x86"
+text tc_g_x86_smoke "omc-x86-smoke"
+text tc_g_x86_self "omc-x86-selfhost"
+
+text tc_g_pi5_smoke "pi5-a64-smoke"
+text tc_g_pi5_nodit "pi5-no-dit-check"
+text tc_g_pi5_edge "pi5-edge-unit"
+
+text tc_g_mac_fix "macos-fixpoint"
+text tc_g_mac_smoke "macos-macho-smoke"
+text tc_g_mac_sign "macos-codesign-verify"
+
+note Patch path/mode firewall markers & protected prefixes
+text tc_p_diff "diff --git "
+text tc_p_minus "--- "
+text tc_p_plus "+++ "
+text tc_p_rfrom "rename from "
+text tc_p_rto "rename to "
+text tc_p_cfrom "copy from "
+text tc_p_cto "copy to "
+text tc_p_idx "index "
+text tc_p_sym1 "new file mode 120"
+text tc_p_sym2 "new mode 120"
+text tc_p_sym3 "old mode 120"
+text tc_p_sym4 "deleted file mode 120"
+text tc_p_sym5 "old file mode 120"
+text tc_p_git1 "new file mode 160"
+text tc_p_git2 "new mode 160"
+text tc_p_git3 "old mode 160"
+text tc_p_git4 "deleted file mode 160"
+text tc_p_idx_sym " 120000"
+text tc_p_idx_git " 160000"
+text tc_p_hunk "@@ "
+text tc_p_devnull "/dev/null"
+text tc_p_ab_a "a/"
+text tc_p_ab_b "b/"
+text tc_p_prot1 ".aien/"
+text tc_p_prot2 "tests/gates/"
+text tc_p_prot3 ".github/workflows/"
+text tc_p_prot4 "evidence/"
+text tc_p_prot1b ".aien"
+text tc_p_prot2b "tests/gates"
+text tc_p_prot3b ".github/workflows"
+text tc_p_prot4b "evidence"
+
+text tc_m_omtc "OMTC01\n"
+text tc_m_omtr "OMTR01\n"
+text tc_nl "\n"
+
+text tc_st_pass "PASS"
+text tc_st_fail "FAIL"
+text tc_st_nr "NOT_RUN"
+text tc_st_bhw "BLOCKED_HARDWARE"
+text tc_st_bop "BLOCKED_OPERATOR"
+text tc_st_unc "UNCERTAIN"
+
+fn tc_eq a view uchar * b view uchar * to bool
+  if ne len a len b
+    ret false
+  end
+  for i ulong len a bound 256
+    if ne get a i get b i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tc_starts_with s view uchar * pfx view uchar * to bool
+  if lt len s len pfx
+    ret false
+  end
+  for i ulong len pfx bound 256
+    if ne get s i get pfx i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tc_ends_with s view uchar * sfx view uchar * to bool
+  ns = len s
+  nf = len sfx
+  if lt ns nf
+    ret false
+  end
+  off = sub ns nf
+  for i ulong nf bound 256
+    if ne get s add off i get sfx i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tc_node_id s view uchar * to ulong
+  if tc_eq s tc_n_spark
+    ret 1
+  end
+  if tc_eq s tc_n_pi5
+    ret 2
+  end
+  if tc_eq s tc_n_mac
+    ret 3
+  end
+  if tc_eq s tc_n_cloud
+    ret 4
+  end
+  ret 0
+end
+
+fn tc_gate_allowed_spark g view uchar * to bool
+  if or tc_eq g tc_g_seed or tc_eq g tc_g_omunits or tc_eq g tc_g_gpu2 tc_eq g tc_g_num
+    ret true
+  end
+  ret or tc_eq g tc_g_real or tc_eq g tc_g_zds or tc_eq g tc_g_vc tc_eq g tc_g_rg
+end
+
+fn tc_gate_allowed tgt ulong g view uchar * to bool
+  if eq tgt 1
+    ret tc_gate_allowed_spark g
+  end
+  if eq tgt 2
+    ret or tc_eq g tc_g_pi5_smoke or tc_eq g tc_g_pi5_nodit tc_eq g tc_g_pi5_edge
+  end
+  if eq tgt 3
+    ret or tc_eq g tc_g_mac_fix or tc_eq g tc_g_mac_smoke tc_eq g tc_g_mac_sign
+  end
+  if eq tgt 4
+    ret or tc_eq g tc_g_x86_seed or tc_eq g tc_g_x86_smoke tc_eq g tc_g_x86_self
+  end
+  ret false
+end
+
+fn tc_hex_val c uchar to long
+  if and ge c 48 le c 57
+    ret long sub c 48
+  end
+  if and ge c 97 le c 102
+    ret long add sub c 97 10
+  end
+  if and ge c 65 le c 70
+    ret long add sub c 65 10
+  end
+  ret -1
+end
+
+fn tc_hex_to_bytes h view uchar * dst edit uchar * nbytes ulong to bool
+  if ne len h mul nbytes 2
+    ret false
+  end
+  for i ulong nbytes bound 128
+    hi = tc_hex_val get h mul i 2
+    lo = tc_hex_val get h add mul i 2 1
+    if or lt hi 0 lt lo 0
+      ret false
+    end
+    put dst i uchar add mul ulong hi 16 ulong lo
+  end
+  ret true
+end
+
+fn tc_bytes_to_hex src view uchar * nbytes ulong dst edit uchar * to void
+  for i ulong nbytes bound 128
+    b = uint get src i
+    put dst mul i 2 sh_hexd shr b 4
+    put dst add mul i 2 1 sh_hexd and b 15
+  end
+end
+
+fn tc_sha256_hex buf view uchar * n ulong outHex edit uchar * to void
+  sh_init
+  for i ulong n bound 4194304
+    put sh_dat i get buf i
+  end
+  sh_all n
+  sh_out
+  tc_bytes_to_hex sh_dig 32 outHex
+end
+
+fn tc_is_safe_id s view uchar * to bool
+  n = len s
+  if or eq n 0 gt n 64
+    ret false
+  end
+  for i ulong n bound 64
+    c = get s i
+    ok = or and ge c 48 le c 57 or and ge c 97 le c 122 or and ge c 65 le c 90 or eq c 45 eq c 95
+    if not ok
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tc_is_hex_len s view uchar * want ulong to bool
+  if ne len s want
+    ret false
+  end
+  for i ulong want bound 128
+    if lt tc_hex_val get s i 0
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tc_is_lower_hex_len s view uchar * want ulong to bool
+  if ne len s want
+    ret false
+  end
+  for i ulong want bound 128
+    c = get s i
+    ok = or and ge c 48 le c 57 and ge c 97 le c 102
+    if not ok
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tc_is_int_str s view uchar * to bool
+  n = len s
+  if or eq n 0 gt n 12
+    ret false
+  end
+  off = ulong 0
+  if eq get s 0 45
+    if eq n 1
+      ret false
+    end
+    off = ulong 1
+  end
+  for i ulong sub n off bound 12
+    c = get s add off i
+    if or lt c 48 gt c 57
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tc_path_has_bad_chars p view uchar * to bool
+  n = len p
+  for i ulong n bound 4096
+    c = get p i
+    if or le c 32 or ge c 127 or eq c 34 eq c 92
+      ret true
+    end
+  end
+  ret false
+end
+
+fn tc_path_has_bad_segs p view uchar * to bool
+  n = len p
+  seg = ulong 0
+  for i ulong n bound 4096
+    if eq get p i 47
+      sn = sub i seg
+      if eq sn 0
+        ret true
+      end
+      if eq sn 1
+        if eq get p seg 46
+          ret true
+        end
+      end
+      if eq sn 2
+        if and eq get p seg 46 eq get p add seg 1 46
+          ret true
+        end
+      end
+      seg = add i 1
+    end
+  end
+  sn2 = sub n seg
+  if eq sn2 0
+    ret true
+  end
+  if eq sn2 1
+    if eq get p seg 46
+      ret true
+    end
+  end
+  if eq sn2 2
+    if and eq get p seg 46 eq get p add seg 1 46
+      ret true
+    end
+  end
+  ret false
+end
+
+fn tc_path_is_protected subp view uchar * to bool
+  if or tc_starts_with subp tc_p_prot1 or tc_starts_with subp tc_p_prot2 or tc_starts_with subp tc_p_prot3 tc_starts_with subp tc_p_prot4
+    ret true
+  end
+  ret or tc_eq subp tc_p_prot1b or tc_eq subp tc_p_prot2b or tc_eq subp tc_p_prot3b tc_eq subp tc_p_prot4b
+end
+
+fn tc_path_is_allowed_sub subp view uchar * to bool
+  if eq len subp 0
+    ret false
+  end
+  if tc_path_has_bad_chars subp
+    ret false
+  end
+  if eq get subp 0 47
+    ret false
+  end
+  if tc_path_has_bad_segs subp
+    ret false
+  end
+  if tc_path_is_protected subp
+    ret false
+  end
+  ret true
+end
+
+fn tc_path_is_allowed raw view uchar * to bool
+  n = len raw
+  if eq n 0
+    ret false
+  end
+  if tc_eq raw tc_p_devnull
+    ret true
+  end
+  if tc_path_has_bad_chars raw
+    ret false
+  end
+  off = ulong 0
+  if or tc_starts_with raw tc_p_ab_a tc_starts_with raw tc_p_ab_b
+    off = ulong 2
+  end
+  if ge off n
+    ret false
+  end
+  ret tc_path_is_allowed_sub part raw off sub n off
+end
+
+fn tc_trim_tab_end s view uchar * to ulong
+  n = len s
+  for i ulong n bound 4096
+    c = get s i
+    if or eq c 9 eq c 13
+      ret i
+    end
+  end
+  ret n
+end
+
+fn tc_check_trimmed_path p view uchar * to bool
+  ret tc_path_is_allowed part p 0 tc_trim_tab_end p
+end
+
+fn tc_check_diff_git_rest rest view uchar * to bool
+  n = len rest
+  sp = ulong 0
+  found = false
+  for i ulong n bound 4096
+    if eq get rest i 32
+      sp = i
+      found = true
+      break
+    end
+  end
+  if not found
+    ret false
+  end
+  if or eq sp 0 ge add sp 1 n
+    ret false
+  end
+  if not tc_starts_with part rest 0 sp tc_p_ab_a
+    ret false
+  end
+  if not tc_starts_with part rest add sp 1 sub n add sp 1 tc_p_ab_b
+    ret false
+  end
+  if not tc_path_is_allowed part rest 0 sp
+    ret false
+  end
+  ret tc_path_is_allowed part rest add sp 1 sub n add sp 1
+end
+
+fn tc_check_diff_git_line line view uchar * to bool
+  n = len line
+  if le n 11
+    ret false
+  end
+  ret tc_check_diff_git_rest part line 11 sub n 11
+end
+
+fn tc_line_is_bad_mode line view uchar * to bool
+  if or tc_starts_with line tc_p_sym1 or tc_starts_with line tc_p_sym2 or tc_starts_with line tc_p_sym3 or tc_starts_with line tc_p_sym4 tc_starts_with line tc_p_sym5
+    ret true
+  end
+  if or tc_starts_with line tc_p_git1 or tc_starts_with line tc_p_git2 or tc_starts_with line tc_p_git3 tc_starts_with line tc_p_git4
+    ret true
+  end
+  if tc_starts_with line tc_p_idx
+    if or tc_ends_with line tc_p_idx_sym tc_ends_with line tc_p_idx_git
+      ret true
+    end
+  end
+  ret false
+end
+
+fn tc_check_patch_line line view uchar * to bool
+  if tc_line_is_bad_mode line
+    ret false
+  end
+  if tc_starts_with line tc_p_diff
+    ret tc_check_diff_git_line line
+  end
+  if tc_starts_with line tc_p_minus
+    ret tc_check_trimmed_path part line 4 sub len line 4
+  end
+  if tc_starts_with line tc_p_plus
+    ret tc_check_trimmed_path part line 4 sub len line 4
+  end
+  if tc_starts_with line tc_p_rfrom
+    ret tc_path_is_allowed part line 12 sub len line 12
+  end
+  if tc_starts_with line tc_p_rto
+    ret tc_path_is_allowed part line 10 sub len line 10
+  end
+  if tc_starts_with line tc_p_cfrom
+    ret tc_path_is_allowed part line 10 sub len line 10
+  end
+  if tc_starts_with line tc_p_cto
+    ret tc_path_is_allowed part line 8 sub len line 8
+  end
+  ret true
+end
+
+fn tc_check_patch_line_hdr line view uchar * st edit ulong 4 to bool
+  if tc_starts_with line tc_p_diff
+    put st 0 add get st 0 1
+    put st 1 0
+    put st 2 0
+    ret tc_check_diff_git_line line
+  end
+  if tc_starts_with line tc_p_hunk
+    if eq get st 0 0
+      ret false
+    end
+    put st 1 1
+    ret true
+  end
+  if eq get st 1 1
+    if eq len line 0
+      ret true
+    end
+    c0 = get line 0
+    if or eq c0 43 or eq c0 45 or eq c0 32 eq c0 92
+      ret true
+    end
+    put st 1 0
+  end
+  if tc_line_is_bad_mode line
+    ret false
+  end
+  if tc_starts_with line tc_p_minus
+    if eq get st 0 0
+      ret false
+    end
+    put st 2 1
+    ret tc_check_trimmed_path part line 4 sub len line 4
+  end
+  if tc_starts_with line tc_p_plus
+    if or eq get st 0 0 eq get st 2 0
+      ret false
+    end
+    ret tc_check_trimmed_path part line 4 sub len line 4
+  end
+  if tc_starts_with line tc_p_rfrom
+    if eq get st 0 0
+      ret false
+    end
+    ret tc_path_is_allowed part line 12 sub len line 12
+  end
+  if tc_starts_with line tc_p_rto
+    if eq get st 0 0
+      ret false
+    end
+    ret tc_path_is_allowed part line 10 sub len line 10
+  end
+  if tc_starts_with line tc_p_cfrom
+    if eq get st 0 0
+      ret false
+    end
+    ret tc_path_is_allowed part line 10 sub len line 10
+  end
+  if tc_starts_with line tc_p_cto
+    if eq get st 0 0
+      ret false
+    end
+    ret tc_path_is_allowed part line 8 sub len line 8
+  end
+  ret true
+end
+
+note Fail-closed patch path & mode firewall. Returns TC_OK (0) or TC_ERR_PATH (64).
+fn tc_check_patch_paths buf view uchar * n ulong to ulong
+  if or eq n 0 gt n TC_MAX_PATCH
+    ret TC_ERR_PATH
+  end
+  st = new ulong 4 0
+  ls = ulong 0
+  for i ulong n bound 4194304
+    if eq get buf i 10
+      le_pos = i
+      if gt le_pos ls
+        if eq get buf sub le_pos 1 13
+          le_pos = sub le_pos 1
+        end
+      end
+      if not tc_check_patch_line_hdr part buf ls sub le_pos ls st
+        ret TC_ERR_PATH
+      end
+      ls = add i 1
+    end
+  end
+  if lt ls n
+    le2 = n
+    if gt le2 ls
+      if eq get buf sub le2 1 13
+        le2 = sub le2 1
+      end
+    end
+    if not tc_check_patch_line_hdr part buf ls sub le2 ls st
+      ret TC_ERR_PATH
+    end
+  end
+  if eq get st 0 0
+    ret TC_ERR_PATH
+  end
+  ret TC_OK
+end
+
+fn tc_is_terminal_status s view uchar * to bool
+  if or tc_eq s tc_st_pass or tc_eq s tc_st_fail tc_eq s tc_st_nr
+    ret true
+  end
+  ret or tc_eq s tc_st_bhw tc_eq s tc_st_bop
+end
+
+fn tc_status_allowed s view uchar * to bool
+  if tc_is_terminal_status s
+    ret true
+  end
+  ret tc_eq s tc_st_unc
+end
+
+fn tc_ts_in_window ts ulong now ulong to bool
+  if ge now ts
+    ret le sub now ts TC_MAX_SKEW
+  end
+  ret le sub ts now TC_MAX_SKEW
+end
+
+fn tc_parse_u64 s view uchar * dst edit ulong * to bool
+  n = len s
+  if or eq n 0 gt n 20
+    ret false
+  end
+  acc = ulong 0
+  for i ulong n bound 20
+    c = get s i
+    if or lt c 48 gt c 57
+      ret false
+    end
+    acc = add mul acc 10 ulong sub c 48
+  end
+  put dst 0 acc
+  ret true
+end
