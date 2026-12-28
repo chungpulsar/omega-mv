@@ -110,7 +110,7 @@ text t_og_device "if or eq c 247 eq c 248\nret 32\nend\n"
 note Keep the seed and public OSC1IR unchanged. Only source compilation can
 note enable software FMA or create private RV64 math operations.
 text t_og_fma "if eq c 227"
-text t_og_xfma "if and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\n"
+text t_og_xfma "if and eq get xtarget 0 1 and eq get irmode 0 0 osf_is_hw_fma3\nosf_x86_fma3 dst\nret\nend\nif and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\n"
 text t_og_ir_math "if or and ge c 91 le c 94 eq c 227"
 text t_og_wfma "if and eq c 227 osf_is_wasm\nosf_ir dst\nret\nend\n"
 text t_og_ir_w32 "if eq op 32"

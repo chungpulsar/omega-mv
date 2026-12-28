@@ -749,12 +749,18 @@ is error 7.
   FPCR, including subnormals, infinities, signed zero, quieting signaling NaNs and invalid operations
   such as zero times infinity. NaN payload selection is Arm's rule, not a host-library rule.
   In particular `(1+2^-52)*(1-2^-52)-1` is `-2^-104` for f64 rather than the zero from separately
-  rounded multiply and add. The unified compiler uses a software implementation on `x86linux`
-  that preserves one rounding even without FMA3. The standalone core for `x86linux` and both
-  compilers for `x86efi` refuse a well-typed `fma` with error 9. The operands are typed first,
+  rounded multiply and add. The unified compiler uses a software implementation on the default SSE2
+  `x86linux` baseline that preserves one rounding even without FMA3. Passing `--chip` for an
+  FMA-capable x86-64 CPU in `chips.tsv` (`exec=0`, `isa=2`, `backend=x64-linux`, `feat & 1 != 0`,
+  such as `intel-x64`, `intel-xeon-avx512`, `amd-zen5`, or `x64-linux`) opts `x86linux` into
+  hardware scalar FMA3 (`vfmadd231ss`/`vfmadd231sd`, where NaN payload selection follows x86 FMA3
+  rules); an x86-64 CPU chip without `feat & 1` keeps the SSE2 software FMA path, and unknown or
+  incompatible chips fail closed with exit 73. The standalone core for `x86linux` and both
+  compilers for `x86efi` refuse a well-typed `fma` with error 9 (`x86efi` also refuses `--chip`
+  with exit 73). The operands are typed first,
   so errors 7 and 11 have the same line and code on every target. IR mode refuses
   float words with error 3. (gate8 fma, neg_fma_* on AArch64, x86linux and x86efi; gate-fma
-  wrong-opcode, unfused and rounding mutants)
+  wrong-opcode, unfused and rounding mutants; gate-x86-fma hardware FMA3 vs SSE2 baseline checks)
 - Conversions `<type> value` handle int<->float, f32<->f64 and float->int. Int to float is SCVTF/UCVTF
   (round to nearest even); float to int is FCVTZS/FCVTZU (truncate, saturate, NaN -> 0); f32<->f64 is
   FCVT. `bitcast T value` reinterprets a value of the same width (f32/i32/u32, f64/i64/u64, and
