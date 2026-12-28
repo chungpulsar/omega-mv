@@ -1182,8 +1182,7 @@ put ds_h 6 ulong 528734635
 put ds_h 7 ulong 1541459225
 end
 
-fn ds_compress to void
-ds_kinit
+fn ds_sched to void
 for i ulong 16
 v = ulong 0
 for j ulong 4
@@ -1196,6 +1195,11 @@ j = add i 16
 v = add ds_ss1 get ds_w sub j 2 add ds_ss0 get ds_w sub j 15 add get ds_w sub j 7 get ds_w sub j 16
 put ds_w j ds_mask v
 end
+end
+
+fn ds_compress to void
+ds_kinit
+ds_sched
 a = ulong get ds_h 0
 b = ulong get ds_h 1
 c = ulong get ds_h 2
