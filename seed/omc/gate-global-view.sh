@@ -270,7 +270,7 @@ check_diag e7_bin "${TARGET_HDR}\nom2\nfn main to int\nx = add int 1 ulong 2\nre
 check_diag e7_stmt "${TARGET_HDR}\nom2\nfn f to int\nret 1\nend\nfn main to int\nf\nret 0\nend\n" "*tok=f*got=int want=void*hint=bind_ret*" 7
 check_diag e11_bare "${TARGET_HDR}\nom2\nfn main to int\nx = 0\nret 0\nend\n" "*tok=0*hint=add_type*" 11
 check_diag e19_gl "${TARGET_HDR}\nom2\nglobal g uchar 4\nfn f a edit uchar 4 to void\nend\nfn main to int\nf g\nret 0\nend\n" "*tok=g*hint=edit_gl*" 19
-check_diag e25_mac "target a64macos\nom2\nfn main to int\nx = fork\nret 0\nend\n" "*tok=fork*tgt=a64macos*" 25
+check_diag e25_mac "target a64macos\nom2\nfn main to int\nx = cpunow\nret 0\nend\n" "*tok=cpunow*tgt=a64macos*" 25
 printf 'PASS diagnostics-v2 rich context + plain stderr parity (e16/e7/e11/e19/e25)\n'
 
 if [ "$OS" = "Darwin" ]; then
