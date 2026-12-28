@@ -547,3 +547,4 @@ si_forge_ci_tests_hostile_passwd si/forge-ci/tests/hostile_passwd.om
 harness_execution_guard_macos si/harness/om/execution_guard_macos.om
 harness_omega_tc si/directives/om2.om protocol/edge/om/revtun/sha256.om protocol/edge/om/revtun/sha512.om protocol/edge/om/revtun/ed25519.om protocol/edge/om/revtun/ed_sign.om si/harness/om/contracts/tc_policy.om si/harness/om/contracts/tc_cli.om
 harness_omega_tc_cloud si/directives/om2.om protocol/edge/om/revtun/sha256.om protocol/edge/om/revtun/sha512.om protocol/edge/om/revtun/ed25519.om protocol/edge/om/revtun/ed_sign.om si/harness/om/contracts/tc_policy.om si/harness/om/contracts/tc_cloud_adapter.om
+harness_omega_tc_bazinga si/directives/om2.om protocol/edge/om/revtun/sha256.om protocol/edge/om/revtun/sha512.om protocol/edge/om/revtun/ed25519.om protocol/edge/om/revtun/ed_sign.om si/harness/om/contracts/tc_policy.om si/harness/om/contracts/tc_bazinga_bridge.om

@@ -45,13 +45,14 @@ OMC_GOT="$(sha256sum "$REPO_ROOT/seed/out/omc" | awk '{print $1}')"
   || fail "seed/out/omc digest mismatch"
 
 grep -q '^bazinga	interplane:bazinga	b826fc7bf69a	' "$REPO_ROOT/si/STACK.tsv" \
-  && grep -q '^omega-tc	local:omega-tc	398929940	si	si/harness/om/contracts/	3	0	LOCAL_PROTOTYPE_PURE_OM	' "$REPO_ROOT/si/STACK.tsv" \
-  && pass "si/STACK.tsv registers both bazinga (b826fc7bf69a) and omega-tc (si/harness/om/contracts/)" \
+  && grep -q '^omega-tc	local:omega-tc	398929940	si	si/harness/om/contracts/	4	0	LOCAL_PROTOTYPE_PURE_OM	' "$REPO_ROOT/si/STACK.tsv" \
+  && pass "si/STACK.tsv registers both bazinga (b826fc7bf69a) and omega-tc (4 units, si/harness/om/contracts/)" \
   || fail "si/STACK.tsv missing expected bazinga/omega-tc rows"
 
 grep -q '^harness_omega_tc ' "$REPO_ROOT/si/units.tsv" \
   && grep -q '^harness_omega_tc_cloud ' "$REPO_ROOT/si/units.tsv" \
-  && pass "si/units.tsv registers harness_omega_tc and harness_omega_tc_cloud" \
+  && grep -q '^harness_omega_tc_bazinga ' "$REPO_ROOT/si/units.tsv" \
+  && pass "si/units.tsv registers harness_omega_tc, harness_omega_tc_cloud, and harness_omega_tc_bazinga" \
   || fail "si/units.tsv missing expected testing-contract units"
 
 # 2. Build via si/harness/om/build.sh (testing-contracts + 2x determinism + cross targets)
@@ -61,39 +62,55 @@ BX_BIN="$TMP_ROOT/bx/bin"; BX_BLD="$TMP_ROOT/bx/build"
 
 OUT_BIN_DIR="$B1_BIN" OUT_BUILD_DIR="$B1_BLD" sh "$REPO_ROOT/si/harness/om/build.sh" testing-contracts >/dev/null
 OUT_BIN_DIR="$B2_BIN" OUT_BUILD_DIR="$B2_BLD" sh "$REPO_ROOT/si/harness/om/build.sh" testing-contracts >/dev/null
-cmp -s "$B1_BIN/omega-tc" "$B2_BIN/omega-tc" && cmp -s "$B1_BIN/omega-tc-cloud" "$B2_BIN/omega-tc-cloud" \
+cmp -s "$B1_BIN/omega-tc" "$B2_BIN/omega-tc" \
+  && cmp -s "$B1_BIN/omega-tc-cloud" "$B2_BIN/omega-tc-cloud" \
+  && cmp -s "$B1_BIN/omega-tc-bazinga" "$B2_BIN/omega-tc-bazinga" \
   && pass "build.sh testing-contracts 2x deterministic rebuild verified (byte-for-byte identical)" \
   || fail "build.sh testing-contracts nondeterministic"
 
 OUT_BIN_DIR="$BX_BIN" OUT_BUILD_DIR="$BX_BLD" sh "$REPO_ROOT/si/harness/om/build.sh" testing-contracts-cross >/dev/null
 [ -x "$BX_BIN/omega-tc-a64linux" ] && [ -x "$BX_BIN/omega-tc-x86linux" ] && [ -f "$BX_BIN/omega-tc-a64macos" ] \
   && [ -x "$BX_BIN/omega-tc-cloud-a64linux" ] && [ -x "$BX_BIN/omega-tc-cloud-x86linux" ] \
-  && pass "build.sh testing-contracts-cross built all 5 targets (a64linux/x86linux/a64macos)" \
+  && [ -x "$BX_BIN/omega-tc-bazinga-a64linux" ] && [ -x "$BX_BIN/omega-tc-bazinga-x86linux" ] \
+  && pass "build.sh testing-contracts-cross built all 7 targets (a64linux/x86linux/a64macos)" \
   || fail "build.sh testing-contracts-cross missing target artifacts"
 
 TC_BIN="$B1_BIN/omega-tc"
 AD_BIN="$B1_BIN/omega-tc-cloud"
+BZ_BRIDGE="$B1_BIN/omega-tc-bazinga"
 TC_SHA="$(sha256sum "$TC_BIN" | awk '{print $1}')"
 AD_SHA="$(sha256sum "$AD_BIN" | awk '{print $1}')"
-"$TC_BIN" selftest >/dev/null && "$AD_BIN" selftest >/dev/null \
-  && pass "built omega-tc and omega-tc-cloud selftests PASS" \
+BZ_SHA="$(sha256sum "$BZ_BRIDGE" | awk '{print $1}')"
+"$TC_BIN" selftest >/dev/null && "$AD_BIN" selftest >/dev/null && "$BZ_BRIDGE" selftest >/dev/null \
+  && pass "built omega-tc, omega-tc-cloud, and omega-tc-bazinga selftests PASS" \
   || fail "built selftests failed"
 
-# 3. Ephemeral Bazinga Dual-Root store + Testing Contract broker store coexistence
+# 3. Ephemeral Bazinga Dual-Root store + grant/revoke projection into omega-tc pub_dir
 BZ_DIR="$TMP_ROOT/bazinga-store"
+RAWK="$TMP_ROOT/raw_keys"; KEYS="$TMP_ROOT/keys"; PUBS="$TMP_ROOT/pubs"; STORE="$TMP_ROOT/tc-store"; MOCKS="$TMP_ROOT/mocks"
+mkdir -p "$RAWK" "$KEYS" "$PUBS" "$STORE" "$MOCKS"
+FLEET_MAP="$TMP_ROOT/fleet.map"
 if [ -n "$ZINGA" ]; then
-  "$ZINGA" keygen "$TMP_ROOT/bz_hot.seed" "$TMP_ROOT/bz_hot.pub" >/dev/null
-  "$ZINGA" keygen "$TMP_ROOT/bz_cold.seed" "$TMP_ROOT/bz_cold.pub" >/dev/null
-  "$ZINGA" init "$BZ_DIR" "$TMP_ROOT/bz_hot.seed" "$TMP_ROOT/bz_cold.pub" >/dev/null
+  "$ZINGA" keygen "$RAWK/bz_hot.seed" "$RAWK/bz_hot.pub" >/dev/null
+  "$ZINGA" keygen "$RAWK/bz_cold.seed" "$RAWK/bz_cold.pub" >/dev/null
+  "$ZINGA" init "$BZ_DIR" "$RAWK/bz_hot.seed" "$RAWK/bz_cold.pub" >/dev/null
+  "$ZINGA" policy "$BZ_DIR" 0 1 0 0 zero zero "$RAWK/bz_hot.seed" >/dev/null
+  : > "$FLEET_MAP"
+  for n in spark pi5 macbook cloud-x86; do
+    "$ZINGA" keygen "$RAWK/$n.seed" "$RAWK/$n.pub" >/dev/null
+    "$BZ_BRIDGE" key-hex "$RAWK/$n.seed" "$KEYS/$n.seed" >/dev/null
+    "$BZ_BRIDGE" key-hex "$RAWK/$n.pub" "$KEYS/$n.pub" >/dev/null
+    "$ZINGA" grant "$BZ_DIR" "$RAWK/$n.pub" "$RAWK/bz_hot.seed" >/dev/null
+    printf '%s %s\n' "$n" "$(cat "$KEYS/$n.pub")" >> "$FLEET_MAP"
+  done
+  "$BZ_BRIDGE" project-keys "$BZ_DIR" "$FLEET_MAP" "$PUBS" >/dev/null
   "$ZINGA" verify "$BZ_DIR" >/dev/null
-  pass "Bazinga ephemeral Dual-Root store initialized and verified"
+  pass "Bazinga Dual-Root init, policy, 4-node grants, and project-keys -> pub_dir verified"
+else
+  for n in spark pi5 macbook cloud-x86; do
+    "$TC_BIN" keygen "$KEYS/$n.seed" "$PUBS/$n.pub"
+  done
 fi
-
-KEYS="$TMP_ROOT/keys"; PUBS="$TMP_ROOT/pubs"; STORE="$TMP_ROOT/tc-store"; MOCKS="$TMP_ROOT/mocks"
-mkdir -p "$KEYS" "$PUBS" "$STORE" "$MOCKS"
-for n in spark pi5 macbook cloud-x86; do
-  "$TC_BIN" keygen "$KEYS/$n.seed" "$PUBS/$n.pub"
-done
 
 # Disposable git repo simulating local Spark + remote Cloud worktrees
 REPO="$TMP_ROOT/repo"
@@ -239,10 +256,35 @@ printf 'e2e_leg=3\ngate=seed\nbase=%s\npatch_sha256=%s\nstatus=PASS\n' "$BASE_SH
   && pass "Leg 3: signed OMTCR1 receipt verified and delivered to inbox/cloud-x86" \
   || fail "Leg 3 inbox receipt missing"
 
-# 7. LEG 4: Re-verify Bazinga store, omega-inspector non-collision, and emit structured E2E receipt JSON
+# 7. LEG 4: Mirror verified results into Bazinga blobs/ + OMZA01, run tamper + COLD_GUARDIAN revoke controls, and emit E2E receipt JSON
 if [ -n "$ZINGA" ]; then
+  "$BZ_BRIDGE" mirror-result "$STORE" "tc_e2e_s2c_01" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" "$RAWK/spark.seed" >/dev/null
+  "$BZ_BRIDGE" verify-mirror "$STORE" "tc_e2e_s2c_01" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" >/dev/null
+  "$BZ_BRIDGE" mirror-result "$STORE" "tc_e2e_c2s_03" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" "$RAWK/spark.seed" >/dev/null
+  "$BZ_BRIDGE" verify-mirror "$STORE" "tc_e2e_c2s_03" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" >/dev/null
   "$ZINGA" verify "$BZ_DIR" >/dev/null
-  pass "Leg 4: Bazinga Dual-Root store re-verified intact alongside TC broker store"
+  pass "Leg 4: mirrored verified OMTCR1 receipts & artifacts into Bazinga blobs/ + OMZA01 and verified end-to-end"
+
+  BZ_TAMP="$TMP_ROOT/bz-tamper-nc"; cp -r "$BZ_DIR" "$BZ_TAMP"
+  R1_TMP_SHA="$(sha256sum "$STORE/results/tc_e2e_s2c_01.omtr" | awk '{print $1}')"
+  printf '\x00' | dd of="$BZ_TAMP/blobs/$R1_TMP_SHA" bs=1 seek=0 count=1 conv=notrunc 2>/dev/null
+  set +e
+  "$BZ_BRIDGE" verify-mirror "$STORE" "tc_e2e_s2c_01" "$PUBS" "$TC_BIN" "$BZ_TAMP" "$ZINGA" >/dev/null 2>&1
+  RC_TAMP=$?
+  set -e
+  [ "$RC_TAMP" -ne 0 ] \
+    && pass "Leg 4: mirrored Bazinga receipt blob tamper rejected (rc=$RC_TAMP)" \
+    || fail "Leg 4: mirrored Bazinga receipt blob tamper was not caught"
+
+  "$ZINGA" revoke "$BZ_DIR" "$RAWK/cloud-x86.pub" "$RAWK/bz_cold.seed" >/dev/null
+  "$BZ_BRIDGE" project-keys "$BZ_DIR" "$FLEET_MAP" "$PUBS" >/dev/null
+  set +e
+  "$TC_BIN" verify-result "$STORE" "tc_e2e_s2c_01" "$PUBS" >/dev/null 2>&1
+  RC_REV=$?
+  set -e
+  [ "$RC_REV" -eq 65 ] && [ -f "$PUBS/cloud-x86.revoked" ] && [ ! -f "$PUBS/cloud-x86.pub" ] \
+    && pass "Leg 4: COLD_GUARDIAN revoke projected .revoked tombstone and rejected verify-result (rc=65)" \
+    || fail "Leg 4: revoke projection failed (rc=$RC_REV)"
 fi
 
 if [ -x "$INSPECTOR" ]; then
@@ -268,7 +310,10 @@ cat > "$RECEIPT_JSON" <<EOF
   "compiler_sha256": "$OMC_GOT",
   "omega_tc_sha256": "$TC_SHA",
   "omega_tc_cloud_sha256": "$AD_SHA",
+  "omega_tc_bazinga_sha256": "$BZ_SHA",
   "bazinga_stack_pin": "b826fc7bf69a",
+  "bazinga_grant_revoke_projection": "PASS",
+  "bazinga_artifact_mirror_tamper_nc": "PASS",
   "legs": [
     {"id": "tc_e2e_s2c_01", "direction": "spark->cloud-x86", "receipt_magic": "OMTCR1", "receipt_sha256": "$R1_SHA", "patch_sha256": "$P1_SHA", "return_patch_sha256": "$RET1_SHA", "status": "PASS"},
     {"id": "tc_e2e_unc_02", "direction": "spark->cloud-x86", "receipt_magic": "OMTCR1", "uncertain_archive_sha256": "$R2U_SHA", "reconciled_receipt_sha256": "$R2_SHA", "status": "PASS"},

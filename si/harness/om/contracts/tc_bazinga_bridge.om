@@ -1,0 +1,2680 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note si/harness/om/contracts/tc_bazinga_bridge.om: Pure Seeded OM-2 Bridge between
+note Bazinga (OMZG01 Dual-Root ledger + OMZA01 Confluent Proof Lattice + blobs/)
+note and Testing Contracts (OMTC01/OMTCR1 omega-tc).
+note Provides:
+note   1. selftest       - in-process OMZG01 replay/tamper & OMRC01 seal/verify/tamper checks
+note   2. key-hex        - O_EXCL raw 32B Bazinga key -> 64-hex omega-tc key exporter
+note   3. project-keys   - cryptographic OMZG01 replay (grant/revoke/quarantine) -> pub_dir
+note   4. mirror-result  - verify-result + OMRC01 seal + zinga admit-atom into blobs/ & lattice/
+note   5. verify-mirror  - end-to-end tamper verification across omega-tc, zinga, OMZA01 & blobs/
+note Compose: { printf 'om2\n'; cat protocol/edge/om/revtun/sha256.om protocol/edge/om/revtun/sha512.om
+note            protocol/edge/om/revtun/ed25519.om protocol/edge/om/revtun/ed_sign.om
+note            si/harness/om/contracts/tc_policy.om si/harness/om/contracts/tc_bazinga_bridge.om; }
+note            | omc --target a64linux --out omega-tc-bazinga
+
+const TCB_RDONLY int 0
+const TCB_WR_EXCL int 193
+const TCB_WR_CT int 577
+const TCB_MODE_PRIV int 384
+const TCB_MODE_FILE int 420
+const TCB_MODE_DIR int 493
+const TCB_STRIDE ulong 256
+const TCB_MAX_KEYS ulong 256
+const TCB_MAX_MAP ulong 256
+
+const TCB_ERR_SEG ulong 71
+const TCB_ERR_MAP ulong 72
+const TCB_ERR_SIG ulong 73
+const TCB_ERR_AUTH ulong 74
+const TCB_ERR_MIRROR ulong 75
+const TCB_ERR_TAMPER ulong 76
+
+text tcb_usage "usage:\n  omega-tc-bazinga selftest\n  omega-tc-bazinga key-hex <raw32_in> <hex_out>\n  omega-tc-bazinga project-keys <bz_store> <map_file> <pub_dir>\n  omega-tc-bazinga mirror-result <tc_store> <id> <pub_dir> <tc_bin> <bz_store> <zinga_bin> <actor_seed_raw>\n  omega-tc-bazinga verify-mirror <tc_store> <id> <pub_dir> <tc_bin> <bz_store> <zinga_bin>\n"
+
+text tcb_c_self "selftest"
+text tcb_c_khex "key-hex"
+text tcb_c_proj "project-keys"
+text tcb_c_mirr "mirror-result"
+text tcb_c_vmir "verify-mirror"
+
+text tcb_ok_self "OMEGA_TC_BAZINGA_SELFTEST PASS omzg01=replay+tamper omrc01=seal+verify+tamper\n"
+text tcb_ok_khex "BZ_KEY_HEX_OK sha256="
+text tcb_ok_proj "BZ_KEYS_PROJECTED active="
+text tcb_ok_rev " revoked="
+text tcb_ok_ung " ungranted="
+text tcb_ok_fr " frontier="
+text tcb_ok_mirr "BZ_MIRROR_OK id="
+text tcb_ok_vmir "BZ_MIRROR_VERIFIED id="
+text tcb_k_atms " atoms="
+text tcb_k_rsha " receipt_sha256="
+text tcb_k_psha " patch_sha256="
+text tcb_k_lsha " log_sha256="
+text tcb_k_rpsh " return_patch_sha256="
+
+text tcb_m_omzg "OMZG01"
+text tcb_d_omzg "OMZG01-SIG-V1"
+text tcb_m_omqt "OMQT01"
+text tcb_t_omqt "10TQMO"
+text tcb_d_omqt "OMQT01-SIG-V1"
+text tcb_m_omrc "OMRC01"
+text tcb_s_omrc "OMRC01_SEAL_V1"
+text tcb_g_omrc "OMRC01_SIG_V1"
+text tcb_m_omza "OMZA01"
+
+text tcb_f_seg "/zinga.seg"
+text tcb_f_front "/frontier.sha256"
+text tcb_d_blobs "/blobs/"
+text tcb_d_lat "/lattice/"
+text tcb_ext_omza ".omza"
+text tcb_d_con "/contracts/"
+text tcb_d_res "/results/"
+text tcb_d_art "/artifacts/"
+text tcb_ext_omtc ".omtc"
+text tcb_ext_omtr ".omtr"
+text tcb_ext_patch ".patch"
+text tcb_ext_log ".log"
+text tcb_slash "/"
+text tcb_dotpub ".pub"
+text tcb_dotrev ".revoked"
+text tcb_tmp_sfx ".tmp."
+text tcb_tmp_omrc "/.tc_omrc."
+text tcb_tmp_tsv "/.tc_rsi."
+text tcb_devnull "/dev/null"
+text tcb_rev_k1 "revoked_pk="
+text tcb_rev_k2 "frontier="
+
+text tcb_hdr_c "OMTC01"
+text tcb_hdr_r "OMTCR1"
+text tcb_none "none"
+text tcb_zero "zero"
+text tcb_code "code"
+text tcb_refusal "refusal"
+text tcb_s_1 "1"
+text tcb_s_64 "64"
+text tcb_s_100 "100"
+
+text tcb_k_id "id="
+text tcb_k_ori "origin="
+text tcb_k_tgt "target="
+text tcb_k_gat "gate="
+text tcb_k_bas "base="
+text tcb_k_psh "patch_sha256="
+text tcb_k_ts "ts="
+text tcb_k_non "nonce="
+text tcb_k_sig "sig="
+text tcb_k_st "status="
+text tcb_k_rc "exit_code="
+text tcb_k_lsh "log_sha256="
+text tcb_k_rpsha "return_patch_sha256="
+
+text tcb_a_vres "verify-result"
+text tcb_a_admit "admit-atom"
+text tcb_a_ver "verify"
+text tcb_a_proj "project"
+text tcb_a_rexp "rsi-export"
+
+text tcb_lbl_pfx "tc/"
+text tcb_lbl_rec "/receipt.omtr"
+text tcb_lbl_pat "/contract.patch"
+text tcb_lbl_log "/result.log"
+text tcb_lbl_ret "/return.patch"
+
+text tcb_env_dnt "DO_NOT_TRACK=1"
+text tcb_env_dtel "DISABLE_TELEMETRY=1"
+text tcb_epfx_path "PATH="
+text tcb_epfx_home "HOME="
+text tcb_epfx_tmp "TMPDIR="
+
+global gb_a uchar 4096
+global gb_alen ulong 16
+global gb_arg_err ulong 1
+global gb_p1 uchar 1024
+global gb_p1_ovf ulong 1
+global gb_p2 uchar 1088
+global gb_pkt uchar 2240
+global gb_srcp uchar 1024
+global gb_omrcp uchar 1024
+global gb_lbl uchar 128
+global gb_lbl_len ulong 1
+
+global gb_seg uchar 4194304
+global gb_seg_len ulong 1
+global gb_file uchar 4194304
+global gb_file2 uchar 4194304
+global gb_out uchar 65536
+global gb_msg uchar 65536
+global gb_tsv uchar 262144
+global gb_f uchar 4096
+global gb_flen ulong 16
+
+global gb_hdr uchar 256
+global gb_omrc uchar 512
+global gb_omza uchar 832
+global gb_hotpk uchar 32
+global gb_coldpk uchar 32
+global gb_prev uchar 32
+global gb_gpk uchar 8192
+global gb_gst uchar 256
+global gb_gcnt ulong 1
+global gb_qpk uchar 8192
+global gb_qst uchar 256
+global gb_qcnt ulong 1
+global gb_pol ulong 8
+global gb_pol_vpk uchar 32
+global gb_map_name uchar 16384
+global gb_map_nlen ulong 256
+global gb_map_pk uchar 8192
+global gb_map_cnt ulong 1
+
+global gb_apkt uchar 8192
+global gb_epkt uchar 8192
+global gb_envtmp uchar 1024
+
+global gb_csha uchar 32
+global gb_rsha uchar 32
+global gb_psha uchar 32
+global gb_lsha uchar 32
+global gb_rpsha uchar 32
+global gb_has_rp ulong 1
+
+global gb_win_id uchar 256
+global gb_win_bh uchar 256
+global gb_win_mdl ulong 4
+global gb_win_eu ulong 4
+global gb_win_has ulong 4
+
+fn tcb_w_off fd int s view uchar * off ulong n ulong to void
+  p = ulong 0
+  while lt p n bound 4096
+    w = write fd s add off p sub n p
+    if le w 0
+      ret
+    end
+    p = add p ulong w
+  end
+end
+
+fn tcb_w fd int s view uchar * to void
+  tcb_w_off fd s 0 len s
+end
+
+fn tcb_w_a fd int slot ulong to void
+  tcb_w_off fd gb_a mul slot TCB_STRIDE get gb_alen slot
+end
+
+fn tcb_w_u64 fd int v ulong to void
+  dg = new uchar 24 0
+  rev = new uchar 24 0
+  if eq v 0
+    put dg 0 48
+    tcb_w_off fd dg 0 1
+    ret
+  end
+  k = ulong 0
+  x = v
+  while gt x 0 bound 24
+    put dg k uchar add 48 rem x 10
+    x = div x 10
+    k = add k 1
+  end
+  for i ulong k bound 24
+    put rev i get dg sub sub k 1 i
+  end
+  tcb_w_off fd rev 0 k
+end
+
+fn tcb_w_hex32 fd int b view uchar 32 to void
+  hx = new uchar 64 0
+  tc_bytes_to_hex b 32 hx
+  tcb_w_off fd hx 0 64
+end
+
+fn tcb_p1_t off ulong s view uchar * to ulong
+  if eq off 0
+    put gb_p1_ovf 0 0
+  end
+  n = len s
+  if gt add off n 1024
+    put gb_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 1024
+    put gb_p1 add off i get s i
+  end
+  ret add off n
+end
+
+fn tcb_p1_n off ulong s view uchar * n ulong to ulong
+  if eq off 0
+    put gb_p1_ovf 0 0
+  end
+  if gt add off n 1024
+    put gb_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 1024
+    put gb_p1 add off i get s i
+  end
+  ret add off n
+end
+
+fn tcb_p1_a off ulong slot ulong to ulong
+  if eq off 0
+    put gb_p1_ovf 0 0
+  end
+  base = mul slot TCB_STRIDE
+  n = get gb_alen slot
+  if gt add off n 1024
+    put gb_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 256
+    put gb_p1 add off i get gb_a add base i
+  end
+  ret add off n
+end
+
+fn tcb_p1_f off ulong slot ulong to ulong
+  if eq off 0
+    put gb_p1_ovf 0 0
+  end
+  base = mul slot TCB_STRIDE
+  n = get gb_flen slot
+  if gt add off n 1024
+    put gb_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 256
+    put gb_p1 add off i get gb_f add base i
+  end
+  ret add off n
+end
+
+fn tcb_p1_hex32 off ulong b view uchar 32 to ulong
+  hx = new uchar 64 0
+  tc_bytes_to_hex b 32 hx
+  ret tcb_p1_n off hx 64
+end
+
+fn tcb_p1_u64 off ulong v ulong to ulong
+  dg = new uchar 24 0
+  rev = new uchar 24 0
+  if eq v 0
+    put dg 0 48
+    ret tcb_p1_n off dg 1
+  end
+  k = ulong 0
+  x = v
+  while gt x 0 bound 24
+    put dg k uchar add 48 rem x 10
+    x = div x 10
+    k = add k 1
+  end
+  for i ulong k bound 24
+    put rev i get dg sub sub k 1 i
+  end
+  ret tcb_p1_n off rev k
+end
+
+fn tcb_p2_from_p1_tmp plen ulong to ulong
+  if or ne get gb_p1_ovf 0 0 gt add plen 32 1088
+    ret 0
+  end
+  for i ulong plen bound 1024
+    put gb_p2 i get gb_p1 i
+  end
+  o = plen
+  sl = len tcb_tmp_sfx
+  for j ulong sl bound 16
+    put gb_p2 add o j get tcb_tmp_sfx j
+  end
+  o = add o sl
+  dg = new uchar 24 0
+  x = ulong getpid
+  if eq x 0
+    put gb_p2 o 48
+    ret add o 1
+  end
+  k = ulong 0
+  while gt x 0 bound 24
+    put dg k uchar add 48 rem x 10
+    x = div x 10
+    k = add k 1
+  end
+  for m ulong k bound 24
+    put gb_p2 add o m get dg sub sub k 1 m
+  end
+  ret add o k
+end
+
+fn tcb_write_all_fd fd int src view uchar * n ulong to bool
+  p = ulong 0
+  while lt p n bound 16384
+    w = write fd src p sub n p
+    if le w 0
+      ret false
+    end
+    p = add p ulong w
+  end
+  ret true
+end
+
+fn tcb_rename_p2_to_p1 tlen ulong plen ulong to bool
+  put gb_pkt 0 2
+  put gb_pkt 1 0
+  put gb_pkt 2 uchar and tlen 255
+  put gb_pkt 3 uchar shr tlen 8
+  for i ulong tlen bound 1088
+    put gb_pkt add 4 i get gb_p2 i
+  end
+  o2 = add 4 tlen
+  put gb_pkt o2 uchar and plen 255
+  put gb_pkt add o2 1 uchar shr plen 8
+  for j ulong plen bound 1024
+    put gb_pkt add add o2 2 j get gb_p1 j
+  end
+  tot = add add o2 2 plen
+  ret eq renames gb_pkt 0 tot 0 0
+end
+
+fn tcb_write_p1_atomic plen ulong buf view uchar * n ulong mode int to bool
+  if ne get gb_p1_ovf 0 0
+    ret false
+  end
+  tlen = tcb_p2_from_p1_tmp plen
+  if eq tlen 0
+    ret false
+  end
+  fd = fopen gb_p2 0 tlen TCB_WR_CT mode
+  if lt fd 0
+    ret false
+  end
+  ok = tcb_write_all_fd int fd buf n
+  ign1 = fsync int fd
+  ign2 = fclose int fd
+  if not ok
+    ign3 = unlink gb_p2 0 tlen
+    ret false
+  end
+  if not tcb_rename_p2_to_p1 tlen plen
+    ign4 = unlink gb_p2 0 tlen
+    ret false
+  end
+  ret true
+end
+
+fn tcb_write_p1_excl plen ulong buf view uchar * n ulong mode int to bool
+  if ne get gb_p1_ovf 0 0
+    ret false
+  end
+  fd = fopen gb_p1 0 plen TCB_WR_EXCL mode
+  if lt fd 0
+    ret false
+  end
+  ok = tcb_write_all_fd int fd buf n
+  ign1 = fsync int fd
+  ign2 = fclose int fd
+  if not ok
+    ign3 = unlink gb_p1 0 plen
+  end
+  ret ok
+end
+
+fn tcb_read_p1_to_seg plen ulong to long
+  if ne get gb_p1_ovf 0 0
+    ret -1
+  end
+  fd = fopen gb_p1 0 plen TCB_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot TC_MAX_PATCH bound 4096
+    r = read int fd gb_seg tot sub TC_MAX_PATCH tot
+    if lt r 0
+      ign = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      ign = fclose int fd
+      put gb_seg_len 0 tot
+      ret long tot
+    end
+    tot = add tot ulong r
+  end
+  probe = new uchar 4 0
+  xr = read int fd probe 0 1
+  ign2 = fclose int fd
+  if ne xr 0
+    ret -1
+  end
+  put gb_seg_len 0 tot
+  ret long tot
+end
+
+fn tcb_read_p1_to_file plen ulong to long
+  if ne get gb_p1_ovf 0 0
+    ret -1
+  end
+  fd = fopen gb_p1 0 plen TCB_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot TC_MAX_PATCH bound 4096
+    r = read int fd gb_file tot sub TC_MAX_PATCH tot
+    if lt r 0
+      ign = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      ign = fclose int fd
+      ret long tot
+    end
+    tot = add tot ulong r
+  end
+  probe = new uchar 4 0
+  xr = read int fd probe 0 1
+  ign2 = fclose int fd
+  if ne xr 0
+    ret -1
+  end
+  ret long tot
+end
+
+fn tcb_read_p1_to_file2 plen ulong to long
+  if ne get gb_p1_ovf 0 0
+    ret -1
+  end
+  fd = fopen gb_p1 0 plen TCB_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot TC_MAX_PATCH bound 4096
+    r = read int fd gb_file2 tot sub TC_MAX_PATCH tot
+    if lt r 0
+      ign = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      ign = fclose int fd
+      ret long tot
+    end
+    tot = add tot ulong r
+  end
+  probe = new uchar 4 0
+  xr = read int fd probe 0 1
+  ign2 = fclose int fd
+  if ne xr 0
+    ret -1
+  end
+  ret long tot
+end
+
+fn tcb_read_p1_to_out plen ulong to long
+  if ne get gb_p1_ovf 0 0
+    ret -1
+  end
+  fd = fopen gb_p1 0 plen TCB_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 65536 bound 1024
+    r = read int fd gb_out tot sub 65536 tot
+    if lt r 0
+      ign = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      ign = fclose int fd
+      ret long tot
+    end
+    tot = add tot ulong r
+  end
+  probe = new uchar 4 0
+  xr = read int fd probe 0 1
+  ign2 = fclose int fd
+  if ne xr 0
+    ret -1
+  end
+  ret long tot
+end
+
+fn tcb_read_p1_to_tsv plen ulong to long
+  if ne get gb_p1_ovf 0 0
+    ret -1
+  end
+  fd = fopen gb_p1 0 plen TCB_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 262144 bound 4096
+    r = read int fd gb_tsv tot sub 262144 tot
+    if lt r 0
+      ign = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      ign = fclose int fd
+      ret long tot
+    end
+    tot = add tot ulong r
+  end
+  probe = new uchar 4 0
+  xr = read int fd probe 0 1
+  ign2 = fclose int fd
+  if ne xr 0
+    ret -1
+  end
+  ret long tot
+end
+
+fn tcb_read_p1_exact plen ulong dst edit uchar * want ulong to bool
+  if ne get gb_p1_ovf 0 0
+    ret false
+  end
+  fd = fopen gb_p1 0 plen TCB_RDONLY 0
+  if lt fd 0
+    ret false
+  end
+  tot = ulong 0
+  while lt tot want bound 1024
+    r = read int fd dst tot sub want tot
+    if le r 0
+      ign = fclose int fd
+      ret false
+    end
+    tot = add tot ulong r
+  end
+  probe = new uchar 4 0
+  xr = read int fd probe 0 1
+  ign2 = fclose int fd
+  ret eq xr 0
+end
+
+fn tcb_read_p1_to_omza plen ulong to bool
+  tmp = new uchar 832 0
+  if not tcb_read_p1_exact plen tmp 832
+    ret false
+  end
+  for i ulong 832
+    put gb_omza i get tmp i
+  end
+  ret true
+end
+
+fn tcb_sha256_raw buf view uchar * n ulong dst edit uchar 32 to void
+  sh_init
+  for i ulong n bound 4194304
+    put sh_dat i get buf i
+  end
+  sh_all n
+  sh_out
+  for j ulong 32
+    put dst j get sh_dig j
+  end
+end
+
+fn tcb_eq32 a view uchar 32 b view uchar 32 to bool
+  for i ulong 32
+    if ne get a i get b i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_is_zero32 a view uchar 32 to bool
+  for i ulong 32
+    if ne get a i 0
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_cmp32 a view uchar 32 b view uchar 32 to long
+  for i ulong 32
+    xa = get a i
+    xb = get b i
+    if lt xa xb
+      ret -1
+    end
+    if gt xa xb
+      ret 1
+    end
+  end
+  ret 0
+end
+
+fn tcb_u32_buf b view uchar * off ulong to ulong
+  b0 = ulong get b off
+  b1 = shl ulong get b add off 1 8
+  b2 = shl ulong get b add off 2 16
+  b3 = shl ulong get b add off 3 24
+  ret or or b0 b1 or b2 b3
+end
+
+fn tcb_u64_buf b view uchar * off ulong to ulong
+  r = ulong 0
+  for i ulong 8
+    r = or r shl ulong get b add off i mul i 8
+  end
+  ret r
+end
+
+fn tcb_put32_omrc off ulong v ulong to void
+  put gb_omrc off uchar and v 255
+  put gb_omrc add off 1 uchar and shr v 8 255
+  put gb_omrc add off 2 uchar and shr v 16 255
+  put gb_omrc add off 3 uchar and shr v 24 255
+end
+
+fn tcb_put64_omrc off ulong v ulong to void
+  for i ulong 8
+    put gb_omrc add off i uchar and shr v mul i 8 255
+  end
+end
+
+fn tcb_put32_hdr off ulong v ulong to void
+  put gb_hdr off uchar and v 255
+  put gb_hdr add off 1 uchar and shr v 8 255
+  put gb_hdr add off 2 uchar and shr v 16 255
+  put gb_hdr add off 3 uchar and shr v 24 255
+end
+
+fn tcb_put64_hdr off ulong v ulong to void
+  for i ulong 8
+    put gb_hdr add off i uchar and shr v mul i 8 255
+  end
+end
+
+note --- OMZG01 Dual-Root Grant/Revoke/Quarantine/Policy Replay Engine ---
+
+fn tcb_is_root pk view uchar 32 to bool
+  hp = new uchar 32 0
+  cp = new uchar 32 0
+  for i ulong 32
+    put hp i get gb_hotpk i
+    put cp i get gb_coldpk i
+  end
+  ret or tcb_eq32 pk hp tcb_eq32 pk cp
+end
+
+fn tcb_grant_find pk view uchar 32 to long
+  cnt = get gb_gcnt 0
+  for i ulong cnt bound 256
+    base = mul i 32
+    ok = true
+    for j ulong 32
+      if ne get gb_gpk add base j get pk j
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret long i
+    end
+  end
+  ret -1
+end
+
+fn tcb_grant_set pk view uchar 32 st uchar to bool
+  idx = tcb_grant_find pk
+  if ge idx 0
+    put gb_gst ulong idx st
+    ret true
+  end
+  cnt = get gb_gcnt 0
+  if ge cnt TCB_MAX_KEYS
+    ret false
+  end
+  base = mul cnt 32
+  for j ulong 32
+    put gb_gpk add base j get pk j
+  end
+  put gb_gst cnt st
+  put gb_gcnt 0 add cnt 1
+  ret true
+end
+
+fn tcb_grant_state pk view uchar 32 to ulong
+  idx = tcb_grant_find pk
+  if lt idx 0
+    ret 0
+  end
+  ret ulong get gb_gst ulong idx
+end
+
+fn tcb_quar_find pk view uchar 32 to long
+  cnt = get gb_qcnt 0
+  for i ulong cnt bound 256
+    base = mul i 32
+    ok = true
+    for j ulong 32
+      if ne get gb_qpk add base j get pk j
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret long i
+    end
+  end
+  ret -1
+end
+
+fn tcb_quar_set pk view uchar 32 act uchar to bool
+  idx = tcb_quar_find pk
+  if ge idx 0
+    put gb_qst ulong idx act
+    ret true
+  end
+  cnt = get gb_qcnt 0
+  if ge cnt TCB_MAX_KEYS
+    ret false
+  end
+  base = mul cnt 32
+  for j ulong 32
+    put gb_qpk add base j get pk j
+  end
+  put gb_qst cnt act
+  put gb_qcnt 0 add cnt 1
+  ret true
+end
+
+fn tcb_is_quar pk view uchar 32 to bool
+  idx = tcb_quar_find pk
+  if lt idx 0
+    ret false
+  end
+  ret eq get gb_qst ulong idx 1
+end
+
+fn tcb_is_authorized pk view uchar 32 to bool
+  if tcb_is_root pk
+    ret true
+  end
+  ret eq tcb_grant_state pk 1
+end
+
+fn tcb_verify_hdr_sig ak view uchar 32 to bool
+  sig = new uchar 64 0
+  dl = len tcb_d_omzg
+  for i ulong dl bound 32
+    put gb_msg i get tcb_d_omzg i
+  end
+  for j ulong 192
+    put gb_msg add dl j get gb_hdr j
+  end
+  for s ulong 64
+    put sig s get gb_hdr add 192 s
+  end
+  ret eq edverify ak gb_msg add dl 192 sig 0 1
+end
+
+fn tcb_verify_hdr_link seq ulong to ulong
+  hp = new uchar 32 0
+  ep = new uchar 32 0
+  ak = new uchar 32 0
+  for i ulong 6
+    if ne get gb_hdr i get tcb_m_omzg i
+      ret TCB_ERR_SEG
+    end
+  end
+  if or ne get gb_hdr 6 0 ne get gb_hdr 7 0
+    ret TCB_ERR_SEG
+  end
+  if ne tcb_u32_buf gb_hdr 8 1
+    ret TCB_ERR_SEG
+  end
+  if ne tcb_u64_buf gb_hdr 144 seq
+    ret TCB_ERR_SEG
+  end
+  for k ulong 32
+    put hp k get gb_hdr add 16 k
+    put ep k get gb_prev k
+    put ak k get gb_hdr add 112 k
+  end
+  if not tcb_eq32 hp ep
+    ret TCB_ERR_SEG
+  end
+  if not tcb_verify_hdr_sig ak
+    ret TCB_ERR_SIG
+  end
+  ret TC_OK
+end
+
+fn tcb_verify_omqt_funnel qt view uchar 176 ak view uchar 32 to bool
+  sig = new uchar 64 0
+  if ne get qt 7 0
+    ret false
+  end
+  for i ulong 6
+    if ne get qt add 168 i get tcb_t_omqt i
+      ret false
+    end
+  end
+  if or ne get qt 174 0 ne get qt 175 0
+    ret false
+  end
+  for i ulong 32
+    if ne get qt add 72 i get ak i
+      ret false
+    end
+  end
+  for i ulong 104
+    put gb_msg i get qt i
+  end
+  for i ulong 64
+    put sig i get qt add 104 i
+  end
+  ret eq edverify ak gb_msg 104 sig 0 1
+end
+
+fn tcb_verify_omqt_bridge qt view uchar 176 ak view uchar 32 tpk view uchar 32 to bool
+  sig = new uchar 64 0
+  if or ne get qt 7 0 ne get qt 8 1
+    ret false
+  end
+  for i ulong 32
+    if ne get qt add 40 i get tpk i
+      ret false
+    end
+  end
+  dl = len tcb_d_omqt
+  for i ulong dl bound 32
+    put gb_msg i get tcb_d_omqt i
+  end
+  put gb_msg dl 0
+  base = add dl 1
+  for i ulong 112
+    put gb_msg add base i get qt i
+  end
+  for i ulong 64
+    put sig i get qt add 112 i
+  end
+  ret eq edverify ak gb_msg add base 112 sig 0 1
+end
+
+fn tcb_verify_omqt_pay ak view uchar 32 tpk view uchar 32 pay_off ulong to bool
+  qt = new uchar 176 0
+  dig = new uchar 32 0
+  ph = new uchar 32 0
+  for i ulong 176
+    put qt i get gb_seg add pay_off i
+  end
+  for i ulong 6
+    if ne get qt i get tcb_m_omqt i
+      ret false
+    end
+  end
+  tcb_sha256_raw qt 176 dig
+  for i ulong 32
+    put ph i get gb_hdr add 80 i
+  end
+  if not tcb_eq32 dig ph
+    ret false
+  end
+  if eq get qt 6 1
+    ret tcb_verify_omqt_funnel qt ak
+  end
+  if eq get qt 6 0
+    ret tcb_verify_omqt_bridge qt ak tpk
+  end
+  ret false
+end
+
+fn tcb_apply_policy ak view uchar 32 to ulong
+  if not tcb_is_root ak
+    ret TCB_ERR_AUTH
+  end
+  put gb_pol 0 1
+  put gb_pol 1 tcb_u64_buf gb_hdr 176
+  put gb_pol 2 tcb_u64_buf gb_hdr 168
+  put gb_pol 3 tcb_u64_buf gb_hdr 152
+  put gb_pol 4 tcb_u64_buf gb_hdr 160
+  for i ulong 32
+    put gb_pol_vpk i get gb_hdr add 80 i
+  end
+  ret TC_OK
+end
+
+fn tcb_apply_quar ak view uchar 32 tpk view uchar 32 pay_off ulong plen ulong to ulong
+  qfl = tcb_u64_buf gb_hdr 176
+  if eq qfl 0
+    if not tcb_is_root ak
+      ret TCB_ERR_AUTH
+    end
+    if and ne plen 0 not and eq plen 176 tcb_verify_omqt_pay ak tpk pay_off
+      ret TCB_ERR_SEG
+    end
+    if not tcb_quar_set tpk 0
+      ret TCB_ERR_SEG
+    end
+    ret TC_OK
+  end
+  if or not tcb_is_authorized ak tcb_is_quar ak
+    ret TCB_ERR_AUTH
+  end
+  if or ne plen 176 not tcb_verify_omqt_pay ak tpk pay_off
+    ret TCB_ERR_SEG
+  end
+  if not tcb_quar_set tpk 1
+    ret TCB_ERR_SEG
+  end
+  ret TC_OK
+end
+
+fn tcb_apply_rec seq ulong pay_off ulong plen ulong to ulong
+  ak = new uchar 32 0
+  tpk = new uchar 32 0
+  for i ulong 32
+    put ak i get gb_hdr add 112 i
+    put tpk i get gb_hdr add 48 i
+  end
+  kind = tcb_u32_buf gb_hdr 12
+  if eq seq 0
+    if or ne kind 1 ne plen 0
+      ret TCB_ERR_SEG
+    end
+    for k ulong 32
+      put gb_hotpk k get gb_hdr add 112 k
+      put gb_coldpk k get gb_hdr add 80 k
+    end
+    ret TC_OK
+  end
+  if or eq kind 2 eq kind 3
+    if ne plen 0
+      ret TCB_ERR_SEG
+    end
+    if not tcb_is_root ak
+      ret TCB_ERR_AUTH
+    end
+    st = uchar 1
+    if eq kind 3
+      st = 2
+    end
+    if not tcb_grant_set tpk st
+      ret TCB_ERR_SEG
+    end
+    ret TC_OK
+  end
+  if or eq kind 4 eq kind 5
+    if or not tcb_is_authorized ak tcb_is_quar ak
+      ret TCB_ERR_AUTH
+    end
+    ret TC_OK
+  end
+  if eq kind 6
+    ret tcb_apply_policy ak
+  end
+  if eq kind 8
+    ret tcb_apply_quar ak tpk pay_off plen
+  end
+  ret TCB_ERR_SEG
+end
+
+fn tcb_replay_seg_mem tot ulong to ulong
+  if lt tot 256
+    ret TCB_ERR_SEG
+  end
+  put gb_gcnt 0 0
+  put gb_qcnt 0 0
+  for p ulong 8
+    put gb_pol p 0
+  end
+  for z ulong 32
+    put gb_prev z 0
+    put gb_pol_vpk z 0
+  end
+  off = ulong 0
+  seq = ulong 0
+  dig = new uchar 32 0
+  while lt off tot bound 16384
+    if gt add off 256 tot
+      ret TCB_ERR_SEG
+    end
+    for i ulong 256
+      put gb_hdr i get gb_seg add off i
+    end
+    rc1 = tcb_verify_hdr_link seq
+    if ne rc1 0
+      ret rc1
+    end
+    plen = tcb_u64_buf gb_hdr 184
+    if gt add add off 256 plen tot
+      ret TCB_ERR_SEG
+    end
+    rc2 = tcb_apply_rec seq add off 256 plen
+    if ne rc2 0
+      ret rc2
+    end
+    tcb_sha256_raw gb_hdr 256 dig
+    for k ulong 32
+      put gb_prev k get dig k
+    end
+    off = add add off 256 plen
+    seq = add seq 1
+  end
+  if ne off tot
+    ret TCB_ERR_SEG
+  end
+  ret TC_OK
+end
+
+fn tcb_is_lower_hex64_v buf view uchar * off ulong n ulong to bool
+  if ne n 64
+    ret false
+  end
+  tmp = new uchar 64 0
+  for i ulong 64
+    put tmp i get buf add off i
+  end
+  ret tc_is_lower_hex_len tmp 64
+end
+
+fn tcb_hex32_v buf view uchar * off ulong dst edit uchar 32 to bool
+  tmp = new uchar 64 0
+  for i ulong 64
+    put tmp i get buf add off i
+  end
+  ret tc_hex_to_bytes tmp dst 32
+end
+
+fn tcb_node_id_v buf view uchar * off ulong n ulong to ulong
+  if or eq n 0 gt n 32
+    ret 0
+  end
+  tmp = new uchar 32 0
+  for i ulong n bound 32
+    put tmp i get buf add off i
+  end
+  ret tc_node_id part tmp 0 n
+end
+
+fn tcb_is_safe_id_v buf view uchar * off ulong n ulong to bool
+  if or eq n 0 gt n 64
+    ret false
+  end
+  tmp = new uchar 64 0
+  for i ulong n bound 64
+    put tmp i get buf add off i
+  end
+  ret tc_is_safe_id part tmp 0 n
+end
+
+fn tcb_check_frontier_file bzSlot ulong to ulong
+  want = new uchar 32 0
+  got = new uchar 32 0
+  p = tcb_p1_a 0 bzSlot
+  p = tcb_p1_t p tcb_f_front
+  if ne get gb_p1_ovf 0 0
+    ret TCB_ERR_SEG
+  end
+  fd = fopen gb_p1 0 p TCB_RDONLY 0
+  if lt fd 0
+    ret TC_OK
+  end
+  ign = fclose int fd
+  nr = tcb_read_p1_to_out p
+  if lt nr 64
+    ret TCB_ERR_TAMPER
+  end
+  n = ulong nr
+  while gt n 0 bound 128
+    c = get gb_out sub n 1
+    if or eq c 10 or eq c 13 eq c 32
+      n = sub n 1
+    else
+      break
+    end
+  end
+  if ne n 64
+    ret TCB_ERR_TAMPER
+  end
+  if not tcb_is_lower_hex64_v gb_out 0 64
+    ret TCB_ERR_TAMPER
+  end
+  if not tcb_hex32_v gb_out 0 want
+    ret TCB_ERR_TAMPER
+  end
+  for i ulong 32
+    put got i get gb_prev i
+  end
+  if not tcb_eq32 want got
+    ret TCB_ERR_TAMPER
+  end
+  ret TC_OK
+end
+
+fn tcb_load_and_replay bzSlot ulong to ulong
+  p = tcb_p1_a 0 bzSlot
+  p = tcb_p1_t p tcb_f_seg
+  sn = tcb_read_p1_to_seg p
+  if lt sn 256
+    ret TCB_ERR_SEG
+  end
+  rc = tcb_replay_seg_mem ulong sn
+  if ne rc 0
+    ret rc
+  end
+  ret tcb_check_frontier_file bzSlot
+end
+
+note --- Node-to-Pubkey Map Parser (<safe_node_id> <64-lower-hex>\n, up to 256 nodes) ---
+
+fn tcb_map_name_eq idx ulong ls ulong sp ulong to bool
+  if ne get gb_map_nlen idx sp
+    ret false
+  end
+  base = mul idx 64
+  for i ulong sp bound 64
+    if ne get gb_map_name add base i get gb_out add ls i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_map_add ls ulong sp ulong pk view uchar 32 to bool
+  other = new uchar 32 0
+  cnt = get gb_map_cnt 0
+  if ge cnt TCB_MAX_MAP
+    ret false
+  end
+  for k ulong cnt bound 256
+    if tcb_map_name_eq k ls sp
+      ret false
+    end
+    for i ulong 32
+      put other i get gb_map_pk add mul k 32 i
+    end
+    if tcb_eq32 pk other
+      ret false
+    end
+  end
+  nbase = mul cnt 64
+  for i ulong sp bound 64
+    put gb_map_name add nbase i get gb_out add ls i
+  end
+  put gb_map_nlen cnt sp
+  pbase = mul cnt 32
+  for i ulong 32
+    put gb_map_pk add pbase i get pk i
+  end
+  put gb_map_cnt 0 add cnt 1
+  ret true
+end
+
+fn tcb_parse_map_line ls ulong ln ulong to bool
+  pk = new uchar 32 0
+  if eq ln 0
+    ret true
+  end
+  if eq get gb_out ls 35
+    ret true
+  end
+  sp = ulong 0
+  found = false
+  for i ulong ln bound 256
+    c = get gb_out add ls i
+    if or eq c 32 eq c 9
+      sp = i
+      found = true
+      break
+    end
+  end
+  if or not found or eq sp 0 gt sp 64
+    ret false
+  end
+  if not tcb_is_safe_id_v gb_out ls sp
+    ret false
+  end
+  voff = add sp 1
+  while and lt voff ln or eq get gb_out add ls voff 32 eq get gb_out add ls voff 9 bound 256
+    voff = add voff 1
+  end
+  vlen = sub ln voff
+  if ne vlen 64
+    ret false
+  end
+  if not tcb_is_lower_hex64_v gb_out add ls voff 64
+    ret false
+  end
+  if not tcb_hex32_v gb_out add ls voff pk
+    ret false
+  end
+  ret tcb_map_add ls sp pk
+end
+
+fn tcb_load_map mapSlot ulong to bool
+  put gb_map_cnt 0 0
+  p = tcb_p1_a 0 mapSlot
+  nr = tcb_read_p1_to_out p
+  if le nr 0
+    ret false
+  end
+  n = ulong nr
+  ls = ulong 0
+  for i ulong n bound 65536
+    if eq get gb_out i 10
+      ln = sub i ls
+      if and gt ln 0 eq get gb_out add ls sub ln 1 13
+        ln = sub ln 1
+      end
+      if not tcb_parse_map_line ls ln
+        ret false
+      end
+      ls = add i 1
+    end
+  end
+  if lt ls n
+    ln2 = sub n ls
+    if and gt ln2 0 eq get gb_out add ls sub ln2 1 13
+      ln2 = sub ln2 1
+    end
+    if not tcb_parse_map_line ls ln2
+      ret false
+    end
+  end
+  ret gt get gb_map_cnt 0 0
+end
+
+fn tcb_node_path pubSlot ulong idx ulong ext view uchar * to ulong
+  p = tcb_p1_a 0 pubSlot
+  p = tcb_p1_t p tcb_slash
+  nlen = get gb_map_nlen idx
+  nbase = mul idx 64
+  if gt add p nlen 1024
+    put gb_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong nlen bound 64
+    put gb_p1 add p i get gb_map_name add nbase i
+  end
+  ret tcb_p1_t add p nlen ext
+end
+
+fn tcb_unlink_node_file pubSlot ulong idx ulong ext view uchar * to void
+  p = tcb_node_path pubSlot idx ext
+  if eq get gb_p1_ovf 0 0
+    ign = unlink gb_p1 0 p
+  end
+end
+
+fn tcb_write_rev_tomb pubSlot ulong idx ulong pk view uchar 32 to bool
+  buf = new uchar 256 0
+  pkh = new uchar 64 0
+  frh = new uchar 64 0
+  fr = new uchar 32 0
+  for i ulong 32
+    put fr i get gb_prev i
+  end
+  tc_bytes_to_hex pk 32 pkh
+  tc_bytes_to_hex fr 32 frh
+  o = ulong 0
+  for i ulong len tcb_rev_k1 bound 32
+    put buf add o i get tcb_rev_k1 i
+  end
+  o = add o len tcb_rev_k1
+  for i ulong 64
+    put buf add o i get pkh i
+  end
+  o = add o 64
+  put buf o 10
+  o = add o 1
+  for i ulong len tcb_rev_k2 bound 32
+    put buf add o i get tcb_rev_k2 i
+  end
+  o = add o len tcb_rev_k2
+  for i ulong 64
+    put buf add o i get frh i
+  end
+  o = add o 64
+  put buf o 10
+  o = add o 1
+  p = tcb_node_path pubSlot idx tcb_dotrev
+  ret tcb_write_p1_atomic p buf o TCB_MODE_FILE
+end
+
+note Project one mapped node. Omitted nodes and ungranted nodes NEVER have .revoked erased.
+fn tcb_project_one pubSlot ulong idx ulong cnts edit ulong 3 to bool
+  pk = new uchar 32 0
+  phex = new uchar 65 0
+  for i ulong 32
+    put pk i get gb_map_pk add mul idx 32 i
+  end
+  gst = tcb_grant_state pk
+  qr = tcb_is_quar pk
+  if or eq gst 2 qr
+    if not tcb_write_rev_tomb pubSlot idx pk
+      ret false
+    end
+    tcb_unlink_node_file pubSlot idx tcb_dotpub
+    put cnts 1 add get cnts 1 1
+    ret true
+  end
+  if eq gst 1
+    tc_bytes_to_hex pk 32 phex
+    put phex 64 10
+    p = tcb_node_path pubSlot idx tcb_dotpub
+    if not tcb_write_p1_atomic p phex 65 TCB_MODE_FILE
+      ret false
+    end
+    tcb_unlink_node_file pubSlot idx tcb_dotrev
+    put cnts 0 add get cnts 0 1
+    ret true
+  end
+  tcb_unlink_node_file pubSlot idx tcb_dotpub
+  put cnts 2 add get cnts 2 1
+  ret true
+end
+
+fn tcb_cmd_project_keys to int
+  cnts = new ulong 3 0
+  fr = new uchar 32 0
+  rc = tcb_load_and_replay 1
+  if ne rc 0
+    ret int rc
+  end
+  if not tcb_load_map 2
+    ret int TCB_ERR_MAP
+  end
+  pd = tcb_p1_a 0 3
+  if ne get gb_p1_ovf 0 0
+    ret int TC_ERR_IO
+  end
+  ign = makedir gb_p1 0 pd TCB_MODE_DIR
+  mcnt = get gb_map_cnt 0
+  for idx ulong mcnt bound 256
+    if not tcb_project_one 3 idx cnts
+      ret int TC_ERR_IO
+    end
+  end
+  for i ulong 32
+    put fr i get gb_prev i
+  end
+  tcb_w 1 tcb_ok_proj
+  tcb_w_u64 1 get cnts 0
+  tcb_w 1 tcb_ok_rev
+  tcb_w_u64 1 get cnts 1
+  tcb_w 1 tcb_ok_ung
+  tcb_w_u64 1 get cnts 2
+  tcb_w 1 tcb_ok_fr
+  tcb_w_hex32 1 fr
+  tcb_w 1 tc_nl
+  ret 0
+end
+
+note --- Raw 32B Key -> 64-Hex Exporter (O_EXCL, mode 0600) ---
+
+fn tcb_cmd_key_hex to int
+  raw = new uchar 32 0
+  hx = new uchar 65 0
+  dig = new uchar 32 0
+  p = tcb_p1_a 0 1
+  if not tcb_read_p1_exact p raw 32
+    ret int TC_ERR_IO
+  end
+  tc_bytes_to_hex raw 32 hx
+  put hx 64 10
+  po = tcb_p1_a 0 2
+  if not tcb_write_p1_excl po hx 65 TCB_MODE_PRIV
+    ret int TC_ERR_IO
+  end
+  tcb_sha256_raw raw 32 dig
+  tcb_w 1 tcb_ok_khex
+  tcb_w_hex32 1 dig
+  tcb_w 1 tc_nl
+  ret 0
+end
+
+note --- Canonical 512-byte OMRC01 Proof Capsule Sealer & Verifier ---
+
+fn tcb_seal_omrc_sign seed view uchar 32 to void
+  sig = new uchar 64 0
+  sh_init
+  sl = len tcb_s_omrc
+  for i ulong sl bound 32
+    put sh_dat i get tcb_s_omrc i
+  end
+  put sh_dat sl 0
+  base = add sl 1
+  for i ulong 416
+    put sh_dat add base i get gb_omrc i
+  end
+  sh_all add base 416
+  sh_out
+  for i ulong 32
+    put gb_omrc add 416 i get sh_dig i
+  end
+  sl = len tcb_g_omrc
+  for i ulong sl bound 32
+    put gb_msg i get tcb_g_omrc i
+  end
+  put gb_msg sl 0
+  base = add sl 1
+  for i ulong 32
+    put gb_msg add base i get gb_omrc add 416 i
+  end
+  ues_sign seed gb_msg add base 32 sig
+  for i ulong 64
+    put gb_omrc add 448 i get sig i
+  end
+end
+
+fn tcb_seal_omrc seed view uchar 32 csha view uchar 32 rsha view uchar 32 asha view uchar 32 to void
+  pk = new uchar 32 0
+  for i ulong 512
+    put gb_omrc i 0
+  end
+  for i ulong 6
+    put gb_omrc i get tcb_m_omrc i
+  end
+  tcb_put32_omrc 8 1
+  tcb_put32_omrc 12 15
+  for i ulong 32
+    put gb_omrc add 48 i get csha i
+    put gb_omrc add 80 i get rsha i
+    put gb_omrc add 112 i get asha i
+  end
+  tcb_put64_omrc 240 0
+  tcb_put64_omrc 248 0
+  tcb_put64_omrc 256 1
+  tcb_put64_omrc 264 1
+  tcb_put64_omrc 272 1
+  ues_pubkey seed pk
+  for i ulong 32
+    put gb_omrc add 384 i get pk i
+  end
+  tcb_seal_omrc_sign seed
+end
+
+fn tcb_verify_omrc_mem to bool
+  pk = new uchar 32 0
+  sig = new uchar 64 0
+  for i ulong 6
+    if ne get gb_omrc i get tcb_m_omrc i
+      ret false
+    end
+  end
+  if or ne get gb_omrc 6 0 ne get gb_omrc 7 0
+    ret false
+  end
+  if or ne tcb_u32_buf gb_omrc 8 1 ne tcb_u32_buf gb_omrc 12 15
+    ret false
+  end
+  for i ulong 56
+    if ne get gb_omrc add 328 i 0
+      ret false
+    end
+  end
+  sh_init
+  sl = len tcb_s_omrc
+  for i ulong sl bound 32
+    put sh_dat i get tcb_s_omrc i
+  end
+  put sh_dat sl 0
+  base = add sl 1
+  for i ulong 416
+    put sh_dat add base i get gb_omrc i
+  end
+  sh_all add base 416
+  sh_out
+  for i ulong 32
+    if ne get gb_omrc add 416 i get sh_dig i
+      ret false
+    end
+  end
+  if or ne tcb_u64_buf gb_omrc 240 0 gt tcb_u64_buf gb_omrc 248 7
+    ret false
+  end
+  mgen = tcb_u64_buf gb_omrc 256
+  if or eq mgen 0 ne tcb_u64_buf gb_omrc 264 mgen
+    ret false
+  end
+  sl = len tcb_g_omrc
+  for i ulong sl bound 32
+    put gb_msg i get tcb_g_omrc i
+  end
+  put gb_msg sl 0
+  base = add sl 1
+  for i ulong 32
+    put gb_msg add base i get gb_omrc add 416 i
+    put pk i get gb_omrc add 384 i
+  end
+  for i ulong 64
+    put sig i get gb_omrc add 448 i
+  end
+  ret eq edverify pk gb_msg add base 32 sig 0 1
+end
+
+note --- Child Process Runner via execenv (Zero Shell Interpolation) ---
+
+fn tcb_pkt_init_a to ulong
+  put gb_apkt 0 0
+  put gb_apkt 1 0
+  ret 2
+end
+
+fn tcb_pkt_add_a off ulong s view uchar * n ulong to ulong
+  if gt add add off 2 n 8190
+    ret 0
+  end
+  cnt = add ulong get gb_apkt 0 mul ulong get gb_apkt 1 256
+  cnt = add cnt 1
+  put gb_apkt 0 uchar and cnt 255
+  put gb_apkt 1 uchar shr cnt 8
+  put gb_apkt off uchar and n 255
+  put gb_apkt add off 1 uchar shr n 8
+  for i ulong n bound 1024
+    put gb_apkt add add off 2 i get s i
+  end
+  ret add add off 2 n
+end
+
+fn tcb_pkt_add_a_t off ulong s view uchar * to ulong
+  ret tcb_pkt_add_a off s len s
+end
+
+fn tcb_pkt_add_a_arg off ulong slot ulong to ulong
+  n = get gb_alen slot
+  base = mul slot TCB_STRIDE
+  if gt add add off 2 n 8190
+    ret 0
+  end
+  cnt = add ulong get gb_apkt 0 mul ulong get gb_apkt 1 256
+  cnt = add cnt 1
+  put gb_apkt 0 uchar and cnt 255
+  put gb_apkt 1 uchar shr cnt 8
+  put gb_apkt off uchar and n 255
+  put gb_apkt add off 1 uchar shr n 8
+  for i ulong n bound 256
+    put gb_apkt add add off 2 i get gb_a add base i
+  end
+  ret add add off 2 n
+end
+
+fn tcb_env_starts n ulong pfx view uchar * to bool
+  pn = len pfx
+  if lt n pn
+    ret false
+  end
+  for i ulong pn bound 32
+    if ne get gb_envtmp i get pfx i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_pkt_add_e off ulong s view uchar * n ulong to ulong
+  if gt add add off 2 n 8190
+    ret off
+  end
+  cnt = add ulong get gb_epkt 0 mul ulong get gb_epkt 1 256
+  if ge cnt 60
+    ret off
+  end
+  cnt = add cnt 1
+  put gb_epkt 0 uchar and cnt 255
+  put gb_epkt 1 uchar shr cnt 8
+  put gb_epkt off uchar and n 255
+  put gb_epkt add off 1 uchar shr n 8
+  for i ulong n bound 1024
+    put gb_epkt add add off 2 i get s i
+  end
+  ret add add off 2 n
+end
+
+fn tcb_build_safe_env to ulong
+  put gb_epkt 0 0
+  put gb_epkt 1 0
+  off = ulong 2
+  off = tcb_pkt_add_e off tcb_env_dnt len tcb_env_dnt
+  off = tcb_pkt_add_e off tcb_env_dtel len tcb_env_dtel
+  ec = ulong envcnt
+  if gt ec 256
+    ec = ulong 256
+  end
+  for i ulong ec bound 256
+    r = envread i gb_envtmp 0 1000
+    if gt r 0
+      un = ulong r
+      keep = or tcb_env_starts un tcb_epfx_path or tcb_env_starts un tcb_epfx_home tcb_env_starts un tcb_epfx_tmp
+      if keep
+        off = tcb_pkt_add_e off gb_envtmp un
+      end
+    end
+  end
+  ret off
+end
+
+fn tcb_run_quiet alen ulong elen ulong to long
+  st = new uchar 4 0
+  pid = fork
+  if lt pid 0
+    ret -1
+  end
+  if eq pid 0
+    dn = fopen tcb_devnull 0 len tcb_devnull TCB_WR_CT TCB_MODE_FILE
+    if ge dn 0
+      ign1 = dupfd int dn 1 0
+      ign2 = dupfd int dn 2 0
+      ign3 = fclose int dn
+    end
+    er = execenv gb_apkt 0 alen gb_epkt 0 elen
+    exit 127
+  end
+  w = waitpid int pid st 0 4 0
+  if ne w pid
+    ret -1
+  end
+  sig = and uint get st 0 127
+  if ne sig 0
+    ret long add 128 sig
+  end
+  ret long uint get st 1
+end
+
+fn tcb_call_tc_verify to bool
+  elen = tcb_build_safe_env
+  a = tcb_pkt_init_a
+  a = tcb_pkt_add_a_arg a 4
+  a = tcb_pkt_add_a_t a tcb_a_vres
+  a = tcb_pkt_add_a_arg a 1
+  a = tcb_pkt_add_a_arg a 2
+  a = tcb_pkt_add_a_arg a 3
+  if eq a 0
+    ret false
+  end
+  ret eq tcb_run_quiet a elen 0
+end
+
+fn tcb_call_zinga_verify to bool
+  elen = tcb_build_safe_env
+  a = tcb_pkt_init_a
+  a = tcb_pkt_add_a_arg a 6
+  a = tcb_pkt_add_a_t a tcb_a_ver
+  a = tcb_pkt_add_a_arg a 5
+  if eq a 0
+    ret false
+  end
+  ret eq tcb_run_quiet a elen 0
+end
+
+fn tcb_call_zinga_project to bool
+  elen = tcb_build_safe_env
+  a = tcb_pkt_init_a
+  a = tcb_pkt_add_a_arg a 6
+  a = tcb_pkt_add_a_t a tcb_a_proj
+  a = tcb_pkt_add_a_arg a 5
+  if eq a 0
+    ret false
+  end
+  ret eq tcb_run_quiet a elen 0
+end
+
+note --- OMTC01 & OMTCR1 Field Extraction for Mirroring ---
+
+fn tcb_out_starts ls ulong ln ulong key view uchar * to bool
+  kn = len key
+  if lt ln kn
+    ret false
+  end
+  for j ulong kn bound 64
+    if ne get gb_out add ls j get key j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_out_eq_t ls ulong ln ulong t view uchar * to bool
+  if ne ln len t
+    ret false
+  end
+  for j ulong ln bound 64
+    if ne get gb_out add ls j get t j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_store_kv ls ulong ln ulong kn ulong fslot ulong to bool
+  vn = sub ln kn
+  if or eq vn 0 gt vn 250
+    ret false
+  end
+  base = mul fslot TCB_STRIDE
+  for j ulong vn bound 256
+    put gb_f add base j get gb_out add add ls kn j
+  end
+  put gb_flen fslot vn
+  ret true
+end
+
+fn tcb_parse_omtc_psh n ulong to bool
+  if or eq n 0 ne get gb_out sub n 1 10
+    ret false
+  end
+  ls = ulong 0
+  lno = ulong 0
+  got = false
+  for i ulong n bound 65536
+    if eq get gb_out i 10
+      ln = sub i ls
+      if eq lno 0
+        if not tcb_out_eq_t ls ln tcb_hdr_c
+          ret false
+        end
+      else
+        if tcb_out_starts ls ln tcb_k_psh
+          if or got not tcb_store_kv ls ln len tcb_k_psh 0
+            ret false
+          end
+          got = true
+        end
+      end
+      lno = add lno 1
+      ls = add i 1
+    end
+  end
+  ret and eq lno 10 got
+end
+
+fn tcb_parse_omtr_hashes n ulong to bool
+  if or eq n 0 ne get gb_out sub n 1 10
+    ret false
+  end
+  ls = ulong 0
+  lno = ulong 0
+  gotl = false
+  gotr = false
+  for i ulong n bound 65536
+    if eq get gb_out i 10
+      ln = sub i ls
+      if eq lno 0
+        if not tcb_out_eq_t ls ln tcb_hdr_r
+          ret false
+        end
+      else
+        if tcb_out_starts ls ln tcb_k_lsh
+          if or gotl not tcb_store_kv ls ln len tcb_k_lsh 1
+            ret false
+          end
+          gotl = true
+        end
+        if tcb_out_starts ls ln tcb_k_rpsha
+          if or gotr not tcb_store_kv ls ln len tcb_k_rpsha 2
+            ret false
+          end
+          gotr = true
+        end
+      end
+      lno = add lno 1
+      ls = add i 1
+    end
+  end
+  ret and eq lno 9 and gotl gotr
+end
+
+fn tcb_eq_f_t slot ulong t view uchar * to bool
+  if ne get gb_flen slot len t
+    ret false
+  end
+  base = mul slot TCB_STRIDE
+  for i ulong len t bound 64
+    if ne get gb_f add base i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_load_tc_digests to ulong
+  p1 = tcb_p1_a 0 1
+  p1 = tcb_p1_t p1 tcb_d_con
+  p1 = tcb_p1_a p1 2
+  p1 = tcb_p1_t p1 tcb_ext_omtc
+  cn = tcb_read_p1_to_out p1
+  if le cn 0
+    ret TCB_ERR_MIRROR
+  end
+  dig = new uchar 32 0
+  tcb_sha256_raw gb_out ulong cn dig
+  for i ulong 32
+    put gb_csha i get dig i
+  end
+  if not tcb_parse_omtc_psh ulong cn
+    ret TCB_ERR_MIRROR
+  end
+  if not tcb_is_lower_hex64_v gb_f 0 get gb_flen 0
+    ret TCB_ERR_MIRROR
+  end
+  if not tcb_hex32_v gb_f 0 dig
+    ret TCB_ERR_MIRROR
+  end
+  for j ulong 32
+    put gb_psha j get dig j
+  end
+  p2 = tcb_p1_a 0 1
+  p2 = tcb_p1_t p2 tcb_d_res
+  p2 = tcb_p1_a p2 2
+  p2 = tcb_p1_t p2 tcb_ext_omtr
+  rn = tcb_read_p1_to_out p2
+  if le rn 0
+    ret TCB_ERR_MIRROR
+  end
+  tcb_sha256_raw gb_out ulong rn dig
+  for k ulong 32
+    put gb_rsha k get dig k
+  end
+  if not tcb_parse_omtr_hashes ulong rn
+    ret TCB_ERR_MIRROR
+  end
+  if not tcb_is_lower_hex64_v gb_f TCB_STRIDE get gb_flen 1
+    ret TCB_ERR_MIRROR
+  end
+  if not tcb_hex32_v gb_f TCB_STRIDE dig
+    ret TCB_ERR_MIRROR
+  end
+  for m ulong 32
+    put gb_lsha m get dig m
+  end
+  if tcb_eq_f_t 2 tcb_none
+    put gb_has_rp 0 0
+    ret TC_OK
+  end
+  if not tcb_is_lower_hex64_v gb_f mul 2 TCB_STRIDE get gb_flen 2
+    ret TCB_ERR_MIRROR
+  end
+  if not tcb_hex32_v gb_f mul 2 TCB_STRIDE dig
+    ret TCB_ERR_MIRROR
+  end
+  for r ulong 32
+    put gb_rpsha r get dig r
+  end
+  put gb_has_rp 0 1
+  ret TC_OK
+end
+
+fn tcb_mk_label kind ulong to ulong
+  o = ulong 0
+  for a ulong len tcb_lbl_pfx bound 16
+    put gb_lbl add o a get tcb_lbl_pfx a
+  end
+  o = add o len tcb_lbl_pfx
+  idn = get gb_alen 2
+  idb = mul 2 TCB_STRIDE
+  for b ulong idn bound 64
+    put gb_lbl add o b get gb_a add idb b
+  end
+  o = add o idn
+  if eq kind 0
+    for c ulong len tcb_lbl_rec bound 32
+      put gb_lbl add o c get tcb_lbl_rec c
+    end
+    o = add o len tcb_lbl_rec
+  end
+  if eq kind 1
+    for c1 ulong len tcb_lbl_pat bound 32
+      put gb_lbl add o c1 get tcb_lbl_pat c1
+    end
+    o = add o len tcb_lbl_pat
+  end
+  if eq kind 2
+    for c2 ulong len tcb_lbl_log bound 32
+      put gb_lbl add o c2 get tcb_lbl_log c2
+    end
+    o = add o len tcb_lbl_log
+  end
+  if eq kind 3
+    for c3 ulong len tcb_lbl_ret bound 32
+      put gb_lbl add o c3 get tcb_lbl_ret c3
+    end
+    o = add o len tcb_lbl_ret
+  end
+  put gb_lbl_len 0 o
+  ret o
+end
+
+fn tcb_src_path_for_kind kind ulong to ulong
+  if eq kind 0
+    p = tcb_p1_a 0 1
+    p = tcb_p1_t p tcb_d_res
+    p = tcb_p1_a p 2
+    ret tcb_p1_t p tcb_ext_omtr
+  end
+  if eq kind 1
+    p = tcb_p1_a 0 1
+    p = tcb_p1_t p tcb_d_art
+    p = tcb_p1_f p 0
+    ret tcb_p1_t p tcb_ext_patch
+  end
+  if eq kind 2
+    p = tcb_p1_a 0 1
+    p = tcb_p1_t p tcb_d_art
+    p = tcb_p1_f p 1
+    ret tcb_p1_t p tcb_ext_log
+  end
+  p = tcb_p1_a 0 1
+  p = tcb_p1_t p tcb_d_art
+  p = tcb_p1_f p 2
+  ret tcb_p1_t p tcb_ext_patch
+end
+
+fn tcb_expected_sha_for_kind kind ulong dst edit uchar 32 to void
+  for i ulong 32
+    if eq kind 0
+      put dst i get gb_rsha i
+    end
+    if eq kind 1
+      put dst i get gb_psha i
+    end
+    if eq kind 2
+      put dst i get gb_lsha i
+    end
+    if eq kind 3
+      put dst i get gb_rpsha i
+    end
+  end
+end
+
+note Preflight one artifact (path firewall + exact SHA-256) before any Bazinga admission.
+fn tcb_preflight_one kind ulong to ulong
+  asha = new uchar 32 0
+  got = new uchar 32 0
+  sp = tcb_src_path_for_kind kind
+  if ne get gb_p1_ovf 0 0
+    ret TCB_ERR_MIRROR
+  end
+  fn_len = tcb_read_p1_to_file sp
+  if lt fn_len 0
+    ret TCB_ERR_MIRROR
+  end
+  if eq kind 1
+    if ne tc_check_patch_paths gb_file ulong fn_len 0
+      ret TC_ERR_PATH
+    end
+  end
+  if eq kind 3
+    if ne tc_check_return_patch_paths gb_file ulong fn_len 0
+      ret TC_ERR_PATH
+    end
+  end
+  tcb_expected_sha_for_kind kind asha
+  tcb_sha256_raw gb_file ulong fn_len got
+  if not tcb_eq32 got asha
+    ret TCB_ERR_TAMPER
+  end
+  ret TC_OK
+end
+
+fn tcb_admit_exec kind ulong sp ulong op ulong to long
+  a = tcb_pkt_init_a
+  a = tcb_pkt_add_a_arg a 6
+  a = tcb_pkt_add_a_t a tcb_a_admit
+  a = tcb_pkt_add_a_arg a 5
+  a = tcb_pkt_add_a_t a tcb_code
+  a = tcb_pkt_add_a a gb_lbl tcb_mk_label kind
+  a = tcb_pkt_add_a a gb_srcp sp
+  a = tcb_pkt_add_a a gb_omrcp op
+  a = tcb_pkt_add_a_t a tcb_s_1
+  a = tcb_pkt_add_a_t a tcb_s_1
+  a = tcb_pkt_add_a_t a tcb_s_64
+  a = tcb_pkt_add_a_t a tcb_s_100
+  a = tcb_pkt_add_a_t a tcb_zero
+  a = tcb_pkt_add_a_arg a 7
+  if eq a 0
+    ret -1
+  end
+  ret tcb_run_quiet a tcb_build_safe_env
+end
+
+fn tcb_admit_one kind ulong seed view uchar 32 to ulong
+  csha = new uchar 32 0
+  rsha = new uchar 32 0
+  asha = new uchar 32 0
+  if ne tcb_preflight_one kind 0
+    ret TCB_ERR_MIRROR
+  end
+  sp = tcb_src_path_for_kind kind
+  if ne get gb_p1_ovf 0 0
+    ret TCB_ERR_MIRROR
+  end
+  for i ulong sp bound 1024
+    put gb_srcp i get gb_p1 i
+  end
+  tcb_expected_sha_for_kind kind asha
+  for i ulong 32
+    put csha i get gb_csha i
+    put rsha i get gb_rsha i
+  end
+  tcb_seal_omrc seed csha rsha asha
+  op = tcb_p1_a 0 5
+  op = tcb_p1_t op tcb_tmp_omrc
+  op = tcb_p1_u64 op ulong getpid
+  if not tcb_write_p1_atomic op gb_omrc 512 TCB_MODE_PRIV
+    ret TC_ERR_IO
+  end
+  for i ulong op bound 1024
+    put gb_omrcp i get gb_p1 i
+  end
+  rc = tcb_admit_exec kind sp op
+  ign = unlink gb_omrcp 0 op
+  if ne rc 0
+    ret TCB_ERR_MIRROR
+  end
+  ret TC_OK
+end
+
+note Preflight all artifacts first; admit payloads (patch/log/return) before receipt commit marker.
+fn tcb_cmd_mirror_result to int
+  seed = new uchar 32 0
+  apk = new uchar 32 0
+  rsha = new uchar 32 0
+  psha = new uchar 32 0
+  lsha = new uchar 32 0
+  rpsha = new uchar 32 0
+  if not tcb_is_safe_id_v gb_a mul 2 TCB_STRIDE get gb_alen 2
+    ret int TC_ERR_SIG
+  end
+  if not tcb_call_tc_verify
+    ret int TCB_ERR_MIRROR
+  end
+  if not tcb_call_zinga_verify
+    ret int TCB_ERR_TAMPER
+  end
+  rc = tcb_load_and_replay 5
+  if ne rc 0
+    ret int rc
+  end
+  if not tcb_read_p1_exact tcb_p1_a 0 7 seed 32
+    ret int TC_ERR_IO
+  end
+  ues_pubkey seed apk
+  if or not tcb_is_authorized apk tcb_is_quar apk
+    ret int TCB_ERR_AUTH
+  end
+  rc = tcb_load_tc_digests
+  if ne rc 0
+    ret int rc
+  end
+  n_at = ulong 3
+  if ne get gb_has_rp 0 0
+    n_at = ulong 4
+  end
+  for i ulong n_at bound 4
+    rc = tcb_preflight_one i
+    if ne rc 0
+      ret int rc
+    end
+  end
+  rc = tcb_admit_one 1 seed
+  if ne rc 0
+    ret int rc
+  end
+  rc = tcb_admit_one 2 seed
+  if ne rc 0
+    ret int rc
+  end
+  if ne get gb_has_rp 0 0
+    rc = tcb_admit_one 3 seed
+    if ne rc 0
+      ret int rc
+    end
+  end
+  rc = tcb_admit_one 0 seed
+  if ne rc 0
+    ret int rc
+  end
+  if not tcb_call_zinga_project
+    ret int TCB_ERR_TAMPER
+  end
+  for i ulong 32
+    put rsha i get gb_rsha i
+    put psha i get gb_psha i
+    put lsha i get gb_lsha i
+    put rpsha i get gb_rpsha i
+  end
+  tcb_w 1 tcb_ok_mirr
+  tcb_w_a 1 2
+  tcb_w 1 tcb_k_atms
+  tcb_w_u64 1 n_at
+  tcb_w 1 tcb_k_rsha
+  tcb_w_hex32 1 rsha
+  tcb_w 1 tcb_k_psha
+  tcb_w_hex32 1 psha
+  tcb_w 1 tcb_k_lsha
+  tcb_w_hex32 1 lsha
+  tcb_w 1 tcb_k_rpsh
+  if ne get gb_has_rp 0 0
+    tcb_w_hex32 1 rpsha
+  else
+    tcb_w 1 tcb_none
+  end
+  tcb_w 1 tc_nl
+  ret 0
+end
+
+note --- End-to-End Tamper Verification Across omega-tc, OMZA01, OMRC01, and Bazinga blobs/ ---
+
+fn tcb_parse_u64_tsv off ulong ln ulong outv edit ulong 1 to bool
+  if or eq ln 0 gt ln 20
+    ret false
+  end
+  v = ulong 0
+  for i ulong ln bound 24
+    c = get gb_tsv add off i
+    if or lt c 48 gt c 57
+      ret false
+    end
+    v = add mul v 10 ulong sub c 48
+  end
+  put outv 0 v
+  ret true
+end
+
+fn tcb_tsv_eq off ulong ln ulong t view uchar * to bool
+  if ne ln len t
+    ret false
+  end
+  for i ulong ln bound 128
+    if ne get gb_tsv add off i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcb_match_target_lbl off ulong ln ulong to long
+  for k ulong 4
+    if and eq k 3 eq get gb_has_rp 0 0
+      continue
+    end
+    ll = tcb_mk_label k
+    if eq ln ll
+      ok = true
+      for i ulong ll bound 128
+        if ne get gb_tsv add off i get gb_lbl i
+          ok = false
+          break
+        end
+      end
+      if ok
+        ret long k
+      end
+    end
+  end
+  ret -1
+end
+
+fn tcb_pol_allows_omza to bool
+  ak = new uchar 32 0
+  vp = new uchar 32 0
+  okp = new uchar 32 0
+  for i ulong 32
+    put ak i get gb_omza add 112 i
+    put vp i get gb_pol_vpk i
+    put okp i get gb_omza add 624 i
+  end
+  if tcb_is_quar ak
+    ret false
+  end
+  if eq get gb_pol 0 0
+    ret true
+  end
+  fl = get gb_pol 1
+  if ne and fl 8 0
+    ret false
+  end
+  if and eq and fl 1 0 not tcb_is_authorized ak
+    ret false
+  end
+  if not tcb_is_zero32 vp
+    if and eq and fl 1 0 not tcb_eq32 okp vp
+      ret false
+    end
+  end
+  mdl = tcb_u64_buf gb_omza 160
+  eu = tcb_u64_buf gb_omza 144
+  qfl = tcb_u64_buf gb_omza 168
+  if lt mdl get gb_pol 2
+    ret false
+  end
+  maxeu = get gb_pol 3
+  if and gt maxeu 0 gt eu maxeu
+    ret false
+  end
+  if lt and qfl 255 get gb_pol 4
+    ret false
+  end
+  ret true
+end
+
+fn tcb_omza_beats k ulong mdl ulong eu ulong aid view uchar 32 to bool
+  if eq get gb_win_has k 0
+    ret true
+  end
+  omdl = get gb_win_mdl k
+  if gt mdl omdl
+    ret true
+  end
+  if lt mdl omdl
+    ret false
+  end
+  oeu = get gb_win_eu k
+  if lt eu oeu
+    ret true
+  end
+  if gt eu oeu
+    ret false
+  end
+  oid = new uchar 32 0
+  for i ulong 32
+    put oid i get gb_win_id add mul k 32 i
+  end
+  ret lt tcb_cmp32 aid oid 0
+end
+
+fn tcb_consider_winner uk ulong aid view uchar 32 bh view uchar 32 mdl ulong eu ulong to bool
+  p = tcb_p1_a 0 5
+  p = tcb_p1_t p tcb_d_lat
+  p = tcb_p1_hex32 p aid
+  p = tcb_p1_t p tcb_ext_omza
+  if not tcb_read_p1_to_omza p
+    ret false
+  end
+  if not tcb_pol_allows_omza
+    ret true
+  end
+  if tcb_omza_beats uk mdl eu aid
+    for i ulong 32
+      put gb_win_id add mul uk 32 i get aid i
+      put gb_win_bh add mul uk 32 i get bh i
+    end
+    put gb_win_mdl uk mdl
+    put gb_win_eu uk eu
+    put gb_win_has uk 1
+  end
+  ret true
+end
+
+fn tcb_process_tsv_row ls ulong ln ulong to bool
+  cs = new ulong 7 0
+  cl = new ulong 7 0
+  aid = new uchar 32 0
+  bh = new uchar 32 0
+  mdlv = new ulong 1 0
+  euv = new ulong 1 0
+  col = ulong 0
+  st = ls
+  for i ulong ln bound 1024
+    if eq get gb_tsv add ls i 9
+      if ge col 6
+        ret false
+      end
+      put cs col st
+      put cl col sub add ls i st
+      col = add col 1
+      st = add add ls i 1
+    end
+  end
+  if ne col 6
+    ret false
+  end
+  put cs 6 st
+  put cl 6 sub add ls ln st
+  if tcb_tsv_eq get cs 0 get cl 0 tcb_refusal
+    ret true
+  end
+  if not tcb_tsv_eq get cs 1 get cl 1 tcb_code
+    ret true
+  end
+  k = tcb_match_target_lbl get cs 6 get cl 6
+  if lt k 0
+    ret true
+  end
+  if or ne get cl 2 64 ne get cl 3 64
+    ret false
+  end
+  if or not tcb_hex32_v gb_tsv get cs 2 aid not tcb_hex32_v gb_tsv get cs 3 bh
+    ret false
+  end
+  if or not tcb_parse_u64_tsv get cs 4 get cl 4 mdlv not tcb_parse_u64_tsv get cs 5 get cl 5 euv
+    ret false
+  end
+  ret tcb_consider_winner ulong k aid bh get mdlv 0 get euv 0
+end
+
+fn tcb_scan_exported_lattice to ulong
+  tsvp = new uchar 1024 0
+  tp = tcb_p1_a 0 5
+  tp = tcb_p1_t tp tcb_tmp_tsv
+  tp = tcb_p1_u64 tp ulong getpid
+  if ne get gb_p1_ovf 0 0
+    ret TC_ERR_IO
+  end
+  for i ulong tp bound 1024
+    put tsvp i get gb_p1 i
+  end
+  elen = tcb_build_safe_env
+  a = tcb_pkt_init_a
+  a = tcb_pkt_add_a_arg a 6
+  a = tcb_pkt_add_a_t a tcb_a_rexp
+  a = tcb_pkt_add_a_arg a 5
+  a = tcb_pkt_add_a a tsvp tp
+  if or eq a 0 ne tcb_run_quiet a elen 0
+    ign0 = unlink tsvp 0 tp
+    ret TCB_ERR_TAMPER
+  end
+  p = tcb_p1_n 0 tsvp tp
+  tn = tcb_read_p1_to_tsv p
+  ign1 = unlink tsvp 0 tp
+  if lt tn 0
+    ret TCB_ERR_TAMPER
+  end
+  for z ulong 4
+    put gb_win_has z 0
+  end
+  n = ulong tn
+  ls = ulong 0
+  for j ulong n bound 262144
+    if eq get gb_tsv j 10
+      if not tcb_process_tsv_row ls sub j ls
+        ret TCB_ERR_TAMPER
+      end
+      ls = add j 1
+    end
+  end
+  ret TC_OK
+end
+
+fn tcb_verify_one_mirrored kind ulong to ulong
+  exp = new uchar 32 0
+  wbh = new uchar 32 0
+  aid = new uchar 32 0
+  got = new uchar 32 0
+  if eq get gb_win_has kind 0
+    ret TCB_ERR_TAMPER
+  end
+  tcb_expected_sha_for_kind kind exp
+  for i ulong 32
+    put wbh i get gb_win_bh add mul kind 32 i
+    put aid i get gb_win_id add mul kind 32 i
+  end
+  if not tcb_eq32 wbh exp
+    ret TCB_ERR_TAMPER
+  end
+  pa = tcb_p1_a 0 5
+  pa = tcb_p1_t pa tcb_d_lat
+  pa = tcb_p1_hex32 pa aid
+  pa = tcb_p1_t pa tcb_ext_omza
+  if not tcb_read_p1_to_omza pa
+    ret TCB_ERR_TAMPER
+  end
+  for i ulong 6
+    if ne get gb_omza i get tcb_m_omza i
+      ret TCB_ERR_TAMPER
+    end
+  end
+  for i ulong 512
+    put gb_omrc i get gb_omza add 240 i
+  end
+  if not tcb_verify_omrc_mem
+    ret TCB_ERR_TAMPER
+  end
+  for i ulong 32
+    if or ne get gb_omrc add 48 i get gb_csha i or ne get gb_omrc add 80 i get gb_rsha i ne get gb_omrc add 112 i get exp i
+      ret TCB_ERR_TAMPER
+    end
+  end
+  sn = tcb_read_p1_to_file tcb_src_path_for_kind kind
+  if lt sn 0
+    ret TCB_ERR_TAMPER
+  end
+  bp = tcb_p1_a 0 5
+  bp = tcb_p1_t bp tcb_d_blobs
+  bp = tcb_p1_hex32 bp exp
+  bn = tcb_read_p1_to_file2 bp
+  if ne bn sn
+    ret TCB_ERR_TAMPER
+  end
+  tcb_sha256_raw gb_file2 ulong bn got
+  if not tcb_eq32 got exp
+    ret TCB_ERR_TAMPER
+  end
+  for i ulong ulong bn bound 4194304
+    if ne get gb_file i get gb_file2 i
+      ret TCB_ERR_TAMPER
+    end
+  end
+  ret TC_OK
+end
+
+fn tcb_cmd_verify_mirror to int
+  if not tcb_is_safe_id_v gb_a mul 2 TCB_STRIDE get gb_alen 2
+    ret int TC_ERR_SIG
+  end
+  if not tcb_call_tc_verify
+    ret int TCB_ERR_TAMPER
+  end
+  if not tcb_call_zinga_verify
+    ret int TCB_ERR_TAMPER
+  end
+  if not tcb_call_zinga_project
+    ret int TCB_ERR_TAMPER
+  end
+  brc = tcb_load_and_replay 5
+  if ne brc 0
+    ret int brc
+  end
+  drc = tcb_load_tc_digests
+  if ne drc 0
+    ret int drc
+  end
+  src = tcb_scan_exported_lattice
+  if ne src 0
+    ret int src
+  end
+  n_at = ulong 3
+  if ne get gb_has_rp 0 0
+    n_at = ulong 4
+  end
+  for k ulong n_at bound 4
+    vrc = tcb_verify_one_mirrored k
+    if ne vrc 0
+      ret int vrc
+    end
+  end
+  rsha = new uchar 32 0
+  for i ulong 32
+    put rsha i get gb_rsha i
+  end
+  tcb_w 1 tcb_ok_vmir
+  tcb_w_a 1 2
+  tcb_w 1 tcb_k_atms
+  tcb_w_u64 1 n_at
+  tcb_w 1 tcb_k_rsha
+  tcb_w_hex32 1 rsha
+  tcb_w 1 tc_nl
+  ret 0
+end
+
+note --- In-Process Selftest (OMZG01 Replay/Tamper + OMRC01 Seal/Verify/Tamper) ---
+
+fn tcb_sf_commit_hdr seed view uchar 32 seq ulong to void
+  sig = new uchar 64 0
+  dl = len tcb_d_omzg
+  for i ulong dl bound 32
+    put gb_msg i get tcb_d_omzg i
+  end
+  for i ulong 192
+    put gb_msg add dl i get gb_hdr i
+  end
+  ues_sign seed gb_msg add dl 192 sig
+  for i ulong 64
+    put gb_hdr add 192 i get sig i
+  end
+  off = mul seq 256
+  for i ulong 256
+    put gb_seg add off i get gb_hdr i
+  end
+end
+
+fn tcb_sf_sign_rec seed view uchar 32 kind ulong seq ulong prev view uchar 32 ah view uchar 32 ph view uchar 32 to void
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  for i ulong 256
+    put gb_hdr i 0
+  end
+  for i ulong 6
+    put gb_hdr i get tcb_m_omzg i
+  end
+  tcb_put32_hdr 8 1
+  tcb_put32_hdr 12 kind
+  for i ulong 32
+    put gb_hdr add 16 i get prev i
+    put gb_hdr add 48 i get ah i
+    put gb_hdr add 80 i get ph i
+    put gb_hdr add 112 i get pk i
+  end
+  tcb_put64_hdr 144 seq
+  tcb_put64_hdr 176 1
+  tcb_sf_commit_hdr seed seq
+end
+
+fn tcb_sf_omrc to int
+  s = new uchar 32 0
+  a = new uchar 32 0
+  b = new uchar 32 0
+  c = new uchar 32 0
+  for i ulong 32
+    put s i uchar add i 71
+    put a i uchar add i 1
+    put b i uchar add i 2
+    put c i uchar add i 3
+  end
+  tcb_seal_omrc s a b c
+  if not tcb_verify_omrc_mem
+    ret 17
+  end
+  put gb_omrc 90 xor get gb_omrc 90 1
+  if tcb_verify_omrc_mem
+    ret 18
+  end
+  ret 0
+end
+
+fn tcb_cmd_selftest to int
+  hot_s = new uchar 32 0
+  cold_s = new uchar 32 0
+  agt_s = new uchar 32 0
+  cold_p = new uchar 32 0
+  agt_p = new uchar 32 0
+  h0 = new uchar 32 0
+  for i ulong 32
+    put hot_s i uchar add i 11
+    put cold_s i uchar add i 41
+    put agt_s i uchar add i 71
+  end
+  ues_pubkey cold_s cold_p
+  ues_pubkey agt_s agt_p
+  tcb_sf_sign_rec hot_s 1 0 h0 h0 cold_p
+  tcb_sha256_raw gb_hdr 256 h0
+  tcb_sf_sign_rec hot_s 2 1 h0 agt_p cold_p
+  tcb_sha256_raw gb_hdr 256 h0
+  tcb_sf_sign_rec cold_s 3 2 h0 agt_p cold_p
+  if ne tcb_replay_seg_mem 512 0
+    ret 11
+  end
+  if ne tcb_grant_state agt_p 1
+    ret 12
+  end
+  if ne tcb_replay_seg_mem 768 0
+    ret 13
+  end
+  if ne tcb_grant_state agt_p 2
+    ret 14
+  end
+  put gb_seg 720 xor get gb_seg 720 1
+  if ne tcb_replay_seg_mem 768 TCB_ERR_SIG
+    ret 15
+  end
+  tcb_sf_sign_rec agt_s 2 2 h0 agt_p cold_p
+  if ne tcb_replay_seg_mem 768 TCB_ERR_AUTH
+    ret 16
+  end
+  rc = tcb_sf_omrc
+  if ne rc 0
+    ret rc
+  end
+  tcb_w 1 tcb_ok_self
+  ret 0
+end
+
+fn tcb_load_arg idx ulong slot ulong to void
+  if ge idx ulong argcnt
+    put gb_alen slot 0
+    ret
+  end
+  r = argread idx gb_a mul slot TCB_STRIDE 251
+  if or lt r 0 gt r 250
+    put gb_arg_err 0 1
+    put gb_alen slot 0
+    ret
+  end
+  put gb_alen slot ulong r
+end
+
+fn tcb_eq_a_t slot ulong t view uchar * to bool
+  if ne get gb_alen slot len t
+    ret false
+  end
+  base = mul slot TCB_STRIDE
+  for i ulong len t bound 64
+    if ne get gb_a add base i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn main to int
+  if lt ulong argcnt 2
+    tcb_w 2 tcb_usage
+    ret 2
+  end
+  put gb_arg_err 0 0
+  for i ulong 9 bound 9
+    tcb_load_arg add i 1 i
+  end
+  if ne get gb_arg_err 0 0
+    ret int TC_ERR_IO
+  end
+  if tcb_eq_a_t 0 tcb_c_self
+    ret tcb_cmd_selftest
+  end
+  if and tcb_eq_a_t 0 tcb_c_khex eq ulong argcnt 4
+    ret tcb_cmd_key_hex
+  end
+  if and tcb_eq_a_t 0 tcb_c_proj eq ulong argcnt 5
+    ret tcb_cmd_project_keys
+  end
+  if and tcb_eq_a_t 0 tcb_c_mirr eq ulong argcnt 9
+    ret tcb_cmd_mirror_result
+  end
+  if and tcb_eq_a_t 0 tcb_c_vmir eq ulong argcnt 8
+    ret tcb_cmd_verify_mirror
+  end
+  tcb_w 2 tcb_usage
+  ret 2
+end

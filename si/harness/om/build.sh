@@ -539,6 +539,20 @@ build_omega_tc_cloud_for() {
     "$cdir/tc_cloud_adapter.om"
 }
 
+build_omega_tc_bazinga_for() {
+  target_kind="$1"
+  suffix="$2"
+  rev="$REPO_ROOT/protocol/edge/om/revtun"
+  cdir="$OM_ROOT/contracts"
+  compile_omc_target "$target_kind" "$BIN_DIR/omega-tc-bazinga${suffix}" \
+    "$rev/sha256.om" \
+    "$rev/sha512.om" \
+    "$rev/ed25519.om" \
+    "$rev/ed_sign.om" \
+    "$cdir/tc_policy.om" \
+    "$cdir/tc_bazinga_bridge.om"
+}
+
 build_omega_tc() {
   build_omega_tc_for "$NATIVE_TARGET" ""
 }
@@ -547,10 +561,15 @@ build_omega_tc_cloud() {
   build_omega_tc_cloud_for "$NATIVE_TARGET" ""
 }
 
+build_omega_tc_bazinga() {
+  build_omega_tc_bazinga_for "$NATIVE_TARGET" ""
+}
+
 build_testing_contracts() {
   build_omega_tc
   if [ "$NATIVE_TARGET" != "a64macos" ]; then
     build_omega_tc_cloud
+    build_omega_tc_bazinga
   fi
 }
 
@@ -560,6 +579,8 @@ build_testing_contracts_cross() {
   build_omega_tc_for a64macos -a64macos
   build_omega_tc_cloud_for a64linux -a64linux
   build_omega_tc_cloud_for x86linux -x86linux
+  build_omega_tc_bazinga_for a64linux -a64linux
+  build_omega_tc_bazinga_for x86linux -x86linux
 }
 
 build_unit_tests() {
@@ -784,6 +805,9 @@ case "$MODE" in
     ;;
   omega-tc-cloud)
     build_omega_tc_cloud
+    ;;
+  omega-tc-bazinga)
+    build_omega_tc_bazinga
     ;;
   testing-contracts)
     build_testing_contracts
