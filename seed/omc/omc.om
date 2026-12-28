@@ -19815,12 +19815,14 @@ ret
 end
 if and eq st 3 eq c 175
 if ne get a_ar add get a_rb 77 add x 12 3
-put d2site 0 172
+note d2site 802|rvc_mmapio_step: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
+put d2site 0 802
 fail 9
 end
 w = get a_ar add get a_rb 77 add x 13
 if and ne w 4 ne w 8
-put d2site 0 173
+note d2site 803|rvc_mmapio_step: word or declaration in a place that does not allow it; condition if and ne w 4 ne w 8
+put d2site 0 803
 fail 9
 end
 rvc_push3 217 x dst add shl c 8 4
@@ -21947,8 +21949,8 @@ end
 fn rvc_push k ulong m ulong e ulong d ulong f ulong to void
 s = get rvc_sp 0
 if ge s 32768
-note d2site 188|rdval: capacity exceeded; condition if ge s 32768
-put d2site 0 188
+note d2site 809|rvc_push: capacity exceeded; condition if ge s 32768
+put d2site 0 809
 fail 14
 end
 put rvc_fk s uchar k
@@ -21965,8 +21967,8 @@ end
 fn rvc_push3 k ulong a0 ulong a1 ulong a2 ulong to void
 s = get rvc_sp 0
 if ge s 32768
-note d2site 188|rdval: capacity exceeded; condition if ge s 32768
-put d2site 0 188
+note d2site 810|rvc_push3: capacity exceeded; condition if ge s 32768
+put d2site 0 810
 fail 14
 end
 put rvc_fk s uchar k
@@ -22713,8 +22715,8 @@ end
 note Slice 2C-B (Host / Arrays): CPS continuations k=40..79.
 fn rvc_harg_done a0 ulong ty ulong sl0 ulong to void
 if ne get rt 0 ty
-note d2site 162|harg: type mismatch; condition if ne get rt 0 ty
-put d2site 0 162
+note d2site 807|rvc_harg_done: type mismatch; condition if ne get rt 0 ty
+put d2site 0 807
 fail 7
 end
 sp_tspill sl0
@@ -22753,8 +22755,8 @@ end
 fn rvc_harr_begin x ulong writable ulong to void
 e = arrname 0
 if ne uchar get a_ar add get a_rb 5 sub e 1 2
-note d2site 164|harray: type mismatch; condition if ne uchar get a_ar add get a_rb 5 sub e 1 2
-put d2site 0 164
+note d2site 808|rvc_harr_begin: type mismatch; condition if ne uchar get a_ar add get a_rb 5 sub e 1 2
+put d2site 0 808
 fail 7
 end
 if ne writable 0
@@ -23811,8 +23813,8 @@ while lt j i bound 9223372036854775807
 if and ne get rt 0 0 eq a_g 88 add add cb mul j 3 2 get rt 0
 pj = ulong a_gu 37 add mul sub f 1 8 j
 if or eq get om2 0 0 or eq pi 3 eq pj 3
-note d2site 156|ca_arr: global passed as an argument, or one array twice in a call; condition if or eq get om2 0 0 or eq pi 3 eq pj 3
-put d2site 0 156
+note d2site 806|rvc_ca_arr_done: global passed as an argument, or one array twice in a call; condition if or eq get om2 0 0 or eq pi 3 eq pj 3
+put d2site 0 806
 fail 19
 end
 end
@@ -37541,8 +37543,8 @@ fb = ulong 11
 end
 ir_bin_done ir_lit fbits fb ty ty c dst
 if and ne exp 0 ne get ir_vt 0 exp
-note d2site 500|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
-put d2site 0 500
+note d2site 812|ir_bin_flt: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
+put d2site 0 812
 fail 7
 end
 end
@@ -37550,8 +37552,8 @@ end
 fn ir_bin_rdone c ulong dst ulong exp ulong left ulong lty ulong to void
 ir_bin_done left lty c dst
 if and ne exp 0 ne get ir_vt 0 exp
-note d2site 500|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
-put d2site 0 500
+note d2site 813|ir_bin_rdone: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
+put d2site 0 813
 fail 7
 end
 end
@@ -37657,14 +37659,14 @@ range get ir_bare 0 5 get ir_bbig 0
 ix = ir_lit get ir_bare 0 5
 else
 if ne get ir_isb 0 0
-note d2site 777|ir_idx: index requires a typed value
-put d2site 0 777
+note d2site 814|ir_get_done: index requires a typed value
+put d2site 0 814
 fail 7
 end
 ity = get ir_vt 0
 if or lt ity 2 gt ity 9
-note d2site 778|ir_idx: expected an integer index
-put d2site 0 778
+note d2site 815|ir_get_done: expected an integer index
+put d2site 0 815
 fail 7
 end
 ix = get ir_rr 0
@@ -37751,8 +37753,8 @@ ret
 end
 cab = get irv_casp 0
 if ge add cab np 32768
-note d2site 497|ir_val: call argument stack capacity exceeded
-put d2site 0 497
+note d2site 811|ir_val_call: call argument stack capacity exceeded
+put d2site 0 811
 fail 14
 end
 put irv_casp 0 add cab np
@@ -39768,6 +39770,7 @@ rvc_cp_post
 else
 if ne stmt 0
 if gt get inl 0 0
+note d2site 314|inl_run: missing end; condition if gt get inl 0 0
 put d2site 0 314
 fail 15
 end
@@ -42007,12 +42010,14 @@ ret
 end
 if and eq st 3 eq c 175
 if ne get a_ar add get a_rb 77 add x 12 3
-put d2site 0 568
+note d2site 804|rvc_xhmmio_step: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
+put d2site 0 804
 fail 9
 end
 w = get a_ar add get a_rb 77 add x 13
 if and ne w 4 ne w 8
-put d2site 0 569
+note d2site 805|rvc_xhmmio_step: word or declaration in a place that does not allow it; condition if and ne w 4 ne w 8
+put d2site 0 805
 fail 9
 end
 rvc_push3 212 x dst add shl c 8 4
@@ -42030,6 +42035,7 @@ end
 note One compile-time ioctl allowlist is shared by both native Linux backends.
 fn rvc_xhreq_val c ulong x ulong to ulong
 if ne get a_ar add get a_rb 77 add x 12 3
+note d2site 570|rvc_xhreq_val: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
 put d2site 0 570
 fail 9
 end
@@ -42044,12 +42050,14 @@ ok = or ok eq q 3222815010
 ok = or ok eq q 3225960739
 ok = or ok eq q 3222815012
 if not ok
+note d2site 571|rvc_xhreq_val: word or declaration in a place that does not allow it; condition if not ok
 put d2site 0 571
 fail 9
 end
 end
 n = and shr q 16 16383
 if eq n 0
+note d2site 572|rvc_xhreq_val: word or declaration in a place that does not allow it; condition if eq n 0
 put d2site 0 572
 fail 9
 end
@@ -42085,12 +42093,14 @@ if or eq q 34 eq q 73
 n = ulong 24
 end
 if eq n 0
+note d2site 573|rvc_xhreq_val: word or declaration in a place that does not allow it; condition if eq n 0
 put d2site 0 573
 fail 9
 end
 end
 if eq c 171
 if and ne q 3223340586 ne q 3223340587
+note d2site 574|rvc_xhreq_val: word or declaration in a place that does not allow it; condition if and ne q 3223340586 ne q 3223340587
 put d2site 0 574
 fail 9
 end
