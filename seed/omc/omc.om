@@ -22535,9 +22535,170 @@ end
 rdval_bin c exp dst
 end
 
+note Slice 2C-B (Host / Arrays): CPS continuations k=40..79.
+fn rvc_harg_done a0 ulong ty ulong sl0 ulong to void
+if ne get rt 0 ty
+note d2site 162|harg: type mismatch; condition if ne get rt 0 ty
+put d2site 0 162
+fail 7
+end
+sp_tspill sl0
+x = shr a0 8
+i = and a0 255
+q = add add x 8 mul i 2
+put a_ar add get a_rb 77 q get rk 0
+put a_ar add get a_rb 77 add q 1 get rv 0
+end
+
+fn rvc_harg_push x ulong i ulong ty ulong to void
+rvc_push3 40 add shl x 8 i ty get nslot 0
+rvc_push 0 0 ty 255 0
+end
+
+fn rvc_harr_fin x ulong sl0 ulong e ulong to void
+ro = matreg a_g 77 add x 8 a_g 77 add x 9 5
+rn = matreg a_g 77 add x 10 a_g 77 add x 11 5
+vs_chk e ro rn
+if ne get sp_cap 0 0
+if ge add get npar 0 get nslot 0 sub a_rmax 3
+ro = harr_sp ro sl0
+rn = harr_sp rn sl0
+put nslot 0 sl0
+end
+end
+put a_ar add get a_rb 77 add x 21 ro
+put a_ar add get a_rb 77 add x 22 rn
+end
+
+fn rvc_harr_s1 x ulong sl0 ulong e ulong to void
+rvc_push3 42 x sl0 e
+rvc_harg_push x 1 5
+end
+
+fn rvc_harr_begin x ulong writable ulong to void
+e = arrname 0
+if ne uchar get a_ar add get a_rb 5 sub e 1 2
+note d2site 164|harray: type mismatch; condition if ne uchar get a_ar add get a_rb 5 sub e 1 2
+put d2site 0 164
+fail 7
+end
+if ne writable 0
+vs_arr 53 e
+end
+fz_arg e
+put a_ar add get a_rb 77 add x 20 e
+sl0 = get nslot 0
+rvc_push3 41 x sl0 e
+rvc_harg_push x 0 5
+end
+
+fn rvc_aefival_s1 x ulong op ulong dst ulong to void
+rvc_push3 44 x op dst
+rvc_harr_begin x 1
+end
+
+fn rvc_xefival_s1 x ulong op ulong dst ulong to void
+rvc_push3 46 x op dst
+rvc_harr_begin x 1
+end
+
+fn afw_np c ulong to ulong
+if eq c 251
+ret 2
+end
+if eq c 252
+ret 3
+end
+if eq c 253
+ret 1
+end
+if eq c 255
+ret 4
+end
+ret 7
+end
+
+fn rvc_afw_step x ulong c_dst ulong i_np ulong to void
+i = shr i_np 8
+np = and i_np 255
+if lt add i 1 np
+rvc_push3 48 x c_dst add shl add i 1 8 np
+else
+rvc_push3 49 x shr c_dst 16 and c_dst 65535
+end
+rvc_harg_push x i 5
+end
+
+fn rvc_mlibc_s1 x ulong dst ulong to void
+rvc_push3 53 x dst 0
+rvc_harr_begin x 1
+end
+
+fn rvc_cont_2c_b k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 40
+rvc_harg_done a0 a1 a2
+ret
+end
+if eq k 41
+rvc_harr_s1 a0 a1 a2
+ret
+end
+if eq k 42
+rvc_harr_fin a0 a1 a2
+ret
+end
+if eq k 43
+rvc_aefival_s1 a0 a1 a2
+ret
+end
+if eq k 44
+rvc_aefival_done a0 a1 a2
+ret
+end
+if eq k 45
+rvc_xefival_s1 a0 a1 a2
+ret
+end
+if eq k 46
+rvc_xefival_done a0 a1 a2
+ret
+end
+if eq k 47
+rvc_afw_254_done a0 a1
+ret
+end
+if eq k 48
+rvc_afw_step a0 a1 a2
+ret
+end
+if eq k 49
+rvc_afw_done a0 a1 a2
+ret
+end
+if eq k 50
+rvc_mlib281_done a0 a1
+ret
+end
+if eq k 51
+rvc_mlib282_done a0 a1
+ret
+end
+if eq k 52
+rvc_mlibc_s1 a0 a1
+ret
+end
+if eq k 53
+rvc_mlibc_done a0 a1
+ret
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
+end
+if and ge k 40 le k 79
+rvc_cont_2c_b k a0 a1 a2
 end
 end
 
@@ -44828,22 +44989,8 @@ wrword 380 bs
 wrword 404 3221225600
 end
 
-fn xefival dst ulong to void
-if ne get xtarget 0 2
-note d2site 601|xefival: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if ne get xtarget 0 2
-put d2site 0 601
-fail 25
-end
-x = mul get depth 0 32
-put a_ar add get a_rb 77 add x 7 get nslot 0
-op = lenval 4
-if gt op 14
-note d2site 602|xefival: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if gt op 14
-put d2site 0 602
-fail 25
-end
-harg x 2 5
-e = harray x 1
+fn rvc_xefival_done x ulong op ulong dst ulong to void
+e = get a_ar add get a_rb 77 add x 20
 note RBX anchors the snapshot only until ARG is loaded; firmware-preserved R14 carries it across the call
 note (UEFI 2.3.4.2), and the caller's R14 waits in the snapshot tail beside R13.
 xhbegin
@@ -44867,6 +45014,24 @@ xmem 139 13 4 144
 xmem 139 14 4 152
 r = restore dst a_g 77 add x 7 get svn 0 get sva 0 1
 vdone 1 r 5
+end
+
+fn xefival dst ulong to void
+if ne get xtarget 0 2
+note d2site 601|xefival: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if ne get xtarget 0 2
+put d2site 0 601
+fail 25
+end
+x = mul get depth 0 32
+put a_ar add get a_rb 77 add x 7 get nslot 0
+op = lenval 4
+if gt op 14
+note d2site 602|xefival: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if gt op 14
+put d2site 0 602
+fail 25
+end
+rvc_push3 45 x op dst
+rvc_harg_push x 2 5
 end
 
 note Operation registers: RBX = ARG, R12 = A+OFF, R13 = N; the result or error is RAX.
@@ -46952,17 +47117,8 @@ note aefival: efi OP ARG A OFF N -> ulong, the contract of x86efi's word. OP is 
 note uchar storage with OFF + N inside it (trap 3). Here the operation is Omega code: the word is a call of
 note the program's own fn efirt op arg addr n (four ulong, result ulong), which must be defined above its
 note first use (error 16) and reaches the firmware through the fw words.
-fn aefival dst ulong to void
-x = mul get depth 0 32
-put a_ar add get a_rb 77 add x 7 get nslot 0
-op = lenval 4
-if gt op 14
-note d2site 608|aefival: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if gt op 14
-put d2site 0 608
-fail 25
-end
-harg x 2 5
-e = harray x 1
+fn rvc_aefival_done x ulong op ulong dst ulong to void
+e = get a_ar add get a_rb 77 add x 20
 f = findfn 500135716453 5 0
 if eq f 0
 note d2site 609|aefival: syntax: unknown or misplaced word; condition if eq f 0
@@ -47006,39 +47162,35 @@ emit or 2483027968 bdisp get oc 0 get a_ar add get a_rb 22 sub f 1 26
 aret dst x
 end
 
+fn aefival dst ulong to void
+x = mul get depth 0 32
+put a_ar add get a_rb 77 add x 7 get nslot 0
+op = lenval 4
+if gt op 14
+note d2site 608|aefival: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if gt op 14
+put d2site 0 608
+fail 25
+end
+rvc_push3 43 x op dst
+rvc_harg_push x 2 5
+end
+
 note afw: the firmware words, all ulong in and out. They carry raw addresses, which no other word does:
 note fwcall F A0 A1 A2 A3 A4 A5: BLR F with A0..A5 in X0..X5 (AAPCS64), result X0; 64 KiB of stack must
 note   be free (trap 6). fwld ADDR W / fwst ADDR W V: load or store W = 1, 2, 4 or 8 bytes (another W is 1) at
 note ADDR; fwst gives 0. fwsys K: 0 ImageHandle, 1 SystemTable, 2 CNTVCT_EL0 after ISB, 3 CNTFRQ_EL0, else
 note MIDR_EL1. fwadr A OFF N: the address of A[OFF], with OFF + N inside A (trap 3).
-fn afw c ulong dst ulong to void
-x = mul get depth 0 32
-put a_ar add get a_rb 77 add x 7 get nslot 0
-if eq c 254
-e = harray x 1
+fn rvc_afw_254_done x ulong dst ulong to void
+e = get a_ar add get a_rb 77 add x 20
 save
 basearg 0 e
 loadarg 16 1 get a_ar add get a_rb 77 add x 21
 e3 2332033024 0 0 16
 aret dst x
-ret
 end
-np = ulong 7
-if eq c 251
-np = ulong 2
-end
-if eq c 252
-np = ulong 3
-end
-if eq c 253
-np = ulong 1
-end
-if eq c 255
-np = ulong 4
-end
-for i ulong np
-harg x i 5
-end
+
+fn rvc_afw_done x ulong c ulong dst ulong to void
+np = afw_np c
 save
 for i ulong np
 hload x i i
@@ -47106,6 +47258,18 @@ if eq c 255
 emit or 2483027968 bdisp get oc 0 752 26
 end
 aret dst x
+end
+
+fn afw c ulong dst ulong to void
+x = mul get depth 0 32
+put a_ar add get a_rb 77 add x 7 get nslot 0
+if eq c 254
+rvc_push3 47 x dst 0
+rvc_harr_begin x 1
+ret
+end
+np = afw_np c
+rvc_afw_step x add shl c 16 dst np
 end
 
 note Native object mode is opt-in with object then om2. Existing profiles retain their artifacts.
@@ -47689,9 +47853,8 @@ p = add p 1
 end
 end
 
-fn mlibc dst ulong x ulong to void
-harg x 4 5
-e = harray x 1
+fn rvc_mlibc_done x ulong dst ulong to void
+e = get a_ar add get a_rb 77 add x 20
 save
 basearg 17 e
 loadarg 16 1 get a_ar add get a_rb 77 add x 21
@@ -47727,17 +47890,12 @@ emit 2831242227
 hreturn dst x
 end
 
-fn mlibval c ulong dst ulong to void
-if eq get progmode 0 0
-note d2site 681|mlibval: library call requires program mode
-put d2site 0 681
-fail 9
+fn mlibc dst ulong x ulong to void
+rvc_push3 52 x dst 0
+rvc_harg_push x 4 5
 end
-put mlib 0 1
-x = mul get depth 0 32
-put a_ar add get a_rb 77 add x 7 get nslot 0
-if eq c 281
-harg x 0 8
+
+fn rvc_mlib281_done x ulong dst ulong to void
 save
 hload x 0 16
 emit 3510637457
@@ -47752,15 +47910,34 @@ emit 2333150505
 emit 4043326015
 emit 2592092448
 hreturn dst x
-ret
 end
-if eq c 282
-e = harray x 1
+
+fn rvc_mlib282_done x ulong dst ulong to void
+e = get a_ar add get a_rb 77 add x 20
 save
 basearg 0 e
 loadarg 16 1 get a_ar add get a_rb 77 add x 21
 e3 2332033024 0 0 16
 hreturn dst x
+end
+
+fn mlibval c ulong dst ulong to void
+if eq get progmode 0 0
+note d2site 681|mlibval: library call requires program mode
+put d2site 0 681
+fail 9
+end
+put mlib 0 1
+x = mul get depth 0 32
+put a_ar add get a_rb 77 add x 7 get nslot 0
+if eq c 281
+rvc_push3 50 x dst 0
+rvc_harg_push x 0 8
+ret
+end
+if eq c 282
+rvc_push3 51 x dst 0
+rvc_harr_begin x 1
 ret
 end
 mlibc dst x
