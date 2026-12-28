@@ -14960,31 +14960,7 @@ end
 end
 end
 
-note binop: op 33..48, destination (255 none), ix the fr slot of a (kind, number/register, type) then b.
-note Result in rk/rv/rt. om4 BINOP. A float op reads its operands as v registers; with a request (fpo)
-note the result stays in a twin (kind 9), else it moves to x (kind 1).
-fn binop op ulong dst ulong ix ulong to void
-if ne get fzone 0 0
-if and eq a_g 77 ix 3 eq a_g 77 add ix 3 3
-foldbin op a_g 77 add ix 2 a_g 77 add ix 1 a_g 77 add ix 4
-if ne get fok 0 0
-put rk 0 3
-put rv 0 get fval 0
-put rt 0 get fty 0
-ret
-end
-end
-end
-if or eq op 59 eq op 60
-binrot op dst ix
-ret
-end
-ty = get a_ar add get a_rb 77 add ix 2
-if ne isfloat ty 0
-if ne get xtarget 0 0
-xfbinop op dst ix ty
-ret
-end
+fn binop_flt op ulong dst ulong ix ulong ty ulong to void
 o = get fpo 0
 put fpo 0 0
 va = fvop a_g 77 ix a_g 77 add ix 1 ty 0
@@ -15011,6 +14987,34 @@ put rk 0 9
 put rv 0 r
 end
 put rt 0 ty
+end
+
+note binop: op 33..48, destination (255 none), ix the fr slot of a (kind, number/register, type) then b.
+note Result in rk/rv/rt. om4 BINOP. A float op reads its operands as v registers; with a request (fpo)
+note the result stays in a twin (kind 9), else it moves to x (kind 1).
+fn binop op ulong dst ulong ix ulong to void
+if ne get fzone 0 0
+if and eq a_g 77 ix 3 eq a_g 77 add ix 3 3
+foldbin op a_g 77 add ix 2 a_g 77 add ix 1 a_g 77 add ix 4
+if ne get fok 0 0
+put rk 0 3
+put rv 0 get fval 0
+put rt 0 get fty 0
+ret
+end
+end
+end
+if or eq op 59 eq op 60
+binrot op dst ix
+ret
+end
+ty = get a_ar add get a_rb 77 add ix 2
+if ne isfloat ty 0
+if ne get xtarget 0 0
+xfbinop op dst ix ty
+ret
+end
+binop_flt op dst ix ty
 ret
 end
 bo_comm op ix
@@ -38168,9 +38172,8 @@ xhcall 302
 xpatch bad get oc 0
 xhdone dst x 0
 end
-fn xhsock c ulong dst ulong x ulong to void
+fn xhsock_134 dst ulong x ulong to void
 ok = new ulong 7 0
-if eq c 134
 harg x 2 8
 harg x 3 8
 harg x 4 8
@@ -38216,8 +38219,14 @@ xhcall 54
 xpatch done get oc 0
 xpatch badsize get oc 0
 xhdone dst x 0
+end
+
+fn xhsock c ulong dst ulong x ulong to void
+if eq c 134
+xhsock_134 dst x
 ret
 end
+ok = new ulong 7 0
 harg x 4 8
 if eq c 220
 e = harray x 1
