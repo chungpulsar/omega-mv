@@ -19379,23 +19379,17 @@ note vfiomap fd:int A off n -> long handle/errno: n must be 32, a struct vfio_re
 note filled. Its flags need READ|MMAP (1|4); size and offset come from the span. Always read-only shared.
 note vfiomapw is the same with flags READ|WRITE|MMAP (7) and a read/write shared map, so mapset can store
 note to device registers (BAR0 MMIO). Only a span the kernel reported writable maps writable.
-fn mnew c ulong dst ulong x ulong to void
+fn rvc_mnew_done c ulong dst ulong x ulong to void
 acc = ulong 0
 mode = ulong 1048610
 if eq c 242
-harg x 0 8
-harg x 1 5
-harg x 2 5
 acc = ulong 3
 mode = ulong 1
 end
 if eq c 243
-harg x 2 5
 mode = ulong 34
 end
 if or eq c 229 eq c 230
-harg x 4 8
-put a_ar add get a_rb 77 add x 20 harray x 0
 put a_ar add get a_rb 77 add x 23 alloc
 matconst get a_ar add get a_rb 77 add x 23 32
 hcmp_r a_g 77 add x 22 a_g 77 add x 23
@@ -19407,11 +19401,6 @@ end
 mode = ulong 1
 end
 if eq c 167
-harg x 0 8
-harg x 1 5
-harg x 2 5
-harg x 3 8
-harg x 4 8
 if or ne a_g 77 add x 14 3 ne a_g 77 add x 16 3
 note d2site 166|mnew: word or declaration in a place that does not allow it; condition if or ne a_g 77 add x 14 3 ne a_g 77 add x 16 3
 put d2site 0 166
@@ -19429,10 +19418,6 @@ note d2site 168|mnew: word or declaration in a place that does not allow it; con
 put d2site 0 168
 fail 9
 end
-end
-if eq c 176
-harg x 1 5
-harg x 2 5
 end
 save
 if eq c 242
@@ -19632,12 +19617,103 @@ end
 hreturn dst x
 end
 
+fn rvc_mnew_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq c 242
+if eq st 1
+rvc_push3 214 x dst add shl c 8 2
+rvc_harg_push x 1 5
+ret
+end
+if eq st 2
+rvc_push3 214 x dst add shl c 8 3
+rvc_harg_push x 2 5
+ret
+end
+rvc_mnew_done c dst x
+ret
+end
+if eq c 243
+rvc_mnew_done c dst x
+ret
+end
+if or eq c 229 eq c 230
+if eq st 1
+rvc_push3 214 x dst add shl c 8 2
+rvc_harr_begin x 0
+ret
+end
+rvc_mnew_done c dst x
+ret
+end
+if eq c 167
+if eq st 1
+rvc_push3 214 x dst add shl c 8 2
+rvc_harg_push x 1 5
+ret
+end
+if eq st 2
+rvc_push3 214 x dst add shl c 8 3
+rvc_harg_push x 2 5
+ret
+end
+if eq st 3
+rvc_push3 214 x dst add shl c 8 4
+rvc_harg_push x 3 8
+ret
+end
+if eq st 4
+rvc_push3 214 x dst add shl c 8 5
+rvc_harg_push x 4 8
+ret
+end
+rvc_mnew_done c dst x
+ret
+end
+if eq c 176
+if eq st 1
+rvc_push3 214 x dst add shl c 8 2
+rvc_harg_push x 2 5
+ret
+end
+rvc_mnew_done c dst x
+ret
+end
+rvc_mnew_done c dst x
+end
+
+fn mnew c ulong dst ulong x ulong to void
+if eq c 242
+rvc_push3 214 x dst add shl c 8 1
+rvc_harg_push x 0 8
+ret
+end
+if eq c 243
+rvc_push3 214 x dst add shl c 8 1
+rvc_harg_push x 2 5
+ret
+end
+if or eq c 229 eq c 230
+rvc_push3 214 x dst add shl c 8 1
+rvc_harg_push x 4 8
+ret
+end
+if eq c 167
+rvc_push3 214 x dst add shl c 8 1
+rvc_harg_push x 0 8
+ret
+end
+if eq c 176
+rvc_push3 214 x dst add shl c 8 1
+rvc_harg_push x 1 5
+ret
+end
+rvc_mnew_done c dst x
+end
+
 note Replace only an entire owned PROT_NONE reservation. Failed binds retire the handle.
-fn mbind dst ulong x ulong to void
-harg x 0 9
-harg x 1 8
-harg x 2 5
-harg x 3 8
+fn rvc_mbind_done dst ulong x ulong to void
 if ne get a_ar add get a_rb 77 add x 14 3
 note d2site 169|mbind: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 14 3
 put d2site 0 169
@@ -19691,16 +19767,34 @@ patch26 done get oc 0
 hreturn dst x
 end
 
+fn rvc_mbind_step x ulong dst ulong st ulong to void
+if eq st 1
+rvc_push3 215 x dst 2
+rvc_harg_push x 1 8
+ret
+end
+if eq st 2
+rvc_push3 215 x dst 3
+rvc_harg_push x 2 5
+ret
+end
+if eq st 3
+rvc_push3 215 x dst 4
+rvc_harg_push x 3 8
+ret
+end
+rvc_mbind_done dst x
+end
+
+fn mbind dst ulong x ulong to void
+rvc_push3 215 x dst 1
+rvc_harg_push x 0 9
+end
+
 note Copies traverse only checked live mapped spans and normal bounded byte arrays.
 note mapread writes A; mapwrite reads A. Both return the count, with no pointer decay.
-fn mcopy c ulong dst ulong x ulong to void
-harg x 4 9
-harg x 3 5
-wr = ulong 0
-if eq c 169
-wr = ulong 1
-end
-e = harray x wr
+fn rvc_mcopy_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 save
 hload x 4 10
 mcheck
@@ -19743,6 +19837,31 @@ back head
 patch19 done get oc 0
 e3 2852126720 0 31 4
 hreturn dst x
+end
+
+fn rvc_mcopy_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+rvc_push3 216 x dst add shl c 8 2
+rvc_harg_push x 3 5
+ret
+end
+if eq st 2
+wr = ulong 0
+if eq c 169
+wr = ulong 1
+end
+rvc_push3 216 x dst add shl c 8 3
+rvc_harr_begin x wr
+ret
+end
+rvc_mcopy_done c dst x
+end
+
+fn mcopy c ulong dst ulong x ulong to void
+rvc_push3 216 x dst add shl c 8 1
+rvc_harg_push x 4 9
 end
 
 note NVRM NVOS21/NVOS54 parameter binding. The kernel sees one private header.
@@ -19818,8 +19937,7 @@ end
 
 note Mapped-address export for driver GPU VA serialization; no arbitrary-address access.
 note Aligned word access uses exactly one 32/64-bit load/store bracketed by DSB SY.
-fn mmapio c ulong dst ulong x ulong to void
-harg x 0 9
+fn rvc_mmapio_done c ulong dst ulong x ulong to void
 if eq c 173
 save
 hload x 0 10
@@ -19829,8 +19947,6 @@ hreturn dst x
 put rt 0 5
 ret
 end
-harg x 1 5
-harg x 2 8
 if ne get a_ar add get a_rb 77 add x 12 3
 note d2site 172|mmapio: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
 put d2site 0 172
@@ -19841,9 +19957,6 @@ if and ne w 4 ne w 8
 note d2site 173|mmapio: word or declaration in a place that does not allow it; condition if and ne w 4 ne w 8
 put d2site 0 173
 fail 9
-end
-if eq c 175
-harg x 3 5
 end
 save
 hload x 0 10
@@ -19896,6 +20009,45 @@ emit 3573759903
 hreturn dst x
 put rt 0 5
 end
+end
+
+fn rvc_mmapio_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq c 173
+rvc_mmapio_done c dst x
+ret
+end
+if eq st 1
+rvc_push3 217 x dst add shl c 8 2
+rvc_harg_push x 1 5
+ret
+end
+if eq st 2
+rvc_push3 217 x dst add shl c 8 3
+rvc_harg_push x 2 8
+ret
+end
+if and eq st 3 eq c 175
+if ne get a_ar add get a_rb 77 add x 12 3
+put d2site 0 172
+fail 9
+end
+w = get a_ar add get a_rb 77 add x 13
+if and ne w 4 ne w 8
+put d2site 0 173
+fail 9
+end
+rvc_push3 217 x dst add shl c 8 4
+rvc_harg_push x 3 5
+ret
+end
+rvc_mmapio_done c dst x
+end
+
+fn mmapio c ulong dst ulong x ulong to void
+rvc_push3 217 x dst add shl c 8 1
+rvc_harg_push x 0 9
 end
 
 note KFD private records: logical scratch 0..3 and 4 (SP), no language slot registers.
@@ -20581,69 +20733,31 @@ kfdtrap 1
 end
 end
 
-fn kctl dst ulong x ulong to void
-harg x 4 8
-harg x 2 4
-if ne a_g 77 add x 12 3
-note d2site 625|kctl: KFD request must be a literal
-put d2site 0 625
-fail 9
+fn rvc_kctl_span q ulong to bool
+if or eq q 1082680389 eq q 1077437513
+ret true
 end
+if or eq q 3225445376 eq q 3223872707
+ret true
+end
+if or eq q 3222293268 eq q 3222817548
+ret true
+end
+if or eq q 3222817560 eq q 3222817561
+ret true
+end
+if or eq q 3223872576 eq q 3224396870
+ret true
+end
+ret false
+end
+
+fn rvc_kctl_done dst ulong x ulong f ulong to void
 q = a_g 77 add x 13
 n = ksize q
 z = mul div add n 15 16 16
-e = harray x 1
-if eq a_g 77 add x 10 3
-if ne a_g 77 add x 11 n
-note d2site 626|kctl: literal KFD header length differs from the request ABI size
-put d2site 0 626
-fail 9
-end
-end
-a_p 77 add x 23 e
-a_p 77 add x 24 a_g 77 add x 21
-a_p 77 add x 25 a_g 77 add x 22
-a_p 77 add x 26 a_g 77 add x 16
-a_p 77 add x 27 a_g 77 add x 17
-span = false
-if or eq q 1082680389 eq q 1077437513
-span = true
-end
-if or eq q 3225445376 eq q 3223872707
-span = true
-end
-if or eq q 3222293268 eq q 3222817548
-span = true
-end
-if or eq q 3222817560 eq q 3222817561
-span = true
-end
-if or eq q 3223872576 eq q 3224396870
-span = true
-end
-f = ulong 0
-if span
-if and eq q 3222293268 kapmap
-harg x 0 9
-harg x 1 5
-harg x 3 5
-else
-f = harray x 1
-if eq e f
-note d2site 627|kctl: KFD header and pointed-to span must be distinct arrays
-put d2site 0 627
-fail 19
-end
-end
-end
-if eq q 3227011842
-for i ulong 5
-harg x i 9
-end
-end
-if or eq q 3223866134 eq q 3222293265
-harg x 0 9
-end
+e = a_g 77 add x 23
+span = rvc_kctl_span q
 if eq get xtarget 0 0
 save
 loadarg 0 1 a_g 77 add x 25
@@ -20761,32 +20875,105 @@ xhdone dst x add z 176
 end
 end
 
-fn hostval_vfio_228 dst ulong x ulong to void
-note VFIO container, group and device requests: _IO(';', 100 + k) from linux/vfio.h, exact allowlist and
-note shapes. GET_API_VERSION 15204 takes no argument (n 0). DEVICE_RESET 15215 is not allowed: W0 never
-note resets the device from Omega (Drake: W0a only, no FLR). CHECK_EXTENSION 15205 and
-note SET_IOMMU 15206 pass the 4-byte little-endian value in the span; SET_IOMMU accepts only TYPE1v2 (3).
-note GROUP_SET_CONTAINER 15208 points at a 4-byte fd. GROUP_GET_STATUS 15207 (8), DEVICE_GET_INFO 15211
-note (24) and DEVICE_GET_REGION_INFO 15212 (32) point at the span after the compiler itself stores
-note argsz = n, so the kernel copies at most n bytes. GROUP_GET_DEVICE_FD 15210 passes a private zero-
-note terminated copy of a non-empty span (at most 4095 bytes, no embedded zero).
-note IOMMU_MAP_DMA 15217 (32) takes an Omega mapping handle in the vaddr field (bytes 8..15), never an
-note address: the compiler checks the handle like mapget, requires a read/write mapping and flags exactly
-note READ|WRITE (3), then stores the mapping's own base address and whole length into vaddr and size.
-note The caller chooses only the IOVA (bytes 16..23). IOMMU_UNMAP_DMA 15218 (24) requires flags 0 (no
-note dirty bitmap, no ALL, no VADDR) and unmaps only the caller's IOVA range in its own container.
-mtinit
-harg x 4 8
-harg x 2 4
-if ne get a_ar add get a_rb 77 add x 12 3
-note d2site 182|hostval: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
-put d2site 0 182
+fn rvc_kctl_step x ulong dst ulong st ulong to void
+if eq st 1
+rvc_push3 218 x dst 2
+rvc_harg_push x 2 4
+ret
+end
+if eq st 2
+if ne a_g 77 add x 12 3
+note d2site 625|kctl: KFD request must be a literal
+put d2site 0 625
 fail 9
 end
-q = get a_ar add get a_rb 77 add x 13
-if eq q 15210
-e = harray x 0
+rvc_push3 218 x dst 3
+rvc_harr_begin x 1
+ret
+end
+if eq st 3
+q = a_g 77 add x 13
+n = ksize q
+e = a_g 77 add x 20
+if eq a_g 77 add x 10 3
+if ne a_g 77 add x 11 n
+note d2site 626|kctl: literal KFD header length differs from the request ABI size
+put d2site 0 626
+fail 9
+end
+end
+a_p 77 add x 23 e
+a_p 77 add x 24 a_g 77 add x 21
+a_p 77 add x 25 a_g 77 add x 22
+a_p 77 add x 26 a_g 77 add x 16
+a_p 77 add x 27 a_g 77 add x 17
+span = rvc_kctl_span q
+if span
+if and eq q 3222293268 kapmap
+rvc_push3 218 x dst 4
+rvc_harg_push x 0 9
+ret
+end
+rvc_push3 218 x dst 7
+rvc_harr_begin x 1
+ret
+end
+if eq q 3227011842
+rvc_push3 218 x dst 8
+rvc_harg_push x 0 9
+ret
+end
+if or eq q 3223866134 eq q 3222293265
+rvc_push3 218 x dst 13
+rvc_harg_push x 0 9
+ret
+end
+rvc_kctl_done dst x 0
+ret
+end
+if eq st 4
+rvc_push3 218 x dst 5
+rvc_harg_push x 1 5
+ret
+end
+if eq st 5
+rvc_push3 218 x dst 6
+rvc_harg_push x 3 5
+ret
+end
+if eq st 6
+rvc_kctl_done dst x 0
+ret
+end
+if eq st 7
+e = a_g 77 add x 23
+f = a_g 77 add x 20
+if eq e f
+note d2site 627|kctl: KFD header and pointed-to span must be distinct arrays
+put d2site 0 627
+fail 19
+end
+rvc_kctl_done dst x f
+ret
+end
+if and ge st 8 le st 11
+i = sub st 7
+rvc_push3 218 x dst add st 1
+rvc_harg_push x i 9
+ret
+end
+rvc_kctl_done dst x 0
+end
+
+fn kctl dst ulong x ulong to void
+rvc_push3 218 x dst 1
+rvc_harg_push x 4 8
+end
+
+fn rvc_vfio228_15210 dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 hpathcp x
+note enc: 0xF10000BF CMP X5, #0
 emit 4043309247
 trapc 0 3
 fdscan 0
@@ -20806,39 +20993,14 @@ fdrecord 1
 spadd 4096
 patch26 full get oc 0
 hreturn dst x
-ret
 end
-n = ulong 99
-if eq q 15204
-n = ulong 0
-end
-if or or eq q 15205 eq q 15206 eq q 15208
-n = ulong 4
-end
-if eq q 15207
-n = ulong 8
-end
-if eq q 15211
-n = ulong 24
-end
-if eq q 15212
-n = ulong 32
-end
-if eq q 15217
-n = ulong 32
-end
-if eq q 15218
-n = ulong 24
-end
-if eq n 99
-note d2site 183|hostval: word or declaration in a place that does not allow it; condition if eq n 99
-put d2site 0 183
-fail 9
-end
-put a_ar add get a_rb 77 add x 23 n
-e = harray x 1
+
+fn rvc_vfio228_done dst ulong x ulong to void
+q = get a_ar add get a_rb 77 add x 13
+n = get a_ar add get a_rb 77 add x 23
+e = get a_ar add get a_rb 77 add x 20
 t = alloc
-matconst t get a_ar add get a_rb 77 add x 23
+matconst t n
 hcmp_r get a_ar add get a_rb 77 add x 22 t
 trapc 1 3
 save
@@ -20882,22 +21044,72 @@ hsys 29
 hreturn dst x
 end
 
-fn hostval_vfio_232 dst ulong x ulong to void
-note GET_IRQ_INFO and SET_IRQS only; caller bytes cannot introduce pointers or arbitrary ioctls.
-harg x 4 8
-harg x 2 4
+fn rvc_vfio228_step x ulong dst ulong st ulong to void
+if eq st 1
+rvc_push3 219 x dst 2
+rvc_harg_push x 2 4
+ret
+end
+if eq st 2
 if ne get a_ar add get a_rb 77 add x 12 3
-note d2site 184|hostval: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
-put d2site 0 184
+note d2site 182|hostval: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
+put d2site 0 182
 fail 9
 end
 q = get a_ar add get a_rb 77 add x 13
-if and ne q 15213 ne q 15214
-note d2site 185|hostval: word or declaration in a place that does not allow it; condition if and ne q 15213 ne q 15214
-put d2site 0 185
+if eq q 15210
+rvc_push3 219 x dst 3
+rvc_harr_begin x 0
+ret
+end
+n = ulong 99
+if eq q 15204
+n = ulong 0
+end
+if or or eq q 15205 eq q 15206 eq q 15208
+n = ulong 4
+end
+if eq q 15207
+n = ulong 8
+end
+if eq q 15211
+n = ulong 24
+end
+if eq q 15212
+n = ulong 32
+end
+if eq q 15217
+n = ulong 32
+end
+if eq q 15218
+n = ulong 24
+end
+if eq n 99
+note d2site 183|hostval: word or declaration in a place that does not allow it; condition if eq n 99
+put d2site 0 183
 fail 9
 end
-e = harray x 1
+put a_ar add get a_rb 77 add x 23 n
+rvc_push3 219 x dst 4
+rvc_harr_begin x 1
+ret
+end
+if eq st 3
+rvc_vfio228_15210 dst x
+ret
+end
+rvc_vfio228_done dst x
+end
+
+fn hostval_vfio_228 dst ulong x ulong to void
+mtinit
+rvc_push3 219 x dst 1
+rvc_harg_push x 4 8
+end
+
+fn rvc_vfio232_done dst ulong x ulong to void
+q = get a_ar add get a_rb 77 add x 13
+e = get a_ar add get a_rb 77 add x 20
 save
 hload x 4 10
 fdcheck 1
@@ -20980,6 +21192,53 @@ hsys 29
 hreturn dst x
 end
 
+fn rvc_vfio232_step x ulong dst ulong st ulong to void
+if eq st 1
+rvc_push3 220 x dst 2
+rvc_harg_push x 2 4
+ret
+end
+if eq st 2
+if ne get a_ar add get a_rb 77 add x 12 3
+note d2site 184|hostval: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
+put d2site 0 184
+fail 9
+end
+q = get a_ar add get a_rb 77 add x 13
+if and ne q 15213 ne q 15214
+note d2site 185|hostval: word or declaration in a place that does not allow it; condition if and ne q 15213 ne q 15214
+put d2site 0 185
+fail 9
+end
+rvc_push3 220 x dst 3
+rvc_harr_begin x 1
+ret
+end
+rvc_vfio232_done dst x
+end
+
+fn hostval_vfio_232 dst ulong x ulong to void
+rvc_push3 220 x dst 1
+rvc_harg_push x 4 8
+end
+
+fn rvc_vfio_231_done x ulong dst ulong to void
+save
+fdscan 0
+mimmed 4043309056 31 12 0
+fdfound = mbranch 1
+matconst 0 18446744073709551592
+full = get oc 0
+emit 335544320
+patch19 fdfound get oc 0
+hload x 0 0
+matconst 1 526336
+hsys 19
+fdrecord 2
+patch26 full get oc 0
+hreturn dst x
+end
+
 fn hostval_vfio c ulong dst ulong x ulong to void
 if eq get fdtab 0 0
 fdpool = get poolb 0
@@ -21000,21 +21259,8 @@ mnew c dst x
 end
 if eq c 231
 note Fixed eventfd flags: CLOEXEC prevents exec leakage; NONBLOCK makes drained reads safe.
-harg x 0 4
-save
-fdscan 0
-mimmed 4043309056 31 12 0
-fdfound = mbranch 1
-matconst 0 18446744073709551592
-full = get oc 0
-emit 335544320
-patch19 fdfound get oc 0
-hload x 0 0
-matconst 1 526336
-hsys 19
-fdrecord 2
-patch26 full get oc 0
-hreturn dst x
+rvc_push3 221 x dst 0
+rvc_harg_push x 0 4
 end
 if eq c 232
 hostval_vfio_232 dst x
@@ -23165,6 +23411,117 @@ ret
 end
 end
 
+fn rvc_cont_3b k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 195
+rvc_xhscalar_step a0 a1 a2
+ret
+end
+if eq k 196
+rvc_xhpaths_step a0 a1 a2
+ret
+end
+if eq k 197
+rvc_xhbuffer_step a0 a1 a2
+ret
+end
+if eq k 198
+rvc_xhstats_step a0 a1 a2
+ret
+end
+if eq k 199
+rvc_xhtime_done a2 a1 a0
+ret
+end
+if eq k 200
+rvc_xhpoll_step a0 a1 a2
+ret
+end
+if eq k 201
+rvc_xhargs_step a0 a1 a2
+ret
+end
+if eq k 202
+rvc_xhsimple_step a0 a1 a2
+ret
+end
+if eq k 203
+rvc_xhreadln_step a0 a1 a2
+ret
+end
+if eq k 204
+rvc_xhsched_step a0 a1 a2
+ret
+end
+if eq k 205
+rvc_xhprlim_step a0 a1 a2
+ret
+end
+if eq k 206
+rvc_xhsock134_step a0 a1 a2
+ret
+end
+if eq k 207
+rvc_xhsock_step a0 a1 a2
+ret
+end
+if eq k 208
+rvc_xhpack_step a0 a1 a2
+ret
+end
+if eq k 209
+rvc_xhmnew_step a0 a1 a2
+ret
+end
+if eq k 210
+rvc_xhmbind_step a0 a1 a2
+ret
+end
+if eq k 211
+rvc_xhmcopy_step a0 a1 a2
+ret
+end
+if eq k 212
+rvc_xhmmio_step a0 a1 a2
+ret
+end
+if eq k 213
+rvc_xhdev_step a0 a1 a2
+ret
+end
+if eq k 214
+rvc_mnew_step a0 a1 a2
+ret
+end
+if eq k 215
+rvc_mbind_step a0 a1 a2
+ret
+end
+if eq k 216
+rvc_mcopy_step a0 a1 a2
+ret
+end
+if eq k 217
+rvc_mmapio_step a0 a1 a2
+ret
+end
+if eq k 218
+rvc_kctl_step a0 a1 a2
+ret
+end
+if eq k 219
+rvc_vfio228_step a0 a1 a2
+ret
+end
+if eq k 220
+rvc_vfio232_step a0 a1 a2
+ret
+end
+if eq k 221
+rvc_vfio_231_done a0 a1
+ret
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -23184,6 +23541,9 @@ ret
 end
 if eq k 5
 rvc_bin_r a0 a1 a2
+end
+if and ge k 195 le k 229
+rvc_cont_3b k a0 a1 a2
 end
 if and ge k 150 le k 179
 rvc_cont_2c_e k a0 a1 a2
@@ -38498,15 +38858,8 @@ xpatch done get oc 0
 ximm 0 0
 xhput 0 7 0 1
 end
-fn xhscalar c ulong dst ulong x ulong to void
+fn rvc_xhscalar_done c ulong dst ulong x ulong to void
 np = hargc c
-for i ulong np
-ty = ulong 8
-if or and eq c 103 eq i 1 and eq c 139 eq i 1
-ty = ulong 9
-end
-harg x i ty
-end
 xhbegin
 for i ulong np
 r = ulong 7
@@ -38609,6 +38962,32 @@ end
 xhcall nr
 xhdone dst x 0
 end
+
+fn rvc_xhscalar_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+i = and a2 255
+np = hargc c
+if lt i np
+ty = ulong 8
+if or and eq c 103 eq i 1 and eq c 139 eq i 1
+ty = ulong 9
+end
+rvc_push3 195 x dst add shl c 8 add i 1
+rvc_harg_push x i ty
+ret
+end
+rvc_xhscalar_done c dst x
+end
+
+fn xhscalar c ulong dst ulong x ulong to void
+np = hargc c
+if eq np 0
+rvc_xhscalar_done c dst x
+ret
+end
+rvc_push3 195 x dst add shl c 8 1
+rvc_harg_push x 0 8
+end
 note xoflags: RDX holds fopen's flags in the language's values, which are Linux asm-generic (AArch64). x86-64
 note numbers four of them differently (asm/fcntl.h): O_DIRECTORY 040000 -> 0200000, O_NOFOLLOW 0100000 ->
 note 0400000, O_DIRECT 0200000 -> 040000, O_LARGEFILE 0400000 -> 0100000; every other O_ flag is the same.
@@ -38634,18 +39013,8 @@ xword 4294721535
 xrr 9 2 0
 end
 
-fn xhpaths c ulong dst ulong x ulong to void
-e = harray x 0
-if or eq c 110 eq c 151
-harg x 2 8
-harg x 3 8
-end
-if or or or eq c 112 eq c 143 eq c 144 eq c 157
-harg x 2 8
-end
-if eq c 150
-harg x 2 9
-end
+fn rvc_xhpaths_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xhpath x
 ximm 7 18446744073709551516
@@ -38729,22 +39098,43 @@ end
 ximm 0 0
 xpatch bad get oc 0
 end
-fn xhbuffer c ulong dst ulong x ulong to void
-harg x 4 8
-wr = ulong 0
-if or or or or or eq c 113 eq c 116 eq c 117 eq c 118 eq c 131 eq c 161
-wr = ulong 1
+fn rvc_xhpaths_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+if or eq c 110 eq c 151
+rvc_push3 196 x dst add shl c 8 2
+rvc_harg_push x 2 8
+ret
 end
-if eq c 224
-wr = ulong 1
+if or or or eq c 112 eq c 143 eq c 144 eq c 157
+rvc_push3 196 x dst add shl c 8 3
+rvc_harg_push x 2 8
+ret
 end
-e = harray x wr
-if or or eq c 116 eq c 118 eq c 119
-harg x 2 8
+if eq c 150
+rvc_push3 196 x dst add shl c 8 3
+rvc_harg_push x 2 9
+ret
 end
-if or eq c 161 eq c 162
-harg x 3 9
+rvc_xhpaths_done c dst x
+ret
 end
+if eq st 2
+rvc_push3 196 x dst add shl c 8 3
+rvc_harg_push x 3 8
+ret
+end
+rvc_xhpaths_done c dst x
+end
+
+fn xhpaths c ulong dst ulong x ulong to void
+rvc_push3 196 x dst add shl c 8 1
+rvc_harr_begin x 0
+end
+
+fn rvc_xhbuffer_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xha x 4 7
 xhb 6 e get a_ar add get a_rb 77 add x 21
@@ -38812,18 +39202,46 @@ end
 xhcall nr
 xhdone dst x 0
 end
-fn xhstats c ulong dst ulong x ulong to void
-e = harray x 0
-put a_ar add get a_rb 77 add x 23 e
-a_p 77 add x 24 a_g 77 add x 21
-a_p 77 add x 25 a_g 77 add x 22
-e = harray x 1
-put a_ar add get a_rb 77 add x 26 e
-a_p 77 add x 27 a_g 77 add x 21
-a_p 77 add x 28 a_g 77 add x 22
-a_p 77 add x 20 a_g 77 add x 23
-a_p 77 add x 21 a_g 77 add x 24
-a_p 77 add x 22 a_g 77 add x 25
+
+fn rvc_xhbuffer_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+wr = ulong 0
+if or or or or or eq c 113 eq c 116 eq c 117 eq c 118 eq c 131 eq c 161
+wr = ulong 1
+end
+if eq c 224
+wr = ulong 1
+end
+rvc_push3 197 x dst add shl c 8 2
+rvc_harr_begin x wr
+ret
+end
+if eq st 2
+if or or eq c 116 eq c 118 eq c 119
+rvc_push3 197 x dst add shl c 8 3
+rvc_harg_push x 2 8
+ret
+end
+if or eq c 161 eq c 162
+rvc_push3 197 x dst add shl c 8 3
+rvc_harg_push x 3 9
+ret
+end
+rvc_xhbuffer_done c dst x
+ret
+end
+rvc_xhbuffer_done c dst x
+end
+
+fn xhbuffer c ulong dst ulong x ulong to void
+rvc_push3 197 x dst add shl c 8 1
+rvc_harg_push x 4 8
+end
+
+fn rvc_xhstats_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xhs 2 get a_ar add get a_rb 77 add x 22
 xrr 133 2 2
@@ -38845,10 +39263,33 @@ xhcall 262
 xhstatcv
 xhdone dst x 4240
 end
-fn xhtime c ulong dst ulong x ulong to void
-if eq c 120
-harg x 0 9
+
+fn rvc_xhstats_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+put a_ar add get a_rb 77 add x 23 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 24 a_g 77 add x 21
+a_p 77 add x 25 a_g 77 add x 22
+rvc_push3 198 x dst add shl c 8 2
+rvc_harr_begin x 1
+ret
 end
+put a_ar add get a_rb 77 add x 26 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 27 a_g 77 add x 21
+a_p 77 add x 28 a_g 77 add x 22
+a_p 77 add x 20 a_g 77 add x 23
+a_p 77 add x 21 a_g 77 add x 24
+a_p 77 add x 22 a_g 77 add x 25
+rvc_xhstats_done c dst x
+end
+
+fn xhstats c ulong dst ulong x ulong to void
+rvc_push3 198 x dst add shl c 8 1
+rvc_harr_begin x 0
+end
+
+fn rvc_xhtime_done c ulong dst ulong x ulong to void
 xhbegin
 xsp 1 16
 if eq c 120
@@ -38884,6 +39325,15 @@ xtrap 6 1
 xpatch bad get oc 0
 end
 xhdone dst x 16
+end
+
+fn xhtime c ulong dst ulong x ulong to void
+if eq c 120
+rvc_push3 199 x dst c
+rvc_harg_push x 0 9
+ret
+end
+rvc_xhtime_done c dst x
 end
 
 fn xrot ty ulong ra ulong b ulong imm ulong rd ulong to void
@@ -38957,11 +39407,8 @@ xpatch forever get oc 0
 ximm 2 0
 xpatch jump get oc 0
 end
-fn xhpoll c ulong dst ulong x ulong to void
+fn rvc_xhpoll_done c ulong dst ulong x ulong to void
 if eq c 123
-harg x 0 8
-harg x 1 8
-harg x 2 9
 xhbegin
 xha x 0 7
 xha x 1 6
@@ -38979,8 +39426,7 @@ xhts 16
 xrr 137 7 4
 ximm 6 1
 else
-e = harray x 1
-harg x 2 9
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xhb 7 e get a_ar add get a_rb 77 add x 21
 xhs 6 get a_ar add get a_rb 77 add x 22
@@ -39008,40 +39454,44 @@ xpatch bad get oc 0
 end
 xhdone dst x 32
 end
-fn xhargs c ulong dst ulong x ulong to void
-put hostargs 0 1
-if or eq c 121 eq c 136
-xhbegin
-if and eq get xtarget 0 1 ne get progmode 0 0
-if ne get xzbss_on 0 0
-xmem 141 13 15 7340032
-else
-ximm 13 276824048
-xmem 139 13 13 0
-end
-end
-xmem 139 0 13 0
-if eq c 136
-xmem 141 6 13 16
-xb 72 193 224
-emitb 3
-xrr 1 6 0
-ximm 0 0
-loop = get oc 0
-xmem 139 2 6 0
-xrr 133 2 2
-done = xbranch 0
-xhadd 6 8
-xhadd 0 1
-p = xbranch 14
-xpatch p loop
-xpatch done get oc 0
-end
-xhdone dst x 0
+
+fn rvc_xhpoll_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq c 123
+if eq st 1
+rvc_push3 200 x dst add shl c 8 2
+rvc_harg_push x 1 8
 ret
 end
-harg x 4 5
-e = harray x 1
+if eq st 2
+rvc_push3 200 x dst add shl c 8 3
+rvc_harg_push x 2 9
+ret
+end
+rvc_xhpoll_done c dst x
+ret
+end
+if eq st 1
+rvc_push3 200 x dst add shl c 8 2
+rvc_harg_push x 2 9
+ret
+end
+rvc_xhpoll_done c dst x
+end
+
+fn xhpoll c ulong dst ulong x ulong to void
+if eq c 123
+rvc_push3 200 x dst add shl c 8 1
+rvc_harg_push x 0 8
+ret
+end
+rvc_push3 200 x dst add shl c 8 1
+rvc_harr_begin x 1
+end
+
+fn rvc_xhargs_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 if and eq get xtarget 0 1 ne get progmode 0 0
 if ne get xzbss_on 0 0
@@ -39106,11 +39556,56 @@ ximm 0 18446744073709551511
 xpatch tail get oc 0
 xhdone dst x 0
 end
-fn xhsimple c ulong dst ulong x ulong to void
-e = harray x 1
-if or eq c 128 eq c 135
-harg x 2 8
+
+fn rvc_xhargs_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+rvc_push3 201 x dst add shl c 8 2
+rvc_harr_begin x 1
+ret
 end
+rvc_xhargs_done c dst x
+end
+
+fn xhargs c ulong dst ulong x ulong to void
+put hostargs 0 1
+if or eq c 121 eq c 136
+xhbegin
+if and eq get xtarget 0 1 ne get progmode 0 0
+if ne get xzbss_on 0 0
+xmem 141 13 15 7340032
+else
+ximm 13 276824048
+xmem 139 13 13 0
+end
+end
+xmem 139 0 13 0
+if eq c 136
+xmem 141 6 13 16
+xb 72 193 224
+emitb 3
+xrr 1 6 0
+ximm 0 0
+loop = get oc 0
+xmem 139 2 6 0
+xrr 133 2 2
+done = xbranch 0
+xhadd 6 8
+xhadd 0 1
+p = xbranch 14
+xpatch p loop
+xpatch done get oc 0
+end
+xhdone dst x 0
+ret
+end
+rvc_push3 201 x dst add shl c 8 1
+rvc_harg_push x 4 5
+end
+
+fn rvc_xhsimple_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xhb 7 e get a_ar add get a_rb 77 add x 21
 xhs 6 get a_ar add get a_rb 77 add x 22
@@ -39128,18 +39623,27 @@ end
 xhcall nr
 xhdone dst x 0
 end
-fn xhreadln dst ulong x ulong to void
-e = harray x 0
-put a_ar add get a_rb 77 add x 23 e
-a_p 77 add x 24 a_g 77 add x 21
-a_p 77 add x 25 a_g 77 add x 22
-e = harray x 1
-put a_ar add get a_rb 77 add x 26 e
-a_p 77 add x 27 a_g 77 add x 21
-a_p 77 add x 28 a_g 77 add x 22
-a_p 77 add x 20 a_g 77 add x 23
-a_p 77 add x 21 a_g 77 add x 24
-a_p 77 add x 22 a_g 77 add x 25
+
+fn rvc_xhsimple_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+if or eq c 128 eq c 135
+rvc_push3 202 x dst add shl c 8 2
+rvc_harg_push x 2 8
+ret
+end
+end
+rvc_xhsimple_done c dst x
+end
+
+fn xhsimple c ulong dst ulong x ulong to void
+rvc_push3 202 x dst add shl c 8 1
+rvc_harr_begin x 1
+end
+
+fn rvc_xhreadln_done dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xhs 2 get a_ar add get a_rb 77 add x 22
 xrr 133 2 2
@@ -39152,7 +39656,60 @@ xrr 137 6 4
 xhcall 267
 xhdone dst x 4096
 end
+
+fn rvc_xhreadln_step x ulong dst ulong st ulong to void
+if eq st 1
+put a_ar add get a_rb 77 add x 23 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 24 a_g 77 add x 21
+a_p 77 add x 25 a_g 77 add x 22
+rvc_push3 203 x dst 2
+rvc_harr_begin x 1
+ret
+end
+put a_ar add get a_rb 77 add x 26 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 27 a_g 77 add x 21
+a_p 77 add x 28 a_g 77 add x 22
+a_p 77 add x 20 a_g 77 add x 23
+a_p 77 add x 21 a_g 77 add x 24
+a_p 77 add x 22 a_g 77 add x 25
+rvc_xhreadln_done dst x
+end
+
+fn xhreadln dst ulong x ulong to void
+rvc_push3 203 x dst 1
+rvc_harr_begin x 0
+end
+
 note Scheduler host words 236..238 on x86linux. Linux syscall_64.tbl: affinity 203/204, getcpu 309.
+fn rvc_xhsched_done c ulong dst ulong x ulong to void
+w = ulong 0
+if eq c 237
+w = ulong 1
+end
+e = get a_ar add get a_rb 77 add x 20
+xhbegin
+xha x 2 7
+xhb 2 e get a_ar add get a_rb 77 add x 21
+xhs 6 get a_ar add get a_rb 77 add x 22
+xhcall add 203 w
+xhdone dst x 0
+end
+
+fn rvc_xhsched_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+w = ulong 0
+if eq c 237
+w = ulong 1
+end
+rvc_push3 204 x dst add shl c 8 2
+rvc_harr_begin x w
+ret
+end
+rvc_xhsched_done c dst x
+end
+
 fn xhsched c ulong dst ulong x ulong to void
 if eq c 238
 xhbegin
@@ -39168,25 +39725,13 @@ xpatch bad get oc 0
 xhdone dst x 16
 ret
 end
-harg x 2 8
-w = ulong 0
-if eq c 237
-w = ulong 1
-end
-e = harray x w
-xhbegin
-xha x 2 7
-xhb 2 e get a_ar add get a_rb 77 add x 21
-xhs 6 get a_ar add get a_rb 77 add x 22
-xhcall add 203 w
-xhdone dst x 0
+rvc_push3 204 x dst add shl c 8 1
+rvc_harg_push x 2 8
 end
 note prlimit (235) on x86-64: prlimit64 302, RDI pid, RSI res, RDX new, R10 old; n 16 reads (RDX 0, R10
 note &A[off]), n 32 sets (RDX &A[off], R10 &A[off+16]), other n -22 without a kernel call.
-fn xhprlim dst ulong x ulong to void
-harg x 2 8
-harg x 3 8
-e = harray x 1
+fn rvc_xhprlim_done dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xha x 2 7
 xha x 3 6
@@ -39207,12 +39752,29 @@ xhcall 302
 xpatch bad get oc 0
 xhdone dst x 0
 end
-fn xhsock_134 dst ulong x ulong to void
+
+fn rvc_xhprlim_step x ulong dst ulong st ulong to void
+if eq st 1
+rvc_push3 205 x dst 2
+rvc_harg_push x 3 8
+ret
+end
+if eq st 2
+rvc_push3 205 x dst 3
+rvc_harr_begin x 1
+ret
+end
+rvc_xhprlim_done dst x
+end
+
+fn xhprlim dst ulong x ulong to void
+rvc_push3 205 x dst 1
+rvc_harg_push x 2 8
+end
+
+fn rvc_xhsock134_done dst ulong x ulong to void
 ok = new ulong 7 0
-harg x 2 8
-harg x 3 8
-harg x 4 8
-e = harray x 0
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xha x 2 7
 xha x 3 6
@@ -39256,15 +39818,34 @@ xpatch badsize get oc 0
 xhdone dst x 0
 end
 
-fn xhsock c ulong dst ulong x ulong to void
-if eq c 134
-xhsock_134 dst x
+fn rvc_xhsock134_step x ulong dst ulong st ulong to void
+if eq st 1
+rvc_push3 206 x dst 2
+rvc_harg_push x 3 8
 ret
 end
+if eq st 2
+rvc_push3 206 x dst 3
+rvc_harg_push x 4 8
+ret
+end
+if eq st 3
+rvc_push3 206 x dst 4
+rvc_harr_begin x 0
+ret
+end
+rvc_xhsock134_done dst x
+end
+
+fn xhsock_134 dst ulong x ulong to void
+rvc_push3 206 x dst 1
+rvc_harg_push x 2 8
+end
+
+fn rvc_xhsock_done c ulong dst ulong x ulong to void
 ok = new ulong 7 0
-harg x 4 8
+e = get a_ar add get a_rb 77 add x 20
 if eq c 220
-e = harray x 1
 xhbegin
 xha x 4 7
 xhb 10 e get a_ar add get a_rb 77 add x 21
@@ -39282,8 +39863,6 @@ xhdone dst x 16
 ret
 end
 if eq c 245
-harg x 3 8
-e = harray x 0
 xhbegin
 xhs 8 get a_ar add get a_rb 77 add x 22
 xhcmp 8 1
@@ -39319,14 +39898,6 @@ xhdone dst x 112
 ret
 end
 if eq c 246
-e = harray x 1
-put a_ar add get a_rb 77 add x 23 e
-a_p 77 add x 24 a_g 77 add x 21
-a_p 77 add x 25 a_g 77 add x 22
-e = harray x 1
-put a_ar add get a_rb 77 add x 26 e
-a_p 77 add x 27 a_g 77 add x 21
-a_p 77 add x 28 a_g 77 add x 22
 xhbegin
 xhs 9 get a_ar add get a_rb 77 add x 28
 xhcmp 9 4
@@ -39380,8 +39951,6 @@ xhput 6 9 0 4
 xhdone dst x 112
 ret
 end
-e = harray x 0
-harg x 2 8
 xhbegin
 xha x 4 7
 xha x 2 2
@@ -39403,6 +39972,74 @@ xmem 137 6 4 24
 xrr 137 6 4
 xhcall 46
 xhdone dst x 80
+end
+
+fn rvc_xhsock_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq c 220
+if eq st 1
+rvc_push3 207 x dst add shl c 8 2
+rvc_harr_begin x 1
+ret
+end
+rvc_xhsock_done c dst x
+ret
+end
+if eq c 245
+if eq st 1
+rvc_push3 207 x dst add shl c 8 2
+rvc_harg_push x 3 8
+ret
+end
+if eq st 2
+rvc_push3 207 x dst add shl c 8 3
+rvc_harr_begin x 0
+ret
+end
+rvc_xhsock_done c dst x
+ret
+end
+if eq c 246
+if eq st 1
+rvc_push3 207 x dst add shl c 8 2
+rvc_harr_begin x 1
+ret
+end
+if eq st 2
+put a_ar add get a_rb 77 add x 23 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 24 a_g 77 add x 21
+a_p 77 add x 25 a_g 77 add x 22
+rvc_push3 207 x dst add shl c 8 3
+rvc_harr_begin x 1
+ret
+end
+put a_ar add get a_rb 77 add x 26 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 27 a_g 77 add x 21
+a_p 77 add x 28 a_g 77 add x 22
+rvc_xhsock_done c dst x
+ret
+end
+if eq st 1
+rvc_push3 207 x dst add shl c 8 2
+rvc_harr_begin x 0
+ret
+end
+if eq st 2
+rvc_push3 207 x dst add shl c 8 3
+rvc_harg_push x 2 8
+ret
+end
+rvc_xhsock_done c dst x
+end
+
+fn xhsock c ulong dst ulong x ulong to void
+if eq c 134
+xhsock_134 dst x
+ret
+end
+rvc_push3 207 x dst add shl c 8 1
+rvc_harg_push x 4 8
 end
 note xhpure: execpure strict stdio profile on x86-64: Linux UAPI layouts in 640 private guest stack bytes.
 fn xhpure to void
@@ -39558,22 +40195,9 @@ note execenv 233 on x86-64: as on AArch64, a second pass decodes the environment
 note nonempty) into env strings at RSP+81920 and env pointers at RSP+86016; both checks precede close_range.
 note Exec argv packets (execprog, execenv) allow 65536 bytes and 1024 records, pointers at RSP+65536;
 note renames, link, symlnk and the environment packet keep 4096 bytes and 64 records.
-fn xhpack c ulong dst ulong x ulong to void
-e = harray x 0
-if eq c 125
-harg x 2 8
-end
+fn rvc_xhpack_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 if eq c 233
-put a_ar add get a_rb 77 add x 23 e
-a_p 77 add x 24 a_g 77 add x 21
-a_p 77 add x 25 a_g 77 add x 22
-e = harray x 0
-put a_ar add get a_rb 77 add x 26 e
-a_p 77 add x 27 a_g 77 add x 21
-a_p 77 add x 28 a_g 77 add x 22
-a_p 77 add x 20 a_g 77 add x 23
-a_p 77 add x 21 a_g 77 add x 24
-a_p 77 add x 22 a_g 77 add x 25
 e = get a_ar add get a_rb 77 add x 23
 end
 xhbegin
@@ -39720,6 +40344,43 @@ end
 end
 xhdone dst x stack
 end
+
+fn rvc_xhpack_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+if eq c 125
+rvc_push3 208 x dst add shl c 8 2
+rvc_harg_push x 2 8
+ret
+end
+if eq c 233
+put a_ar add get a_rb 77 add x 23 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 24 a_g 77 add x 21
+a_p 77 add x 25 a_g 77 add x 22
+rvc_push3 208 x dst add shl c 8 2
+rvc_harr_begin x 0
+ret
+end
+rvc_xhpack_done c dst x
+ret
+end
+if eq c 233
+put a_ar add get a_rb 77 add x 26 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 27 a_g 77 add x 21
+a_p 77 add x 28 a_g 77 add x 22
+a_p 77 add x 20 a_g 77 add x 23
+a_p 77 add x 21 a_g 77 add x 24
+a_p 77 add x 22 a_g 77 add x 25
+end
+rvc_xhpack_done c dst x
+end
+
+fn xhpack c ulong dst ulong x ulong to void
+rvc_push3 208 x dst add shl c 8 1
+rvc_harr_begin x 0
+end
+
 note Hosted handles use the entry31 context header and 13 slot bits; programs retain raw128 slots.
 fn xhmcheck to void
 xrr 137 13 10
@@ -39770,15 +40431,10 @@ xrr 133 8 8
 xtrap 0 3
 xmem 139 9 13 8
 end
-fn xhmnew c ulong dst ulong x ulong to void
+fn rvc_xhmnew_done c ulong dst ulong x ulong to void
 acc = ulong 0
 mode = ulong 1048610
 if eq c 167
-harg x 0 8
-harg x 1 5
-harg x 2 5
-harg x 3 8
-harg x 4 8
 if or ne a_g 77 add x 14 3 ne a_g 77 add x 16 3
 note d2site 563|xhmnew: word or declaration in a place that does not allow it; condition if or ne a_g 77 add x 14 3 ne a_g 77 add x 16 3
 put d2site 0 563
@@ -39797,19 +40453,11 @@ put d2site 0 565
 fail 9
 end
 end
-if eq c 176
-harg x 1 5
-harg x 2 5
-end
 if eq c 242
-harg x 0 8
-harg x 1 5
-harg x 2 5
 acc = ulong 3
 mode = ulong 1
 end
 if eq c 243
-harg x 2 5
 mode = ulong 34
 end
 xhbegin
@@ -39999,11 +40647,85 @@ end
 xpatch full get oc 0
 xhdone dst x 0
 end
-fn xhmbind dst ulong x ulong to void
-harg x 0 9
-harg x 1 8
-harg x 2 5
-harg x 3 8
+
+fn rvc_xhmnew_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq c 167
+if eq st 1
+rvc_push3 209 x dst add shl c 8 2
+rvc_harg_push x 1 5
+ret
+end
+if eq st 2
+rvc_push3 209 x dst add shl c 8 3
+rvc_harg_push x 2 5
+ret
+end
+if eq st 3
+rvc_push3 209 x dst add shl c 8 4
+rvc_harg_push x 3 8
+ret
+end
+if eq st 4
+rvc_push3 209 x dst add shl c 8 5
+rvc_harg_push x 4 8
+ret
+end
+rvc_xhmnew_done c dst x
+ret
+end
+if eq c 176
+if eq st 1
+rvc_push3 209 x dst add shl c 8 2
+rvc_harg_push x 2 5
+ret
+end
+rvc_xhmnew_done c dst x
+ret
+end
+if eq c 242
+if eq st 1
+rvc_push3 209 x dst add shl c 8 2
+rvc_harg_push x 1 5
+ret
+end
+if eq st 2
+rvc_push3 209 x dst add shl c 8 3
+rvc_harg_push x 2 5
+ret
+end
+rvc_xhmnew_done c dst x
+ret
+end
+rvc_xhmnew_done c dst x
+end
+
+fn xhmnew c ulong dst ulong x ulong to void
+if eq c 167
+rvc_push3 209 x dst add shl c 8 1
+rvc_harg_push x 0 8
+ret
+end
+if eq c 176
+rvc_push3 209 x dst add shl c 8 1
+rvc_harg_push x 1 5
+ret
+end
+if eq c 242
+rvc_push3 209 x dst add shl c 8 1
+rvc_harg_push x 0 8
+ret
+end
+if eq c 243
+rvc_push3 209 x dst add shl c 8 1
+rvc_harg_push x 2 5
+ret
+end
+rvc_xhmnew_done c dst x
+end
+
+fn rvc_xhmbind_done dst ulong x ulong to void
 if ne get a_ar add get a_rb 77 add x 14 3
 note d2site 566|xhmbind: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 14 3
 put d2site 0 566
@@ -40057,14 +40779,33 @@ xmem 139 0 4 16
 xpatch done get oc 0
 xhdone dst x 32
 end
-fn xhmcopy c ulong dst ulong x ulong to void
-harg x 4 9
-harg x 3 5
-wr = ulong 0
-if eq c 169
-wr = ulong 1
+
+fn rvc_xhmbind_step x ulong dst ulong st ulong to void
+if eq st 1
+rvc_push3 210 x dst 2
+rvc_harg_push x 1 8
+ret
 end
-e = harray x wr
+if eq st 2
+rvc_push3 210 x dst 3
+rvc_harg_push x 2 5
+ret
+end
+if eq st 3
+rvc_push3 210 x dst 4
+rvc_harg_push x 3 8
+ret
+end
+rvc_xhmbind_done dst x
+end
+
+fn xhmbind dst ulong x ulong to void
+rvc_push3 210 x dst 1
+rvc_harg_push x 0 9
+end
+
+fn rvc_xhmcopy_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xha x 4 10
 xhmcheck
@@ -40096,8 +40837,33 @@ emitb 164
 xrr 137 0 2
 xhdone dst x 0
 end
-fn xhmmio c ulong dst ulong x ulong to void
-harg x 0 9
+
+fn rvc_xhmcopy_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+rvc_push3 211 x dst add shl c 8 2
+rvc_harg_push x 3 5
+ret
+end
+if eq st 2
+wr = ulong 0
+if eq c 169
+wr = ulong 1
+end
+rvc_push3 211 x dst add shl c 8 3
+rvc_harr_begin x wr
+ret
+end
+rvc_xhmcopy_done c dst x
+end
+
+fn xhmcopy c ulong dst ulong x ulong to void
+rvc_push3 211 x dst add shl c 8 1
+rvc_harg_push x 4 9
+end
+
+fn rvc_xhmmio_done c ulong dst ulong x ulong to void
 if eq c 173
 xhbegin
 xha x 0 10
@@ -40107,8 +40873,6 @@ xhdone dst x 0
 put rt 0 5
 ret
 end
-harg x 1 5
-harg x 2 8
 if ne get a_ar add get a_rb 77 add x 12 3
 note d2site 568|xhmmio: word or declaration in a place that does not allow it; condition if ne get a_ar add get a_rb 77 add x 12 3
 put d2site 0 568
@@ -40119,9 +40883,6 @@ if and ne w 4 ne w 8
 note d2site 569|xhmmio: word or declaration in a place that does not allow it; condition if and ne w 4 ne w 8
 put d2site 0 569
 fail 9
-end
-if eq c 175
-harg x 3 5
 end
 xhbegin
 xha x 0 10
@@ -40173,7 +40934,117 @@ xhdone dst x 0
 put rt 0 5
 end
 end
+
+fn rvc_xhmmio_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq c 173
+rvc_xhmmio_done c dst x
+ret
+end
+if eq st 1
+rvc_push3 212 x dst add shl c 8 2
+rvc_harg_push x 1 5
+ret
+end
+if eq st 2
+rvc_push3 212 x dst add shl c 8 3
+rvc_harg_push x 2 8
+ret
+end
+if and eq st 3 eq c 175
+if ne get a_ar add get a_rb 77 add x 12 3
+put d2site 0 568
+fail 9
+end
+w = get a_ar add get a_rb 77 add x 13
+if and ne w 4 ne w 8
+put d2site 0 569
+fail 9
+end
+rvc_push3 212 x dst add shl c 8 4
+rvc_harg_push x 3 5
+ret
+end
+rvc_xhmmio_done c dst x
+end
+
+fn xhmmio c ulong dst ulong x ulong to void
+rvc_push3 212 x dst add shl c 8 1
+rvc_harg_push x 0 9
+end
+
 note One compile-time ioctl allowlist is shared by both native Linux backends.
+fn rvc_xhreq_val c ulong x ulong to ulong
+if ne get a_ar add get a_rb 77 add x 12 3
+put d2site 0 570
+fail 9
+end
+q = get a_ar add get a_rb 77 add x 13
+n = ulong 4
+if eq c 166
+if ne q 21531
+if ne and q 3221290752 3221243392
+ok = eq q 2154840336
+ok = or ok eq q 3224387873
+ok = or ok eq q 3222815010
+ok = or ok eq q 3225960739
+ok = or ok eq q 3222815012
+if not ok
+put d2site 0 571
+fail 9
+end
+end
+n = and shr q 16 16383
+if eq n 0
+put d2site 0 572
+fail 9
+end
+end
+end
+if eq c 172
+n = ulong 0
+if eq q 805306369
+n = ulong 16
+end
+if eq q 75
+n = ulong 8
+end
+if eq q 37
+n = ulong 40
+end
+if or eq q 38 eq q 26
+n = ulong 20
+end
+if eq q 25
+n = ulong 32
+end
+if eq q 27
+n = ulong 56
+end
+if eq q 28
+n = ulong 28
+end
+if eq q 33
+n = ulong 9264
+end
+if or eq q 34 eq q 73
+n = ulong 24
+end
+if eq n 0
+put d2site 0 573
+fail 9
+end
+end
+if eq c 171
+if and ne q 3223340586 ne q 3223340587
+put d2site 0 574
+fail 9
+end
+n = ulong 32
+end
+ret n
+end
 fn xhreq c ulong x ulong to ulong
 harg x 4 8
 harg x 2 4
@@ -40251,11 +41122,9 @@ n = ulong 32
 end
 ret n
 end
-fn xhdev c ulong dst ulong x ulong to void
-n = xhreq c x
-put a_ar add get a_rb 77 add x 23 n
-e = harray x 1
+fn rvc_xhdev_done c ulong dst ulong x ulong to void
 if ne c 171
+e = get a_ar add get a_rb 77 add x 20
 xhbegin
 xhs 2 get a_ar add get a_rb 77 add x 22
 xhcmp 2 get a_ar add get a_rb 77 add x 23
@@ -40267,10 +41136,8 @@ xhcall 16
 xhdone dst x 0
 ret
 end
-put a_ar add get a_rb 77 add x 23 e
-a_p 77 add x 24 a_g 77 add x 21
-a_p 77 add x 25 a_g 77 add x 22
-f = harray x 1
+e = get a_ar add get a_rb 77 add x 23
+f = get a_ar add get a_rb 77 add x 20
 if eq e f
 note d2site 575|xhdev: global passed as an argument, or one array twice in a call; condition if eq e f
 put d2site 0 575
@@ -40322,6 +41189,38 @@ end
 end
 xhdone dst x 32
 end
+
+fn rvc_xhdev_step x ulong dst ulong a2 ulong to void
+c = shr a2 8
+st = and a2 255
+if eq st 1
+rvc_push3 213 x dst add shl c 8 2
+rvc_harg_push x 2 4
+ret
+end
+if eq st 2
+n = rvc_xhreq_val c x
+put a_ar add get a_rb 77 add x 23 n
+rvc_push3 213 x dst add shl c 8 3
+rvc_harr_begin x 1
+ret
+end
+if and eq st 3 eq c 171
+put a_ar add get a_rb 77 add x 23 get a_ar add get a_rb 77 add x 20
+a_p 77 add x 24 a_g 77 add x 21
+a_p 77 add x 25 a_g 77 add x 22
+rvc_push3 213 x dst add shl c 8 4
+rvc_harr_begin x 1
+ret
+end
+rvc_xhdev_done c dst x
+end
+
+fn xhdev c ulong dst ulong x ulong to void
+rvc_push3 213 x dst add shl c 8 1
+rvc_harg_push x 4 8
+end
+
 fn rvc_xh_168_done x ulong dst ulong to void
 xhbegin
 xha x 0 10
