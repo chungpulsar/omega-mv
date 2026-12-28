@@ -21724,9 +21724,8 @@ note d2site 202|rdval: type mismatch; condition if eq uchar get a_ar add get a_r
 put d2site 0 202
 fail 7
 end
-rdval 2 0 dst f
-vdec
-ret
+rvc_push3 3 0 0 0
+rvc_push 0 2 0 dst f
 end
 
 fn rvc_push k ulong m ulong e ulong d ulong f ulong to void
@@ -21802,14 +21801,7 @@ rvc_push3 1 t exp dst
 rvc_push 0 0 0 255 0
 end
 
-fn rdval_c90 exp ulong dst ulong to void
-if ne get irmode 0 0
-note d2site 205|rdval: word or declaration in a place that does not allow it; condition if ne get irmode 0 0
-put d2site 0 205
-fail 9
-end
-tt = typeword
-rdval 0 0 255 0
+fn rvc_c90_done tt ulong dst ulong to void
 if or eq get rk 0 6 eq get rk 0 2
 note d2site 206|rdval: bare number without a type from its context; condition if or eq get rk 0 6 eq get rk 0 2
 put d2site 0 206
@@ -21851,7 +21843,17 @@ put rv 0 r
 put rt 0 tt
 recld dst
 vdec
-ret
+end
+
+fn rdval_c90 exp ulong dst ulong to void
+if ne get irmode 0 0
+note d2site 205|rdval: word or declaration in a place that does not allow it; condition if ne get irmode 0 0
+put d2site 0 205
+fail 9
+end
+tt = typeword
+rvc_push3 2 tt dst 0
+rvc_push 0 0 0 255 0
 end
 
 fn rdval_c225 c ulong exp ulong dst ulong to void
@@ -22228,8 +22230,8 @@ note d2site 197|rdval: type mismatch; condition if eq uchar get a_ar add get a_r
 put d2site 0 197
 fail 7
 end
-rdval 2 0 dst f
-vdec
+rvc_push3 3 0 0 0
+rvc_push 0 2 0 dst f
 ret
 end
 end
@@ -22538,6 +22540,14 @@ end
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
+ret
+end
+if eq k 2
+rvc_c90_done a0 a1
+ret
+end
+if eq k 3
+vdec
 end
 end
 
