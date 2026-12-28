@@ -1448,24 +1448,52 @@ fn tca_jstr_eq n ulong t view uchar * to bool
   ret true
 end
 
+fn tca_tid_eq_jstr slen ulong to bool
+  if ne slen get g_tid_len 0
+    ret false
+  end
+  for i ulong slen bound 120
+    if ne get g_tid i get g_jstr i
+      ret false
+    end
+  end
+  ret true
+end
+
 fn tca_j_record_top topKey ulong slen ulong flg edit ulong 4 to void
   if eq topKey 1
     if tca_jstr_eq slen tca_jv_thrs
-      put flg 0 1
+      if ne get flg 0 0
+        put flg 2 1
+      else
+        put flg 0 1
+      end
     end
     if tca_jstr_eq slen tca_jv_tcomp
-      put flg 1 1
+      if or eq get flg 0 0 or eq get g_tid_len 0 0 ne get flg 1 0
+        put flg 2 1
+      else
+        put flg 1 1
+      end
     end
     if or tca_jstr_eq slen tca_jv_tfail tca_jstr_eq slen tca_jv_err
       put flg 2 1
     end
   end
   if eq topKey 2
-    if and gt slen 0 le slen 120
-      for i ulong slen bound 120
-        put g_tid i get g_jstr i
+    if or eq slen 0 gt slen 120
+      put flg 2 1
+    else
+      if gt get g_tid_len 0 0
+        if not tca_tid_eq_jstr slen
+          put flg 2 1
+        end
+      else
+        for i ulong slen bound 120
+          put g_tid i get g_jstr i
+        end
+        put g_tid_len 0 slen
       end
-      put g_tid_len 0 slen
     end
   end
 end
@@ -1487,9 +1515,9 @@ fn tca_j_parse_prim p ulong lim ulong slen edit ulong 1 to long
   ret tca_j_parse_num p lim
 end
 
-note Strict iterative RFC-8259 JSON object validator + top-level type/thread_id extractor.
+note Strict iterative RFC-8259 JSON object validator (hard depth cap 128) + top-level type/thread_id extractor.
 fn tca_parse_json_line ls ulong lim ulong flg edit ulong 4 to bool
-  stk = new uchar 64 0
+  stk = new uchar 128 0
   slen = new ulong 1 0
   p = tca_j_skip_ws ls lim
   if eq p lim
@@ -1582,7 +1610,7 @@ fn tca_parse_json_line ls ulong lim ulong flg edit ulong 4 to bool
       continue
     end
     if eq c 123
-      if ge depth 64
+      if ge depth 128
         ret false
       end
       put stk depth 1
@@ -1592,7 +1620,7 @@ fn tca_parse_json_line ls ulong lim ulong flg edit ulong 4 to bool
       continue
     end
     if eq c 91
-      if ge depth 64
+      if ge depth 128
         ret false
       end
       put stk depth 2

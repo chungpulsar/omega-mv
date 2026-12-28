@@ -539,6 +539,124 @@ admit_contract "tc_ad_14" "n_ad_14"
 expect_rc 75 "T14 (Reg D17): missing thread.started fails closed into UNCERTAIN" \
   "$AD_A64" dispatch "$STORE" "tc_ad_14" "$TC_BIN" "$M14" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
 
+# 15. T15..T21: Adversarial ordering, duplicate, depth-cap, and return-patch regressions (E7, O4..O6, P4, P7)
+DEEP64="$(awk 'BEGIN{for(i=0;i<64;i++) printf "{\"a\":"; printf "1"; for(i=0;i<64;i++) printf "}"}')"
+M15="$MOCKS/mock_e7_64"
+make_mock "$M15" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_e7_64\"}\n{\"type\":\"item.completed\",\"item\":%s}\n{\"type\":\"turn.completed\"}\n' '$DEEP64'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_15\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_15" "n_ad_15"
+expect_rc 0 "T15 (Reg E7): 64-level nested JSON payload accepted under 128-level cap" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_15" "$TC_BIN" "$M15" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+DEEP130="$(awk 'BEGIN{for(i=0;i<130;i++) printf "{\"a\":"; printf "1"; for(i=0;i<130;i++) printf "}"}')"
+M15B="$MOCKS/mock_e7_130"
+make_mock "$M15B" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_e7_130\"}\n{\"type\":\"item.completed\",\"item\":%s}\n{\"type\":\"turn.completed\"}\n' '$DEEP130'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_15b\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_15b" "n_ad_15b"
+expect_rc 75 "T15b (Depth Cap): 130-level nested JSON exceeds 128-level hard cap cleanly -> UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_15b" "$TC_BIN" "$M15B" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M16="$MOCKS/mock_o4_order"
+make_mock "$M16" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"turn.completed\"}\n{\"type\":\"thread.started\",\"thread_id\":\"thr_o4\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_16\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_16" "n_ad_16"
+expect_rc 75 "T16 (Reg O4): turn.completed before thread.started rejected -> UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_16" "$TC_BIN" "$M16" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M17="$MOCKS/mock_o5_dup_thr"
+make_mock "$M17" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_a\"}\n{\"type\":\"thread.started\",\"thread_id\":\"t_b\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_17\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_17" "n_ad_17"
+expect_rc 75 "T17 (Reg O5): duplicate thread.started with different ID rejected -> UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_17" "$TC_BIN" "$M17" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M18="$MOCKS/mock_o6_dup_turn"
+make_mock "$M18" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_o6\"}\n{\"type\":\"turn.completed\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_18\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_18" "n_ad_18"
+expect_rc 75 "T18 (Reg O6): duplicate turn.completed rejected -> UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_18" "$TC_BIN" "$M18" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M19="$MOCKS/mock_p4_del_exec"
+make_mock "$M19" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_p4\"}\n{\"type\":\"turn.completed\"}\n'
+cat > \"\$out\" <<'RES'
+OMTCR_RESULT_V1
+id=tc_ad_19
+status=PASS
+exit_code=0
+BEGIN_LOG
+ok
+END_LOG
+BEGIN_RETURN_PATCH
+diff --git a/si/a.sh b/si/a.sh
+deleted file mode 100755
+--- a/si/a.sh
++++ /dev/null
+@@ -1 +0,0 @@
+-a
+END_RETURN_PATCH
+RES
+"
+admit_contract "tc_ad_19" "n_ad_19"
+expect_rc 75 "T19 (Reg P4): deleted file mode 100755 return patch rejected -> UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_19" "$TC_BIN" "$M19" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M20="$MOCKS/mock_p7_dup_diff"
+make_mock "$M20" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_p7\"}\n{\"type\":\"turn.completed\"}\n'
+cat > \"\$out\" <<'RES'
+OMTCR_RESULT_V1
+id=tc_ad_20
+status=PASS
+exit_code=0
+BEGIN_LOG
+ok
+END_LOG
+BEGIN_RETURN_PATCH
+diff --git a/si/mod.om b/si/mod.om
+--- a/si/mod.om
++++ b/si/mod.om
+@@ -1 +1 @@
+-a
++b
+diff --git a/si/mod.om b/si/mod.om
+--- a/si/mod.om
++++ b/si/mod.om
+@@ -1 +1 @@
+-b
++c
+END_RETURN_PATCH
+RES
+"
+admit_contract "tc_ad_20" "n_ad_20"
+expect_rc 75 "T20 (Reg P7): duplicate diff --git entry for same file rejected -> UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_20" "$TC_BIN" "$M20" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
 git -C "$REPO" worktree remove --force "$SPARK_WT"
 
 printf '\nOMEGA_TC_CLOUD_ADAPTER_SUITE PASS checks=%s fails=%s\n' "$PASS_CNT" "$FAIL_CNT"
