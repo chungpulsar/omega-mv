@@ -20536,7 +20536,7 @@ ret false
 end
 
 fn rvc_kctl_done dst ulong x ulong f ulong to void
-q = a_g 77 add x 13
+q = a_g 77 add x 28
 n = ksize q
 z = mul div add n 15 16 16
 e = a_g 77 add x 23
@@ -20670,12 +20670,13 @@ note d2site 625|kctl: KFD request must be a literal
 put d2site 0 625
 fail 9
 end
+a_p 77 add x 28 a_g 77 add x 13
 rvc_push3 218 x dst 3
 rvc_harr_begin x 1
 ret
 end
 if eq st 3
-q = a_g 77 add x 13
+q = a_g 77 add x 28
 n = ksize q
 e = a_g 77 add x 20
 if eq a_g 77 add x 10 3
