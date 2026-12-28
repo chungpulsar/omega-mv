@@ -13085,7 +13085,7 @@ fn uf_emit_ret u_e ulong to void
   if eq get uf_st 3 UF_LANG_DEW
     u_decl = get uf_dew_decl_ret 0
     u_src = uf_node_ty u_e
-    if and ne u_src UF_T_UNKNOWN ne u_src u_decl
+    if or and eq u_src UF_T_UNKNOWN not uf_is_int_ty u_decl and ne u_src UF_T_UNKNOWN ne u_src u_decl
       uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_ret
       ret
     end
@@ -15520,20 +15520,23 @@ fn uf_rs_init_if u_ty ulong to ulong
 end
 
 fn uf_dew_shadow_param u_lg ulong u_v ulong u_vty ulong u_e ulong u_is_mut ulong to bool
-  note At function entry a parameter shadow with the same value and type
-  note can reuse the slot. Record the new binding scope and mutability.
+  note At function entry a parameter shadow with the same type reuses the
+  note slot. Identity init omits the copy; other inits emit one assignment.
   if and eq u_lg UF_LANG_DEW eq get uf_cur_scope 0 1
-    if eq ulong get uf_nkind u_e UF_N_IDENT
-      u_ref = ulong get uf_nb u_e
-      if ne u_ref 0
-        u_old = sub u_ref 1
-        if and eq get uf_var_scope u_old 0 eq ulong get uf_var_ty u_old u_vty
-          if uf_tok_same u_v ulong get uf_var_tok u_old
-            put uf_var_scope u_old 1
-            put uf_var_mut u_old uchar u_is_mut
-            ret true
-          end
+    u_ref = uf_var_find u_v
+    if ne u_ref 0
+      u_old = sub u_ref 1
+      if and eq get uf_var_scope u_old 0 eq ulong get uf_var_ty u_old u_vty
+        u_ety = uf_node_ty u_e
+        if or and eq u_ety UF_T_UNKNOWN not uf_is_int_ty u_vty and ne u_ety UF_T_UNKNOWN ne u_ety u_vty
+          ret false
         end
+        put uf_var_scope u_old 1
+        put uf_var_mut u_old uchar u_is_mut
+        if not and eq ulong get uf_nkind u_e UF_N_IDENT eq ulong get uf_nb u_e u_ref
+          uf_emit_assign_slot u_old u_vty u_e
+        end
+        ret true
       end
     end
   end

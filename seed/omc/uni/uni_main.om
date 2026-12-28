@@ -169,24 +169,21 @@ fn ug_compat_cli to bool
   ret and compat or og_match n og_hxp og_match n og_hex
 end
 
-fn main to int
-  if ge argcnt 4
-    if and sx_equal argview 1 uc_f_mode sx_equal argview 3 udw_flag
-      if or lt argcnt 7 not sx_equal argview 2 uc_m_dew
-        ret int uc_fail udw_usage
-      end
-      if not sx_equal argview 5 uc_f_target
-        ret int uc_fail udw_usage
-      end
-      if not or sx_equal argview 6 udw_arm sx_equal argview 6 udw_x86
-        ret int uc_fail udw_usage
-      end
-      u_pathlen = argread 4 uc_arg 0 len uc_arg
-      if or le u_pathlen 1 ne get uc_arg 0 47
-        ret int uc_fail udw_usage
-      end
-      ret udw_exec
+fn udw_wants_backend to bool
+  u_ac = ulong argcnt
+  u_i = ulong 1
+  while lt u_i u_ac bound 9223372036854775807
+    if sx_equal argview u_i udw_flag
+      ret true
     end
+    u_i = add u_i 1
+  end
+  ret false
+end
+
+fn main to int
+  if udw_wants_backend
+    ret udw_exec
   end
   if gt argcnt 1
     if sx_equal argview 1 sx_label
