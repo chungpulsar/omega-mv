@@ -21970,9 +21970,7 @@ vdone 1 d 9
 ret
 end
 
-fn rdval_bin c ulong exp ulong dst ulong to void
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_bin_l c ulong exp ulong dst ulong to void
 sp_tlhs mul get depth 0 32
 ak = get rk 0
 av = get rv 0
@@ -22001,8 +21999,16 @@ ak = get rk 0
 av = get rv 0
 at = get rt 0
 end
+pk = or ak or shl at 8 shl c 16
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 5 pk av dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_bin_r pk ulong av ulong dst ulong to void
+ak = and pk 255
+at = and shr pk 8 255
+c = shr pk 16
 bk = get rk 0
 bv = get rv 0
 bt = get rt 0
@@ -22113,6 +22119,12 @@ binop c dst x
 sp_trel x
 recl a_g 77 add x 30 dst
 vdec
+end
+
+fn rdval_bin c ulong exp ulong dst ulong to void
+put fpw 0 1
+rvc_push3 4 c exp dst
+rvc_push 0 0 0 255 0
 end
 
 fn rdval_body mode ulong exp ulong dst ulong fe ulong to void
@@ -22548,6 +22560,14 @@ ret
 end
 if eq k 3
 vdec
+ret
+end
+if eq k 4
+rvc_bin_l a0 a1 a2
+ret
+end
+if eq k 5
+rvc_bin_r a0 a1 a2
 end
 end
 
