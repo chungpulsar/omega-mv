@@ -36,6 +36,7 @@ text tca_k_thr " thread="
 text tca_arg_exec "exec"
 text tca_arg_cloud "--cloud"
 text tca_arg_env "--env"
+text tca_arg_skipgit "--skip-git-repo-check"
 text tca_arg_json "--json"
 text tca_arg_out "-o"
 text tca_arg_dash "-"
@@ -102,7 +103,10 @@ text tca_st_rec "RECONCILED"
 text tca_f_st_disp "state=DISPATCHED"
 text tca_f_st_unc "state=UNCERTAIN"
 
-text tca_pm_hdr "OMEGA_TESTING_CONTRACT_DISPATCH_V1\nApply the embedded patch in a disposable worktree at the pinned base commit, run the allowlisted gate, and reply with the exact OMTCR_RESULT_V1 block below.\n"
+text tca_pm_hdr "OMEGA_TESTING_CONTRACT_DISPATCH_V1\nApply the embedded patch in a disposable worktree at the pinned base commit, run only the allowlisted gate_cmd below, and do not commit, push, open PRs, or install packages. Reply ONLY with the plain-text OMTCR_RESULT_V1 block below (no markdown fences). Omit BEGIN_RETURN_PATCH if there is no return patch.\n"
+text tca_pm_gcmd "gate_cmd="
+text tca_cmd_x86_seed "sh seed/challenge/test-seed-x86.sh"
+text tca_cmd_x86_smoke "seed/out/omc-x86_64 --version"
 text tca_pm_bpatch "BEGIN_OMTC_PATCH\n"
 text tca_pm_epatch "END_OMTC_PATCH\n"
 text tca_pm_fmt "REQUIRED_FINAL_MESSAGE_FORMAT:\nOMTCR_RESULT_V1\nid=<contract_id>\nstatus=<PASS|FAIL|NOT_RUN|BLOCKED_HARDWARE|BLOCKED_OPERATOR>\nexit_code=<int>\nBEGIN_LOG\n<verbatim output>\nEND_LOG\nOptional return fix patch:\nBEGIN_RETURN_PATCH\n<unified diff>\nEND_RETURN_PATCH\n"
@@ -246,6 +250,20 @@ end
 
 fn tca_is_safe_id_v b view uchar * off ulong n ulong to bool
   ret tc_is_safe_id part b off n
+end
+
+fn tca_is_safe_env_id_v b view uchar * off ulong n ulong to bool
+  if or eq n 0 gt n 128
+    ret false
+  end
+  for i ulong n bound 128
+    c = get b add off i
+    ok = or and ge c 48 le c 57 or and ge c 97 le c 122 or and ge c 65 le c 90 or eq c 45 or eq c 95 eq c 126
+    if not ok
+      ret false
+    end
+  end
+  ret true
 end
 
 fn tca_is_lower_hex_v b view uchar * off ulong n ulong want ulong to bool
@@ -1072,6 +1090,21 @@ fn tca_write_prompt plen ulong to bool
   p = tca_out_t p tca_k_gat
   p = tca_out_f p 3
   p = tca_out_t p tc_nl
+  if tca_eq_v g_f mul 3 TCA_STRIDE get g_flen 3 tc_g_x86_seed
+    p = tca_out_t p tca_pm_gcmd
+    p = tca_out_t p tca_cmd_x86_seed
+    p = tca_out_t p tc_nl
+  end
+  if tca_eq_v g_f mul 3 TCA_STRIDE get g_flen 3 tc_g_x86_smoke
+    p = tca_out_t p tca_pm_gcmd
+    p = tca_out_t p tca_cmd_x86_smoke
+    p = tca_out_t p tc_nl
+  end
+  if tca_eq_v g_f mul 3 TCA_STRIDE get g_flen 3 tc_g_x86_self
+    p = tca_out_t p tca_pm_gcmd
+    p = tca_out_t p tca_cmd_x86_seed
+    p = tca_out_t p tc_nl
+  end
   p = tca_out_t p tca_k_bas
   p = tca_out_f p 4
   p = tca_out_t p tc_nl
@@ -2015,6 +2048,7 @@ fn tca_exec_cloud_child to long
     off = tca_pkt_add_a_t off tca_arg_env
     off = tca_pkt_add_a_arg off 5
   end
+  off = tca_pkt_add_a_t off tca_arg_skipgit
   off = tca_pkt_add_a_t off tca_arg_json
   off = tca_pkt_add_a_t off tca_arg_out
   off = tca_pkt_add_a_pslot off 3
@@ -2075,6 +2109,9 @@ end
 
 fn tca_cmd_dispatch to int
   if not tca_is_safe_id_v g_a mul 2 TCA_STRIDE get g_alen 2
+    ret int TC_ERR_SIG
+  end
+  if not tca_is_safe_env_id_v g_a mul 5 TCA_STRIDE get g_alen 5
     ret int TC_ERR_SIG
   end
   crc = tca_verify_contract 7

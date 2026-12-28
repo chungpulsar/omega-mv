@@ -49,9 +49,10 @@ if command -v codex >/dev/null 2>&1; then
   CHELP="$(codex exec --help 2>&1 || true)"
   printf '%s' "$CHELP" | grep -q -- '--cloud' \
     && printf '%s' "$CHELP" | grep -q -- '--env' \
+    && printf '%s' "$CHELP" | grep -q -- '--skip-git-repo-check' \
     && printf '%s' "$CHELP" | grep -q -- '--json' \
     && printf '%s' "$CHELP" | grep -q -- '--output-last-message' \
-    && pass "Spark installed CLI read-only check: $CVER supports exec --cloud/--env/--json/-o/stdin (LIVE_CLOUD_SERVICE=NOT_RUN)" \
+    && pass "Spark installed CLI read-only check: $CVER supports exec --cloud/--env/--skip-git-repo-check/--json/-o/stdin (LIVE_CLOUD_SERVICE=NOT_RUN)" \
     || fail "Spark codex CLI missing expected exec --cloud flags"
 fi
 
@@ -199,8 +200,8 @@ admit_contract "tc_ad_01" "n_ad_01"
 expect_rc 0 "T1: dispatch happy path (--env, JSONL, result-only return patch)" \
   "$AD_A64" dispatch "$STORE" "tc_ad_01" "$TC_BIN" "$M1" "env_fixture_unverified" "$KEYS/cloud-x86.seed" "$PUBS"
 
-grep -q '^exec --cloud --env env_fixture_unverified --json -o .* -$' "$M1_ARGS" \
-  && pass "T1: exact codex exec --cloud --env --json -o - argv verified" \
+grep -q '^exec --cloud --env env_fixture_unverified --skip-git-repo-check --json -o .* -$' "$M1_ARGS" \
+  && pass "T1: exact codex exec --cloud --env --skip-git-repo-check --json -o - argv verified" \
   || fail "T1: unexpected argv: $(cat "$M1_ARGS")"
 grep -q 'BEGIN_OMTC_PATCH' "$M1_STDIN" && grep -q 'val = 2' "$M1_STDIN" \
   && pass "T1: stdin prompt carried OMTC01 metadata and uncommitted patch" \
@@ -247,8 +248,8 @@ RES
 admit_contract "tc_ad_02" "n_ad_02"
 expect_rc 0 "T2: dispatch with env_id=none and FAIL/1 verdict" \
   "$AD_A64" dispatch "$STORE" "tc_ad_02" "$TC_BIN" "$M2" "none" "$KEYS/cloud-x86.seed" "$PUBS"
-grep -q '^exec --cloud --json -o .* -$' "$M2_ARGS" \
-  && pass "T2: --env cleanly omitted when env_id=none" \
+grep -q '^exec --cloud --skip-git-repo-check --json -o .* -$' "$M2_ARGS" \
+  && pass "T2: --env cleanly omitted when env_id=none (with --skip-git-repo-check)" \
   || fail "T2: unexpected argv: $(cat "$M2_ARGS")"
 expect_rc 0 "T2: verify-result confirms signed FAIL receipt" \
   "$TC_BIN" verify-result "$STORE" "tc_ad_02" "$PUBS"
@@ -699,6 +700,40 @@ expect_rc 0 "T23: PASS with empty return-patch block treated as no return patch"
 grep -q '^return_patch_sha256=none$' "$STORE/results/tc_ad_23.omtr" \
   && pass "T23: receipt records return_patch_sha256=none" \
   || fail "T23: unexpected return_patch_sha256"
+
+# T24: Full composite configId (<uuid>~asenvcfg_<hex>) + gate_cmd prompt + --skip-git-repo-check
+M24="$MOCKS/mock_composite_env"
+M24_ARGS="$TMP_ROOT/m24_args.txt"
+M24_STDIN="$TMP_ROOT/m24_stdin.txt"
+make_mock "$M24" "
+printf '%s\n' \"\$*\" > '$M24_ARGS'
+cat > '$M24_STDIN'
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_comp_24\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_24\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+COMP_ENV="0ef39429-eadd-4a45-a397-c7bca7981d4f~asenvcfg_624836fc94548191a6261b505f991333"
+admit_contract "tc_ad_24" "n_ad_24"
+expect_rc 0 "T24: full composite configId with tilde accepted" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_24" "$TC_BIN" "$M24" "$COMP_ENV" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q "^exec --cloud --env ${COMP_ENV} --skip-git-repo-check --json -o .* -$" "$M24_ARGS" \
+  && pass "T24: composite --env and --skip-git-repo-check passed verbatim" \
+  || fail "T24: unexpected argv: $(cat "$M24_ARGS")"
+grep -q '^gate_cmd=sh seed/challenge/test-seed-x86.sh$' "$M24_STDIN" \
+  && pass "T24: prompt maps test-seed-x86 to exact allowlisted gate_cmd" \
+  || fail "T24: prompt missing gate_cmd"
+
+# T25: Negative control — newline/control-char env_id rejected fail-closed BEFORE dispatch claim
+M25_CALLED="$TMP_ROOT/m25_called"
+M25="$MOCKS/mock_env_inj"
+make_mock "$M25" "touch '$M25_CALLED'; exit 0"
+admit_contract "tc_ad_25" "n_ad_25"
+BAD_ENV="$(printf 'env_bad\ninjected=1')"
+expect_rc 61 "T25: env_id with newline rejected fail-closed (rc=61)" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_25" "$TC_BIN" "$M25" "$BAD_ENV" "$KEYS/cloud-x86.seed" "$PUBS"
+[ ! -f "$M25_CALLED" ] && [ ! -f "$STORE/dispatches/tc_ad_25.omtd" ] \
+  && pass "T25: rejected env_id neither claimed .omtd nor invoked exec_bin" \
+  || fail "T25: rejected env_id leaked side effect"
 
 git -C "$REPO" worktree remove --force "$SPARK_WT"
 
