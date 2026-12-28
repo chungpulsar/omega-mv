@@ -6,7 +6,7 @@ note Dynamic for loops normally trap after a million elements. Use the
 note largest machine loop bound here. Each count comes from the input.
 const UA_ADDRESSABLE ulong 9223372036854775807
 text ua_flag "--agent"
-text ua_help "  omc --agent   Start here for offline coding instructions and JSON discovery.\n"
+text ua_help "  omc --agent   Start here for offline coding instructions and JSON discovery.\n  omc --mode dew --dew-backend /absolute/path/to/dewdrop --target x86linux|a64linux [file.dew ...] > module.o (explicit Linux backend)\n"
 text ua_bad "omc: invalid agent query. Run omc --agent for commands.\n"
 text ua_missing "omc: no such entry in this build. Run omc --agent for commands.\n"
 text ua_broken "omc: inconsistent embedded agent data\n"
