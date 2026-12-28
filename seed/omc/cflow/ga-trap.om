@@ -1,0 +1,22 @@
+om2
+note SPDX-License-Identifier: MIT
+note A retained base cannot discharge a later index check.
+note Fill the five pinned slots and exceed the ADD immediate reach of each base.
+global pad1 uint 4
+global pad2 uint 4
+global pad3 uint 4
+global pad4 uint 4
+global pad5 uint 1025
+global words uint 16
+fn copy x uint to uint
+ret x
+end
+fn main to int
+for i ulong 16
+a = get words i
+b = get words i
+c = get words add i 1
+put words i copy add a add b c
+end
+ret 0
+end
