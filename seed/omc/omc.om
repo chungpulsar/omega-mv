@@ -16213,31 +16213,8 @@ note d2site 759|arrargview: incompatible view parameter shape
 put d2site 0 759
 fail 7
 end
-rdval 0 5 255 0
-k = get rt 0
-if and ne k 5 ne k 13
-note d2site 760|arrargview: argument index has incompatible type
-put d2site 0 760
-fail 7
-end
-ri = matreg get rk 0 get rv 0 k
-put hostargs 0 1
-d = alloc
-rn = alloc
-if ne get xtarget 0 0
-arrargview_x86 ri d rn
-else
-arrargview_a64 ri d rn
-end
-ux = add mul get depth 0 8 pi
-a_p 79 ux 1
-a_p 80 ux rn
-if lt rn 28
-rg_set rn 9223372036854775808 9223372036855824383
-end
-put rt 0 0
-put rk 0 5
-put rv 0 d
+rvc_push3 63 pi 0 0
+rvc_push 0 0 5 255 0
 end
 
 fn arrarg f ulong pi ulong to void
@@ -16425,29 +16402,8 @@ note d2site 140|arrpart: type mismatch; condition if ne get a_ar add get a_rb 36
 put d2site 0 140
 fail 7
 end
-rdval 0 5 255 0
-k = get rt 0
-if and ne k 5 ne k 13
-note d2site 141|arrpart: type mismatch; condition if and ne k 5 ne k 13
-put d2site 0 141
-fail 7
-end
-ro = matreg get rk 0 get rv 0 k
-rdval 0 5 255 0
-k = get rt 0
-if and ne k 5 ne k 13
-note d2site 142|arrpart: type mismatch; condition if and ne k 5 ne k 13
-put d2site 0 142
-fail 7
-end
-rn = matreg get rk 0 get rv 0 k
-d = partck i ro rn
-ux = add mul get depth 0 8 pi
-a_p 79 ux 1
-a_p 80 ux rn
-put rt 0 e
-put rk 0 5
-put rv 0 d
+rvc_push3 64 i pi 0
+rvc_push 0 0 5 255 0
 end
 
 note partck: the two checks of part (name index i, o in ro, k in rn), then the part's base register
@@ -22898,8 +22854,10 @@ end
 if ge uchar get a_ar add get a_rb 37 p 6
 ca_st fe i cb
 else
-ca_arr fe i cb
-fz_arg get rt 0
+rvc_push3 151 fe dst add i 1
+rvc_push3 66 fe i add shl cb 1 1
+arrarg fe i
+ret
 end
 i = add i 1
 end
@@ -23659,6 +23617,105 @@ rvc_hsockopt_step a0 a1 a2
 end
 end
 
+fn rvc_arrargview_done pi ulong to void
+k = get rt 0
+if and ne k 5 ne k 13
+note d2site 760|arrargview: argument index has incompatible type
+put d2site 0 760
+fail 7
+end
+ri = matreg get rk 0 get rv 0 k
+put hostargs 0 1
+d = alloc
+rn = alloc
+if ne get xtarget 0 0
+arrargview_x86 ri d rn
+else
+arrargview_a64 ri d rn
+end
+ux = add mul get depth 0 8 pi
+a_p 79 ux 1
+a_p 80 ux rn
+if lt rn 28
+rg_set rn 9223372036854775808 9223372036855824383
+end
+put rt 0 0
+put rk 0 5
+put rv 0 d
+end
+
+fn rvc_part_s1 i ulong pi ulong to void
+k = get rt 0
+if and ne k 5 ne k 13
+note d2site 141|arrpart: type mismatch; condition if and ne k 5 ne k 13
+put d2site 0 141
+fail 7
+end
+ro = matreg get rk 0 get rv 0 k
+rvc_push3 65 i pi ro
+rvc_push 0 0 5 255 0
+end
+
+fn rvc_part_done i ulong pi ulong ro ulong to void
+k = get rt 0
+if and ne k 5 ne k 13
+note d2site 142|arrpart: type mismatch; condition if and ne k 5 ne k 13
+put d2site 0 142
+fail 7
+end
+rn = matreg get rk 0 get rv 0 k
+d = partck i ro rn
+ux = add mul get depth 0 8 pi
+a_p 79 ux 1
+a_p 80 ux rn
+put rt 0 add i 1
+put rk 0 5
+put rv 0 d
+end
+
+fn rvc_ca_arr_done f ulong i ulong cb_fz ulong to void
+cb = shr cb_fz 1
+do_fz = and cb_fz 1
+pi = ulong a_gu 37 add mul sub f 1 8 i
+j = ulong 0
+while lt j i bound 9223372036854775807
+if and ne get rt 0 0 eq a_g 88 add add cb mul j 3 2 get rt 0
+pj = ulong a_gu 37 add mul sub f 1 8 j
+if or eq get om2 0 0 or eq pi 3 eq pj 3
+note d2site 156|ca_arr: global passed as an argument, or one array twice in a call; condition if or eq get om2 0 0 or eq pi 3 eq pj 3
+put d2site 0 156
+fail 19
+end
+end
+j = add j 1
+end
+q = add cb mul i 3
+put a_ar add get a_rb 88 q get rk 0
+put a_ar add get a_rb 88 add q 1 get rv 0
+put a_ar add get a_rb 88 add q 2 get rt 0
+if ne do_fz 0
+fz_arg get rt 0
+end
+end
+
+fn rvc_cont_3d k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 63
+rvc_arrargview_done a0
+ret
+end
+if eq k 64
+rvc_part_s1 a0 a1
+ret
+end
+if eq k 65
+rvc_part_done a0 a1 a2
+ret
+end
+if eq k 66
+rvc_ca_arr_done a0 a1 a2
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -23699,6 +23756,9 @@ rvc_cont_2c_b k a0 a1 a2
 end
 if and ge k 54 le k 79
 rvc_cont_2c_f k a0 a1 a2
+end
+if and ge k 63 le k 79
+rvc_cont_3d k a0 a1 a2
 end
 if and ge k 16 le k 39
 rvc_cont_2c_a k a0 a1 a2
@@ -29921,7 +29981,11 @@ else
 if ge a_gu 37 p 6
 ca_st fe i cb
 else
-ca_arr fe i cb
+ac = or or or cb shl add i 1 32 shl dst 48 shl rres 56
+rvc_push3 80 fe ac s0
+rvc_push3 66 fe i shl cb 1
+arrarg fe i
+ret
 end
 end
 i = add i 1
