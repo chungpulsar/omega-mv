@@ -817,7 +817,7 @@ note pslot: the first slot (register) of parameter i of function f (index)
 fn pslot f ulong i ulong to ulong
 s = ulong 0
 j = ulong 0
-while lt j i bound 9223372036854775807
+while lt j i bound 1000000
 s = add s pwid add mul f 8 j
 j = add j 1
 end
@@ -880,9 +880,9 @@ note overlap, a move to the top) or d below s (a slide down, a_compact)
 fn a_copy d ulong s ulong n ulong to void
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i n
 go = false
 else
@@ -965,7 +965,7 @@ a_hwset
 ret
 end
 r = ulong 0
-while lt r get a_nr 0 bound 9223372036854775807
+while lt r get a_nr 0 bound 1000000
 if eq get a_rg r g
 a_move r c
 end
@@ -1279,7 +1279,7 @@ end
 fn d2env to void
 n = envcnt
 i = ulong 0
-while lt i ulong n bound 9223372036854775807
+while lt i ulong n bound 1000000
 k = envread i a_eb 0 131072
 if eq k long len d2flag
 ok = true
@@ -1351,7 +1351,7 @@ end
 j = rem get d2size 0 64
 put ds_blk j 128
 j = add j 1
-while lt j 64 bound 9223372036854775807
+while lt j 64 bound 1000000
 put ds_blk j 0
 j = add j 1
 end
@@ -1424,10 +1424,10 @@ end
 
 fn d2mean code ulong to void
 i = ulong 0
-while lt i len d2means bound 9223372036854775807
+while lt i len d2means bound 1000000
 id = ulong 0
 more = true
-while and more lt i len d2means bound 9223372036854775807
+while and more lt i len d2means bound 1000000
 c = get d2means i
 i = add i 1
 if eq c 124
@@ -1437,7 +1437,7 @@ id = add mul id 10 sub ulong c 48
 end
 end
 more = true
-while and more lt i len d2means bound 9223372036854775807
+while and more lt i len d2means bound 1000000
 c = get d2means i
 i = add i 1
 if eq c 10
@@ -1456,10 +1456,10 @@ end
 
 fn d2reason to void
 i = ulong 0
-while lt i len d2sites bound 9223372036854775807
+while lt i len d2sites bound 1000000
 id = ulong 0
 more = true
-while and more lt i len d2sites bound 9223372036854775807
+while and more lt i len d2sites bound 1000000
 c = get d2sites i
 i = add i 1
 if eq c 124
@@ -1469,7 +1469,7 @@ id = add mul id 10 sub ulong c 48
 end
 end
 more = true
-while and more lt i len d2sites bound 9223372036854775807
+while and more lt i len d2sites bound 1000000
 c = get d2sites i
 i = add i 1
 if eq c 10
@@ -1493,7 +1493,7 @@ b = get tkb 0
 if and gt get inlen 0 0 and lt a b le b get inlen 0
 mputw 67531640676411 6
 i = a
-while and lt i b lt sub i a 64 bound 9223372036854775807
+while and lt i b lt sub i a 64 bound 1000000
 ch = a_ib i
 if and ge ch 32 le ch 126
 mputb ch
@@ -1729,7 +1729,7 @@ sz = get rc_sz 0
 j = rem sz 64
 put ds_blk j 128
 j = add j 1
-while lt j 64 bound 9223372036854775807
+while lt j 64 bound 1000000
 put ds_blk j 0
 j = add j 1
 end
@@ -1755,9 +1755,9 @@ fn rc_body_str p ulong e ulong to ulong
 rc_sha_b 34
 q = add p 1
 sgo = true
-while sgo bound 9223372036854775807
+while sgo bound 1000000
 m = ulong 0
-while and sgo lt m 999999 bound 9223372036854775807
+while and sgo lt m 999999 bound 1000000
 if ge q e
 sgo = false
 else
@@ -1784,9 +1784,9 @@ end
 fn rc_body_tok p ulong e ulong to ulong
 q = p
 tgo = true
-while tgo bound 9223372036854775807
+while tgo bound 1000000
 m = ulong 0
-while and tgo lt m 999999 bound 9223372036854775807
+while and tgo lt m 999999 bound 1000000
 if ge q e
 tgo = false
 else
@@ -1820,9 +1820,9 @@ e = get inlen 0
 p = ulong 0
 ht = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -1876,9 +1876,9 @@ nfv = get nf 0
 rc_sha_u64 nfv
 f = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge f nfv
 go = false
 else
@@ -1887,7 +1887,7 @@ rc_sha_b a_gu 23 f
 np = ulong a_gu 24 f
 rc_sha_b uchar np
 j = ulong 0
-while lt j np bound 9223372036854775807
+while lt j np bound 1000000
 px = add mul f 8 j
 rc_sha_b a_gu 35 px
 rc_sha_b a_gu 37 px
@@ -1951,9 +1951,9 @@ rc_sha_init
 i = st
 e = get oc 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i e
 go = false
 else
@@ -2113,7 +2113,7 @@ fn a_env to void
 nl = envcnt
 n = ulong nl
 i = ulong 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 kl = envread i a_eb 0 131072
 if lt kl 0
 note d2site 1|a_env: the compiler's environment entry OMC_MEMORY_MAX is not empty, 0 or 1 to 19 decimal digits below 2^63, or an entry is too long to read whole; condition if lt kl 0
@@ -2134,7 +2134,7 @@ end
 note a_envp: 1 when a_eb starts with OMC_MEMORY_MAX=
 fn a_envp z ulong to ulong
 j = ulong 0
-while lt j 15 bound 9223372036854775807
+while lt j 15 bound 1000000
 if ne get a_eb j get a_envk j
 ret 0
 end
@@ -2156,7 +2156,7 @@ fail 26
 end
 v = ulong 0
 j = ulong 15
-while lt j k bound 9223372036854775807
+while lt j k bound 1000000
 c = ulong get a_eb j
 if or lt c 48 gt c 57
 note d2site 3|a_envv: the compiler's environment entry OMC_MEMORY_MAX is not empty, 0 or 1 to 19 decimal digits below 2^63, or an entry is too long to read whole; condition if or lt c 48 gt c 57
@@ -2187,7 +2187,7 @@ note a_gextra: the words group g's regions need beyond the words they hold, at c
 fn a_gextra g ulong c ulong to ulong
 s = ulong 0
 r = ulong 0
-while lt r get a_nr 0 bound 9223372036854775807
+while lt r get a_nr 0 bound 1000000
 if eq get a_rg r g
 w = a_words r c
 if gt w get a_rw r
@@ -2208,9 +2208,9 @@ if ne a_bad g lo 0
 a_full
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if le sub hi lo 1
 go = false
 else
@@ -2233,7 +2233,7 @@ note at or above its old place, and the regions are moved from the top down (a_c
 note zeroed. Region 0, the input, is the first and never moves.
 fn a_relayout_copy k ulong g ulong c ulong to void
 i = k
-while gt i 0 bound 9223372036854775807
+while gt i 0 bound 1000000
 i = sub i 1
 r = get a_ord i
 np = get a_np i
@@ -2258,7 +2258,7 @@ k = ulong 0
 lb = ulong 0
 any = false
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 best = a_lowest any lb
 if eq best 0
 go = false
@@ -2272,7 +2272,7 @@ end
 end
 pos = ulong 0
 i = ulong 0
-while lt i k bound 9223372036854775807
+while lt i k bound 1000000
 r = get a_ord i
 put a_np i pos
 w = get a_rw r
@@ -2290,9 +2290,9 @@ note a_copyd: words s .. s + n - 1 of the arena to d .. d + n - 1 in descending 
 fn a_copyd d ulong s ulong n ulong to void
 i = n
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if eq i 0
 go = false
 else
@@ -2313,7 +2313,7 @@ pos = ulong 0
 lb = ulong 0
 any = false
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 best = a_lowest any lb
 if eq best 0
 go = false
@@ -2341,7 +2341,7 @@ fn a_lowest any bool lb ulong to ulong
 best = ulong 0
 bb = ulong 0
 r = ulong 0
-while lt r get a_nr 0 bound 9223372036854775807
+while lt r get a_nr 0 bound 1000000
 if ne get a_rw r 0
 b = get a_rb r
 if or not any gt b lb
@@ -2360,9 +2360,9 @@ note a_clear: words a .. b - 1 of the arena become 0
 fn a_clear a ulong b ulong to void
 i = a
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i b
 go = false
 else
@@ -2378,7 +2378,7 @@ note a_gneed: the words group g's regions take at capacity c, counted as if ever
 fn a_gneed g ulong c ulong to ulong
 s = ulong 0
 r = ulong 0
-while lt r get a_nr 0 bound 9223372036854775807
+while lt r get a_nr 0 bound 1000000
 if eq get a_rg r g
 s = add s a_words r c
 end
@@ -2401,9 +2401,9 @@ fn a_zero r ulong k ulong to void
 b = get a_rb r
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i k
 go = false
 else
@@ -2418,7 +2418,7 @@ end
 note a_gzero: every word of every region of group g becomes 0 (a hash table about to be rebuilt)
 fn a_gzero g ulong to void
 r = ulong 0
-while lt r get a_nr 0 bound 9223372036854775807
+while lt r get a_nr 0 bound 1000000
 if eq get a_rg r g
 a_zero r get a_rw r
 end
@@ -2478,21 +2478,21 @@ end
 note a_stage: bytes p .. p + c - 1 of the byte region at word b into a_wb from 0 (c at most 65536)
 fn a_stage b ulong p ulong c ulong to void
 i = ulong 0
-while and lt i c ne and add p i 7 0 bound 9223372036854775807
+while and lt i c ne and add p i 7 0 bound 1000000
 x = add p i
 y = get a_ar add b shr x 3
 put a_wb i uchar and shr y shl and x 7 3 255
 i = add i 1
 end
 note whole words: one load, eight bytes
-while le add i 8 c bound 9223372036854775807
+while le add i 8 c bound 1000000
 y = get a_ar add b shr add p i 3
 for k ulong 8
 put a_wb add i k uchar and shr y shl k 3 255
 end
 i = add i 8
 end
-while lt i c bound 9223372036854775807
+while lt i c bound 1000000
 x = add p i
 y = get a_ar add b shr x 3
 put a_wb i uchar and shr y shl and x 7 3 255
@@ -2505,9 +2505,9 @@ note byte was written, 0 when a write returned 0 or less
 fn a_out fd ulong r ulong p ulong e ulong to ulong
 b = get a_rb r
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -2517,7 +2517,7 @@ c = ulong 65536
 end
 a_stage b p c
 q = ulong 0
-while lt q c bound 9223372036854775807
+while lt q c bound 1000000
 n = write int fd a_wb q sub c q
 if le n 0
 ret 0
@@ -2540,9 +2540,9 @@ note what a lookahead past the end reads, as the zero pool past the input did.
 fn a_rdin to void
 off = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 n = read 0 a_wb 0 65536
 if eq n 0
 if or ne get d2mode 0 0 ne get rcmode 0 0
@@ -2581,12 +2581,12 @@ end
 note a_pack: the c bytes of a_wb become input bytes off .. off + c - 1 (their words are 0 until now)
 fn a_pack off ulong c ulong to void
 i = ulong 0
-while and lt i c ne and add off i 7 0 bound 9223372036854775807
+while and lt i c ne and add off i 7 0 bound 1000000
 a_pack1 add off i ulong get a_wb i
 i = add i 1
 end
 note whole words: eight bytes, one store (the word was 0)
-while le add i 8 c bound 9223372036854775807
+while le add i 8 c bound 1000000
 w = ulong 0
 for k ulong 8
 w = or w shl ulong get a_wb add i k shl k 3
@@ -2594,7 +2594,7 @@ end
 put a_ar shr add off i 3 w
 i = add i 8
 end
-while lt i c bound 9223372036854775807
+while lt i c bound 1000000
 a_pack1 add off i ulong get a_wb i
 i = add i 1
 end
@@ -2616,7 +2616,7 @@ note behind, so a first room that fits saves those pages (measured: 145 fewer pa
 fn a_init to void
 a_defs
 g = ulong 2
-while lt g 21 bound 9223372036854775807
+while lt g 21 bound 1000000
 if or or eq g 4 eq g 6 eq g 8
 a_need g 1023
 else
@@ -2630,7 +2630,7 @@ put fh_b 0 10
 a_need 1 65535
 note the first room is not use: a_gp counts only what the unit asks for (the omc-use record)
 g = ulong 0
-while lt g 21 bound 9223372036854775807
+while lt g 21 bound 1000000
 put a_gp g 0
 g = add g 1
 end
@@ -2691,7 +2691,7 @@ note a_gwords: the words the regions of group g hold
 fn a_gwords g ulong to ulong
 s = ulong 0
 r = ulong 0
-while lt r get a_nr 0 bound 9223372036854775807
+while lt r get a_nr 0 bound 1000000
 if eq get a_rg r g
 s = add s get a_rw r
 end
@@ -2719,7 +2719,7 @@ limit = ulong 21
 if ne get objmode 0 0
 limit = ulong 23
 end
-while lt g limit bound 9223372036854775807
+while lt g limit bound 1000000
 mputb 32
 a_gname g
 mputb 61
@@ -3051,7 +3051,7 @@ note mflush: complete a diagnostic/query stdout chunk or report compiler output 
 fn mflush to void
 off = ulong 0
 n = get mc 0
-while lt off n bound 9223372036854775807
+while lt off n bound 1000000
 w = write 1 msg off sub n off
 if le w 0
 exit int 2
@@ -3074,13 +3074,13 @@ x = v
 put d 0 uchar add rem x 10 48
 x = div x 10
 i = add i 1
-while gt x 0 bound 9223372036854775807
+while gt x 0 bound 1000000
 put d i uchar add rem x 10 48
 x = div x 10
 i = add i 1
 end
 j = i
-while gt j 0 bound 9223372036854775807
+while gt j 0 bound 1000000
 j = sub j 1
 mputb get d j
 end
@@ -3145,7 +3145,7 @@ note mputw: the first n bytes (at most 8) of the little-endian packed word w
 fn mputw w ulong n ulong to void
 i = ulong 0
 x = w
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 mputb uchar and x 255
 x = shr x 8
 i = add i 1
@@ -3156,9 +3156,9 @@ note dcol: the 1-based column of byte a in its line
 fn dcol a ulong to ulong
 j = a
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if eq j 0
 go = false
 else
@@ -3323,7 +3323,7 @@ if eq a b
 mputb 45
 end
 i = a
-while and lt i b lt sub i a 32 bound 9223372036854775807
+while and lt i b lt sub i a 32 bound 1000000
 mputh ulong uchar and shr get a_ar shr i 3 shl and i 7 3 255
 i = add i 1
 end
@@ -3417,7 +3417,7 @@ p = get ts 0
 e = get cur 0
 fl = false
 i = p
-while lt i e bound 9223372036854775807
+while lt i e bound 1000000
 c = sub e i
 if gt c 999999
 c = ulong 999999
@@ -3453,7 +3453,7 @@ end
 v = ulong 0
 lim = ulong 1844674407370955161
 i = p
-while lt i e bound 9223372036854775807
+while lt i e bound 1000000
 d = sub ulong a_ib i 48
 if gt d 9
 note d2site 12|tok_num: malformed number or token; condition if gt d 9
@@ -3498,9 +3498,9 @@ fn tok_text to void
 put cur 0 add get cur 0 1
 put tw 0 get cur 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 n = ulong 0
-while and go lt n 999999 bound 9223372036854775807
+while and go lt n 999999 bound 1000000
 if ge get cur 0 get inlen 0
 note d2site 16|tok_text: malformed text literal; condition if ge get cur 0 get inlen 0
 put d2site 0 16
@@ -3564,9 +3564,9 @@ w = ulong 0
 sh = ulong 0
 n = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge get cur 0 get inlen 0
 go = false
 else
@@ -3619,9 +3619,9 @@ note tok: next word, skipping blanks (space, tab, carriage return); newline is e
 note bumps the line number; another byte below 32 is error 16; the end of the input is kind 3. om4 TOK.
 fn tok to void
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 n = ulong 0
-while and go lt n 999999 bound 9223372036854775807
+while and go lt n 999999 bound 1000000
 if ge get cur 0 get inlen 0
 go = false
 else
@@ -4457,7 +4457,7 @@ ret 0
 end
 i = ulong 0
 x = w
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 if ne ulong a_ib add q i and x 255
 ret 0
 end
@@ -4481,7 +4481,7 @@ ret 0
 end
 i = ulong 0
 x = ulong 1702129518
-while lt i 4 bound 9223372036854775807
+while lt i 4 bound 1000000
 if ne ulong a_ib add p i and x 255
 ret 0
 end
@@ -4523,9 +4523,9 @@ e = get inlen 0
 p = ulong 0
 ln = ulong 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 q = skipbl p
 if ge q e
 go = false
@@ -4564,9 +4564,9 @@ p = get sbase 0
 ln = add get chkln 0 1
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 q = skipbl p
 if ge q e
 go = false
@@ -4622,9 +4622,9 @@ lnl = ulong 1
 ln = ulong 1
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i n
 go = false
 else
@@ -4652,9 +4652,9 @@ end
 k = lnb
 fl = n
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge k n
 go = false
 else
@@ -4693,9 +4693,9 @@ e = get inlen 0
 ln = ulong 1
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i e
 go = false
 else
@@ -4722,9 +4722,9 @@ put sbase 0 r
 n = sub e r
 j = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j n
 go = false
 else
@@ -4854,9 +4854,9 @@ put flso 0 0
 e = get inlen 0
 p = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -4924,7 +4924,7 @@ nfail 6
 end
 v = ulong 0
 i = add p 2
-while lt i e bound 9223372036854775807
+while lt i e bound 1000000
 d = ulong a_ib i
 if and ge d 48 le d 57
 v = or shl v 4 sub d 48
@@ -4961,7 +4961,7 @@ note binary64 maximum (error 8). So A and D never exceed 1141 bits.
 note blen: bits needed for x (0 for zero)
 fn blen x ulong to ulong
 n = ulong 0
-while ne x 0 bound 9223372036854775807
+while ne x 0 bound 1000000
 x = shr x 1
 n = add n 1
 end
@@ -4973,7 +4973,7 @@ fn fparse_dig d ulong tz ulong to void
 if eq get fnd 0 0
 put fg_fl 0 add get fg_fl 0 tz
 else
-while gt tz 0 bound 9223372036854775807
+while gt tz 0 bound 1000000
 if gt get fnd 0 1844674407370955161
 note d2site 31|fparse_dig: number out of range for its type or place; condition if gt get fnd 0 1844674407370955161
 put d2site 0 31
@@ -5024,9 +5024,9 @@ end
 tz = ulong 0
 mdig = false
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 pos = ulong 0
-while and go lt pos 999999 bound 9223372036854775807
+while and go lt pos 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -5093,9 +5093,9 @@ end
 end
 put fg_ed 0 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -5162,7 +5162,7 @@ fn fbmul o ulong k ulong to ulong
 c = ulong 0
 t = ulong 0
 i = ulong 0
-while lt i 40 bound 9223372036854775807
+while lt i 40 bound 1000000
 j = add o i
 v = add mul get fbn j k c
 put fbn j and v 4294967295
@@ -5177,10 +5177,10 @@ end
 
 note fbpow: fbn[o, o+40) times b^n (b 2 or 10), in factors that stay below 2^32.
 fn fbpow o ulong b ulong n ulong to void
-while gt n 0 bound 9223372036854775807
+while gt n 0 bound 1000000
 m = ulong 1
 c = ulong 0
-while and lt c n le mul m b 4294967295 bound 9223372036854775807
+while and lt c n le mul m b 4294967295 bound 1000000
 m = mul m b
 c = add c 1
 end
@@ -5193,7 +5193,7 @@ note fbsub: one restoring-division step. If A >= D then A = A - D and 1, else A 
 fn fbsub to ulong
 r = ulong 2
 i = ulong 40
-while and gt i 0 eq r 2 bound 9223372036854775807
+while and gt i 0 eq r 2 bound 1000000
 i = sub i 1
 a = get fbn i
 d = get fbn add i 40
@@ -5209,7 +5209,7 @@ ret 0
 end
 b = ulong 0
 i = ulong 0
-while lt i 40 bound 9223372036854775807
+while lt i 40 bound 1000000
 v = sub sub get fbn i get fbn add i 40 b
 put fbn i and v 4294967295
 b = shr v 63
@@ -5317,7 +5317,7 @@ put d2site 0 41
 fail 8
 end
 i = ulong 0
-while lt i 80 bound 9223372036854775807
+while lt i 80 bound 1000000
 put fbn i 0
 i = add i 1
 end
@@ -5340,7 +5340,7 @@ fbpow 40 2 sub a d
 e = long sub a d
 end
 q = ulong 0
-while lt q 9223372036854775808 bound 9223372036854775807
+while lt q 9223372036854775808 bound 1000000
 q = or shl q 1 fbsub
 a = fbmul 0 2
 e = sub e 1
@@ -5894,7 +5894,7 @@ if eq and w 255 1
 k = shr w 8
 o = get a_ar add get a_rb 17 k
 i = ulong 0
-while lt i ulong uchar get a_ar add get a_rb 18 k bound 9223372036854775807
+while lt i ulong uchar get a_ar add get a_rb 18 k bound 1000000
 mputb a_ib add o i
 i = add i 1
 end
@@ -5902,7 +5902,7 @@ ret
 end
 x = w
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 if eq x 0
 go = false
 else
@@ -5928,7 +5928,7 @@ mputb 45
 ret
 end
 i = a
-while and lt i b lt sub i a 16 bound 9223372036854775807
+while and lt i b lt sub i a 16 bound 1000000
 c = ulong uchar and shr get a_ar shr i 3 shl and i 7 3 255
 if and gt c 32 lt c 127
 mputb uchar c
@@ -6028,14 +6028,14 @@ end
 
 fn emit_query_fns to void
 f = ulong 0
-while lt f get nf 0 bound 9223372036854775807
+while lt f get nf 0 bound 1000000
 mputw 2125414 3
 note Single caller: spell the function name here rather than spend a bootstrap function slot.
 o = get a_ar add get a_rb 26 f
 l = get a_ar add get a_rb 25 f
 if and ne o 0 gt l 0
 i = ulong 0
-while lt i l bound 9223372036854775807
+while lt i l bound 1000000
 mputb a_ib add o i
 i = add i 1
 end
@@ -6046,7 +6046,7 @@ mputw 544175136 4
 dty_w ulong uchar get a_ar add get a_rb 23 f
 np = ulong uchar get a_ar add get a_rb 24 f
 p = ulong 0
-while lt p np bound 9223372036854775807
+while lt p np bound 1000000
 mputb 32
 dty_w ulong a_gu 35 add mul f 8 p
 p = add p 1
@@ -6083,7 +6083,7 @@ mputw 9117624560546933 7
 mputw 1702129518 4
 in_loop = ulong 0
 j = get nb 0
-while and eq in_loop 0 gt j 0 bound 9223372036854775807
+while and eq in_loop 0 gt j 0 bound 1000000
 j = sub j 1
 if and ge a_g 49 j 3 le a_g 49 j 4
 in_loop = ulong 1
@@ -6100,9 +6100,9 @@ mputw 2879017064423790 7
 mflush
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i get nn 0
 go = false
 else
@@ -6142,9 +6142,9 @@ lo = get nmlo 0
 k = get a_ar add get a_rb 16 a_hash w get nh_b 0
 best = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if eq k 0
 go = false
 else
@@ -6185,9 +6185,9 @@ fn nm_build n ulong to void
 a_gzero 4
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i n
 go = false
 else
@@ -6209,9 +6209,9 @@ a_need 3 sub v 1
 end
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if gt n v
 n = sub n 1
 nm_unlk n
@@ -6249,7 +6249,7 @@ ret 0
 end
 o = get a_ar add get a_rb 26 j
 k = ulong 8
-while lt k l bound 9223372036854775807
+while lt k l bound 1000000
 if ne a_ib add o k a_ib add s k
 ret 0
 end
@@ -6265,9 +6265,9 @@ fn findfn w ulong l ulong s ulong to ulong
 k = get a_ar add get a_rb 40 a_hash w get fh_b 0
 best = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if eq k 0
 go = false
 else
@@ -6298,9 +6298,9 @@ end
 a_gzero 8
 j = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if gt j f
 go = false
 else
@@ -6319,7 +6319,7 @@ note ln_hw: the hash word of the n input bytes at s
 fn ln_hw s ulong n ulong to ulong
 w = ulong 0
 i = ulong 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 w = add mul w 31 ulong a_ib add s i
 i = add i 1
 end
@@ -6333,7 +6333,7 @@ ret 0
 end
 o = get a_ar add get a_rb 17 j
 i = ulong 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 if ne a_ib add o i a_ib add s i
 ret 0
 end
@@ -6350,9 +6350,9 @@ end
 h = a_hash ln_hw s n get lh_b 0
 k = get a_ar add get a_rb 20 h
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if eq k 0
 go = false
 else
@@ -6375,9 +6375,9 @@ fn ln_intern s ulong n ulong to ulong
 h = a_hash ln_hw s n get lh_b 0
 k = get a_ar add get a_rb 20 h
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if eq k 0
 go = false
 else
@@ -6415,9 +6415,9 @@ end
 a_gzero 6
 j = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j c
 go = false
 else
@@ -6506,7 +6506,7 @@ note ======== OM-2 solver-free local signed-64 interval propagation ========
 note Biased bounds: bias(x) = x xor 2^63, so signed order equals unsigned order [0 .. 2^64-1].
 fn rg_clr to void
 i = ulong 0
-while lt i 28 bound 9223372036854775807
+while lt i 28 bound 1000000
 put rg_k i 0
 put rg_lt i 0
 put rg_eq i 0
@@ -6551,7 +6551,7 @@ end
 rg_mark r
 t = add r 1
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 if eq get rg_lt j t
 put rg_lt j 0
 end
@@ -6703,7 +6703,7 @@ put rg_mod n 0
 put rg_iop n 0
 base = mul n 28
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 o = add base j
 put rg_sk o get rg_k j
 put rg_slo o get rg_lo j
@@ -6727,7 +6727,7 @@ ret
 end
 base = mul n 28
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 o = add base j
 put rg_k j get rg_sk o
 put rg_lo j get rg_slo o
@@ -6750,7 +6750,7 @@ ret
 end
 base = mul n 28
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 o = add base j
 if or eq get rg_k j 0 eq get rg_sk o 0
 put rg_k j 0
@@ -6797,7 +6797,7 @@ ret
 end
 base = mul n 28
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 if eq and m shl ulong 1 j 0
 o = add base j
 put rg_k j get rg_sk o
@@ -6817,7 +6817,7 @@ end
 j = add j 1
 end
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 t = get rg_lt j
 if ne t 0
 if ne and m shl ulong 1 sub t 1 0
@@ -7376,7 +7376,7 @@ tlr = add lr 1
 ok = ulong 0
 cx = add x 0
 step = ulong 0
-while and eq ok 0 lt step 4 bound 9223372036854775807
+while and eq ok 0 lt step 4 bound 1000000
 nxt = get rg_lt cx
 if eq nxt 0
 step = 4
@@ -8117,7 +8117,7 @@ note ======== OM-2 dead-local register recycling, temp reclamation, and stack-sl
 fn sp_strh o ulong l ulong to ulong
 h = ulong 14695981039346656037
 i = ulong 0
-while lt i l bound 9223372036854775807
+while lt i l bound 1000000
 h = mul xor h ulong a_ib add o i 1099511628211
 i = add i 1
 end
@@ -8134,7 +8134,7 @@ ret sp_strh a_g 17 ix ulong a_gu 18 ix
 end
 h = ulong 14695981039346656037
 x = w
-while ne x 0 bound 9223372036854775807
+while ne x 0 bound 1000000
 h = mul xor h and x 255 1099511628211
 x = shr x 8
 end
@@ -8147,7 +8147,7 @@ end
 fn sp_mark h ulong ln ulong ol ulong def ulong to void
 s = and h 511
 k = ulong 0
-while lt k 512 bound 9223372036854775807
+while lt k 512 bound 1000000
 x = get sp_kh s
 if eq x h
 if gt ln get sp_kl s
@@ -8191,7 +8191,7 @@ end
 fn sp_cloop2 ls ulong ln ulong to void
 i = ulong 0
 nd = get sp_nd 0
-while lt i nd bound 9223372036854775807
+while lt i nd bound 1000000
 s = get sp_idx i
 if lt get sp_kf s ls
 if ge get sp_kl s ls
@@ -8207,7 +8207,7 @@ end
 fn sp_cloop ol ulong ln ulong to void
 i = ulong 0
 nd = get sp_nd 0
-while lt i nd bound 9223372036854775807
+while lt i nd bound 1000000
 s = get sp_idx i
 if eq get sp_ko s ol
 put sp_ko s 0
@@ -8222,7 +8222,7 @@ if gt n 64
 ret 1
 end
 i = ulong 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 if eq get sp_ih i h
 ret 1
 end
@@ -8235,7 +8235,7 @@ fn sp_dead e ulong to ulong
 h = sp_nmh a_g 3 e
 s = and h 511
 k = ulong 0
-while lt k 512 bound 9223372036854775807
+while lt k 512 bound 1000000
 x = get sp_kh s
 if eq x 0
 ret 0
@@ -8295,7 +8295,7 @@ ret
 end
 e = get nglob 0
 n = get nn 0
-while lt e n bound 9223372036854775807
+while lt e n bound 1000000
 k = ulong a_gu 7 e
 if ne k 3
 sp_mark sp_nmh a_g 3 e 0 0 0
@@ -8321,7 +8321,7 @@ j = ulong 0
 end
 lim = add get npar 0 get held 0
 al = and eq get fzone 0 0 eq get inl 0 0
-while lt j lim bound 9223372036854775807
+while lt j lim bound 1000000
 o = get sp_own j
 if ne o 0
 e = sub o 1
@@ -8348,7 +8348,7 @@ fn sp_alsp to ulong
 n = get sp_nxt 0
 al = and eq get fzone 0 0 eq get inl 0 0
 s = ulong 0
-while lt s n bound 9223372036854775807
+while lt s n bound 1000000
 o = get sp_sown s
 ok = eq o 0
 if not ok
@@ -8392,7 +8392,7 @@ end
 
 fn sp_tpop tn0 ulong to void
 n = get sp_tn 0
-while gt n tn0 bound 9223372036854775807
+while gt n tn0 bound 1000000
 n = sub n 1
 put sp_sown get sp_tbuf n 0
 end
@@ -8573,12 +8573,12 @@ note enc: 0xF90003FD STR X29, [SP, #imm]
 emit or 4177527805 shl cap 10
 k = ulong 0
 if and ne get om2 0 0 le add add cap cn 1 63
-while lt add k 1 cn bound 9223372036854775807
+while lt add k 1 cn bound 1000000
 stpldp 2835350496 add add cap 1 k poolc0 add 16 k poolc0 add 17 k
 k = add k 2
 end
 end
-while lt k cn bound 9223372036854775807
+while lt k cn bound 1000000
 r = poolc0 add 16 k
 note enc: 0xF90003E0 STR Xt, [SP, #imm]
 emit or 4177527776 or r shl add add cap 1 k 10
@@ -8587,12 +8587,12 @@ end
 if and gt cn 0 ne fl 0
 k = ulong 0
 if and ne get om2 0 0 le add qoff cn 63
-while lt add k 1 cn bound 9223372036854775807
+while lt add k 1 cn bound 1000000
 stpldpq 2902458368 add qoff k 31 add 8 k add 9 k
 k = add k 2
 end
 end
-while lt k cn bound 9223372036854775807
+while lt k cn bound 1000000
 emit or or 1031799776 add 8 k shl add qoff k 10
 k = add k 1
 end
@@ -8603,7 +8603,7 @@ end
 fn swp_okl to ulong
 n = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 tkv = get tk 0
 if eq tkv 0
@@ -8642,7 +8642,7 @@ end
 
 fn swp_skbl to void
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 tkv = get tk 0
 if eq tkv 0
@@ -8737,9 +8737,9 @@ fn sp_skln p ulong to ulong
 e = get inlen 0
 q = p
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge q e
 go = false
 else
@@ -8771,9 +8771,9 @@ w8 = ulong 0
 wl = ulong 0
 h = ulong 14695981039346656037
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge q get inlen 0
 go = false
 else
@@ -8804,7 +8804,7 @@ end
 fn sp_ndig q ulong to ulong
 e = get inlen 0
 p = q
-while lt p e bound 9223372036854775807
+while lt p e bound 1000000
 c = a_ib p
 if or eq c 32 eq c 9
 p = add p 1
@@ -8861,7 +8861,7 @@ ret
 end
 gi = ulong 0
 ng = get nglob 0
-while lt gi ng bound 9223372036854775807
+while lt gi ng bound 1000000
 ty = ulong a_gu 5 gi
 if or ne isfloat ty 0 ge ty 16
 put sp_flt 0 1
@@ -8886,9 +8886,9 @@ end
 fn sp_str p ulong e ulong to ulong
 q = add p 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge q e
 go = false
 else
@@ -8916,9 +8916,9 @@ end
 
 fn sp_chkdot p ulong q ulong to void
 j = p
-while lt j q bound 9223372036854775807
+while lt j q bound 1000000
 m = ulong 0
-while and lt j q lt m 999999 bound 9223372036854775807
+while and lt j q lt m 999999 bound 1000000
 if eq a_ib j 46
 put sp_flt 0 1
 end
@@ -9034,9 +9034,9 @@ e = get inlen 0
 q = p
 put sp_lop 0 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge q e
 go = false
 else
@@ -9064,13 +9064,13 @@ fn sp_peak to ulong
 nd = get sp_nd 0
 pk = ulong 0
 i = ulong 0
-while lt i nd bound 9223372036854775807
+while lt i nd bound 1000000
 si = get sp_idx i
 ln = get sp_kf si
 if gt ln 0
 cnt = ulong 0
 j = ulong 0
-while lt j nd bound 9223372036854775807
+while lt j nd bound 1000000
 sj = get sp_idx j
 if gt get sp_kf sj 0
 if le get sp_kf sj ln
@@ -9256,7 +9256,7 @@ put sp_flt 0 1
 ret
 end
 i = ulong 0
-while lt i get nn 0 bound 9223372036854775807
+while lt i get nn 0 bound 1000000
 ti = ulong a_gu 5 i
 if or ne isfloat ti 0 ge ti 16
 put sp_flt 0 1
@@ -9268,7 +9268,7 @@ end
 
 fn sp_presc to void
 i = ulong 0
-while lt i 512 bound 9223372036854775807
+while lt i 512 bound 1000000
 put sp_kh i 0
 put sp_kdef i 0
 i = add i 1
@@ -9316,9 +9316,9 @@ put sp_st 3 0
 p = get cur 0
 e = get inlen 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -9626,7 +9626,7 @@ mop = ulong 2457862144
 end
 started = false
 hw = ulong 0
-while lt hw 4 bound 9223372036854775807
+while lt hw 4 bound 1000000
 h = and shr v shl hw 4 65535
 if ne h fill
 if started
@@ -9970,12 +9970,12 @@ cap = get sp_cap 0
 cn = get cs_n 0
 k = ulong 0
 if and ne get om2 0 0 le add add cap cn 1 63
-while lt add k 1 cn bound 9223372036854775807
+while lt add k 1 cn bound 1000000
 stpldp 2839544736 add add cap 1 k poolc0 add 16 k poolc0 add 17 k
 k = add k 2
 end
 end
-while lt k cn bound 9223372036854775807
+while lt k cn bound 1000000
 r = poolc0 add 16 k
 note enc: 0xF94003A0 LDR Xt, [X29, #imm]
 emit or 4181722016 or r shl add add cap 1 k 10
@@ -9985,12 +9985,12 @@ if and gt cn 0 ne get sp_flt 0 0
 qoff = shr add add add cap cn 1 1 1
 k = ulong 0
 if and ne get om2 0 0 le add qoff cn 63
-while lt add k 1 cn bound 9223372036854775807
+while lt add k 1 cn bound 1000000
 stpldpq 2906652672 add qoff k 29 add 8 k add 9 k
 k = add k 2
 end
 end
-while lt k cn bound 9223372036854775807
+while lt k cn bound 1000000
 emit or or 1035994016 add 8 k shl add qoff k 10
 k = add k 1
 end
@@ -10040,7 +10040,7 @@ end
 note fz_push / fz_else / fz_join: the sets when block n opens; at its else (the then sets kept, the
 note opening sets back); at its end (kind k: 1 if, 2 else, 3 while, 4 for)
 j = ulong 0
-while lt j get fz_n 0 bound 9223372036854775807
+while lt j get fz_n 0 bound 1000000
 a_p 68 add mul n 16 j get fz_cur j
 j = add j 1
 end
@@ -10322,7 +10322,7 @@ note add, sub: u32 the 32-bit form; i64 ADDS/SUBS + B.VS trap 1; others 64-bit t
 fn is_tmp r ulong to ulong
 j = add get npar 0 get held 0
 lim = add get npar 0 get nslot 0
-while lt j lim bound 9223372036854775807
+while lt j lim bound 1000000
 if eq poolc j r
 ret 1
 end
@@ -10651,7 +10651,7 @@ end
 fn adivp2 op ulong ty ulong ra ulong d ulong rd ulong to void
 k = ulong 0
 z = d
-while gt z 1 bound 9223372036854775807
+while gt z 1 bound 1000000
 z = shr z 1
 k = add k 1
 end
@@ -10846,7 +10846,7 @@ end
 fn logi_enc_pos e ulong es ulong to ulong
 tz = ulong 0
 t = e
-while eq and t 1 0 bound 9223372036854775807
+while eq and t 1 0 bound 1000000
 tz = add tz 1
 t = shr t 1
 end
@@ -10854,7 +10854,7 @@ if ne and t add t 1 0
 ret 0
 end
 ones = ulong 0
-while ne t 0 bound 9223372036854775807
+while ne t 0 bound 1000000
 ones = add ones 1
 t = shr t 1
 end
@@ -10864,7 +10864,7 @@ end
 fn logi_enc_neg e ulong mask ulong es ulong to ulong
 tz = ulong 0
 t = sub mask e
-while eq and t 1 0 bound 9223372036854775807
+while eq and t 1 0 bound 1000000
 tz = add tz 1
 t = shr t 1
 end
@@ -10872,7 +10872,7 @@ if ne and t add t 1 0
 ret 0
 end
 zcnt = ulong 0
-while ne t 0 bound 9223372036854775807
+while ne t 0 bound 1000000
 zcnt = add zcnt 1
 t = shr t 1
 end
@@ -10888,7 +10888,7 @@ ret 0
 end
 es = ulong 2
 done = ulong 0
-while and lt es 64 eq done 0 bound 9223372036854775807
+while and lt es 64 eq done 0 bound 1000000
 if eq v or shr v es shl v sub 64 es
 done = ulong 1
 else
@@ -10983,7 +10983,7 @@ ret
 end
 sh = ulong 0
 v = bn
-while gt v 1 bound 9223372036854775807
+while gt v 1 bound 1000000
 v = shr v 1
 sh = add sh 1
 end
@@ -12637,7 +12637,7 @@ end
 fn sp_alv_tmp to ulong
 n = get sp_nxt 0
 s = ulong 0
-while lt add s 1 n bound 9223372036854775807
+while lt add s 1 n bound 1000000
 if and eq get sp_sown s 0 eq get sp_sown add s 1 0
 sp_tpush s
 sp_tpush add s 1
@@ -12891,7 +12891,7 @@ d = sp_alv256
 ln = vlanes t
 sz = shl ulong 1 vshft t
 j = ulong 0
-while lt j ln bound 9223372036854775807
+while lt j ln bound 1000000
 off = mul j sz
 xv_rl256 0 sa off sz
 xv_rl256 1 sb off sz
@@ -13126,7 +13126,7 @@ d = sp_alv
 ln = vlanes t
 sz = shl ulong 1 vshft t
 j = ulong 0
-while lt j ln bound 9223372036854775807
+while lt j ln bound 1000000
 off = mul j sz
 xv_rl 0 sa off sz
 xv_rl 1 sb off sz
@@ -13223,7 +13223,7 @@ if eq c 274
 src = sb
 end
 j = ulong 0
-while lt j oln bound 9223372036854775807
+while lt j oln bound 1000000
 xv_rl 0 src mul mul j 2 isz isz
 xv_rl 1 src mul add mul j 2 1 isz isz
 emitb 1
@@ -13249,7 +13249,7 @@ if ne hi 0
 base = ulong 8
 end
 j = ulong 0
-while lt j 8 bound 9223372036854775807
+while lt j 8 bound 1000000
 xv_rl 0 sa mul j 2 2
 xv_rl 1 sb add base j 1
 emitb 1
@@ -13266,10 +13266,10 @@ end
 fn xv_dot8 sc ulong sa ulong sb ulong to void
 d = sp_alv
 j = ulong 0
-while lt j 4 bound 9223372036854775807
+while lt j 4 bound 1000000
 xv_rl 2 sc mul j 4 4
 m = ulong 0
-while lt m 4 bound 9223372036854775807
+while lt m 4 bound 1000000
 off = add mul j 4 m
 xv_rl 0 sa off 1
 xv_rl 1 sb off 1
@@ -13294,7 +13294,7 @@ ln = vlanes t
 sz = shl ulong 1 vshft t
 ximm 2 0
 j = ulong 0
-while lt j ln bound 9223372036854775807
+while lt j ln bound 1000000
 if ne isvec256 t 0
 xv_rl256 0 sa mul j sz sz
 else
@@ -13843,7 +13843,7 @@ bt = sub t 5
 d = sp_alv256
 op = v_binop c bt
 hf = ulong 0
-while lt hf 2 bound 9223372036854775807
+while lt hf 2 bound 1000000
 v256_ldq 1 sa hf
 v256_ldq 2 sb hf
 emit or or op 131072 32
@@ -13958,7 +13958,7 @@ bt = sub t 5
 d = sp_alv256
 op = v_fmaop bt
 hf = ulong 0
-while lt hf 2 bound 9223372036854775807
+while lt hf 2 bound 1000000
 v256_ldq 1 sa hf
 v256_ldq 2 sb hf
 v256_ldq 0 sc hf
@@ -14185,7 +14185,7 @@ end
 fn v_dot8_256 sa ulong sb ulong sc ulong to void
 d = sp_alv256
 hf = ulong 0
-while lt hf 2 bound 9223372036854775807
+while lt hf 2 bound 1000000
 v256_ldq 2 sa hf
 v256_ldq 3 sb hf
 v256_ldq 4 sc hf
@@ -14303,7 +14303,7 @@ end
 fn v_dot16_256 sa ulong sb ulong sc ulong to void
 d = sp_alv256
 hf = ulong 0
-while lt hf 2 bound 9223372036854775807
+while lt hf 2 bound 1000000
 v256_ldq 1 sa hf
 v256_ldq 2 sb hf
 v256_ldq 0 sc hf
@@ -15060,7 +15060,7 @@ end
 else
 sh = ulong 0
 v = rb
-while gt v 1 bound 9223372036854775807
+while gt v 1 bound 1000000
 v = shr v 1
 sh = add sh 1
 end
@@ -15396,7 +15396,7 @@ if ne get xtarget 0 0
 n = add get npar 0 get nslot 0
 mr = ulong 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 r = poolc j
 if gt add r 1 mr
 mr = add r 1
@@ -15411,7 +15411,7 @@ if ne sv_sz 0
 xspraw 1 sv_sz
 end
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 r = poolc j
 p = xphys r
 if ne p 255
@@ -15434,7 +15434,7 @@ n = ulong 16
 end
 hv = ulong 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if eq get vsl j 2
 hv = ulong 1
 end
@@ -15453,7 +15453,7 @@ put sva 0 a
 spsub a
 stkchk
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if ne hv 0
 if eq get vsl j 2
 emit or or 1031799776 add j 16 shl j 10
@@ -15639,7 +15639,7 @@ note slot living in its twin; LDR X30; ADD SP, SP, #A (C6.2.5). Returns Xd (255 
 note RESTORE.
 fn rest_lo m ulong rd ulong to void
 j = ulong 0
-while lt j m bound 9223372036854775807
+while lt j m bound 1000000
 r = poolc j
 if ne get vsl j 0
 emit or or 4248830944 add j 16 shl j 10
@@ -15715,7 +15715,7 @@ if and eq hv 0 ne get om2 0 0
 rest_lo m rd
 else
 j = ulong 0
-while lt j m bound 9223372036854775807
+while lt j m bound 1000000
 r = poolc j
 if ne hv 0
 if eq get vsl j 2
@@ -15852,7 +15852,7 @@ if gt get tgoc 0 lo
 lo = get tgoc 0
 end
 p = get oc 0
-while ge p add lo 8 bound 9223372036854775807
+while ge p add lo 8 bound 1000000
 p = sub p 4
 w = rdword p
 if eq w or or or 4068474880 shl shr v 16 5 shl ulong 1 21 16
@@ -16568,12 +16568,12 @@ end
 n = ulong 0
 if eq c 61
 b = ulong 9223372036854775808
-while eq and v b 0 bound 9223372036854775807
+while eq and v b 0 bound 1000000
 n = add n 1
 b = shr b 1
 end
 else
-while eq and v 1 0 bound 9223372036854775807
+while eq and v 1 0 bound 1000000
 n = add n 1
 v = shr v 1
 end
@@ -16895,7 +16895,7 @@ fn ca_arr f ulong i ulong cb ulong to void
 arrarg f i
 pi = ulong a_gu 37 add mul sub f 1 8 i
 j = ulong 0
-while lt j i bound 9223372036854775807
+while lt j i bound 1000000
 if and ne get rt 0 0 eq a_g 88 add add cb mul j 3 2 get rt 0
 pj = ulong a_gu 37 add mul sub f 1 8 j
 if or eq get om2 0 0 or eq pi 3 eq pj 3
@@ -16919,7 +16919,7 @@ save
 put sv_ca 0 1
 np = get a_ar add get a_rb 88 add cb 24
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 q = add cb mul i 3
 s = pslot sub f 1 i
 loadarg poolc0 s a_g 88 q a_g 88 add q 1
@@ -18289,7 +18289,7 @@ matconst 4 4096
 hsys 281
 outer = get oc 0
 emit 335544320
-while gt n 0 bound 9223372036854775807
+while gt n 0 bound 1000000
 n = sub n 1
 patch19 get errs n get oc 0
 end
@@ -18371,7 +18371,7 @@ end
 spsub stack
 stkchk
 pass = ulong 0
-while lt pass hnpass c bound 9223372036854775807
+while lt pass hnpass c bound 1000000
 if eq pass 1
 note MOV x4,x14; MOV x5,x15 (ORR with XZR): the environment packet.
 e3 2852126720 4 31 14
@@ -22131,7 +22131,7 @@ emit 2827058719
 back top
 patch19 at get oc 0
 i = add get npar 0 sl
-while lt i 16 bound 9223372036854775807
+while lt i 16 bound 1000000
 emit or 3531603968 poolc i
 i = add i 1
 end
@@ -22143,7 +22143,7 @@ i = add 18 get xefa 0
 if ne get xmac 0 0
 i = ulong 19
 end
-while le i 26 bound 9223372036854775807
+while le i 26 bound 1000000
 if or lt i 19 ge regidx i at
 emit or 3531603968 i
 end
@@ -22153,7 +22153,7 @@ if eq hasfp 0
 emit 3531603997
 end
 i = ulong 0
-while lt i 32 bound 9223372036854775807
+while lt i 32 bound 1000000
 r = ulong 0
 if ge i 16
 top = sub i 16
@@ -22970,7 +22970,7 @@ end
 
 fn rvc_m2_step fe ulong dst ulong i ulong to void
 cb = mul get depth 0 32
-while lt i get a_ar add get a_rb 88 add cb 24 bound 9223372036854775807
+while lt i get a_ar add get a_rb 88 add cb 24 bound 1000000
 p = add mul sub fe 1 8 i
 if eq uchar get a_ar add get a_rb 37 p 0
 a_p 88 add cb 27 get nslot 0
@@ -23809,7 +23809,7 @@ cb = shr cb_fz 1
 do_fz = and cb_fz 1
 pi = ulong a_gu 37 add mul sub f 1 8 i
 j = ulong 0
-while lt j i bound 9223372036854775807
+while lt j i bound 1000000
 if and ne get rt 0 0 eq a_g 88 add add cb mul j 3 2 get rt 0
 pj = ulong a_gu 37 add mul sub f 1 8 j
 if or eq get om2 0 0 or eq pi 3 eq pj 3
@@ -24718,7 +24718,7 @@ put mt_hasel 0 0
 put mt_reg 0 r
 put mt_ty 0 rt0
 j = ulong 0
-while lt j nc bound 9223372036854775807
+while lt j nc bound 1000000
 put mt_ex j 0
 put mt_br j 0
 j = add j 1
@@ -24739,7 +24739,7 @@ emitb 225
 tab = get oc 0
 put mt_tab 0 tab
 j = ulong 0
-while lt j mul nc 2 bound 9223372036854775807
+while lt j mul nc 2 bound 1000000
 emitb 0
 j = add j 1
 end
@@ -25215,7 +25215,7 @@ fn inlp_drain bsp ulong mode ulong exp ulong dst ulong fe ulong to void
 prev = get inp_cbsp 0
 put inp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
-while gt get rvc_sp 0 bsp bound 9223372036854775807
+while gt get rvc_sp 0 bsp bound 1000000
 if or ne get inp_need 0 0 ne get inp_cp 0 0
 put inp_cbsp 0 prev
 ret
@@ -25236,7 +25236,7 @@ fn rvc_resume_inline lv ulong to void
 bsp = get inlp_bsp lv
 prev = get inp_cbsp 0
 put inp_cbsp 0 bsp
-while gt get rvc_sp 0 bsp bound 9223372036854775807
+while gt get rvc_sp 0 bsp bound 1000000
 if or ne get inp_need 0 0 ne get inp_cp 0 0
 put inp_cbsp 0 prev
 ret
@@ -25258,7 +25258,7 @@ bsp = get rvc_sp 0
 prev = get inp_cbsp 0
 put inp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
-while gt get rvc_sp 0 bsp bound 9223372036854775807
+while gt get rvc_sp 0 bsp bound 1000000
 if or ne get inp_need 0 0 ne get inp_cp 0 0
 put inp_cbsp 0 prev
 ret
@@ -25289,9 +25289,9 @@ note ======== statements, one per line (om4 STMT and the S_ parts) ========
 note skipnl: note ...: the rest of the line is not read (up to the newline, which tok reads). om4 S_NOTE.
 fn skipnl to void
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 n = ulong 0
-while and go lt n 999999 bound 9223372036854775807
+while and go lt n 999999 bound 1000000
 if ge get cur 0 get inlen 0
 go = false
 else
@@ -25366,7 +25366,7 @@ note enc: 0xAC840000 STP Q0, Q0, [Xn], #128
 emit or 2894331904 shl p 5
 end
 rem32 = and shr by 5 3
-while gt rem32 0 bound 9223372036854775807
+while gt rem32 0 bound 1000000
 note enc: 0xAC810000 STP Q0, Q0, [Xn], #32
 emit or 2894135296 shl p 5
 rem32 = sub rem32 1
@@ -26007,7 +26007,7 @@ nm_set get nglob 0
 put psl 0 0
 np = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 if eq get tk 0 0
 note d2site 263|s_fn: the line ends where a word or value is needed; condition if eq get tk 0 0
@@ -26059,7 +26059,7 @@ end
 rg_clr
 if eq get scanning 0 0
 j = ulong 0
-while lt j np bound 9223372036854775807
+while lt j np bound 1000000
 p = add mul f 8 j
 if eq ulong a_gu 37 p 0
 rg_setty poolc j ulong a_gu 35 p
@@ -26085,7 +26085,7 @@ end
 
 fn f2_skbl to void
 tok
-while eq get tk 0 0 bound 9223372036854775807
+while eq get tk 0 0 bound 1000000
 tok
 end
 end
@@ -26457,7 +26457,7 @@ force k v pt 0
 end
 else
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 q = add cb mul i 3
 k = a_g 88 q
 v = a_g 88 add q 1
@@ -26472,7 +26472,7 @@ a_p 88 add cb add 18 i tr
 i = add i 1
 end
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 tr = a_g 88 add cb add 18 i
 dr = poolc i
 if ne tr dr
@@ -26534,7 +26534,7 @@ if and ne get xtarget 0 0 ne isfloat r 0
 ret f2_rst
 end
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 if ne ulong a_gu 37 add mul fi 8 i 0
 ret f2_rst
 end
@@ -26850,7 +26850,7 @@ fn s_break to void
 j = get nb 0
 found = ulong 0
 bi = ulong 0
-while and eq found 0 gt j 0 bound 9223372036854775807
+while and eq found 0 gt j 0 bound 1000000
 j = sub j 1
 bk = get a_ar add get a_rb 49 j
 if and ge bk 3 ne bk 7
@@ -26891,7 +26891,7 @@ fn s_cont to void
 j = get nb 0
 found = ulong 0
 bi = ulong 0
-while and eq found 0 gt j 0 bound 9223372036854775807
+while and eq found 0 gt j 0 bound 1000000
 j = sub j 1
 bk = get a_ar add get a_rb 49 j
 if and ge bk 3 ne bk 7
@@ -27151,7 +27151,7 @@ fn pinlo to void
 put pin_inlo 0 1
 pb = pinbase
 p = ulong 0
-while lt p get npin 0 bound 9223372036854775807
+while lt p get npin 0 bound 1000000
 if ne get pina p 0
 mataddr add pb p get pinv p
 else
@@ -27181,9 +27181,9 @@ p = get tw 0
 e = add p get tl 0
 n = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -27214,7 +27214,7 @@ end
 end
 note Empty text carries no data or padding; its zero count forbids every access.
 if ne n 0
-while ne and get oc 0 3 0 bound 9223372036854775807
+while ne and get oc 0 3 0 bound 1000000
 emitb 0
 end
 end
@@ -27230,7 +27230,7 @@ note s_else: jump over the else part (B, C6.2.35); the if's false branch lands a
 fn sw_tcode p ulong to ulong
 j = get tpend 0
 n = get nt 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if eq a_g 44 j p
 ret a_g 45 j
 end
@@ -27242,7 +27242,7 @@ end
 fn sw_isbrk p ulong bl ulong to ulong
 n = get nbrk 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if and eq a_g 70 j p eq a_g 71 j bl
 ret 1
 end
@@ -27257,7 +27257,7 @@ ret 0
 end
 bl = sub get nb 0 1
 p = lp
-while lt p disp bound 9223372036854775807
+while lt p disp bound 1000000
 if eq sw_tcode p 0
 w = rdword p
 g = and shr w 25 15
@@ -27300,7 +27300,7 @@ end
 fn sw_pdef to void
 n = get sw_defn 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 patch19 get sw_def j get oc 0
 j = add j 1
 end
@@ -27311,7 +27311,7 @@ fn sw_copy to void
 p = get sw_lp 0
 disp = get sw_disp 0
 bl = sub get sw_bi 0 1
-while lt p disp bound 9223372036854775807
+while lt p disp bound 1000000
 w = rdword p
 tc = sw_tcode p
 if ne tc 0
@@ -27419,7 +27419,7 @@ cnt = ulong 0
 dep = ulong 0
 go = ulong 1
 sol = ulong 1
-while eq go 1 bound 9223372036854775807
+while eq go 1 bound 1000000
 tok
 tkv = get tk 0
 if eq tkv 3
@@ -27620,7 +27620,7 @@ end
 end
 end
 j = ulong 0
-while lt j nc bound 9223372036854775807
+while lt j nc bound 1000000
 ex = get mt_ex j
 if ne ex 0
 if ne get xtarget 0 0
@@ -27945,9 +27945,9 @@ end
 
 fn rg_wrest to void
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 tok
 k = get tk 0
 if or eq k 0 eq k 3
@@ -28239,7 +28239,7 @@ end
 
 fn rg_wclr to void
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 put rg_wmod j 0
 put rg_wmon j 0
 put rg_wstp j 0
@@ -28282,9 +28282,9 @@ rg_wrest
 end
 dep = ulong 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if eq dep 0
 go = false
 else
@@ -28348,7 +28348,7 @@ end
 end
 s = ulong 9223372036854775808
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 if ne get rg_wmod j 0
 vc = ulong 0
 if eq get rg_wmon j 4
@@ -28407,7 +28407,7 @@ ret
 end
 s = ulong 9223372036854775808
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 if and eq get rg_wmon j 1 and eq get rg_whas j 1 gt get rg_wstp j 1
 if ne get rg_k j 0
 hi = get rg_hi j
@@ -28427,7 +28427,7 @@ ret
 end
 s = ulong 9223372036854775808
 j = ulong 0
-while lt j 28 bound 9223372036854775807
+while lt j 28 bound 1000000
 if and eq get rg_wmon j 1 eq get rg_wcnt j 1
 hw = get rg_whas j
 if and or eq hw 1 eq hw 2 gt get rg_wstp j 0
@@ -28460,7 +28460,7 @@ end
 fn lc_find v ulong to ulong
 n = get lc_n 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if eq get lc_v j v
 ret get lc_r j
 end
@@ -28478,7 +28478,7 @@ ret
 end
 n = get lc_sn 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if eq get lc_sv j v
 ret
 end
@@ -28503,7 +28503,7 @@ put cur 0 get a_ar add get a_rb 28 sub fe 1
 put line 0 get a_ar add get a_rb 29 sub fe 1
 dep = ulong 1
 m = ulong 0
-while and gt dep 0 lt m 4096 bound 9223372036854775807
+while and gt dep 0 lt m 4096 bound 1000000
 tok
 k = get tk 0
 if eq k 3
@@ -28625,7 +28625,7 @@ end
 
 fn lc_pop d ulong to void
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 n = get lc_n 0
 if eq n 0
 go = false
@@ -28662,7 +28662,7 @@ end
 sn = get lc_sn 0
 lim = sub a_rmax 6
 j = ulong 0
-while lt j sn bound 9223372036854775807
+while lt j sn bound 1000000
 if ge get lc_n 0 4
 ret
 end
@@ -28687,7 +28687,7 @@ end
 fn xpl_lhas w ulong to ulong
 j = ulong 0
 n = get xpl_cnt 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if eq get xpl_loc j w
 ret 1
 end
@@ -28861,7 +28861,7 @@ end
 fn xpl_expr dep ulong ie ulong to void
 need = ulong 1
 sd = ulong 0
-while and gt need 0 eq get rg_wnt3 0 0 bound 9223372036854775807
+while and gt need 0 eq get rg_wnt3 0 0 bound 1000000
 need = sub need 1
 tok
 k = get tk 0
@@ -28922,7 +28922,7 @@ end
 end
 end
 shgo = true
-while shgo bound 9223372036854775807
+while shgo bound 1000000
 shgo = false
 if gt sd 0
 if eq get rg_wnt3 0 0
@@ -29061,9 +29061,9 @@ put rg_wpu2 0 0
 put xpl_cnt 0 0
 dep = ulong 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if or eq dep 0 ne get rg_wnt3 0 0
 go = false
 else
@@ -30845,7 +30845,7 @@ end
 hb = add get npar 0 get held 0
 np = ulong a_gu 24 f
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 q = add cb mul i 3
 if eq a_g 88 q 1
 if ge regidx a_g 88 add q 1 hb
@@ -30879,7 +30879,7 @@ i = and shr a1 32 65535
 dst = and shr a1 48 255
 rres = and shr a1 56 255
 np = get a_ar add get a_rb 88 add cb 24
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 p = add mul sub fe 1 8 i
 if eq a_gu 37 p 0
 ac = or or or cb shl i 32 shl dst 48 shl rres 56
@@ -31040,9 +31040,9 @@ fn inl_edge a ulong b ulong to void
 n = get nie 0
 j = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j n
 go = false
 else
@@ -31090,7 +31090,7 @@ put d2site 0 312
 fail 9
 end
 j = ulong 0
-while lt j lv bound 9223372036854775807
+while lt j lv bound 1000000
 if eq get il_fn j fe
 note d2site 313|inl_body: word or declaration in a place that does not allow it; condition if eq get il_fn j fe
 put d2site 0 313
@@ -31129,7 +31129,7 @@ hb = add get npar 0 get held 0
 put nmlo 0 get nn 0
 np = ulong uchar get a_ar add get a_rb 24 sub fe 1
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 inl_par fe cb i hb
 i = add i 1
 end
@@ -31190,7 +31190,7 @@ if gt nret 1
 j = ulong 0
 end
 mx = a_rmax
-while lt j mx bound 9223372036854775807
+while lt j mx bound 1000000
 r = poolc j
 if ne r rres
 rg_kill r
@@ -31259,9 +31259,9 @@ end
 end
 j = p0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j n
 go = false
 else
@@ -31575,7 +31575,7 @@ end
 fn sitew w ulong n ulong to void
 i = ulong 0
 x = w
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 siteb and x 255
 x = shr x 8
 i = add i 1
@@ -31589,13 +31589,13 @@ x = v
 put d 0 uchar add rem x 10 48
 x = div x 10
 i = add i 1
-while gt x 0 bound 9223372036854775807
+while gt x 0 bound 1000000
 put d i uchar add rem x 10 48
 x = div x 10
 i = add i 1
 end
 j = i
-while gt j 0 bound 9223372036854775807
+while gt j 0 bound 1000000
 j = sub j 1
 siteb ulong get d j
 end
@@ -31608,7 +31608,7 @@ siten line_disp get line 0
 sitew 67561537693984 6
 any = false
 j = ulong 0
-while lt j get nb 0 bound 9223372036854775807
+while lt j get nb 0 bound 1000000
 if eq get a_ar add get a_rb 49 j 5
 if any
 siteb 46
@@ -31744,13 +31744,13 @@ end
 end
 end
 code = ulong 1
-while le code 14 bound 9223372036854775807
+while le code 14 bound 1000000
 st = ulong 0
 j = p
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j n
 go = false
 else
@@ -31790,9 +31790,9 @@ ret
 end
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i get nb 0
 go = false
 else
@@ -31825,9 +31825,9 @@ j = get a_ar add get a_rb 61 i
 n = get ncont 0
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j n
 go = false
 else
@@ -31887,7 +31887,7 @@ put sw_all 0 0
 end
 ex = get oc 0
 j = ulong 0
-while lt j k bound 9223372036854775807
+while lt j k bound 1000000
 bx = get sw_ex j
 if ne bx 0
 patch26 bx ex
@@ -31897,7 +31897,7 @@ end
 eol
 remn = sub get sw_nc 0 1
 j = ulong 0
-while lt j remn bound 9223372036854775807
+while lt j remn bound 1000000
 f2_skbl
 eol
 j = add j 1
@@ -31914,13 +31914,13 @@ end
 fn xrel8_shift from ulong delta ulong to void
 e = get oc 0
 j = from
-while lt j e bound 9223372036854775807
+while lt j e bound 1000000
 a_bput 1 sub j delta a_ob j
 j = add j 1
 end
 n = get nt 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 a = get a_ar add get a_rb 44 j
 if ge a from
 put a_ar add get a_rb 44 j sub a delta
@@ -31929,7 +31929,7 @@ j = add j 1
 end
 n = get nbrk 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if ne get a_ar add get a_rb 71 j 65535
 a = get a_ar add get a_rb 70 j
 if ge a from
@@ -31940,7 +31940,7 @@ j = add j 1
 end
 n = get ncont 0
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 if ne get a_ar add get a_rb 73 j 65535
 a = get a_ar add get a_rb 72 j
 if ge a from
@@ -32645,9 +32645,9 @@ fn resolve to void
 n = get ncalls 0
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i n
 go = false
 else
@@ -32689,7 +32689,7 @@ kcount n fc
 kfill n fc
 t = ulong 0
 f = ulong 0
-while lt f fc bound 9223372036854775807
+while lt f fc bound 1000000
 if eq get a_ar add get a_rb 81 f 0
 put a_ar add get a_rb 84 t f
 t = add t 1
@@ -32698,9 +32698,9 @@ f = add f 1
 end
 h = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge h t
 go = false
 else
@@ -32717,16 +32717,16 @@ end
 note kcount: k_deg and the per-callee counts k_st g + 1 from the call records, then k_st as starts
 fn kcount n ulong fc ulong to void
 f = ulong 0
-while le f fc bound 9223372036854775807
+while le f fc bound 1000000
 put a_ar add get a_rb 81 f 0
 put a_ar add get a_rb 82 f 0
 f = add f 1
 end
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i n
 go = false
 else
@@ -32742,7 +32742,7 @@ m = add m 1
 end
 end
 f = ulong 1
-while le f fc bound 9223372036854775807
+while le f fc bound 1000000
 a_p 82 f add a_g 82 f a_g 82 sub f 1
 f = add f 1
 end
@@ -32751,15 +32751,15 @@ end
 note kfill: each call record's caller into k_ed at its callee's place
 fn kfill n ulong fc ulong to void
 f = ulong 0
-while lt f fc bound 9223372036854775807
+while lt f fc bound 1000000
 a_p 83 f a_g 82 f
 f = add f 1
 end
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i n
 go = false
 else
@@ -32783,9 +32783,9 @@ e = get a_ar add get a_rb 82 add g 1
 j = get a_ar add get a_rb 82 g
 q = t
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j e
 go = false
 else
@@ -32807,7 +32807,7 @@ end
 note kunset: a function ksettle left unsettled is error 9 at the end of the input
 fn kunset to void
 f = ulong 0
-while lt f get nf 0 bound 9223372036854775807
+while lt f get nf 0 bound 1000000
 if eq uchar get a_ar add get a_rb 30 f 0
 put dsev 0 3
 note d2site 322|kunset: word or declaration in a place that does not allow it; condition if eq uchar get a_ar add get a_rb 30 f 0
@@ -32821,14 +32821,14 @@ end
 note reachself: 1 when function f (index + 1) reaches itself
 fn reachself f ulong to ulong
 i = ulong 0
-while lt i get nf 0 bound 9223372036854775807
+while lt i get nf 0 bound 1000000
 a_pc 31 i 0
 i = add i 1
 end
 a_pc 31 sub f 1 1
 go = true
 pass = ulong 0
-while and go le pass get nf 0 bound 9223372036854775807
+while and go le pass get nf 0 bound 1000000
 r = rscan f 0
 if eq r 2
 ret 1
@@ -32859,9 +32859,9 @@ end
 ch = ulong 0
 j = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j n
 go = false
 else
@@ -32902,7 +32902,7 @@ if ne get om2 0 0
 note inlcyc (OM-2): an inline function that reaches itself through the whole call graph (the calls made,
 note plus an edge from each function to every inline function expanded in it) is error 9 at the end.
 f = ulong 1
-while le f get nf 0 bound 9223372036854775807
+while le f get nf 0 bound 1000000
 if ne uchar get a_ar add get a_rb 27 sub f 1 0
 if ne reachself f 0
 put dsev 0 3
@@ -32923,9 +32923,9 @@ note fnstore: function mode. A top-level global pool (kind 4) or text (kind 5) n
 note is error 9; a const (kind 9) is folded to a typed number wherever it is read, so it composes here too.
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i get nglob 0
 go = false
 else
@@ -32948,7 +32948,7 @@ note Bare x86 units share the private frame ABI; exports have six-byte JMP/NOP s
 n = get nexp 0
 p = ulong 512
 f = ulong 0
-while lt f get nf 0 bound 9223372036854775807
+while lt f get nf 0 bound 1000000
 take = ne uchar get a_ar add get a_rb 32 f 0
 if eq n 0
 take = eq f sub get lastfn 0 1
@@ -32967,7 +32967,7 @@ if ne get nexp 0 0
 note expwords (OM-2, spec 6): words 0 .. E-1 of a multi-entry unit, B to each export in source order
 at = ulong 176
 f = ulong 0
-while lt f get nf 0 bound 9223372036854775807
+while lt f get nf 0 bound 1000000
 if ne uchar get a_ar add get a_rb 32 f 0
 wrword at or 335544320 bdisp at get a_ar add get a_rb 22 f 26
 at = add at 4
@@ -32987,7 +32987,7 @@ end
 note stmt: one line. Returns 1 at the end of the input. om4 STMT.
 fn cs_skip to void
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 if ne get tk 0 0
 if and eq get tk 0 1 and le get tl 0 8 eq kw get tw 0 83
@@ -33222,7 +33222,7 @@ end
 
 fn cs_pure_c2 to ulong
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 tkv = get tk 0
 if eq tkv 0
@@ -33532,9 +33532,9 @@ end
 fn sw_skip to ulong
 dep = ulong 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 f2_skbl
 if eq get tk 0 3
 ret 0
@@ -33583,7 +33583,7 @@ end
 
 fn sw_ends n ulong to ulong
 j = ulong 0
-while lt j n bound 9223372036854775807
+while lt j n bound 1000000
 f2_skbl
 if eq f2_kw 83 1
 skipnl
@@ -33610,7 +33610,7 @@ if or ne a_g 49 b 3 ne a_g 50 b 18446744073709551615
 ret 0
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 f2_skbl
 if eq f2_kw 83 1
 skipnl
@@ -33640,7 +33640,7 @@ emit 3592356352
 put nslot 0 sl0
 tab = get oc 0
 j = ulong 0
-while lt j nc bound 9223372036854775807
+while lt j nc bound 1000000
 emit 0
 j = add j 1
 end
@@ -33712,7 +33712,7 @@ put f2_p 2 get tka 0
 put f2_p 3 get tkb 0
 nc = ulong 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 st = sw_skip
 if eq st 0
 ret sw_rst
@@ -34060,9 +34060,9 @@ fn skipbl q ulong to ulong
 e = get inlen 0
 p = q
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -34084,9 +34084,9 @@ fn skipln q ulong to ulong
 e = get inlen 0
 p = q
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -34179,7 +34179,7 @@ end
 fn ail_isp f ulong w ulong to ulong
 np = ulong a_gu 24 f
 j = ulong 0
-while lt j np bound 9223372036854775807
+while lt j np bound 1000000
 if eq a_g 34 add mul f 8 j w
 ret add j 1
 end
@@ -34204,7 +34204,7 @@ if gt np 6
 ret 0
 end
 j = ulong 0
-while lt j np bound 9223372036854775807
+while lt j np bound 1000000
 p = add mul f 8 j
 if ne a_gu 37 p 0
 ret 0
@@ -34241,7 +34241,7 @@ end
 
 fn ail_rest to ulong
 tok
-while and ne get tk 0 0 ne get tk 0 3 bound 9223372036854775807
+while and ne get tk 0 0 ne get tk 0 3 bound 1000000
 if eq ail_tok 0
 ret 0
 end
@@ -34293,7 +34293,7 @@ nl = ulong 0
 na = ulong 0
 pm = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 k = get tk 0
 if eq k 3
@@ -34398,7 +34398,7 @@ if ne get objmode 0 0
 ret
 end
 f = ulong 0
-while lt f get nf 0 bound 9223372036854775807
+while lt f get nf 0 bound 1000000
 ail_one f
 f = add f 1
 end
@@ -34408,9 +34408,9 @@ fn prescan to void
 e = get inlen 0
 p = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 p = skipbl p
 if ge p e
 go = false
@@ -34476,9 +34476,9 @@ fn namescan to void
 put scanning 0 1
 put line 0 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 n = ulong 0
-while and go lt n 999999 bound 9223372036854775807
+while and go lt n 999999 bound 1000000
 tok
 if eq get tk 0 3
 v2_dngl
@@ -34516,7 +34516,7 @@ note findstruct: packed name -> index + 1, or 0
 fn findstruct w ulong to ulong
 i = ulong 0
 n = get nst 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 if eq get st_name i w
 ret add i 1
 end
@@ -34530,7 +34530,7 @@ fn findfield si ulong w ulong to ulong
 fo = ulong get st_foff si
 nfd = ulong get st_nf si
 i = ulong 0
-while lt i nfd bound 9223372036854775807
+while lt i nfd bound 1000000
 j = add fo i
 if eq get sf_name j w
 ret add j 1
@@ -34544,7 +34544,7 @@ note field_dup: 1 if w is already a field of the struct being read (fields fo ..
 fn field_dup fo ulong w ulong to ulong
 i = fo
 e = get nsf 0
-while lt i e bound 9223372036854775807
+while lt i e bound 1000000
 if eq get sf_name i w
 ret 1
 end
@@ -34695,7 +34695,7 @@ fo = get nsf 0
 cells = ulong 0
 nfld = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 if eq get tk 0 0
 note d2site 361|s_struct: the line ends where a word or value is needed; condition if eq get tk 0 0
@@ -34869,7 +34869,7 @@ if eq fl 0
 st_store base idx off ft tmp
 else
 k = ulong 0
-while lt k fl bound 9223372036854775807
+while lt k fl bound 1000000
 st_store base idx add off k ft tmp
 k = add k 1
 end
@@ -34881,7 +34881,7 @@ fn st_write base ulong tmp ulong idx ulong si ulong to void
 fo = ulong get st_foff si
 nfd = ulong get st_nf si
 i = ulong 0
-while lt i nfd bound 9223372036854775807
+while lt i nfd bound 1000000
 st_write1 base tmp idx add fo i i
 i = add i 1
 end
@@ -34956,7 +34956,7 @@ note x 32 ulong x` with x a uint parameter (rule dup32: uint values are held zer
 note reports each check as omc-check 1 kept|erased line=N rule=dup32|-. ========
 fn findab w ulong to ulong
 i = ulong 0
-while lt i get nab 0 bound 9223372036854775807
+while lt i get nab 0 bound 1000000
 if eq get ab_name i w
 ret add i 1
 end
@@ -35043,7 +35043,7 @@ put d2site 0 377
 fail 5
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 k = get tk 0
 if or eq k 0 eq k 3
@@ -35102,7 +35102,7 @@ put d2site 0 381
 fail 7
 end
 i = ulong 0
-while lt i ulong uchar get a_ar add get a_rb 24 f bound 9223372036854775807
+while lt i ulong uchar get a_ar add get a_rb 24 f bound 1000000
 if ge uchar get a_ar add get a_rb 35 add mul f 8 i 64
 note d2site 382|ab_entry: type mismatch; condition if ge uchar get a_ar add get a_rb 35 add mul f 8 i 64
 put d2site 0 382
@@ -35187,7 +35187,7 @@ end
 o = get a_ar add get a_rb 26 f
 w = get ab_name a
 i = ulong 0
-while lt i l bound 9223372036854775807
+while lt i l bound 1000000
 if ne ulong a_ib add o i and shr w shl i 3 255
 ret 0
 end
@@ -35250,7 +35250,7 @@ p = get aw_p 0
 e = get inlen 0
 nl = ulong 0
 go = true
-while and go lt p e bound 9223372036854775807
+while and go lt p e bound 1000000
 b = a_ib p
 if or eq b 32 eq b 9
 p = add p 1
@@ -35266,7 +35266,7 @@ end
 w = ulong 0
 l = ulong 0
 go2 = true
-while and go2 lt p e bound 9223372036854775807
+while and go2 lt p e bound 1000000
 c = a_ib p
 if or or eq c 32 eq c 9 eq c 10
 go2 = false
@@ -35305,7 +35305,7 @@ if gt xl 8
 ret 0
 end
 i = ulong 0
-while lt i ulong uchar get a_ar add get a_rb 24 f bound 9223372036854775807
+while lt i ulong uchar get a_ar add get a_rb 24 f bound 1000000
 p = add mul f 8 i
 if eq get a_ar add get a_rb 34 p x
 if eq uchar get a_ar add get a_rb 37 p 0
@@ -35513,7 +35513,7 @@ end
 
 fn fz_else i ulong to void
 j = ulong 0
-while lt j get fz_n 0 bound 9223372036854775807
+while lt j get fz_n 0 bound 1000000
 x = add mul i 16 j
 put a_ar add get a_rb 69 x get fz_cur j
 put fz_cur j get a_ar add get a_rb 68 x
@@ -35525,7 +35525,7 @@ fn fz_join i ulong k ulong to void
 td = get a_ar add get a_rb 56 i
 ed = get dead 0
 j = ulong 0
-while lt j get fz_n 0 bound 9223372036854775807
+while lt j get fz_n 0 bound 1000000
 x = add mul i 16 j
 if eq k 2
 v = and get fz_cur j a_g 69 x
@@ -35605,7 +35605,7 @@ note C6.2.331) for big, a run-time index checked like an array's (CMP, B.HS trap
 note findlay: packed name -> layout index + 1, or 0
 fn findlay w ulong to ulong
 i = ulong 0
-while lt i get nly 0 bound 9223372036854775807
+while lt i get nly 0 bound 1000000
 if eq get ly_name i w
 ret add i 1
 end
@@ -35618,7 +35618,7 @@ note findlf: layout index li, packed field name -> field-table index + 1, or 0
 fn findlf li ulong w ulong to ulong
 fo = get ly_fo li
 i = ulong 0
-while lt i get ly_nf li bound 9223372036854775807
+while lt i get ly_nf li bound 1000000
 if eq get lf_name add fo i w
 ret add add fo i 1
 end
@@ -35803,12 +35803,12 @@ eol
 li = get nly 0
 fo = get nlf 0
 i = ulong 0
-while lt i sz bound 9223372036854775807
+while lt i sz bound 1000000
 put lymap i 0
 i = add i 1
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 k = get tk 0
 if eq k 3
@@ -35880,7 +35880,7 @@ fail 16
 end
 n = get nlf 0
 i = fo
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 if eq get lf_name i fw
 note d2site 426|ly_field: duplicate name; condition if eq get lf_name i fw
 put d2site 0 426
@@ -35987,7 +35987,7 @@ put d2site 0 438
 fail 29
 end
 i = off
-while lt i e bound 9223372036854775807
+while lt i e bound 1000000
 if ne get lymap i 0
 note d2site 439|ly_mark: external layout out of bounds or misplaced; condition if ne get lymap i 0
 put d2site 0 439
@@ -36517,7 +36517,7 @@ fn ca_st f ulong i ulong cb ulong to void
 e = ca_st_ok f i
 note ca_dist: the same struct name passed twice in one call is error 19.
 j = ulong 0
-while lt j i bound 9223372036854775807
+while lt j i bound 1000000
 if eq a_g 88 add add cb mul j 3 2 e
 note d2site 466|ca_st: global passed as an argument, or one array twice in a call; condition if eq a_g 88 add add cb mul j 3 2 e
 put d2site 0 466
@@ -36584,7 +36584,7 @@ if ne get ir_nml i l
 ret 0
 end
 k = ulong 8
-while lt k l bound 9223372036854775807
+while lt k l bound 1000000
 if ne a_ib add get ir_nms i k a_ib add s k
 ret 0
 end
@@ -36659,9 +36659,9 @@ note so more than 1000000 leading blanks or first-line bytes are read, not trapp
 fn ir_lead to ulong
 p = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p get inlen 0
 go = false
 else
@@ -36692,9 +36692,9 @@ ret 0
 end
 q = add p 2
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge q get inlen 0
 go = false
 else
@@ -36785,7 +36785,7 @@ end
 fn ir_lit mag ulong ty ulong to ulong
 i = ulong 0
 n = get ir_nc 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 if and eq ulong get ir_cty i ty eq get ir_cm i mag
 ret ulong get ir_cr i
 end
@@ -36811,7 +36811,7 @@ if and eq get ir_rec 0 0 gt l 8
 ret 0
 end
 i = ulong 0
-while lt i get ir_nn 0 bound 9223372036854775807
+while lt i get ir_nn 0 bound 1000000
 if eq get ir_nm i w
 if le l 8
 if le get ir_nml i 8
@@ -36883,7 +36883,7 @@ end
 put ir_cl 0 l
 put ir_cs 0 s
 j = ulong 0
-while lt j get irf_n 0 bound 9223372036854775807
+while lt j get irf_n 0 bound 1000000
 if eq get irf_nm j w
 if ne ir_nameeq j 0
 note d2site 476|ir_newname: duplicate name; condition if ne ir_nameeq j 0
@@ -37002,7 +37002,7 @@ end
 fn ir_wins k ulong to void
 if eq k 0
 i = ulong 0
-while lt i get ir_nc 0 bound 9223372036854775807
+while lt i get ir_nc 0 bound 1000000
 emitb 1
 ir_w16 ulong get ir_cr i
 ir_w64 get ir_cm i
@@ -37010,7 +37010,7 @@ i = add i 1
 end
 end
 i = ulong 0
-while lt i get ir_no 0 bound 9223372036854775807
+while lt i get ir_no 0 bound 1000000
 if eq ir_ord get ir_obl i k
 op = ulong get ir_ok i
 emitb uchar op
@@ -37048,7 +37048,7 @@ ir_w16 get ir_oa i
 ir_w16 get ir_ob i
 emitb uchar get ir_oc i
 j = ulong 0
-while lt j get ir_oc i bound 9223372036854775807
+while lt j get ir_oc i bound 1000000
 ir_w16 get ir_oarg add mul i 6 j
 j = add j 1
 end
@@ -37090,7 +37090,7 @@ fn ir_record to void
 emitb uchar get ir_nl 0
 p = get ir_ns 0
 e = add p get ir_nl 0
-while lt p e bound 9223372036854775807
+while lt p e bound 1000000
 emitb uchar and shr get a_ar shr p 3 shl and p 7 3 255
 p = add p 1
 end
@@ -37102,21 +37102,21 @@ emitb uchar get ir_ret 0
 end
 ir_w16 get ir_nreg 0
 i = ulong 0
-while lt i get ir_nreg 0 bound 9223372036854775807
+while lt i get ir_nreg 0 bound 1000000
 emitb get ir_rty i
 i = add i 1
 end
 note Lay out blocks and count their instructions here, preserving constant records in block zero.
 k = ulong 0
 at = ulong 0
-while lt k get ir_nord 0 bound 9223372036854775807
+while lt k get ir_nord 0 bound 1000000
 put ir_bf k at
 c = ulong 0
 if eq k 0
 c = get ir_nc 0
 end
 i = ulong 0
-while lt i get ir_no 0 bound 9223372036854775807
+while lt i get ir_no 0 bound 1000000
 if eq ir_ord get ir_obl i k
 c = add c 1
 end
@@ -37129,20 +37129,20 @@ end
 put ir_no 0 get ir_no 0
 ir_w16 get ir_nord 0
 k = ulong 0
-while lt k get ir_nord 0 bound 9223372036854775807
+while lt k get ir_nord 0 bound 1000000
 ir_w32 get ir_bf k
 ir_w32 get ir_bc k
 k = add k 1
 end
 tot = ulong 0
 k = ulong 0
-while lt k get ir_nord 0 bound 9223372036854775807
+while lt k get ir_nord 0 bound 1000000
 tot = add tot get ir_bc k
 k = add k 1
 end
 ir_w32 tot
 k = ulong 0
-while lt k get ir_nord 0 bound 9223372036854775807
+while lt k get ir_nord 0 bound 1000000
 ir_wins k
 k = add k 1
 end
@@ -37163,7 +37163,7 @@ ir_record
 n = get oc 0
 base = get irrlen 0
 i = ulong 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 put irrec add base i a_ob i
 i = add i 1
 end
@@ -37180,7 +37180,7 @@ ret 0
 end
 k = ulong 8
 same = ulong 1
-while and eq same 1 lt k get ir_cl 0 bound 9223372036854775807
+while and eq same 1 lt k get ir_cl 0 bound 1000000
 left = a_ib add get irf_ns j k
 right = a_ib add get ir_cs 0 k
 if ne left right
@@ -37202,7 +37202,7 @@ end
 fc = sub fc 1
 end
 j = ulong 0
-while lt j fc bound 9223372036854775807
+while lt j fc bound 1000000
 if eq get irf_nm j w
 if ne ir_nameeq j 0
 ret add j 1
@@ -37233,7 +37233,7 @@ put ir_oc n nargs
 put ir_od n 0
 put ir_obl n get ir_cur 0
 j = ulong 0
-while lt j nargs bound 9223372036854775807
+while lt j nargs bound 1000000
 put ir_oarg add mul n 6 j get ir_args j
 j = add j 1
 end
@@ -37601,7 +37601,7 @@ end
 k = ulong 0
 if and eq sty c eq dst 65534
 i = ulong 0
-while lt i get ir_nc 0 bound 9223372036854775807
+while lt i get ir_nc 0 bound 1000000
 if eq ulong get ir_cr i src
 k = ulong 1
 end
@@ -37944,7 +37944,7 @@ put ir_floor 0 get ir_no 0
 put irv_sp 0 0
 put irv_casp 0 0
 ir_fpush 0 dst exp 0 0 0
-while gt get irv_sp 0 0 bound 9223372036854775807
+while gt get irv_sp 0 0 bound 1000000
 s = sub get irv_sp 0 1
 put irv_sp 0 s
 k = ulong get irv_fk s
@@ -38314,7 +38314,7 @@ fail 7
 end
 np = get irf_np j
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 ty = ulong get irf_pt add mul j 6 i
 ir_val 65534 ty
 if ne get ir_vt 0 ty
@@ -38390,7 +38390,7 @@ end
 note ir_loopexit: innermost loop block's exit + 1, or 0 outside a loop.
 fn ir_loopexit to ulong
 i = get ir_nf 0
-while gt i 0 bound 9223372036854775807
+while gt i 0 bound 1000000
 i = sub i 1
 k = ulong get ir_fk i
 if or eq k 2 eq k 3
@@ -38708,7 +38708,7 @@ end
 put ir_cl 0 get tl 0
 put ir_cs 0 get ts 0
 j = ulong 0
-while lt j fcur bound 9223372036854775807
+while lt j fcur bound 1000000
 if eq get irf_nm j get tw 0
 if ne ir_nameeq j 0
 note d2site 747|ir_pscn_hdr: duplicate function name
@@ -38724,7 +38724,7 @@ put irf_nl fcur get tl 0
 put irf_np fcur 0
 put irf_n 0 add fcur 1
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 if or eq get tk 0 0 eq get tk 0 3
 note d2site 748|ir_pscn_hdr: incomplete function header
@@ -38767,7 +38767,7 @@ a0 = get tka 0
 b0 = get tkb 0
 dep = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 k = get tk 0
 if eq k 3
@@ -38867,7 +38867,7 @@ put ir_no 0 0
 put ir_nf 0 0
 put ir_dead 0 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 if or eq get tk 0 0 eq get tk 0 3
 note d2site 547|ir_fn: the line ends where a word or value is needed; condition if or eq get tk 0 0 eq get tk 0 3
@@ -38893,7 +38893,7 @@ b = ir_block
 ir_start b
 ir_push 4 0 0 0 0
 put ir_have 0 0
-while eq get ir_have 0 0 bound 9223372036854775807
+while eq get ir_have 0 0 bound 1000000
 ignored = ir_stmt
 end
 end
@@ -39119,7 +39119,7 @@ if ne get ir_rec 0 0
 ir_pscn_fns
 end
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 k = get tk 0
 if eq k 3
@@ -39190,7 +39190,7 @@ emitb 1
 end
 ir_w16 get irnf 0
 i = ulong 0
-while lt i get irrlen 0 bound 9223372036854775807
+while lt i get irrlen 0 bound 1000000
 emitb get irrec i
 i = add i 1
 end
@@ -39219,7 +39219,7 @@ if gt add p len stkw get inlen 0
 ret 0
 end
 i = ulong 0
-while lt i len stkw bound 9223372036854775807
+while lt i len stkw bound 1000000
 if ne a_ib add p i get stkw i
 ret 0
 end
@@ -39297,7 +39297,7 @@ fn cp_next to ulong
 p = get cur 0
 l = get line 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 tok
 if eq get tk 0 1
 if and eq get tl 0 4 eq get tw 0 1702129518
@@ -39491,7 +39491,7 @@ put cflim lv get nn 0
 put clim 0 get nn 0
 k = cp_next
 n = ulong 0
-while ne k 0 bound 9223372036854775807
+while ne k 0 bound 1000000
 put ckind 0 k
 if ge n 64
 note d2site 556|cp_entry: capacity exceeded (the host refused to grow the compiler's arena or its memory ceiling OMC_MEMORY_MAX was reached, value nesting past omc's own stack, the program image, or an OM-2 expansion bound); condition if ge n 64
@@ -39538,7 +39538,7 @@ put crkind 0 kind
 put crval 0 value
 put crtype 0 ty
 k = cp_next
-while ne k 0 bound 9223372036854775807
+while ne k 0 bound 1000000
 if eq k 2
 put ckind 0 2
 cp_eval 10 0
@@ -39565,7 +39565,7 @@ put clim 0 get nn 0
 put crkind 0 0
 k = cp_next
 n = ulong 0
-while eq k 3 bound 9223372036854775807
+while eq k 3 bound 1000000
 put ckind 0 3
 if ge n 64
 note d2site 558|cp_head: capacity exceeded (the host refused to grow the compiler's arena or its memory ceiling OMC_MEMORY_MAX was reached, value nesting past omc's own stack, the program image, or an OM-2 expansion bound); condition if ge n 64
@@ -39589,7 +39589,7 @@ end
 p = get cur 0
 l = get line 0
 k = cp_next
-while eq k 3 bound 9223372036854775807
+while eq k 3 bound 1000000
 skipnl
 p = get cur 0
 l = get line 0
@@ -39750,9 +39750,9 @@ end
 end
 put line 0 1
 done = false
-while not done bound 9223372036854775807
+while not done bound 1000000
 m = ulong 0
-while and not done lt m 999999 bound 9223372036854775807
+while and not done lt m 999999 bound 1000000
 if ne get inp_need 0 0
 put inp_need 0 0
 cp_entry
@@ -41238,7 +41238,7 @@ xrr 137 10 13
 ximm 8 4096
 xhcall 322
 outer = xbranch 14
-while gt n 0 bound 9223372036854775807
+while gt n 0 bound 1000000
 n = sub n 1
 xpatch get errs n get oc 0
 end
@@ -41266,7 +41266,7 @@ if eq c 233
 stack = ulong 90112
 end
 pass = ulong 0
-while lt pass hnpass c bound 9223372036854775807
+while lt pass hnpass c bound 1000000
 if eq pass 0
 xhb 6 e get a_ar add get a_rb 77 add x 21
 xhs 2 get a_ar add get a_rb 77 add x 22
@@ -43241,7 +43241,7 @@ r1 = sub t mul q1 anc
 q2 = div t d
 r2 = sub t mul q2 d
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 p = add p 1
 q1 = shl q1 1
 r1 = shl r1 1
@@ -43273,7 +43273,7 @@ r1 = sub 9223372036854775808 mul q1 nc
 q2 = div 9223372036854775807 d
 r2 = sub 9223372036854775807 mul q2 d
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 p = add p 1
 if ge r1 sub nc r1
 q1 = add shl q1 1 1
@@ -43313,7 +43313,7 @@ end
 fn xdivp2 op ulong ty ulong a ulong d ulong rd ulong to void
 k = ulong 0
 z = d
-while gt z 1 bound 9223372036854775807
+while gt z 1 bound 1000000
 z = shr z 1
 k = add k 1
 end
@@ -44229,7 +44229,7 @@ xmem 137 15 5 sub ulong 0 8
 end
 if ne cp 0
 j = ulong 0
-while lt j np bound 9223372036854775807
+while lt j np bound 1000000
 r = poolc j
 if eq xphys r 255
 xmem 139 0 11 sub ulong 0 mul add r 1 8
@@ -44276,7 +44276,7 @@ rg_kill rd
 end
 m = add get npar 0 slot
 j = ulong 0
-while lt j m bound 9223372036854775807
+while lt j m bound 1000000
 r = poolc j
 if ne r rd
 p = xphys r
@@ -44307,7 +44307,7 @@ ret 0
 end
 pb = pinbase
 i = ulong 0
-while lt i np bound 9223372036854775807
+while lt i np bound 1000000
 pi = get pinv i
 if eq v pi
 emit or or 2852127712 r shl add pb i 16
@@ -45301,7 +45301,7 @@ end
 
 fn xalign16 to ulong
 put xif_gen 0 add get xif_gen 0 1
-while ne and get oc 0 15 0 bound 9223372036854775807
+while ne and get oc 0 15 0 bound 1000000
 emitb 144
 end
 ret get oc 0
@@ -45389,7 +45389,7 @@ ret 255
 end
 
 fn xs_palloc to ulong
-while lt add get npar 0 get nslot 0 a_rmax bound 9223372036854775807
+while lt add get npar 0 get nslot 0 a_rmax bound 1000000
 p = xphys alloc
 if ne p 255
 ret p
@@ -46502,9 +46502,9 @@ end
 j = ulong 0
 n = get nt 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge j n
 go = false
 else
@@ -46586,7 +46586,7 @@ if lt sub get inlen 0 p n
 ret 0
 end
 i = ulong 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 if ne ulong a_ib add p i and shr w mul i 8 255
 ret 0
 end
@@ -46637,9 +46637,9 @@ n = get inlen 0
 if lt n 1
 ret 0
 end
-while lt p n bound 9223372036854775807
+while lt p n bound 1000000
 go = ulong 1
-while eq go 1 bound 9223372036854775807
+while eq go 1 bound 1000000
 if ge p n
 go = ulong 0
 else
@@ -46660,9 +46660,9 @@ skip = ulong 1
 end
 if and eq skip 0 ne xzbss_m p 4 1702129518 0
 go = ulong 1
-while eq go 1 bound 9223372036854775807
+while eq go 1 bound 1000000
 m = ulong 0
-while and eq go 1 lt m 999999 bound 9223372036854775807
+while and eq go 1 lt m 999999 bound 1000000
 if ge p n
 go = ulong 0
 else
@@ -46692,9 +46692,9 @@ ret 0
 end
 prev = ulong 0
 go = ulong 1
-while eq go 1 bound 9223372036854775807
+while eq go 1 bound 1000000
 m = ulong 0
-while and eq go 1 lt m 999999 bound 9223372036854775807
+while and eq go 1 lt m 999999 bound 1000000
 if ge p n
 go = ulong 0
 else
@@ -46767,7 +46767,7 @@ end
 end
 eol
 p = ulong 0
-while lt p get cur 0 bound 9223372036854775807
+while lt p get cur 0 bound 1000000
 if ne uchar and shr get a_ar shr p 3 shl and p 7 3 255 10
 a_bput 0 p 32
 end
@@ -46853,9 +46853,9 @@ end
 end
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i get xnaddr 0
 go = false
 else
@@ -47103,14 +47103,14 @@ fn xe k ulong a ulong b ulong to void
 if eq k 2
 xer 1 0 0
 j = ulong 0
-while lt j get xenerr 0 bound 9223372036854775807
+while lt j get xenerr 0 bound 1000000
 xpatch get xerrpos j get oc 0
 ximm 0 or 9223372036854775808 get xerrcode j
 xer 1 0 0
 j = add j 1
 end
 i = ulong 0
-while lt i get xenend 0 bound 9223372036854775807
+while lt i get xenend 0 bound 1000000
 xpatch get xendpos i get oc 0
 i = add i 1
 end
@@ -47177,7 +47177,7 @@ xb 65 15 174
 emitb 26
 xp 0 10 2080
 j = ulong 6
-while lt j 16 bound 9223372036854775807
+while lt j 16 bound 1000000
 emitb 243
 emitb uchar add 65 mul shr j 3 4
 xb 15 127 add 130 shl and j 7 3
@@ -47244,9 +47244,9 @@ end
 fn xefx_k1 to void
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge i get xnexit 0
 go = false
 else
@@ -47285,7 +47285,7 @@ xp 2 0 2320
 xe 10 0 0
 xp 0 10 2080
 r = ulong 6
-while lt r 16 bound 9223372036854775807
+while lt r 16 bound 1000000
 emitb 243
 emitb uchar add 65 mul shr r 3 4
 xb 15 111 add 130 shl and r 7 3
@@ -47321,7 +47321,7 @@ ret
 end
 note PE32+ UEFI application. Section/file alignment 4096/512; every address is RIP-relative, so the
 note image is position independent. A valid empty relocation block keeps loader relocation support.
-while ne and get oc 0 511 0 bound 9223372036854775807
+while ne and get oc 0 511 0 bound 1000000
 emitb 0
 end
 raw = sub get oc 0 512
@@ -47485,7 +47485,7 @@ xmem 139 9 1 112
 f3 = ulong 0
 f = ulong 0
 g = ulong 9
-while le g 10 bound 9223372036854775807
+while le g 10 bound 1000000
 xaddr 10 xg g
 xrr 137 11 9
 xrr 137 1 8
@@ -47638,7 +47638,7 @@ if eq op 0
 xe 3 64 0
 ximm 0 0
 j = ulong 0
-while lt j 64 bound 9223372036854775807
+while lt j 64 bound 1000000
 xmem 137 0 12 j
 j = add j 8
 end
@@ -47883,7 +47883,7 @@ emitb 1
 xrr 9 0 1
 xhput 0 12 4 4
 i = ulong 0
-while lt i 3 bound 9223372036854775807
+while lt i 3 bound 1000000
 note MOVSXD rax,dword [rdx+disp32], Intel MOVSX/MOVSXD.
 xb 72 99 130
 xword mul i 4
@@ -47905,7 +47905,7 @@ xmem 137 0 12 0
 xhraw 0 2 24 4
 xhput 0 12 4 4
 i = ulong 0
-while lt i 3 bound 9223372036854775807
+while lt i 3 bound 1000000
 xmem 139 0 2 mul i 8
 xmem 137 0 12 add 8 mul i 8
 i = add i 1
@@ -49437,7 +49437,7 @@ if eq uchar get a_ar add get a_rb 23 sub f 1 12
 emit 3531603968
 end
 emit or 335544320 bdisp get oc 0 520 26
-while ne and get oc 0 511 0 bound 9223372036854775807
+while ne and get oc 0 511 0 bound 1000000
 emit 0
 end
 raw = sub get oc 0 512
@@ -49692,7 +49692,7 @@ put d2site 0 617
 fail 7
 end
 i = ulong 0
-while lt i ulong a_gu 24 f bound 9223372036854775807
+while lt i ulong a_gu 24 f bound 1000000
 p = add mul f 8 i
 if gt a_gu 35 p 13
 note d2site 618|obj_signature: type mismatch; condition if gt a_gu 35 p 13
@@ -49740,15 +49740,15 @@ n = a_g 25 f
 obj64 n
 p = a_g 26 f
 i = ulong 0
-while lt i n bound 9223372036854775807
+while lt i n bound 1000000
 emitb a_ib add p i
 i = add i 1
 end
-while ne and get oc 0 7 0 bound 9223372036854775807
+while ne and get oc 0 7 0 bound 1000000
 emitb 0
 end
 i = ulong 0
-while lt i ulong a_gu 24 f bound 9223372036854775807
+while lt i ulong a_gu 24 f bound 1000000
 p = add mul f 8 i
 obj64 ulong a_gu 35 p
 obj64 ulong a_gu 37 p
@@ -49764,7 +49764,7 @@ note header is emitted. The linker owns identity verification and cross-object g
 fn obj_write to void
 ce = get oc 0
 i = ulong 0
-while lt i 176 bound 9223372036854775807
+while lt i 176 bound 1000000
 wrword i 0
 i = add i 4
 end
@@ -49780,9 +49780,9 @@ objhdr 64 get nexp 0
 at = ulong 176
 f = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 chunk = ulong 0
-while and go lt chunk 999999 bound 9223372036854775807
+while and go lt chunk 999999 bound 1000000
 if ge f get nf 0
 go = false
 else
@@ -49798,9 +49798,9 @@ end
 put objmeta 0 1
 f = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 chunk = ulong 0
-while and go lt chunk 999999 bound 9223372036854775807
+while and go lt chunk 999999 bound 1000000
 if ge f get nf 0
 go = false
 else
@@ -49812,9 +49812,9 @@ end
 end
 i = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 chunk = ulong 0
-while and go lt chunk 999999 bound 9223372036854775807
+while and go lt chunk 999999 bound 1000000
 if ge i get ncalls 0
 go = false
 else
@@ -50782,7 +50782,7 @@ fail 30
 end
 if ne pur 0
 j = ulong 0
-while lt j np bound 9223372036854775807
+while lt j np bound 1000000
 if eq ulong a_gu 37 add mul f 8 j 3
 note d2site 711|v2_bind: pure function cannot take a writable array
 put d2site 0 711
@@ -50852,9 +50852,9 @@ fn v2_fbody s ulong e ulong to void
 p = s
 ht = ulong 0
 go = true
-while go bound 9223372036854775807
+while go bound 1000000
 m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
+while and go lt m 999999 bound 1000000
 if ge p e
 go = false
 else
@@ -50909,7 +50909,7 @@ rc_sha_b a_gu 23 f
 np = ulong a_gu 24 f
 rc_sha_b uchar np
 j = ulong 0
-while lt j np bound 9223372036854775807
+while lt j np bound 1000000
 px = add mul f 8 j
 rc_sha_b a_gu 35 px
 rc_sha_b a_gu 37 px
@@ -50936,7 +50936,7 @@ end
 fl = get a_ar add get a_rb 25 f
 fs = get a_ar add get a_rb 26 f
 j = ulong 0
-while lt j fl bound 9223372036854775807
+while lt j fl bound 1000000
 mputb a_ib add fs j
 j = add j 1
 end
@@ -50980,7 +50980,7 @@ ret
 end
 nfv = get nf 0
 f = ulong 0
-while and lt f nfv lt f 4096 bound 9223372036854775807
+while and lt f nfv lt f 4096 bound 1000000
 v2_emit_row f
 f = add f 1
 end
