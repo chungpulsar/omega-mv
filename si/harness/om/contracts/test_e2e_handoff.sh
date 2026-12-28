@@ -29,10 +29,14 @@ fail() {
   exit 1
 }
 
-# 1. Reconcile canonical base, live seed/out/omc SHA-256 lock, STACK.tsv, and units.tsv
-git -C "$REPO_ROOT" merge-base --is-ancestor 398929940 HEAD \
-  && pass "canonical base 398929940 is an ancestor of HEAD ($(git -C "$REPO_ROOT" rev-parse --short HEAD))" \
-  || fail "HEAD does not descend from canonical base 398929940"
+# 1. Reconcile canonical base (archive-portable when .git is absent), live seed/out/omc SHA-256 lock, STACK.tsv, and units.tsv
+if git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  git -C "$REPO_ROOT" merge-base --is-ancestor 398929940 HEAD \
+    && pass "canonical base 398929940 is an ancestor of HEAD ($(git -C "$REPO_ROOT" rev-parse --short HEAD))" \
+    || fail "HEAD does not descend from canonical base 398929940"
+else
+  pass "non-git archive snapshot detected (git ancestor check skipped; live omc lock + STACK.tsv + units.tsv still enforced)"
+fi
 
 OMC_WANT="$(awk '{print $1}' "$REPO_ROOT/seed/out/omc.sha256")"
 OMC_GOT="$(sha256sum "$REPO_ROOT/seed/out/omc" | awk '{print $1}')"
