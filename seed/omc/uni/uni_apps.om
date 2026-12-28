@@ -161,6 +161,9 @@ text uapp_n_atlas "atlas"
 text uapp_e_atlas "omc: atlas requires a64linux or x86linux\n"
 text uapp_sym_line "  sym                 Symphony local coding assistant (Linux ARM64)\n"
 text uapp_sym_target "omc: Symphony requires a64linux\n"
+text uapp_n_omega_cg "omega-cg"
+text uapp_omega_cg_line "  omega-cg            rustc-codegen-omega Pure-OM-2 backend (a64linux, a64macos)\n"
+text uapp_e_omega_cg "omc: omega-cg requires a64linux or a64macos\n"
 text uapp_n_fw_server "fleet-watch-server"
 text uapp_n_fw_agent "fleet-watch-agent"
 text uapp_n_fw_keygen "fleet-watch-keygen"
@@ -1604,7 +1607,11 @@ fn uapp_run_list to int
   if ne u_rc2 0
     ret u_rc2
   end
-  ret uapp_write_all uapp_sym_line
+  u_rc3 = uapp_write_all uapp_sym_line
+  if ne u_rc3 0
+    ret u_rc3
+  end
+  ret uapp_write_all uapp_omega_cg_line
 end
 
 fn uapp_assemble_id u_id ulong u_tid ulong to bool
@@ -1715,6 +1722,26 @@ fn uapp_run to int
     put ud_st 1 0
     ud_push_cli_target
     uapp_push_raw uapp_symphony
+    put ud_st 2 0
+    put ud_st 3 1
+    ret rz_omc_main
+  end
+  if uapp_name_eq uapp_n_omega_cg
+    u_target = get uc_st 0
+    if and ne u_target UC_TGT_NONE and ne u_target UC_TGT_A64LINUX ne u_target UC_TGT_A64MACOS
+      u_err = write 2 uapp_e_omega_cg 0 len uapp_e_omega_cg
+      ret 2
+    end
+    put ud_st 1 0
+    ud_push_cli_target
+    ud_out_push_text ud_s_om2_nl
+    uapp_push_om2 uapp_u_ocg_buf
+    uapp_push_om2 uapp_u_ocg_a64
+    uapp_push_om2 uapp_u_ocg_abi
+    uapp_push_om2 uapp_u_ocg_neon
+    uapp_push_om2 uapp_u_ocg_ops
+    uapp_push_om2 uapp_u_ocg_obj
+    uapp_push_om2 uapp_u_ocg_main
     put ud_st 2 0
     put ud_st 3 1
     ret rz_omc_main

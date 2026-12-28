@@ -668,6 +668,13 @@ raw seed/omc/uni/uni_apps_os.om
 raw-a64linux tools/symphony/sym-lib.om
 raw-other tools/symphony/sym-host.om
 zsource:uapp_symphony tools/symphony/sym.om
+zsource:uapp_u_ocg_buf apps/rustc-codegen-omega/om/om_buf.om
+zsource:uapp_u_ocg_a64 apps/rustc-codegen-omega/om/om_a64_enc.om
+zsource:uapp_u_ocg_abi apps/rustc-codegen-omega/om/om_lower_abi.om
+zsource:uapp_u_ocg_neon apps/rustc-codegen-omega/om/om_neon.om
+zsource:uapp_u_ocg_ops apps/rustc-codegen-omega/om/om_lower_ops.om
+zsource:uapp_u_ocg_obj apps/rustc-codegen-omega/om/om_obj.om
+zsource:uapp_u_ocg_main apps/rustc-codegen-omega/om/om_main.om
 raw seed/omc/uni/uni_apps.om
 source:osf_lib seed/omc/uni/soft_fma.om
 raw seed/omc/uni/soft_route.om

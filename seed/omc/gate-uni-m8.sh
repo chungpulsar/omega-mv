@@ -326,6 +326,7 @@ aienos-edge 2 2
 aienos-omega-field 0 2
 aienos-telepathy-mac 2 0 2
 sym 2 2
+omega-cg 2 0
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '
@@ -360,6 +361,7 @@ check_app() {
     if [ "$want" -eq 2 ]; then
       case "$name" in
         sym) app_diag="omc: Symphony requires a64linux" ;;
+        omega-cg) app_diag="omc: omega-cg requires a64linux or a64macos" ;;
         atlas) app_diag="omc: atlas requires a64linux or x86linux" ;;
         amd-rdna) app_diag="omc: amd-rdna requires a64linux or x86linux" ;;
         gpu-omtrace|gpu-tilelab) app_diag="omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos" ;;
