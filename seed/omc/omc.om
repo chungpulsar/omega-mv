@@ -2191,6 +2191,28 @@ note a_relayout: after a_compact (regions contiguous from word 0 in order of bas
 note regions their words at capacity c in place: new places are laid out in the same order, every region
 note at or above its old place, and the regions are moved from the top down (a_copyd), each new tail
 note zeroed. Region 0, the input, is the first and never moves.
+fn a_relayout_copy k ulong g ulong c ulong to void
+i = k
+while gt i 0 bound 9223372036854775807
+i = sub i 1
+r = get a_ord i
+np = get a_np i
+b = get a_rb r
+w = get a_rw r
+if ne np b
+a_copyd np b w
+put a_rb r np
+end
+if eq get a_rg r g
+nw = a_words r c
+if gt nw w
+a_clear add np w add np nw
+put a_rw r nw
+end
+end
+end
+end
+
 fn a_relayout g ulong c ulong to void
 k = ulong 0
 lb = ulong 0
@@ -2220,25 +2242,7 @@ end
 pos = add pos w
 i = add i 1
 end
-i = k
-while gt i 0 bound 9223372036854775807
-i = sub i 1
-r = get a_ord i
-np = get a_np i
-b = get a_rb r
-w = get a_rw r
-if ne np b
-a_copyd np b w
-put a_rb r np
-end
-if eq get a_rg r g
-nw = a_words r c
-if gt nw w
-a_clear add np w add np nw
-put a_rw r nw
-end
-end
-end
+a_relayout_copy k g c
 put a_top 0 pos
 end
 
@@ -5988,6 +5992,37 @@ mputb 10
 mflush
 end
 
+fn emit_query_fns to void
+f = ulong 0
+while lt f get nf 0 bound 9223372036854775807
+mputw 2125414 3
+note Single caller: spell the function name here rather than spend a bootstrap function slot.
+o = get a_ar add get a_rb 26 f
+l = get a_ar add get a_rb 25 f
+if and ne o 0 gt l 0
+i = ulong 0
+while lt i l bound 9223372036854775807
+mputb a_ib add o i
+i = add i 1
+end
+else
+mput_name get a_ar add get a_rb 21 f
+end
+mputw 544175136 4
+dty_w ulong uchar get a_ar add get a_rb 23 f
+np = ulong uchar get a_ar add get a_rb 24 f
+p = ulong 0
+while lt p np bound 9223372036854775807
+mputb 32
+dty_w ulong a_gu 35 add mul f 8 p
+p = add p 1
+end
+mputb 10
+mflush
+f = add f 1
+end
+end
+
 fn emit_query to void
 put mc 0 0
 mputw 8462595071175650671 8
@@ -6054,34 +6089,7 @@ end
 mputw 7957695015192261990 8
 mputw 670323 3
 mflush
-f = ulong 0
-while lt f get nf 0 bound 9223372036854775807
-mputw 2125414 3
-note Single caller: spell the function name here rather than spend a bootstrap function slot.
-o = get a_ar add get a_rb 26 f
-l = get a_ar add get a_rb 25 f
-if and ne o 0 gt l 0
-i = ulong 0
-while lt i l bound 9223372036854775807
-mputb a_ib add o i
-i = add i 1
-end
-else
-mput_name get a_ar add get a_rb 21 f
-end
-mputw 544175136 4
-dty_w ulong uchar get a_ar add get a_rb 23 f
-np = ulong uchar get a_ar add get a_rb 24 f
-p = ulong 0
-while lt p np bound 9223372036854775807
-mputb 32
-dty_w ulong a_gu 35 add mul f 8 p
-p = add p 1
-end
-mputb 10
-mflush
-f = add f 1
-end
+emit_query_fns
 mflush
 exit int 0
 end
@@ -10792,6 +10800,53 @@ bo_div op ty ra t rd 3
 put nslot 0 ns0
 end
 
+fn logi_enc_fin es ulong ones ulong immr ulong to ulong
+s = sub ones 1
+if eq es 64
+ret or 1052672 or shl immr 6 s
+end
+imms = or and xor sub shl es 1 1 63 63 s
+ret or 1048576 or shl immr 6 imms
+end
+
+fn logi_enc_pos e ulong es ulong to ulong
+tz = ulong 0
+t = e
+while eq and t 1 0 bound 9223372036854775807
+tz = add tz 1
+t = shr t 1
+end
+if ne and t add t 1 0
+ret 0
+end
+ones = ulong 0
+while ne t 0 bound 9223372036854775807
+ones = add ones 1
+t = shr t 1
+end
+ret logi_enc_fin es ones sub es tz
+end
+
+fn logi_enc_neg e ulong mask ulong es ulong to ulong
+tz = ulong 0
+t = sub mask e
+while eq and t 1 0 bound 9223372036854775807
+tz = add tz 1
+t = shr t 1
+end
+if ne and t add t 1 0
+ret 0
+end
+zcnt = ulong 0
+while ne t 0 bound 9223372036854775807
+zcnt = add zcnt 1
+t = shr t 1
+end
+ones = sub es zcnt
+immr = and sub es and add tz zcnt sub es 1 sub es 1
+ret logi_enc_fin es ones immr
+end
+
 note and, or, xor (om4 BO_LOG)
 fn logi_enc v ulong to ulong
 if or eq v 0 eq v 18446744073709551615
@@ -10814,48 +10869,10 @@ e = and v mask
 if or eq e 0 eq e mask
 ret 0
 end
-ones = ulong 0
-immr = ulong 0
 if eq and e 1 0
-tz = ulong 0
-t = e
-while eq and t 1 0 bound 9223372036854775807
-tz = add tz 1
-t = shr t 1
+ret logi_enc_pos e es
 end
-if ne and t add t 1 0
-ret 0
-end
-while ne t 0 bound 9223372036854775807
-ones = add ones 1
-t = shr t 1
-end
-immr = sub es tz
-else
-inv = sub mask e
-tz = ulong 0
-t = inv
-while eq and t 1 0 bound 9223372036854775807
-tz = add tz 1
-t = shr t 1
-end
-if ne and t add t 1 0
-ret 0
-end
-zcnt = ulong 0
-while ne t 0 bound 9223372036854775807
-zcnt = add zcnt 1
-t = shr t 1
-end
-ones = sub es zcnt
-immr = and sub es and add tz zcnt sub es 1 sub es 1
-end
-s = sub ones 1
-if eq es 64
-ret or 1052672 or shl immr 6 s
-end
-imms = or and xor sub shl es 1 1 63 63 s
-ret or 1048576 or shl immr 6 imms
+ret logi_enc_neg e mask es
 end
 
 fn bo_logi op ulong ra ulong v ulong rd ulong to ulong
@@ -44144,63 +44161,7 @@ note xe k: 2 close the operation (error tails, then the shared end); 3 need N >=
 note protocol in private slot a (3); 5 leave on a firmware error; 7 OR a into the info flags at A+4;
 note 8 LocateProtocol GUID a into slot b; 9 calibrate TSC ticks/ms over a 100 ms Stall (176, base 168);
 note 10 settle the transmit buffer at exit (status 88); 12 elapsed milliseconds into A.
-fn xe k ulong a ulong b ulong to void
-if eq k 2
-xer 1 0 0
-j = ulong 0
-while lt j get xenerr 0 bound 9223372036854775807
-xpatch get xerrpos j get oc 0
-ximm 0 or 9223372036854775808 get xerrcode j
-xer 1 0 0
-j = add j 1
-end
-i = ulong 0
-while lt i get xenend 0 bound 9223372036854775807
-xpatch get xendpos i get oc 0
-i = add i 1
-end
-ret
-end
-if eq k 3
-ximm 0 a
-xrr 57 13 0
-xer 0 3 5
-ret
-end
-if eq k 4
-xp 1 1 a
-xrr 133 1 1
-xer 0 0 3
-ret
-end
-if eq k 5
-xrr 133 0 0
-ok = xbranch 0
-xleave
-xpatch ok get oc 0
-ret
-end
-if eq k 7
-xhraw 0 12 4 4
-ximm 2 a
-xrr 9 0 2
-xhput 0 12 4 4
-ret
-end
-if eq k 8
-g = xg a
-xaddr 1 g
-ximm 2 0
-xp 0 8 b
-xp 3 0 320
-note LocateProtocol is optional. Failed output is discarded, never dereferenced.
-xrr 133 0 0
-ok8 = xbranch 0
-ximm 0 0
-xp 2 0 b
-xpatch ok8 get oc 0
-ret
-end
+fn xe_hi k ulong to void
 if eq k 9
 xer 2 0 0
 xp 2 0 160
@@ -44266,6 +44227,66 @@ ximm 2 0
 xb 72 247 241
 xmem 137 0 12 0
 ximm 0 0
+end
+
+fn xe k ulong a ulong b ulong to void
+if eq k 2
+xer 1 0 0
+j = ulong 0
+while lt j get xenerr 0 bound 9223372036854775807
+xpatch get xerrpos j get oc 0
+ximm 0 or 9223372036854775808 get xerrcode j
+xer 1 0 0
+j = add j 1
+end
+i = ulong 0
+while lt i get xenend 0 bound 9223372036854775807
+xpatch get xendpos i get oc 0
+i = add i 1
+end
+ret
+end
+if eq k 3
+ximm 0 a
+xrr 57 13 0
+xer 0 3 5
+ret
+end
+if eq k 4
+xp 1 1 a
+xrr 133 1 1
+xer 0 0 3
+ret
+end
+if eq k 5
+xrr 133 0 0
+ok = xbranch 0
+xleave
+xpatch ok get oc 0
+ret
+end
+if eq k 7
+xhraw 0 12 4 4
+ximm 2 a
+xrr 9 0 2
+xhput 0 12 4 4
+ret
+end
+if eq k 8
+g = xg a
+xaddr 1 g
+ximm 2 0
+xp 0 8 b
+xp 3 0 320
+note LocateProtocol is optional. Failed output is discarded, never dereferenced.
+xrr 133 0 0
+ok8 = xbranch 0
+ximm 0 0
+xp 2 0 b
+xpatch ok8 get oc 0
+ret
+end
+xe_hi k
 end
 
 note xefx k: 0 image entry, 1 the shared firmware return (every exit site lands here), 2 PE32+ headers.
