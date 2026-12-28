@@ -79,7 +79,7 @@ text tca_dotrev ".revoked"
 
 text tca_hdr_c "OMTC01"
 text tca_hdr_d "OMTD01\n"
-text tca_hdr_r "OMTR_RESULT_V1"
+text tca_hdr_r "OMTCR_RESULT_V1"
 text tca_k_id "id="
 text tca_k_ori "origin="
 text tca_k_tgt "target="
@@ -102,10 +102,10 @@ text tca_st_rec "RECONCILED"
 text tca_f_st_disp "state=DISPATCHED"
 text tca_f_st_unc "state=UNCERTAIN"
 
-text tca_pm_hdr "OMEGA_TESTING_CONTRACT_DISPATCH_V1\nApply the embedded patch in a disposable worktree at the pinned base commit, run the allowlisted gate, and reply with the exact OMTR_RESULT_V1 block below.\n"
+text tca_pm_hdr "OMEGA_TESTING_CONTRACT_DISPATCH_V1\nApply the embedded patch in a disposable worktree at the pinned base commit, run the allowlisted gate, and reply with the exact OMTCR_RESULT_V1 block below.\n"
 text tca_pm_bpatch "BEGIN_OMTC_PATCH\n"
 text tca_pm_epatch "END_OMTC_PATCH\n"
-text tca_pm_fmt "REQUIRED_FINAL_MESSAGE_FORMAT:\nOMTR_RESULT_V1\nid=<contract_id>\nstatus=<PASS|FAIL|NOT_RUN|BLOCKED_HARDWARE|BLOCKED_OPERATOR>\nexit_code=<int>\nBEGIN_LOG\n<verbatim output>\nEND_LOG\nOptional return fix patch:\nBEGIN_RETURN_PATCH\n<unified diff>\nEND_RETURN_PATCH\n"
+text tca_pm_fmt "REQUIRED_FINAL_MESSAGE_FORMAT:\nOMTCR_RESULT_V1\nid=<contract_id>\nstatus=<PASS|FAIL|NOT_RUN|BLOCKED_HARDWARE|BLOCKED_OPERATOR>\nexit_code=<int>\nBEGIN_LOG\n<verbatim output>\nEND_LOG\nOptional return fix patch:\nBEGIN_RETURN_PATCH\n<unified diff>\nEND_RETURN_PATCH\n"
 
 text tca_m_blog "BEGIN_LOG"
 text tca_m_elog "END_LOG"
@@ -133,8 +133,8 @@ text tca_u_lm "--- LAST_MESSAGE ---\n"
 
 text tca_sf_ev "{\"type\":\"thread.started\",\"thread_id\":\"thr_self_01\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"turn.completed\"}\n"
 text tca_sf_ev_bad "{\"type\":\"thread.started\",\"thread_id\":\"thr_self_02\"}\n{\"type\":\"turn.started\"}\n"
-text tca_sf_last "OMTR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nall green\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/si/a.om b/si/a.om\n--- a/si/a.om\n+++ b/si/a.om\n@@ -1 +1 @@\n-x\n+y\nEND_RETURN_PATCH\n"
-text tca_sf_badret "OMTR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/.aien/always b/.aien/always\n--- a/.aien/always\n+++ b/.aien/always\nEND_RETURN_PATCH\n"
+text tca_sf_last "OMTCR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nall green\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/si/a.om b/si/a.om\n--- a/si/a.om\n+++ b/si/a.om\n@@ -1 +1 @@\n-x\n+y\nEND_RETURN_PATCH\n"
+text tca_sf_badret "OMTCR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/.aien/always b/.aien/always\n--- a/.aien/always\n+++ b/.aien/always\nEND_RETURN_PATCH\n"
 text tca_sf_id "tc_self_1"
 
 global g_a uchar 4096
@@ -1465,7 +1465,7 @@ fn tca_parse_last_line ls ulong ln ulong expId view uchar * st edit ulong 6 to b
   ret tca_parse_res_hdr ls ln expId st
 end
 
-note Parse OMTR_RESULT_V1 block from g_last[0..n). Validates expId, terminal status, PASS=>0,
+note Parse OMTCR_RESULT_V1 block from g_last[0..n). Validates expId, terminal status, PASS=>0,
 note non-empty log, and optional return patch firewall. Returns 0=OK, 1=bad_result, 2=bad_ret_patch.
 fn tca_parse_last_msg n ulong expId view uchar * to ulong
   put g_log_len 0 0

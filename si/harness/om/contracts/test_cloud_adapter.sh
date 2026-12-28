@@ -174,7 +174,7 @@ printf '{\"type\":\"turn.started\"}\n'
 printf '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"phase\":\"final_answer\"}}\n'
 printf '{\"type\":\"turn.completed\",\"usage\":{\"output_tokens\":42}}\n'
 cat > \"\$out\" <<'RES'
-OMTR_RESULT_V1
+OMTCR_RESULT_V1
 id=tc_ad_01
 status=PASS
 exit_code=0
@@ -208,8 +208,11 @@ grep -q 'BEGIN_OMTC_PATCH' "$M1_STDIN" && grep -q 'val = 2' "$M1_STDIN" \
 grep -q '^state=COMPLETED$' "$STORE/dispatches/tc_ad_01.omtd" && grep -q '^thread_id=thr_mock_01$' "$STORE/dispatches/tc_ad_01.omtd" \
   && pass "T1: dispatch journal recorded COMPLETED + thread_id=thr_mock_01" \
   || fail "T1: dispatch journal mismatch"
-expect_rc 0 "T1: omega-tc verify-result confirms signed OMTR01 + log + return patch" \
+expect_rc 0 "T1: omega-tc verify-result confirms signed OMTCR1 + log + return patch" \
   "$TC_BIN" verify-result "$STORE" "tc_ad_01" "$PUBS"
+[ "$(head -n 1 "$STORE/results/tc_ad_01.omtr")" = "OMTCR1" ] \
+  && pass "T1: admitted receipt starts with OMTCR1 magic (no OMTR01 collision)" \
+  || fail "T1: unexpected receipt header: $(head -n 1 "$STORE/results/tc_ad_01.omtr")"
 
 RET_SHA="$(awk -F= '/^return_patch_sha256=/{print $2}' "$STORE/inbox/spark/tc_ad_01.omtr")"
 "$TC_BIN" fetch-artifact "$STORE" "spark" "$RET_SHA" "$TMP_ROOT/t1_ret.patch" >/dev/null
@@ -231,7 +234,7 @@ while [ \$# -gt 0 ]; do
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_02\"}\n{\"type\":\"turn.completed\"}\n'
 cat > \"\$out\" <<'RES'
-OMTR_RESULT_V1
+OMTCR_RESULT_V1
 id=tc_ad_02
 status=FAIL
 exit_code=1
@@ -263,7 +266,7 @@ while [ \$# -gt 0 ]; do
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_03\"}\n{\"type\":\"turn.completed\"}\n'
 cat > \"\$out\" <<'RES'
-OMTR_RESULT_V1
+OMTCR_RESULT_V1
 id=tc_ad_03
 status=PASS
 exit_code=0
@@ -335,7 +338,7 @@ while [ \$# -gt 0 ]; do
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_05\"}\n{\"type\":\"turn.started\"}\n'
 cat > \"\$out\" <<'RES'
-OMTR_RESULT_V1
+OMTCR_RESULT_V1
 id=tc_ad_05
 status=PASS
 exit_code=0
@@ -359,7 +362,7 @@ while [ \$# -gt 0 ]; do
   if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_06\"}\n{\"type\":\"turn.failed\"}\n{\"type\":\"turn.completed\"}\n'
-printf 'OMTR_RESULT_V1\nid=tc_ad_06\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
+printf 'OMTCR_RESULT_V1\nid=tc_ad_06\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
 "
 admit_contract "tc_ad_06" "n_ad_06"
 expect_rc 75 "T6: turn.failed JSONL event fails closed into UNCERTAIN" \
@@ -374,7 +377,7 @@ while [ \$# -gt 0 ]; do
   if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_07a\"}\n{\"type\":\"turn.completed\"}\n'
-printf 'OMTR_RESULT_V1\nid=wrong_id\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
+printf 'OMTCR_RESULT_V1\nid=wrong_id\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
 "
 admit_contract "tc_ad_07a" "n_ad_07a"
 expect_rc 75 "T7a: response contract ID mismatch fails closed into UNCERTAIN" \
@@ -388,7 +391,7 @@ while [ \$# -gt 0 ]; do
   if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_07b\"}\n{\"type\":\"turn.completed\"}\n'
-printf 'OMTR_RESULT_V1\nid=tc_ad_07b\nstatus=PASS\nexit_code=1\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
+printf 'OMTCR_RESULT_V1\nid=tc_ad_07b\nstatus=PASS\nexit_code=1\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
 "
 admit_contract "tc_ad_07b" "n_ad_07b"
 expect_rc 75 "T7b: PASS with exit_code=1 fails closed into UNCERTAIN" \
@@ -404,7 +407,7 @@ while [ \$# -gt 0 ]; do
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_08\"}\n{\"type\":\"turn.completed\"}\n'
 cat > \"\$out\" <<'RES'
-OMTR_RESULT_V1
+OMTCR_RESULT_V1
 id=tc_ad_08
 status=PASS
 exit_code=0
@@ -428,7 +431,7 @@ grep -q '^reason=return_patch_rejected_by_firewall$' "$STORE/dispatches/tc_ad_08
   && pass "T8: dispatch journal recorded reason=return_patch_rejected_by_firewall" \
   || fail "T8: expected firewall reason in .omtd"
 grep -q '^return_patch_sha256=none$' "$STORE/results/tc_ad_08.omtr" \
-  && pass "T8: malicious return patch never attached to OMTR01 receipt" \
+  && pass "T8: malicious return patch never attached to OMTCR1 receipt" \
   || fail "T8: malicious return patch attached"
 
 # 12. T9: Coordinator crash mid-flight (state=DISPATCHED, no result) -> dispatch refused, reconcile recovers
@@ -452,7 +455,7 @@ while [ \$# -gt 0 ]; do
   if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
 done
 printf '{\"type\":\"thread.started\",\"thread_id\":\"alt_carrier_10\"}\n{\"type\":\"turn.completed\"}\n'
-printf 'OMTR_RESULT_V1\nid=tc_ad_10\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nalt_transport_ok=1\nEND_LOG\n' > \"\$out\"
+printf 'OMTCR_RESULT_V1\nid=tc_ad_10\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nalt_transport_ok=1\nEND_LOG\n' > \"\$out\"
 "
 admit_contract "tc_ad_10" "n_ad_10"
 expect_rc 0 "T10: replaceable alternate transport executor plugs in cleanly" \

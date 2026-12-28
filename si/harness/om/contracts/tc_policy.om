@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note si/harness/om/contracts/tc_policy.om: Pure Seeded OM-2 Testing Contract (OMTC01/OMTR01)
+note si/harness/om/contracts/tc_policy.om: Pure Seeded OM-2 Testing Contract (OMTC01/OMTCR1)
 note policy library: 4-node fleet allowlist (spark, pi5, macbook, cloud-x86), per-target gate
 note allowlist, strict unified patch path/mode firewall, status/int validators, SHA-256 hex
 note helpers, and timestamp skew checks. Compose after sha256.om, sha512.om, ed25519.om, ed_sign.om.
@@ -79,7 +79,7 @@ text tc_p_prot3b ".github/workflows"
 text tc_p_prot4b "evidence"
 
 text tc_m_omtc "OMTC01\n"
-text tc_m_omtr "OMTR01\n"
+text tc_m_omtr "OMTCR1\n"
 text tc_nl "\n"
 
 text tc_st_pass "PASS"

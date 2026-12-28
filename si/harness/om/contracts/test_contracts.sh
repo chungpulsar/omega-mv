@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # Offline local-only fixture & regression suite for Pure Seeded OM-2 4-Node Testing Contracts
-# (OMTC01/OMTR01). Runs strictly inside a disposable $TMPDIR; never touches live stores,
+# (OMTC01/OMTCR1). Runs strictly inside a disposable $TMPDIR; never touches live stores,
 # network, or persistent credentials.
 
 set -eu
@@ -185,12 +185,12 @@ LOG_A="$TMP_ROOT/spark_run_a.log"
 printf 'gate=seed\nbase=%s\npatch_sha256=%s\nstatus=PASS\nfull_log_preserved=1\n' "$BASE_SHA" "$PATCH_A_SHA" > "$LOG_A"
 git -C "$REPO" worktree remove --force "$SPARK_RUN_WT"
 
-expect_rc 0 "Dir A: spark signs and records OMTR01 result receipt + log blob" \
+expect_rc 0 "Dir A: spark signs and records OMTCR1 result receipt + log blob" \
   "$BIN_A64" submit-result "$STORE" "tc_cloud_spark_01" "$KEYS/spark.seed" "$PUBS" "PASS" "0" "$LOG_A"
-expect_rc 0 "Dir A: verify OMTR01 signature, contract binding, and full log SHA-256" \
+expect_rc 0 "Dir A: verify OMTCR1 signature, contract binding, and full log SHA-256" \
   "$BIN_A64" verify-result "$STORE" "tc_cloud_spark_01" "$PUBS"
 [ -f "$STORE/inbox/cloud-x86/tc_cloud_spark_01.omtr" ] \
-  && pass "Dir A: OMTR01 receipt delivered to inbox/cloud-x86" \
+  && pass "Dir A: OMTCR1 receipt delivered to inbox/cloud-x86" \
   || fail "Dir A inbox delivery missing"
 
 # 7. POSITIVE 2: Direction B (Spark -> Cloud x86-64 pre-PR uncommitted patch + result-only return fix patch)
@@ -222,12 +222,12 @@ LOG_B="$TMP_ROOT/cloud_run_b.log"
 printf 'gate=test-seed-x86\narch=x86_64\nresult=PASS\nreturn_patch_attached=1\n' > "$LOG_B"
 git -C "$REPO" worktree remove --force "$CLOUD_RUN_WT"
 
-expect_rc 0 "Dir B: cloud-x86 records signed OMTR01 + verbatim log + return fix patch" \
+expect_rc 0 "Dir B: cloud-x86 records signed OMTCR1 + verbatim log + return fix patch" \
   "$BIN_A64" submit-result "$STORE" "tc_spark_cloud_02" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$LOG_B" "$RET_PATCH"
-expect_rc 0 "Dir B: spark verifies cloud-x86 OMTR01 receipt, log SHA-256, and return patch SHA-256" \
+expect_rc 0 "Dir B: spark verifies cloud-x86 OMTCR1 receipt, log SHA-256, and return patch SHA-256" \
   "$BIN_A64" verify-result "$STORE" "tc_spark_cloud_02" "$PUBS"
 [ -f "$STORE/inbox/spark/tc_spark_cloud_02.omtr" ] \
-  && pass "Dir B: OMTR01 receipt delivered to inbox/spark" \
+  && pass "Dir B: OMTCR1 receipt delivered to inbox/spark" \
   || fail "Dir B inbox delivery missing"
 
 RET_SHA="$(awk -F= '/^return_patch_sha256=/{print $2}' "$STORE/inbox/spark/tc_spark_cloud_02.omtr")"
@@ -445,7 +445,24 @@ printf 'CORRUPTED_BYTES\n' > "$CORRUPT_STORE/artifacts/$PATCH_B_SHA.patch"
 expect_rc 62 "Reg F07: fetch-artifact rejects corrupted artifact (SHA-256 mismatch)" \
   "$BIN_A64" fetch-artifact "$CORRUPT_STORE" "cloud-x86" "$PATCH_B_SHA" "$TMP_ROOT/corrupt_out.patch"
 
-# Reg F08a/b: Missing return_patch artifact & stripped OMTR01 magic header rejected by verify-result
+# Reg F08a/b: Missing return_patch artifact, stripped OMTCR1 header, and legacy colliding OMTR01 header rejected
+sed '1s/^OMTCR1$/OMTR01/' "$STORE/results/tc_cloud_spark_01.omtr" > "$STORE/results/legacy_omtr01.omtr"
+expect_rc 69 "Reg F08-compat: legacy OMTR01 header with mismatched id rejected" \
+  "$BIN_A64" verify-result "$STORE" "legacy_omtr01" "$PUBS"
+cp "$STORE/results/tc_cloud_spark_01.omtr" "$TMP_ROOT/orig_cloud_spark_01.omtr"
+sed '1s/^OMTCR1$/OMTR01/' "$TMP_ROOT/orig_cloud_spark_01.omtr" > "$STORE/results/tc_cloud_spark_01.omtr"
+expect_rc 61 "Reg F08-compat: verify-result rejects colliding OMTR01 magic header on real contract" \
+  "$BIN_A64" verify-result "$STORE" "tc_cloud_spark_01" "$PUBS"
+cp "$TMP_ROOT/orig_cloud_spark_01.omtr" "$STORE/results/tc_cloud_spark_01.omtr"
+if [ -x "$INSPECTOR" ]; then
+  insp_out="$("$INSPECTOR" inspect "$STORE/results/tc_cloud_spark_01.omtr" --json 2>&1 || true)"
+  case "$insp_out" in
+    *OMTR01*|*FMT_OMTR01*|*trace_hall*)
+      fail "omega-inspector misclassified OMTCR1 receipt as OMTR01: $insp_out" ;;
+    *)
+      pass "omega-inspector does not classify OMTCR1 receipt as OMTR01" ;;
+  esac
+fi
 cp "$STORE/artifacts/$RET_SHA.patch" "$TMP_ROOT/ret_backup.patch"
 rm -f "$STORE/artifacts/$RET_SHA.patch"
 expect_rc 62 "Reg F08a: verify-result rejects missing return_patch_sha256 artifact" \
@@ -454,7 +471,7 @@ cp "$TMP_ROOT/ret_backup.patch" "$STORE/artifacts/$RET_SHA.patch"
 
 cp "$STORE/results/tc_cloud_spark_01.omtr" "$TMP_ROOT/orig_01.omtr"
 sed '1d' "$TMP_ROOT/orig_01.omtr" > "$STORE/results/tc_cloud_spark_01.omtr"
-expect_rc 61 "Reg F08b: verify-result rejects OMTR01 missing magic header" \
+expect_rc 61 "Reg F08b: verify-result rejects OMTCR1 missing magic header" \
   "$BIN_A64" verify-result "$STORE" "tc_cloud_spark_01" "$PUBS"
 cp "$TMP_ROOT/orig_01.omtr" "$STORE/results/tc_cloud_spark_01.omtr"
 
