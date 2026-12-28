@@ -8,24 +8,66 @@ ARCH=$(uname -m)
 W=$(mktemp -d "${TMPDIR:-/tmp}/omega_relgate.XXXXXX")
 trap 'rm -rf "$W"' EXIT INT TERM
 
-# Each native runner starts with an empty output directory. The publish job
-# gets the run identity from GitLab independently of all four artifacts.
+# Each native runner starts with an empty output directory. The publish step
+# derives the sovereign run identity from OMEGA_RELEASE_* independently of all
+# four target captures (zero GitLab CI dependency).
 digest() {
   if [ "$(uname -s)" = Darwin ]; then shasum -a 256 "$@"; else sha256sum "$@"; fi
 }
 
+valid_token() {
+  case "$1" in
+    ""|*..*|*/*) return 1 ;;
+  esac
+  printf '%s\n' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'
+}
+
+valid_job_id() {
+  case "$1" in
+    ""|*..*|*/*) return 1 ;;
+  esac
+  printf '%s\n' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+}
+
+valid_repo_id() {
+  case "$1" in
+    ""|*..*|/*|*/) return 1 ;;
+  esac
+  printf '%s\n' "$1" | grep -Eq '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'
+}
+
 identify_run() {
   cd "$ROOT"
-  test "$(git rev-parse HEAD)" = "${CI_COMMIT_SHA:?missing CI commit}"
+  release_repo="${OMEGA_RELEASE_REPO:-interplane/omega-mv}"
+  release_run="${OMEGA_RELEASE_RUN:-}"
+  release_commit="${OMEGA_RELEASE_COMMIT:-}"
+  if ! valid_repo_id "$release_repo"; then
+    echo "FAIL invalid OMEGA_RELEASE_REPO" >&2
+    exit 1
+  fi
+  if ! valid_token "$release_run"; then
+    echo "FAIL missing or invalid OMEGA_RELEASE_RUN" >&2
+    exit 1
+  fi
+  if ! printf '%s\n' "$release_commit" | grep -Eq '^[0-9a-f]{40}$'; then
+    echo "FAIL missing or invalid OMEGA_RELEASE_COMMIT" >&2
+    exit 1
+  fi
+  test "$(git rev-parse HEAD)" = "$release_commit" || { echo "FAIL OMEGA_RELEASE_COMMIT does not match HEAD" >&2; exit 1; }
   git diff --exit-code HEAD --quiet || { echo "FAIL tracked changes since checkout" >&2; exit 1; }
   test -z "${QEMU:-}${OMC_BIN:-}${OMC_TARGET:-}"
-  printf '%s\n' "${CI_PROJECT_ID:?}" "${CI_PIPELINE_ID:?}" "$CI_COMMIT_SHA" > "$W/identity"
+  printf '%s\n' "$release_repo" "$release_run" "$release_commit" > "$W/identity"
   digest "$W/identity" > "$W/id.sha"
   run_id=$(cut -d' ' -f1 "$W/id.sha")
 }
 
 capture() {
   identify_run
+  release_job="${OMEGA_RELEASE_JOB:-}"
+  if ! valid_job_id "$release_job"; then
+    echo "FAIL missing or invalid OMEGA_RELEASE_JOB" >&2
+    exit 1
+  fi
   host=$(uname -sm)
   case "$1/$host" in
     "macos-arm64/Darwin arm64") compiler=seed/out/omc-macos ;;
@@ -38,12 +80,12 @@ capture() {
   mkdir "$job" || { echo "FAIL reused job directory $job" >&2; exit 1; }
   digest si/release/CURRENT.tsv "$compiler" > "$job/inputs"
   {
-    printf '%s\n' "$CI_COMMIT_SHA" "$run_id"
+    printf '%s\n' "$release_commit" "$run_id"
     head -1 "$job/inputs" | cut -d' ' -f1
     printf '%s\n' "$host"
   } > "$job/verdict.tsv"
   {
-    printf 'run=%s job=%s commit=%s target=%s\n' "$run_id" "${CI_JOB_ID:?}" "$CI_COMMIT_SHA" "$1"
+    printf 'run=%s job=%s commit=%s target=%s\n' "$run_id" "$release_job" "$release_commit" "$1"
     date -u +start=%Y-%m-%dT%H:%M:%SZ
     printf 'command=sh si/release/test_release_gate.sh --capture %s\n' "$1"
     printf 'platform=%s\n' "$host"
@@ -216,7 +258,7 @@ RS
     cd "$ROOT"
     test "$ARCH" = aarch64
     test -z "$(git status --porcelain --untracked-files=no)"
-    test "$(git rev-parse HEAD)" = "${CI_COMMIT_SHA:-$(git rev-parse HEAD)}"
+    test "$(git rev-parse HEAD)" = "${OMEGA_RELEASE_COMMIT:-$(git rev-parse HEAD)}"
     sha256sum -c seed/out/omc.sha256
     bash si/harness/examples/gate.sh seed/out/omc
     seed/out/omc <si/release/gallery.om >"$W/gallery"
@@ -384,7 +426,10 @@ check_launch() (
   head -n "$(wc -l < start)" output.log | cmp - start || exit 1
   tail -2 output.log | cmp - end || exit 1
   test "$(tail -1 end)" = exit=0 || exit 1
-  head -1 start | grep -Eq "^run=$run_id job=[1-9][0-9]* commit=$publish_head target=$2$" || exit 1
+  head -1 start | grep -Eq "^run=$run_id job=[A-Za-z0-9][A-Za-z0-9._-]{0,63} commit=$publish_head target=$2$" || exit 1
+  case "$(head -1 start | cut -d' ' -f2)" in
+    job=*..*|job=*/*) exit 1 ;;
+  esac
   grep -Fxq "command=sh si/release/test_release_gate.sh --capture $2" start || exit 1
   stamp='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
   grep -Eq "^start=$stamp$" start || exit 1
@@ -423,11 +468,16 @@ check_launch() (
 # trace must exercise its contents, even if we already saw its job ID.
 record_job() {
   job_id=$(head -1 "$1/start" | cut -d' ' -f2)
+  case "$job_id" in
+    job=*..*|job=*/*|"") return 1 ;;
+    job=*) ;;
+    *) return 1 ;;
+  esac
   mkdir "$W/$job_id" 2>/dev/null
 }
 
 if [ "${1:-}" = --publish ]; then
-  publish_head=$CI_COMMIT_SHA
+  publish_head=$release_commit
   for target in linux-arm64 macos-arm64 linux-x86_64 nvidia-gb10; do
     check_launch "build/release/$target" "$target" || { echo "FAIL $target launcher record"; exit 1; }
     record_job "build/release/$target" || { echo "FAIL $target duplicate or unreadable job ID"; exit 1; }
@@ -877,4 +927,45 @@ if [ -n "$publish_head" ]; then
   fi
   echo "PASS launcher refused a GPU record missing the headroom/scope marker"
 fi
+
+# Sovereign release identity controls (zero GitLab CI dependency).
+valid_repo_id "interplane/omega-mv" || { echo "FAIL valid_repo_id rejected default" >&2; exit 1; }
+for bad_repo in "" "../escape" "/abs" "a..b" "a b"; do
+  if valid_repo_id "$bad_repo"; then
+    echo "FAIL valid_repo_id accepted [$bad_repo]" >&2; exit 1
+  fi
+done
+valid_token "v2.1.1-20261228T1630Z" || { echo "FAIL valid_token rejected sovereign run" >&2; exit 1; }
+valid_token "42" || { echo "FAIL valid_token rejected numeric attempt" >&2; exit 1; }
+for bad_run in "" "../bad" "a..b" "a/b" "-flag" ".dot" "a b"; do
+  if valid_token "$bad_run"; then
+    echo "FAIL valid_token accepted [$bad_run]" >&2; exit 1
+  fi
+done
+valid_job_id "spark-gb10-1" || { echo "FAIL valid_job_id rejected sovereign job" >&2; exit 1; }
+valid_job_id "11" || { echo "FAIL valid_job_id rejected numeric job" >&2; exit 1; }
+for bad_job in "" "../bad" "a..b" "a/b" "-flag" ".hidden" "a:b" "a b"; do
+  if valid_job_id "$bad_job"; then
+    echo "FAIL valid_job_id accepted [$bad_job]" >&2; exit 1
+  fi
+done
+if env -i PATH="$PATH" TMPDIR="$W" \
+    CI_PROJECT_ID=89173942 CI_PIPELINE_ID=12345 \
+    CI_COMMIT_SHA=0000000000000000000000000000000000000000 \
+    sh "$ROOT/si/release/test_release_gate.sh" --publish >"$W/ci_only.out" 2>&1; then
+  echo "FAIL accepted legacy GitLab CI_* without OMEGA_RELEASE_*" >&2; exit 1
+fi
+grep -Fq "FAIL missing or invalid OMEGA_RELEASE_RUN" "$W/ci_only.out" || {
+  echo "FAIL unexpected legacy CI refusal output" >&2; cat "$W/ci_only.out" >&2; exit 1
+}
+if env -i PATH="$PATH" TMPDIR="$W" \
+    OMEGA_RELEASE_RUN=sovereign-ctrl-1 \
+    OMEGA_RELEASE_COMMIT=0000000000000000000000000000000000000000 \
+    sh "$ROOT/si/release/test_release_gate.sh" --publish >"$W/bad_head.out" 2>&1; then
+  echo "FAIL accepted mismatched OMEGA_RELEASE_COMMIT" >&2; exit 1
+fi
+grep -Fq "FAIL OMEGA_RELEASE_COMMIT does not match HEAD" "$W/bad_head.out" || {
+  echo "FAIL unexpected mismatched commit output" >&2; cat "$W/bad_head.out" >&2; exit 1
+}
+echo "PASS sovereign release identity controls (zero GitLab CI dependency)"
 echo "RELEASE_GOVERNANCE_SELFTEST PASS positive=1 mutants=$mutants/$mutants"
