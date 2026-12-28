@@ -12060,16 +12060,7 @@ end
 note fintr: sqrt or abs of one float value; fminmax: min or max of two values of one float type.
 note Both refuse a bare integer operand and an unresolved literal, as everywhere else. A request o (fpo)
 note makes the result in a twin (kind 9); otherwise it moves to x register destreg dst (kind 1).
-fn fintr c ulong dst ulong to void
-o = get fpo 0
-put fpo 0 0
-if ne get irmode 0 0
-note d2site 95|fintr: word or declaration in a place that does not allow it; condition if ne get irmode 0 0
-put d2site 0 95
-fail 9
-end
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_fintr_1 c ulong o ulong dst ulong to void
 if eq get rk 0 2
 note d2site 96|fintr: type mismatch; condition if eq get rk 0 2
 put d2site 0 96
@@ -12110,16 +12101,20 @@ recld dst
 vdec
 end
 
-fn fminmax c ulong dst ulong to void
+fn fintr c ulong dst ulong to void
 o = get fpo 0
 put fpo 0 0
 if ne get irmode 0 0
-note d2site 99|fminmax: word or declaration in a place that does not allow it; condition if ne get irmode 0 0
-put d2site 0 99
+note d2site 95|fintr: word or declaration in a place that does not allow it; condition if ne get irmode 0 0
+put d2site 0 95
 fail 9
 end
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 16 c o dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_fminmax_1 c ulong o ulong dst ulong to void
 if or eq get rk 0 2 eq get rk 0 6
 note d2site 100|fminmax: bare number without a type from its context; condition if or eq get rk 0 2 eq get rk 0 6
 put d2site 0 100
@@ -12129,12 +12124,21 @@ at = get rt 0
 ak = get rk 0
 av = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 18 av or shl ak 24 or shl at 16 c or shl o 16 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_fminmax_2 av ulong a1 ulong a2 ulong to void
 if or eq get rk 0 2 eq get rk 0 6
 note d2site 101|fminmax: bare number without a type from its context; condition if or eq get rk 0 2 eq get rk 0 6
 put d2site 0 101
 fail 11
 end
+c = and a1 65535
+at = and shr a1 16 255
+ak = and shr a1 24 255
+o = and shr a2 16 65535
+dst = and a2 65535
 if or eq isfloat at 0 eq isfloat get rt 0 0
 note d2site 102|fminmax: type mismatch; condition if or eq isfloat at 0 eq isfloat get rt 0 0
 put d2site 0 102
@@ -12170,13 +12174,22 @@ recld dst
 vdec
 end
 
-note FMADD (scalar), ARM C7: one rounded multiply-add, not FMUL followed by FADD.
-note The addend is Ra, bits 14..10; multiplicands Rn, Rm are bits 9..5, 20..16.
-fn ffma dst ulong to void
+fn fminmax c ulong dst ulong to void
 o = get fpo 0
 put fpo 0 0
+if ne get irmode 0 0
+note d2site 99|fminmax: word or declaration in a place that does not allow it; condition if ne get irmode 0 0
+put d2site 0 99
+fail 9
+end
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 17 c o dst
+rvc_push 0 0 0 255 0
+end
+
+note FMADD (scalar), ARM C7: one rounded multiply-add, not FMUL followed by FADD.
+note The addend is Ra, bits 14..10; multiplicands Rn, Rm are bits 9..5, 20..16.
+fn rvc_ffma_1 a0 ulong o ulong dst ulong to void
 if eq get rk 0 6
 note d2site 104|ffma: bare number without a type from its context; condition if eq get rk 0 6
 put d2site 0 104
@@ -12191,7 +12204,12 @@ end
 ak = get rk 0
 av = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 20 av or shl ak 8 at or shl o 16 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_ffma_2 av ulong a1 ulong a2 ulong to void
+at = and a1 255
 if eq get rk 0 6
 note d2site 106|ffma: bare number without a type from its context; condition if eq get rk 0 6
 put d2site 0 106
@@ -12202,10 +12220,16 @@ note d2site 107|ffma: type mismatch; condition if ne get rt 0 at
 put d2site 0 107
 fail 7
 end
+ak = and shr a1 8 255
 bk = get rk 0
 bv = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 21 av bv or or or shl bk 48 shl ak 40 shl at 32 a2
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_ffma_3 av ulong bv ulong a2 ulong to void
+at = and shr a2 32 255
 if eq get rk 0 6
 note d2site 108|ffma: bare number without a type from its context; condition if eq get rk 0 6
 put d2site 0 108
@@ -12224,9 +12248,11 @@ note d2site 110|ffma: word or declaration in a place that does not allow it; con
 put d2site 0 110
 fail 9
 end
-va = fvop ak av at 0
-vb = fvop bk bv at 1
+va = fvop and shr a2 40 255 av at 0
+vb = fvop and shr a2 48 255 bv at 1
 vc = fvop get rk 0 get rv 0 at 2
+o = and shr a2 16 65535
+dst = and a2 65535
 r = ulong 0
 vd = ulong 3
 if eq o 0
@@ -12253,6 +12279,14 @@ put rv 0 r
 put rt 0 at
 recld dst
 vdec
+end
+
+fn ffma dst ulong to void
+o = get fpo 0
+put fpo 0 0
+put fpw 0 1
+rvc_push3 19 0 o dst
+rvc_push 0 0 0 255 0
 end
 
 note ======== Milestone A6: 128-bit SIMD (AArch64 NEON + x86-64 SSE2) ========
@@ -13435,18 +13469,10 @@ w = or w shl b 5
 emit or w vr
 end
 
-fn v_ld dst ulong to void
-o = get fpo 0
-put fpo 0 0
-t = vectype
-e = arrname 1
-if ne ulong a_gu 5 sub e 1 velty t
-note d2site 649|v_ld: array element type differs from the vector lane type
-put d2site 0 649
-fail 7
-end
-sl0 = get nslot 0
-rdval 0 5 255 0
+fn rvc_vld_1 e ulong sl0 ulong a2 ulong to void
+dst = and a2 65535
+o = and shr a2 16 65535
+t = and shr a2 32 255
 sp_tspill sl0
 ik = get rk 0
 iv = get rv 0
@@ -13491,6 +13517,21 @@ put rv 0 d
 put rt 0 t
 recld dst
 vdec
+end
+
+fn v_ld dst ulong to void
+o = get fpo 0
+put fpo 0 0
+t = vectype
+e = arrname 1
+if ne ulong a_gu 5 sub e 1 velty t
+note d2site 649|v_ld: array element type differs from the vector lane type
+put d2site 0 649
+fail 7
+end
+sl0 = get nslot 0
+rvc_push3 22 e sl0 or or shl t 32 shl o 16 dst
+rvc_push 0 0 5 255 0
 end
 
 fn s_vstore to void
@@ -13559,16 +13600,11 @@ v_memq 0 v_opreg sk sv 5 vshft t
 eol
 end
 
-fn v_splat dst ulong to void
-o = get fpo 0
-put fpo 0 0
-t = vectype
-et = velty t
-if ne isfloat et 0
-put fpw 0 1
-end
-sl0 = get nslot 0
-rdval 0 et 255 0
+fn rvc_vsplat_1 sl0 ulong a1 ulong a2 ulong to void
+t = and a1 255
+et = and shr a1 8 255
+o = and shr a2 16 65535
+dst = and a2 65535
 if ne get rt 0 et
 note d2site 656|v_splat: scalar type differs from the vector lane type
 put d2site 0 656
@@ -13650,6 +13686,19 @@ recld dst
 vdec
 end
 
+fn v_splat dst ulong to void
+o = get fpo 0
+put fpo 0 0
+t = vectype
+et = velty t
+if ne isfloat et 0
+put fpw 0 1
+end
+sl0 = get nslot 0
+rvc_push3 23 sl0 or shl et 8 t or shl o 16 dst
+rvc_push 0 0 et 255 0
+end
+
 fn v_ext128 o ulong t ulong vs ulong idx ulong dst ulong to void
 et = velty t
 if ne isfloat et 0
@@ -13696,11 +13745,7 @@ put rt 0 et
 end
 end
 
-fn v_ext dst ulong to void
-o = get fpo 0
-put fpo 0 0
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_vext_1 a0 ulong o ulong dst ulong to void
 t = get rt 0
 if eq isvec t 0
 note d2site 657|v_ext: expected a vector operand
@@ -13744,6 +13789,14 @@ end
 v_ext128 o t v_opreg sk sv 5 idx dst
 recld dst
 vdec
+end
+
+fn v_ext dst ulong to void
+o = get fpo 0
+put fpo 0 0
+put fpw 0 1
+rvc_push3 24 0 o dst
+rvc_push 0 0 0 255 0
 end
 
 fn v_binop c ulong t ulong to ulong
@@ -13824,11 +13877,7 @@ put rv 0 d
 put rt 0 t
 end
 
-fn v_bin c ulong dst ulong to void
-o = get fpo 0
-put fpo 0 0
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_vbin_1 c ulong o ulong dst ulong to void
 t = get rt 0
 if eq isvec t 0
 note d2site 660|v_bin: expected a vector operand
@@ -13838,7 +13887,16 @@ end
 ka = get rk 0
 sa = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 26 sa or shl ka 24 or shl t 16 c or shl o 16 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vbin_2 sa ulong a1 ulong a2 ulong to void
+c = and a1 65535
+t = and shr a1 16 255
+ka = and shr a1 24 255
+o = and shr a2 16 65535
+dst = and a2 65535
 if ne get rt 0 t
 note d2site 661|v_bin: vector operand types differ
 put d2site 0 661
@@ -13861,6 +13919,14 @@ end
 v_bin128 c t o v_opreg ka sa 5 v_opreg kb sb 6
 recld dst
 vdec
+end
+
+fn v_bin c ulong dst ulong to void
+o = get fpo 0
+put fpo 0 0
+put fpw 0 1
+rvc_push3 25 c o dst
+rvc_push 0 0 0 255 0
 end
 
 fn v_fmaop t ulong to ulong
@@ -13927,11 +13993,7 @@ put rv 0 d
 put rt 0 t
 end
 
-fn v_fma dst ulong to void
-o = get fpo 0
-put fpo 0 0
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_vfma_1 a0 ulong o ulong dst ulong to void
 t = get rt 0
 if eq isvec t 0
 note d2site 662|v_fma: expected a vector operand
@@ -13941,26 +14003,36 @@ end
 ka = get rk 0
 sa = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 28 sa or shl ka 8 t or shl o 16 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vfma_2 sa ulong a1 ulong a2 ulong to void
+t = and a1 255
 if ne get rt 0 t
 note d2site 663|v_fma: second operand has a different vector type
 put d2site 0 663
 fail 7
 end
+ka = and shr a1 8 255
 kb = get rk 0
 sb = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 29 sa sb or or or shl kb 48 shl ka 40 shl t 32 a2
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vfma_3 sa ulong sb ulong a2 ulong to void
+t = and shr a2 32 255
 if ne get rt 0 t
 note d2site 664|v_fma: third operand has a different vector type
 put d2site 0 664
 fail 7
 end
-kc = get rk 0
-sc = get rv 0
+dst = and a2 65535
 if ne get xtarget 0 0
 if ne isvec256 t 0
-xv_fma256 t sa sb sc
+xv_fma256 t sa sb get rv 0
 recld dst
 vdec
 ret
@@ -13970,20 +14042,28 @@ note d2site 665|v_fma: x86 floating-point vector fused multiply-add is unavailab
 put d2site 0 665
 fail 9
 end
-xv_mulg t sa sb sc 1
+xv_mulg t sa sb get rv 0 1
 recld dst
 vdec
 ret
 end
 if ne isvec256 t 0
-v_fma256 t sa sb sc
+v_fma256 t sa sb get rv 0
 recld dst
 vdec
 ret
 end
-v_fma128 t o v_opreg ka sa 5 v_opreg kb sb 6 v_opreg kc sc 7
+v_fma128 t and shr a2 16 65535 v_opreg and shr a2 40 255 sa 5 v_opreg and shr a2 48 255 sb 6 v_opreg get rk 0 get rv 0 7
 recld dst
 vdec
+end
+
+fn v_fma dst ulong to void
+o = get fpo 0
+put fpo 0 0
+put fpw 0 1
+rvc_push3 27 0 o dst
+rvc_push 0 0 0 255 0
 end
 
 fn v_wid128 c ulong ot ulong op ulong o ulong va ulong vb ulong to void
@@ -14018,16 +14098,10 @@ put rt 0 ot
 end
 end
 
-fn v_wid c ulong dst ulong to void
-o = get fpo 0
-put fpo 0 0
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_vwid_1 c ulong o ulong dst ulong to void
 ta = get rt 0
 ka = get rk 0
 sa = get rv 0
-kb = ulong 0
-sb = ulong 0
 ot = ulong 0
 op = ulong 0
 if eq c 273
@@ -14044,11 +14118,32 @@ put d2site 0 666
 fail 7
 end
 end
-else
+if ne get xtarget 0 0
+xv_wid c ta sa 0
+recld dst
+vdec
+ret
+end
+v_wid128 c ot op o v_opreg ka sa 5 0
+recld dst
+vdec
+ret
+end
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 31 sa or shl ka 24 or shl ta 16 c or shl o 16 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vwid_2 sa ulong a1 ulong a2 ulong to void
+c = and a1 65535
+ta = and shr a1 16 255
+ka = and shr a1 24 255
+o = and shr a2 16 65535
+dst = and a2 65535
 kb = get rk 0
 sb = get rv 0
+ot = ulong 0
+op = ulong 0
 if and eq ta 17 eq get rt 0 16
 ot = ulong 17
 op = ulong 1847617536
@@ -14062,7 +14157,6 @@ put d2site 0 667
 fail 7
 end
 end
-end
 if ne get xtarget 0 0
 xv_wid c ta sa sb
 recld dst
@@ -14070,13 +14164,18 @@ vdec
 ret
 end
 va = v_opreg ka sa 5
-vb = ulong 0
-if ne c 273
 vb = v_opreg kb sb 6
-end
 v_wid128 c ot op o va vb
 recld dst
 vdec
+end
+
+fn v_wid c ulong dst ulong to void
+o = get fpo 0
+put fpo 0 0
+put fpw 0 1
+rvc_push3 30 c o dst
+rvc_push 0 0 0 255 0
 end
 
 fn v_dotem vd ulong va ulong vb ulong vc ulong to void
@@ -14121,11 +14220,7 @@ put rv 0 d
 put rt 0 23
 end
 
-fn v_dot8 dst ulong to void
-o = get fpo 0
-put fpo 0 0
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_vdot8_1 a0 ulong o ulong dst ulong to void
 tc = get rt 0
 if and ne tc 18 ne tc 23
 note d2site 668|v_dot8: expected a vector of 32-bit accumulators
@@ -14139,42 +14234,65 @@ if eq tc 23
 wa = ulong 21
 end
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 33 sc or or shl wa 16 shl kc 8 tc or shl o 16 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vdot8_2 sc ulong a1 ulong a2 ulong to void
+wa = and shr a1 16 255
 if ne get rt 0 wa
 note d2site 669|v_dot8: expected a byte vector as the second operand
 put d2site 0 669
 fail 7
 end
+tc = and a1 255
+kc = and shr a1 8 255
 ka = get rk 0
 sa = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 34 sc sa or or or shl ka 48 shl kc 40 shl tc 32 a2
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vdot8_3 sc ulong sa ulong a2 ulong to void
+tc = and shr a2 32 255
+wa = ulong 16
+if eq tc 23
+wa = ulong 21
+end
 if ne get rt 0 wa
 note d2site 670|v_dot8: expected a byte vector as the third operand
 put d2site 0 670
 fail 7
 end
-kb = get rk 0
-sb = get rv 0
+dst = and a2 65535
 if ne get xtarget 0 0
 if eq tc 23
-xv_dot8_256 sc sa sb
+xv_dot8_256 sc sa get rv 0
 else
-xv_dot8 sc sa sb
+xv_dot8 sc sa get rv 0
 end
 recld dst
 vdec
 ret
 end
 if eq tc 23
-v_dot8_256 sa sb sc
+v_dot8_256 sa get rv 0 sc
 recld dst
 vdec
 ret
 end
-v_dot8_128 o v_opreg ka sa 5 v_opreg kb sb 6 v_opreg kc sc 7
+v_dot8_128 and shr a2 16 65535 v_opreg and shr a2 48 255 sa 5 v_opreg get rk 0 get rv 0 6 v_opreg and shr a2 40 255 sc 7
 recld dst
 vdec
+end
+
+fn v_dot8 dst ulong to void
+o = get fpo 0
+put fpo 0 0
+put fpw 0 1
+rvc_push3 32 0 o dst
+rvc_push 0 0 0 255 0
 end
 
 fn v_dot16em vd ulong va ulong vb ulong vc ulong to void
@@ -14220,11 +14338,7 @@ put rv 0 d
 put rt 0 23
 end
 
-fn v_dot16 dst ulong to void
-o = get fpo 0
-put fpo 0 0
-put fpw 0 1
-rdval 0 0 255 0
+fn rvc_vdot16_1 a0 ulong o ulong dst ulong to void
 tc = get rt 0
 if and ne tc 18 ne tc 23
 note d2site 718|vx_fma: expected 256-bit float vector destination
@@ -14238,44 +14352,64 @@ if eq tc 23
 wa = ulong 22
 end
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 36 sc or or shl wa 16 shl kc 8 tc or shl o 16 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vdot16_2 sc ulong a1 ulong a2 ulong to void
+wa = and shr a1 16 255
 if ne get rt 0 wa
 note d2site 719|vx_fma: expected matching vector type for first operand
 put d2site 0 719
 fail 7
 end
+tc = and a1 255
+kc = and shr a1 8 255
 ka = get rk 0
 sa = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 37 sc sa or or or shl ka 48 shl kc 40 shl tc 32 a2
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vdot16_3 sc ulong sa ulong a2 ulong to void
+tc = and shr a2 32 255
+wa = ulong 17
+if eq tc 23
+wa = ulong 22
+end
 if ne get rt 0 wa
 note d2site 720|vx_fma: expected matching vector type for second operand
 put d2site 0 720
 fail 7
 end
-kb = get rk 0
-sb = get rv 0
+dst = and a2 65535
 if ne get xtarget 0 0
-xv_dot16 tc sc sa sb
+xv_dot16 tc sc sa get rv 0
 recld dst
 vdec
 ret
 end
 if eq tc 23
-v_dot16_256 sa sb sc
+v_dot16_256 sa get rv 0 sc
 recld dst
 vdec
 ret
 end
-v_dot16_128 o v_opreg ka sa 5 v_opreg kb sb 6 v_opreg kc sc 7
+v_dot16_128 and shr a2 16 65535 v_opreg and shr a2 48 255 sa 5 v_opreg get rk 0 get rv 0 6 v_opreg and shr a2 40 255 sc 7
 recld dst
 vdec
 end
 
-fn v_addv dst ulong to void
+fn v_dot16 dst ulong to void
+o = get fpo 0
 put fpo 0 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 35 0 o dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vaddv_1 a0 ulong a1 ulong dst ulong to void
 t = get rt 0
 if and or lt t 16 gt t 18 or lt t 21 gt t 23
 note d2site 671|v_addv: expected an integer vector for horizontal addition
@@ -14346,15 +14480,21 @@ end
 va = v_opreg ka sa 5
 rd = destreg dst
 if eq t 16
+note enc: 0x6E303800 ADDV_16B
 emit or 1848653824 shl va 5
+note enc: 0x0E023C00 UMOV_H0
 emit or 235027456 rd
 end
 if eq t 17
+note enc: 0x6E703800 ADDV_8H
 emit or 1852848128 shl va 5
+note enc: 0x0E043C00 UMOV_S0
 emit or 235158528 rd
 end
 if eq t 18
+note enc: 0x6EB03800 ADDV_4S
 emit or 1857042432 shl va 5
+note enc: 0x9E660000 FMOV_X_D
 emit or 2657484800 rd
 end
 rg_kill rd
@@ -14365,29 +14505,36 @@ recld dst
 vdec
 end
 
-fn v_addw hi ulong dst ulong to void
-o = get fpo 0
+fn v_addv dst ulong to void
 put fpo 0 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 38 0 0 dst
+rvc_push 0 0 0 255 0
+end
+
+fn rvc_vaddw_12 sa ulong a1 ulong a2 ulong to void
+hi = and a1 255
+if eq and shr a1 16 255 0
 if ne get rt 0 17
 note d2site 672|v_addw: expected a vector of 16-bit accumulators
 put d2site 0 672
 fail 7
 end
 ka = get rk 0
-sa = get rv 0
 put fpw 0 1
-rdval 0 0 255 0
+rvc_push3 39 get rv 0 or or 65536 shl ka 8 hi a2
+rvc_push 0 0 0 255 0
+ret
+end
 if ne get rt 0 16
 note d2site 673|v_addw: expected a byte vector for widening addition
 put d2site 0 673
 fail 7
 end
-kb = get rk 0
-sb = get rv 0
+o = and shr a2 16 65535
+dst = and a2 65535
 if ne get xtarget 0 0
-xv_addw hi sa sb
+xv_addw hi sa get rv 0
 recld dst
 vdec
 ret
@@ -14396,8 +14543,8 @@ op = ulong 773853184
 if ne hi 0
 op = ulong 1847595008
 end
-w = or op shl v_opreg kb sb 6 16
-w = or w shl v_opreg ka sa 5 5
+w = or op shl v_opreg get rk 0 get rv 0 6 16
+w = or w shl v_opreg and shr a1 8 255 sa 5 5
 if ne v_use_sp o 0
 emit or w 5
 v_finish_sp 17
@@ -14410,6 +14557,14 @@ put rt 0 17
 end
 recld dst
 vdec
+end
+
+fn v_addw hi ulong dst ulong to void
+o = get fpo 0
+put fpo 0 0
+put fpw 0 1
+rvc_push3 39 0 hi or shl o 16 dst
+rvc_push 0 0 0 255 0
 end
 
 fn v_expr c ulong dst ulong to void
@@ -22718,6 +22873,104 @@ ret
 end
 end
 
+fn rvc_cont_2c_a k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 16
+rvc_fintr_1 a0 a1 a2
+ret
+end
+if eq k 17
+rvc_fminmax_1 a0 a1 a2
+ret
+end
+if eq k 18
+rvc_fminmax_2 a0 a1 a2
+ret
+end
+if eq k 19
+rvc_ffma_1 a0 a1 a2
+ret
+end
+if eq k 20
+rvc_ffma_2 a0 a1 a2
+ret
+end
+if eq k 21
+rvc_ffma_3 a0 a1 a2
+ret
+end
+if eq k 22
+rvc_vld_1 a0 a1 a2
+ret
+end
+if eq k 23
+rvc_vsplat_1 a0 a1 a2
+ret
+end
+if eq k 24
+rvc_vext_1 a0 a1 a2
+ret
+end
+if eq k 25
+rvc_vbin_1 a0 a1 a2
+ret
+end
+if eq k 26
+rvc_vbin_2 a0 a1 a2
+ret
+end
+if eq k 27
+rvc_vfma_1 a0 a1 a2
+ret
+end
+if eq k 28
+rvc_vfma_2 a0 a1 a2
+ret
+end
+if eq k 29
+rvc_vfma_3 a0 a1 a2
+ret
+end
+if eq k 30
+rvc_vwid_1 a0 a1 a2
+ret
+end
+if eq k 31
+rvc_vwid_2 a0 a1 a2
+ret
+end
+if eq k 32
+rvc_vdot8_1 a0 a1 a2
+ret
+end
+if eq k 33
+rvc_vdot8_2 a0 a1 a2
+ret
+end
+if eq k 34
+rvc_vdot8_3 a0 a1 a2
+ret
+end
+if eq k 35
+rvc_vdot16_1 a0 a1 a2
+ret
+end
+if eq k 36
+rvc_vdot16_2 a0 a1 a2
+ret
+end
+if eq k 37
+rvc_vdot16_3 a0 a1 a2
+ret
+end
+if eq k 38
+rvc_vaddv_1 a0 a1 a2
+ret
+end
+if eq k 39
+rvc_vaddw_12 a0 a1 a2
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -22738,6 +22991,9 @@ rvc_cont_2c_c k a0 a1 a2
 end
 if and ge k 40 le k 79
 rvc_cont_2c_b k a0 a1 a2
+end
+if and ge k 16 le k 39
+rvc_cont_2c_a k a0 a1 a2
 end
 end
 
