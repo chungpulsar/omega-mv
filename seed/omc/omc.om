@@ -13567,46 +13567,9 @@ put d2site 0 653
 fail 7
 end
 sl0 = get nslot 0
-rdval 0 5 255 0
-sp_tspill sl0
-ik = get rk 0
-iv = get rv 0
-it = get rt 0
-put fpw 0 1
-rdval 0 0 255 0
-t = get rt 0
-if eq isvec t 0
-note d2site 654|s_vstore: expected a vector value
-put d2site 0 654
-fail 7
-end
-if ne ulong a_gu 5 sub e 1 velty t
-note d2site 655|s_vstore: array element type differs from the vector lane type
-put d2site 0 655
-fail 7
-end
-sk = get rk 0
-sv = get rv 0
-if ne get xtarget 0 0
-xv_st e ik iv it sv t
-eol
-ret
-end
-if ne isvec256 t 0
-velem e ik iv it vlanes t
-ar = v256_addr vshft t
-v256_ldq 0 sv 0
-note enc: 0x3D800000 STR_Q_IMM0
-emit or 1031798784 shl ar 5
-v256_ldq 0 sv 1
-note enc: 0x3D800400 STR_Q_IMM16
-emit or 1031799808 shl ar 5
-eol
-ret
-end
-velem e ik iv it vlanes t
-v_memq 0 v_opreg sk sv 5 vshft t
-eol
+bsp = get rvc_sp 0
+rvc_push3 239 e 0 sl0
+inlp_drain bsp 0 5 255 0
 end
 
 fn rvc_vsplat_1 sl0 ulong a1 ulong a2 ulong to void
@@ -23943,6 +23906,410 @@ put line 0 get cs_p2 1
 put inlp_sa0 0 1
 end
 
+fn rvc_sassign_done a0 ulong a1 ulong to void
+sub_ = and a1 255
+r = and shr a1 8 255
+t = and shr a1 16 255
+sp = shr a1 32
+if eq sub_ 0
+i = a0
+if ne get rt 0 t
+put d2t1 0 get rt 0
+put d2t2 0 t
+note d2site 634|s_assign: x86 vector assignment has the wrong type
+put d2site 0 634
+fail 7
+end
+if ne isvec256 t 0
+v256_mov a_g 8 i get rv 0
+else
+xv_mov a_g 8 i get rv 0
+end
+eol
+ret
+end
+if eq sub_ 1
+i = a0
+if ne get rt 0 t
+put d2t1 0 get rt 0
+put d2t2 0 t
+note d2site 726|s_assign: assignment value has the wrong type
+put d2site 0 726
+fail 7
+end
+v256_stq v_opreg get rk 0 get rv 0 5 a_g 8 i 0
+eol
+ret
+end
+if eq sub_ 2
+if ne get rt 0 t
+put d2t1 0 get rt 0
+put d2t2 0 t
+note d2site 242|s_assign: type mismatch; condition if ne get rt 0 t
+put d2site 0 242
+fail 7
+end
+fvset get rk 0 get rv 0 t r
+eol
+ret
+end
+if eq sub_ 3
+i = a0
+if ne get rt 0 t
+put d2t1 0 get rt 0
+put d2t2 0 t
+note d2site 243|s_assign: type mismatch; condition if ne get rt 0 t
+put d2site 0 243
+fail 7
+end
+if eq r 254
+sp_set a_g 8 i get rk 0 get rv 0 t
+else
+if eq get en_ok 0 0
+if ne get en_pe 0 0
+if eq r get en_er 0
+put en_pe 0 0
+end
+end
+end
+force get rk 0 get rv 0 get rt 0 r
+end
+eol
+ret
+end
+w = a0
+if eq get rk 0 2
+note d2site 245|s_assign: bare number without a type from its context; condition if eq get rk 0 2
+put d2site 0 245
+fail 11
+end
+t = get rt 0
+if ne isvec t 0
+if eq r 254
+put sp_sown sp 0
+end
+if ne isvsp t 0
+vsp = ulong 0
+if ne isvec256 t 0
+vsp = sp_alv256
+v256_mov vsp get rv 0
+else
+vsp = sp_alv
+xv_mov vsp get rv 0
+end
+addname w 254 t 0 0 vsp
+a_pc 9 sub get nn 0 1 uchar 1
+if eq isvec256 t 0
+put sp_sown vsp get nn 0
+put sp_sown add vsp 1 get nn 0
+end
+else
+if eq r 254
+vsp = sp_alv
+v256_stq v_opreg get rk 0 get rv 0 5 vsp 0
+addname w 254 t 0 0 vsp
+a_pc 9 sub get nn 0 1 uchar 1
+put sp_sown vsp get nn 0
+put sp_sown add vsp 1 get nn 0
+eol
+ret
+end
+vr = r
+if ge regidx vr a_rmax
+note d2site 677|s_assign: vector assignment exceeds the active register pool
+put d2site 0 677
+fail 12
+end
+fvset get rk 0 get rv 0 t vr
+put vsl regidx vr uchar 2
+addname w vr t 0 0 0
+a_pc 9 sub get nn 0 1 uchar 1
+put sp_own regidx vr get nn 0
+end
+eol
+ret
+end
+if eq r 254
+sp_set sp get rk 0 get rv 0 t
+addname w 254 t 0 0 sp
+put sp_sown sp get nn 0
+else
+if and ne isfloat t 0 eq get xtarget 0 0
+fvset get rk 0 get rv 0 t r
+put vsl regidx r uchar 1
+addname w r t 0 0 0
+a_pc 9 sub get nn 0 1 uchar 1
+else
+force get rk 0 get rv 0 t r
+addname w r t 0 0 0
+end
+put sp_own regidx r get nn 0
+end
+eol
+end
+
+fn rvc_sput_ix_done sl0 ulong to void
+sp_tspill sl0
+end
+
+fn rvc_sput_done a0 ulong a1 ulong a2 ulong to void
+sub_ = and a1 255
+if eq sub_ 0
+e = a0
+sl0 = and a2 4294967295
+sp_tspill sl0
+ik = get rk 0
+iv = get rv 0
+it = get rt 0
+k = shr a2 32
+t = ulong uchar get a_ar add get a_rb 5 sub e 1
+if and eq k 4 and eq t 5 and eq ik 1 eq it 5
+if ne xinc_try e iv 0
+ret
+end
+end
+if ne isfloat t 0
+put fpw 0 1
+end
+rvc_push3 232 iv or 1 or shl ik 8 or shl it 16 shl t 24 e
+rvc_push 0 0 t 255 0
+ret
+end
+iv = a0
+ik = and shr a1 8 255
+it = and shr a1 16 255
+t = and shr a1 24 255
+e = a2
+if ne get rt 0 t
+note d2site 275|s_put: type mismatch; condition if ne get rt 0 t
+put d2site 0 275
+fail 7
+end
+if eq get rk 0 9
+vv = vtw get rv 0
+fz_put e ik iv
+elemaddr e ik iv it
+eaem or stop t 67108864 vv
+eol
+ret
+end
+v = matreg get rk 0 get rv 0 get rt 0
+fz_put e ik iv
+note POOLMUT slotearly.2
+elemaddr e ik iv it
+stel t v
+eol
+end
+
+fn rvc_sputf_go_done a0 ulong a1 ulong a2 ulong to void
+e = a0
+j = a1
+fl = ulong get sf_len j
+ft = ulong get sf_type j
+off = ulong get sf_off j
+if eq and a2 255 0
+sl0 = shr a2 8
+if eq get rt 0 1
+note d2site 449|s_putf_go: type mismatch; condition if eq get rt 0 1
+put d2site 0 449
+fail 7
+end
+sp_tspill sl0
+put svk 0 get rk 0
+put svv 0 get rv 0
+put svt 0 get rt 0
+rvc_push3 234 e j 1
+rvc_push 0 0 ft 255 0
+ret
+end
+if ne get rt 0 ft
+note d2site 450|s_putf_go: type mismatch; condition if ne get rt 0 ft
+put d2site 0 450
+fail 7
+end
+v = matreg get rk 0 get rv 0 get rt 0
+idx = alloc
+if eq fl 0
+base = st_base e ulong a_gu 4 sub e 1
+st_store base idx off ft v
+else
+s_putf_ix e idx v off fl ft
+end
+eol
+end
+
+fn rvc_svstore_done a0 ulong a1 ulong a2 ulong to void
+sub_ = and a1 255
+if eq sub_ 0
+e = a0
+sl0 = a2
+sp_tspill sl0
+ik = get rk 0
+iv = get rv 0
+it = get rt 0
+put fpw 0 1
+rvc_push3 239 iv or 1 or shl ik 8 shl it 16 e
+rvc_push 0 0 0 255 0
+ret
+end
+iv = a0
+ik = and shr a1 8 255
+it = and shr a1 16 255
+e = a2
+t = get rt 0
+if eq isvec t 0
+note d2site 654|s_vstore: expected a vector value
+put d2site 0 654
+fail 7
+end
+if ne ulong a_gu 5 sub e 1 velty t
+note d2site 655|s_vstore: array element type differs from the vector lane type
+put d2site 0 655
+fail 7
+end
+sk = get rk 0
+sv = get rv 0
+if ne get xtarget 0 0
+xv_st e ik iv it sv t
+eol
+ret
+end
+if ne isvec256 t 0
+velem e ik iv it vlanes t
+ar = v256_addr vshft t
+v256_ldq 0 sv 0
+note enc: 0x3D800000 STR_Q_IMM0
+emit or 1031798784 shl ar 5
+v256_ldq 0 sv 1
+note enc: 0x3D800400 STR_Q_IMM16
+emit or 1031799808 shl ar 5
+eol
+ret
+end
+velem e ik iv it vlanes t
+v_memq 0 v_opreg sk sv 5 vshft t
+eol
+end
+
+fn rvc_senlarge_done w ulong a1 ulong a2 ulong to void
+e = and a1 16777215
+p = and shr a1 24 16777215
+r = and shr a1 48 255
+sp = and a2 4294967295
+sl = shr a2 32
+if eq get rk 0 2
+note d2site 250|s_enlarge: bare number without a type from its context; condition if eq get rk 0 2
+put d2site 0 250
+fail 11
+end
+if ne get rt 0 5
+note d2site 251|s_enlarge: type mismatch; condition if ne get rt 0 5
+put d2site 0 251
+fail 7
+end
+put f2_st 0 get rk 0
+put f2_st 1 get rv 0
+nv = matreg get rk 0 get rv 0 5
+if ne get xtarget 0 0
+xenlarge p nv
+put nslot 0 sl
+if eq r 254
+xmem 137 0 5 sub ulong 0 add 256 mul add sp 1 8
+if eq e 0
+addname w 254 9 0 0 sp
+put sp_sown sp get nn 0
+end
+en_rec p 254
+else
+xstore 0 r
+if eq e 0
+addname w r 9 0 0 0
+put sp_own regidx r get nn 0
+else
+rg_kill r
+end
+en_rec p r
+end
+eol
+ret
+end
+save
+loadarg 1 1 nv
+mataddr 0 get a_ar add get a_rb 8 sub p 1
+matconst 2 tlog ulong uchar get a_ar add get a_rb 5 sub p 1
+en_bl
+n = get svn 0
+a = get sva 0
+if eq r 254
+rr = restore 255 sl n a 1
+sp_set sp 1 rr 9
+if eq e 0
+addname w 254 9 0 0 sp
+put sp_sown sp get nn 0
+end
+else
+r = restore r sl n a 1
+if eq e 0
+addname w r 9 0 0 0
+put sp_own regidx r get nn 0
+end
+en_rec p r
+end
+eol
+end
+
+fn rvc_stread_done si ulong i ulong sl0 ulong to void
+fo = ulong get st_foff si
+nfd = ulong get st_nf si
+ft = ulong get sf_type add fo i
+if ne get rt 0 ft
+note d2site 367|st_read: type mismatch; condition if ne get rt 0 ft
+put d2site 0 367
+fail 7
+end
+sp_tspill sl0
+put svk i get rk 0
+put svv i get rv 0
+put svt i get rt 0
+ni = add i 1
+if lt ni nfd
+nsl0 = get nslot 0
+nft = ulong get sf_type add fo ni
+rvc_push3 243 si ni nsl0
+rvc_push 0 0 nft 255 0
+end
+end
+
+fn rvc_cont_3c_b2 k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 231
+rvc_sassign_done a0 a1
+ret
+end
+if eq k 232
+rvc_sput_done a0 a1 a2
+ret
+end
+if eq k 233
+rvc_sput_ix_done a0
+ret
+end
+if eq k 234
+rvc_sputf_go_done a0 a1 a2
+ret
+end
+if eq k 239
+rvc_svstore_done a0 a1 a2
+ret
+end
+if eq k 240
+rvc_senlarge_done a0 a1 a2
+ret
+end
+if eq k 243
+rvc_stread_done a0 a1 a2
+end
+end
+
 fn rvc_cont_3c k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 230
 ret
@@ -23991,6 +24358,10 @@ ret
 end
 if eq k 5
 rvc_bin_r a0 a1 a2
+end
+if or and ge k 231 le k 234 or and ge k 239 le k 240 eq k 243
+rvc_cont_3c_b2 k a0 a1 a2
+ret
 end
 if and ge k 230 le k 255
 rvc_cont_3c k a0 a1 a2
@@ -24340,47 +24711,22 @@ r = ulong uchar get a_ar add get a_rb 4 i
 t = ulong uchar get a_ar add get a_rb 5 i
 if ne uchar get a_ar add get a_rb 9 i 0
 if ne isvsp t 0
-rdval 1 t 255 0
-if ne get rt 0 t
-put d2t1 0 get rt 0
-put d2t2 0 t
-note d2site 634|s_assign: x86 vector assignment has the wrong type
-put d2site 0 634
-fail 7
-end
-if ne isvec256 t 0
-v256_mov a_g 8 i get rv 0
-else
-xv_mov a_g 8 i get rv 0
-end
-eol
+bsp = get rvc_sp 0
+rvc_push3 231 i or 0 shl t 16 0
+inlp_drain bsp 1 t 255 0
 ret
 end
 if eq r 254
 put fpw 0 1
-rdval 1 t 255 0
-if ne get rt 0 t
-put d2t1 0 get rt 0
-put d2t2 0 t
-note d2site 726|s_assign: assignment value has the wrong type
-put d2site 0 726
-fail 7
-end
-v256_stq v_opreg get rk 0 get rv 0 5 a_g 8 i 0
-eol
+bsp = get rvc_sp 0
+rvc_push3 231 i or 1 shl t 16 0
+inlp_drain bsp 1 t 255 0
 ret
 end
 put fpw 0 add r 2
-rdval 1 t 255 0
-if ne get rt 0 t
-put d2t1 0 get rt 0
-put d2t2 0 t
-note d2site 242|s_assign: type mismatch; condition if ne get rt 0 t
-put d2site 0 242
-fail 7
-end
-fvset get rk 0 get rv 0 t r
-eol
+bsp = get rvc_sp 0
+rvc_push3 231 0 or 2 or shl r 8 shl t 16 0
+inlp_drain bsp 1 t 255 0
 ret
 end
 dst = r
@@ -24390,27 +24736,9 @@ if and ne isfloat t 0 eq get xtarget 0 0
 put fpw 0 1
 end
 end
-rdval 1 t dst 0
-if ne get rt 0 t
-put d2t1 0 get rt 0
-put d2t2 0 t
-note d2site 243|s_assign: type mismatch; condition if ne get rt 0 t
-put d2site 0 243
-fail 7
-end
-if eq r 254
-sp_set a_g 8 i get rk 0 get rv 0 t
-else
-if eq get en_ok 0 0
-if ne get en_pe 0 0
-if eq r get en_er 0
-put en_pe 0 0
-end
-end
-end
-force get rk 0 get rv 0 get rt 0 r
-end
-eol
+bsp = get rvc_sp 0
+rvc_push3 231 i or 3 or shl r 8 shl t 16 0
+inlp_drain bsp 1 t dst 0
 ret
 end
 if ne findfn w 0 0 0
@@ -24433,79 +24761,15 @@ if eq r 254
 if eq get xtarget 0 0
 put fpw 0 1
 end
-rdval 1 0 255 0
+bsp = get rvc_sp 0
+rvc_push3 231 w or 4 or shl r 8 shl sp 32 0
+inlp_drain bsp 1 0 255 0
 else
 put fpw 0 add r 2
-rdval 1 0 r 0
+bsp = get rvc_sp 0
+rvc_push3 231 w or 5 or shl r 8 shl sp 32 0
+inlp_drain bsp 1 0 r 0
 end
-if eq get rk 0 2
-note d2site 245|s_assign: bare number without a type from its context; condition if eq get rk 0 2
-put d2site 0 245
-fail 11
-end
-t = get rt 0
-if ne isvec t 0
-if eq r 254
-put sp_sown sp 0
-end
-if ne isvsp t 0
-vsp = ulong 0
-if ne isvec256 t 0
-vsp = sp_alv256
-v256_mov vsp get rv 0
-else
-vsp = sp_alv
-xv_mov vsp get rv 0
-end
-addname w 254 t 0 0 vsp
-a_pc 9 sub get nn 0 1 uchar 1
-if eq isvec256 t 0
-put sp_sown vsp get nn 0
-put sp_sown add vsp 1 get nn 0
-end
-else
-if eq r 254
-vsp = sp_alv
-v256_stq v_opreg get rk 0 get rv 0 5 vsp 0
-addname w 254 t 0 0 vsp
-a_pc 9 sub get nn 0 1 uchar 1
-put sp_sown vsp get nn 0
-put sp_sown add vsp 1 get nn 0
-eol
-ret
-end
-vr = r
-if ge regidx vr a_rmax
-note d2site 677|s_assign: vector assignment exceeds the active register pool
-put d2site 0 677
-fail 12
-end
-fvset get rk 0 get rv 0 t vr
-put vsl regidx vr uchar 2
-addname w vr t 0 0 0
-a_pc 9 sub get nn 0 1 uchar 1
-put sp_own regidx vr get nn 0
-end
-eol
-ret
-end
-if eq r 254
-sp_set sp get rk 0 get rv 0 t
-addname w 254 t 0 0 sp
-put sp_sown sp get nn 0
-else
-if and ne isfloat t 0 eq get xtarget 0 0
-fvset get rk 0 get rv 0 t r
-put vsl regidx r uchar 1
-addname w r t 0 0 0
-a_pc 9 sub get nn 0 1 uchar 1
-else
-force get rk 0 get rv 0 t r
-addname w r t 0 0 0
-end
-put sp_own regidx r get nn 0
-end
-eol
 end
 
 note s_enlarge: NAME = enlarge P n (docs/RUNTIME-POOLS.md s3), only as the whole of an assignment (anywhere
@@ -24580,66 +24844,9 @@ put d2site 0 249
 fail 7
 end
 sl = get nslot 0
-rdval 0 5 255 0
-if eq get rk 0 2
-note d2site 250|s_enlarge: bare number without a type from its context; condition if eq get rk 0 2
-put d2site 0 250
-fail 11
-end
-if ne get rt 0 5
-note d2site 251|s_enlarge: type mismatch; condition if ne get rt 0 5
-put d2site 0 251
-fail 7
-end
-put f2_st 0 get rk 0
-put f2_st 1 get rv 0
-nv = matreg get rk 0 get rv 0 5
-if ne get xtarget 0 0
-xenlarge p nv
-put nslot 0 sl
-if eq r 254
-xmem 137 0 5 sub ulong 0 add 256 mul add sp 1 8
-if eq e 0
-addname w 254 9 0 0 sp
-put sp_sown sp get nn 0
-end
-en_rec p 254
-else
-xstore 0 r
-if eq e 0
-addname w r 9 0 0 0
-put sp_own regidx r get nn 0
-else
-rg_kill r
-end
-en_rec p r
-end
-eol
-ret
-end
-save
-loadarg 1 1 nv
-mataddr 0 get a_ar add get a_rb 8 sub p 1
-matconst 2 tlog ulong uchar get a_ar add get a_rb 5 sub p 1
-en_bl
-n = get svn 0
-a = get sva 0
-if eq r 254
-rr = restore 255 sl n a 1
-sp_set sp 1 rr 9
-if eq e 0
-addname w 254 9 0 0 sp
-put sp_sown sp get nn 0
-end
-else
-r = restore r sl n a 1
-if eq e 0
-addname w r 9 0 0 0
-put sp_own regidx r get nn 0
-end
-en_rec p r
-end
-eol
+bsp = get rvc_sp 0
+rvc_push3 240 w or e or shl p 24 shl r 48 or sp shl sl 32
+inlp_drain bsp 0 5 255 0
 end
 
 note en_help: the unit's omc_enlarge helper (docs/RUNTIME-POOLS.md s4), emitted once, at the unit's first
@@ -26028,8 +26235,9 @@ end
 note s_put: put A i v: index, then value, then the checked store (STOP table). om4 S_PUT.
 fn s_put_ix to void
 sl0 = get nslot 0
-rdval 0 5 255 0
-sp_tspill sl0
+bsp = get rvc_sp 0
+rvc_push3 233 sl0 0 0
+inlp_drain bsp 0 5 255 0
 end
 
 fn s_put to void
@@ -26049,43 +26257,10 @@ end
 if ne ly_put e 0
 ret
 end
-s_put_ix
-ik = get rk 0
-iv = get rv 0
-it = get rt 0
-note POOLMUT-ALT slotearly.1 elemaddr e ik iv it
-note POOLMUT-ALT slotearly.2 note removed
-note POOLMUT slotearly.1
-note the element address comes after the value (docs/RUNTIME-POOLS.md s4, rule B1)
-t = ulong uchar get a_ar add get a_rb 5 sub e 1
-if and eq k 4 and eq t 5 and eq ik 1 eq it 5
-if ne xinc_try e iv 0
-ret
-end
-end
-if ne isfloat t 0
-put fpw 0 1
-end
-rdval 0 t 255 0
-if ne get rt 0 t
-note d2site 275|s_put: type mismatch; condition if ne get rt 0 t
-put d2site 0 275
-fail 7
-end
-if eq get rk 0 9
-vv = vtw get rv 0
-fz_put e ik iv
-elemaddr e ik iv it
-eaem or stop t 67108864 vv
-eol
-ret
-end
-v = matreg get rk 0 get rv 0 get rt 0
-fz_put e ik iv
-note POOLMUT slotearly.2
-elemaddr e ik iv it
-stel t v
-eol
+sl0 = get nslot 0
+bsp = get rvc_sp 0
+rvc_push3 232 e 0 or sl0 shl ulong k 32
+inlp_drain bsp 0 5 255 0
 end
 
 note s_const: const NAME TYPE LITERAL at top level. The value is a typed number (integer or float)
@@ -34125,22 +34300,14 @@ note st_read: one value per field, saved in svk/svv/svt. An array field takes on
 fn st_read si ulong to void
 fo = ulong get st_foff si
 nfd = ulong get st_nf si
-i = ulong 0
-while lt i nfd bound 9223372036854775807
+if eq nfd 0
+ret
+end
 sl0 = get nslot 0
-ft = ulong get sf_type add fo i
-rdval 0 ft 255 0
-if ne get rt 0 ft
-note d2site 367|st_read: type mismatch; condition if ne get rt 0 ft
-put d2site 0 367
-fail 7
-end
-sp_tspill sl0
-put svk i get rk 0
-put svv i get rv 0
-put svt i get rt 0
-i = add i 1
-end
+ft = ulong get sf_type fo
+bsp = get rvc_sp 0
+rvc_push3 243 si 0 sl0
+inlp_drain bsp 0 ft 255 0
 end
 
 note st_store: STR of v at cell, scaled so the typed store lands on cell * 8. ADD is not used; the
@@ -35723,35 +35890,15 @@ note s_putf_go: field j of struct name e. Read the value (and the index, if an a
 fn s_putf_go e ulong j ulong to void
 fl = ulong get sf_len j
 ft = ulong get sf_type j
-off = ulong get sf_off j
+bsp = get rvc_sp 0
 if ne fl 0
 sl0 = get nslot 0
-rdval 0 5 255 0
-if eq get rt 0 1
-note d2site 449|s_putf_go: type mismatch; condition if eq get rt 0 1
-put d2site 0 449
-fail 7
-end
-sp_tspill sl0
-put svk 0 get rk 0
-put svv 0 get rv 0
-put svt 0 get rt 0
-end
-rdval 0 ft 255 0
-if ne get rt 0 ft
-note d2site 450|s_putf_go: type mismatch; condition if ne get rt 0 ft
-put d2site 0 450
-fail 7
-end
-v = matreg get rk 0 get rv 0 get rt 0
-idx = alloc
-if eq fl 0
-base = st_base e ulong a_gu 4 sub e 1
-st_store base idx off ft v
+rvc_push3 234 e j shl sl0 8
+inlp_drain bsp 0 5 255 0
 else
-s_putf_ix e idx v off fl ft
+rvc_push3 234 e j 1
+inlp_drain bsp 0 ft 255 0
 end
-eol
 end
 
 note s_putf: put p f v, or put p f i v. A view struct is error 20.
