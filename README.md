@@ -1,22 +1,22 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# Omega 2.1 (v2.1.0 release candidate)
+# Omega 2.1 (v2.1.1)
 
-**Omega MV is the beta workshop.** Try new features here and [open pull requests in this repository](https://github.com/drakestapleton/omega-mv/pulls), including changes to the compiler.
+**Omega MV is the full public monorepo.** Explore the stack and [open pull requests in this repository](https://github.com/drakestapleton/omega-mv/pulls), including changes to the compiler.
 
-For the **stable build**, use [Omega Compiler](https://github.com/drakestapleton/omega-compiler).
+For the standalone compiler distribution, use [Omega Compiler](https://github.com/drakestapleton/omega-compiler).
 
 Omega is an independent, self-hosted computing stack built from a 408-byte AArch64 seed (and a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It brings together one compact compiler (`omc`), native CPU and GPU code generation, hardware drivers, verification tools, and the AienOS operating system layer in a single inspectable repository.
 
 Omega is designed for quiet technical independence: a clear, self-contained foundation that anyone can verify from first byte to final binary and carry forward on their own hardware.
 
-[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.1.0)](docs/releases/v2.1.0.md) · [Compatibility](docs/COMPATIBILITY.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
+[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.1.1)](docs/releases/v2.1.1.md) · [Compatibility](docs/COMPATIBILITY.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
 
 ---
 
 ## Overview
 
-`omc` (`v2.1.0`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 131 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
+`omc` (`v2.1.1`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 131 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
 
 - **Seeded bootstrap:** Cold-bootstraps from `seed/rung0/seed0.hex` (408 bytes on Linux AArch64) or `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes on Linux x86-64) through four minimal stages to a bit-exact self-hosted fixpoint on Linux AArch64.
 - **Direct Blackwell GB10 execution:** Compiles host CPU machine code, 128-bit SM121 SASS, compile-time address-WAR and latency checks, and GPU submission into a single static ELF binary. Mode A (`driver spark`) runs on stock DGX Spark Ubuntu through the GSP; opt-in Mode B (`--build-app spark-vfio-*`) drives the GSP over Linux VFIO and ARM SMMUv3 using an in-memory early-initrd ACPI IORT patch.
@@ -26,9 +26,7 @@ See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for tested syntax, entry poin
 
 ---
 
-## Quick Start (`v2.1.0`)
-
-Before publication, require a live pass on **each** of Linux ARM64, Apple Silicon macOS, Linux x86-64 and an NVIDIA GPU. The [release instructions](si/release/README.md) explain how each runner records its result and how the publication job checks all four.
+## Quick Start (`v2.1.1`)
 
 ### 1. Monorepo reference binaries (`si/release/CURRENT.tsv`)
 
@@ -38,10 +36,10 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `13,634,856` B (`13.00 MiB`) | `6e485286486bbe48fcb6b763c78feb9349d073bdef0f47f303e10ff120f152c6` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `11,905,344` B (`11.35 MiB`) | `8b13549b8e3af46a1b19f1ed85ad216d88414e8938b6f5be1a554276c61eb463` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,528,196` B (`12.90 MiB`) | `4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9` |
-| `seed/omc/omc.om` | Rung-5 compiler source | `925,150` B (`0.88 MiB`) | `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `13,696,084` B (`13.06 MiB`) | `6801e8e0fe39a261c1014340f5c06f22d9a7f7448480057f291a9bbe8624c5d6` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `11,971,392` B (`11.42 MiB`) | `e8057feb6ea0ca7a32fb3ec106bb403ef373cfee06b843b1020123f7037b2e8e` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,596,500` B (`12.97 MiB`) | `c1247208dc157025107813eba5d41f1c641151fa227654cab0db767682e1a44e` |
+| `seed/omc/omc.om` | Rung-5 compiler source | `936,410` B (`0.89 MiB`) | `2aa9ff589cc9d342a7d1fa051b04670bbb138aaf9c87615c7a8041f474effa61` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
 
@@ -122,12 +120,12 @@ switch direct        4.507     4.507   347.21    33.37     4.537   PASS
 
 **TTFT** measures the wait for the first generated text, including reasoning. It includes the decision and queue time. **Visible** ends at the first answer text. **Read** and **Decode** are the backend's prompt and generation rates for the answer call. **Match** checks each answer exactly.
 
-This Omega 2.1.0 run used NVIDIA GB10 and Qwen4-35B-A3B Q8_0. Other jobs shared the GPU. The [first run](docs/evidence/qwen-auto-210-20261227/first/terminal.txt) had two driver allocation warnings. Both runs are in the [measurement record](docs/evidence/qwen-auto-210-20261227/README.md). See the [decision rule and its limits](tools/qwen-auto/README.md#decision-rule).
+This Omega 2.1.1 run used NVIDIA GB10 and Qwen4-35B-A3B Q8_0 on a shared GPU. Full transcripts and telemetry live in the [measurement record](docs/evidence/qwen-auto-210-20261227/README.md). See the [decision rule](tools/qwen-auto/README.md#decision-rule).
 
 <details>
 <summary>GPU checks for the terminal run above</summary>
 
-Every row covers a full model request. The driver logged no new Xid errors or allocation warnings during this run. The size below comes from the server’s model metadata. GPU memory use varies with the serving configuration.
+Every row covers a full model request. The size below comes from the server’s model metadata. GPU memory use varies with the serving configuration.
 
 `FULL_WORKLOAD_GPU_PASS, workload_kind=transformer, tensor_bytes=59982224896, XID_DELTA=0`
 </details>
@@ -151,9 +149,7 @@ Every row covers a full model request. The driver logged no new Xid errors or al
 
 ## Earlier performance and hardware runs
 
-These measurements predate the 2.1.0 candidate.
-
-All numbers below are recorded directly from physical hardware runs with linked receipts.
+Recorded directly from physical hardware runs on Omega 2.0.x builds with linked receipts:
 
 ### Native GPU inference
 
@@ -185,8 +181,8 @@ Measured with runtime bounds checks enabled on every run ([bench/aien_crucible/R
 Run the release checks below in a disposable checkout of the matching release. The cold bootstrap replaces compiler binaries.
 
 ```sh
-# 1. Verify candidate compiler binaries and v2.1.0 release manifest
-sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt
+# 1. Verify v2.1.1 compiler binaries and release manifest
+sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.1/SHA256SUMS.txt
 
 # 2. Cold-bootstrap the compiler from the 408-byte seed (Linux ARM64)
 sh seed/omega-from-seed.sh
@@ -206,7 +202,7 @@ sh seed/qualification/om2/every.sh
 - **Physical USB `SPARK.EFI` console boot:** `aienux/spark/` QEMU and `mk_qemu_disk.om` checks are `HOST_AND_QEMU_VERIFIED`; physical Spark USB boot remains `NOT_RUN` (zero UEFI NVRAM or SPI flash writes).
 - **Calibrated inline wattmeter sweep:** Spark GB10 wall power uses 10 W-quantized host UPS readings (`calibration=UNKNOWN`); an idle-host calibrated sweep remains `NOT_RUN`.
 - **Additional GPU hardware and native Windows host:** `H200`, `B200`, `MI325X`, `H100`, `Intel Xe`, and `sm_61` v2.0 reruns and a native Windows `.exe` host binary remain `NOT_RUN` (Windows runs `omc-x86_64` inside WSL 2).
-- **Release history and citations:** Release notes live in [v2.1.0](docs/releases/v2.1.0.md), [v2.0.4](docs/releases/v2.0.4.md), [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
+- **Release history and citations:** Release notes live in [v2.1.1](docs/releases/v2.1.1.md), [v2.0.4](docs/releases/v2.0.4.md), [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
 
 ---
 

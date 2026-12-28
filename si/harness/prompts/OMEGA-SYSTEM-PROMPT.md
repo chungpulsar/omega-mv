@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# Omega 2.1.0 System Prompt Pack
+# Omega 2.1.1 System Prompt Pack
 
 Drop this prompt into any coding agent session working on Pure Seeded Omega (`.om`) or using Omega 2.1 (`omc`). It matches `si/release/CURRENT.tsv` and is checked on matching branches (`main`, `feat/*`, `ci/submit-*`), merge requests, and `v*.*.*` tags (non-scheduled) by the blocking `release-governance-gate` GitLab CI job.
 
@@ -10,14 +10,14 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
 - Start every agent session by running `omc --agent` on the exact compiler binary you will invoke (`--agent`, `--agent skill`, `--agent lookup WORD`, `--agent explain CODE|101..114|trap:N|irwasm:CODE|D<site>`, `--agent errors`, `--agent topics`, `--agent topic ID`, `--agent examples`, `--agent example [FILE]`, `--agent spec`).
 - **Executable SHA-256 cache binding:** Compute `sha256sum /path/to/omc` on the active compiler executable before caching any `--agent` output; invalidate and re-query immediately whenever that executable SHA-256 changes. Never trust hardcoded release SHAs copied from prose or older sessions.
 
-## Compiler Identity (Omega 2.1.0, `v2.1.0`)
+## Compiler Identity (Omega 2.1.1, `v2.1.1`)
 
-- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
+- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.1.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1.1/SHA256SUMS.txt`).
 - Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `13,634,856 B`): `6e485286486bbe48fcb6b763c78feb9349d073bdef0f47f303e10ff120f152c6`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `11,905,344 B`): `8b13549b8e3af46a1b19f1ed85ad216d88414e8938b6f5be1a554276c61eb463`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,528,196 B`): `4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `925,150 B`): `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470`
+  - `seed/out/omc` (Linux ARM64, `13,696,084 B`): `6801e8e0fe39a261c1014340f5c06f22d9a7f7448480057f291a9bbe8624c5d6`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `11,971,392 B`): `e8057feb6ea0ca7a32fb3ec106bb403ef373cfee06b843b1020123f7037b2e8e`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,596,500 B`): `c1247208dc157025107813eba5d41f1c641151fa227654cab0db767682e1a44e`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `936,410 B`): `2aa9ff589cc9d342a7d1fa051b04670bbb138aaf9c87615c7a8041f474effa61`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
 ## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities
@@ -82,7 +82,7 @@ Always run the Pure-OM-2 release governance gate before submitting a release or 
 
 ```sh
 sh si/release/test_release_gate.sh
-sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt
+sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.1/SHA256SUMS.txt
 ```
 
 On Linux ARM64, use a clean checkout and run `sh si/release/test_release_gate.sh --guide` and `sh si/release/test_release_gate.sh --rust-scale`. Open `GALLERY.md` inside `build/omega-guide.tar.gz`. Compare `REVISION` with the checkout and run `sha256sum -c SHA256SUMS.txt` inside the extracted folder. Historical illustrations describe their original releases. The Rust checks cover typed bindings, large function tables and source boundaries. They do not qualify arbitrary input sizes.
