@@ -16,7 +16,7 @@ Omega is designed for quiet technical independence: a clear, self-contained foun
 
 ## Overview
 
-`omc` (`v2.1.1`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 131 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
+`omc` (`v2.1.1`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 132 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
 
 - **Seeded bootstrap:** Cold-bootstraps from `seed/rung0/seed0.hex` (408 bytes on Linux AArch64) or `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes on Linux x86-64) through four minimal stages to a bit-exact self-hosted fixpoint on Linux AArch64.
 - **Direct Blackwell GB10 execution:** Compiles host CPU machine code, 128-bit SM121 SASS, compile-time address-WAR and latency checks, and GPU submission into a single static ELF binary. Mode A (`driver spark`) runs on stock DGX Spark Ubuntu through the GSP; opt-in Mode B (`--build-app spark-vfio-*`) drives the GSP over Linux VFIO and ARM SMMUv3 using an in-memory early-initrd ACPI IORT patch.
@@ -36,10 +36,10 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `13,696,084` B (`13.06 MiB`) | `1ce3d017aad39ab505676fd32fe90df16329df1b7263c363493a3f98db74e09b` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `11,971,392` B (`11.42 MiB`) | `fa52ee8a1f56c4810968dffd93e864878a1b2821e890758af917887fb17f9c3f` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,596,500` B (`12.97 MiB`) | `daab65d1621cf0eddad12d8d5c92c57558458098021d058a2f61a18928bf6de0` |
-| `seed/omc/omc.om` | Rung-5 compiler source | `936,410` B (`0.89 MiB`) | `2aa9ff589cc9d342a7d1fa051b04670bbb138aaf9c87615c7a8041f474effa61` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `13,746,440` B (`13.11 MiB`) | `72141e7e8698bc938528753d2ede5994b7a9058d033d6656d31050ad4f3df5ef` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,037,440` B (`11.48 MiB`) | `4d5ace5513970ceef96e400a6df3af2aff123afab8a8cef722776b0066cc046e` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,664,964` B (`13.03 MiB`) | `60a92e7fdf92a8cc2c241ef226fa0fd840a53dd30caa1fd44ffd83625c816fb7` |
+| `seed/omc/omc.om` | Rung-5 compiler source | `936,410` B (`0.89 MiB`) | `d0e6aeae499b8a079a03ba58cf30a61c32e22bffcc0fbf92148915c8239eddef` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
 
@@ -120,12 +120,12 @@ switch direct        4.507     4.507   347.21    33.37     4.537   PASS
 
 **TTFT** measures the wait for the first generated text, including reasoning. It includes the decision and queue time. **Visible** ends at the first answer text. **Read** and **Decode** are the backend's prompt and generation rates for the answer call. **Match** checks each answer exactly.
 
-This Omega 2.1.1 run used NVIDIA GB10 and Qwen4-35B-A3B Q8_0 on a shared GPU. Full transcripts and telemetry live in the [measurement record](docs/evidence/qwen-auto-210-20261227/README.md). See the [decision rule](tools/qwen-auto/README.md#decision-rule).
+This Omega 2.1.0 run used NVIDIA GB10 and Qwen4-35B-A3B Q8_0. Other jobs shared the GPU. The [first run](docs/evidence/qwen-auto-210-20261227/first/terminal.txt) had two driver allocation warnings. Both runs are in the [measurement record](docs/evidence/qwen-auto-210-20261227/README.md). See the [decision rule and its limits](tools/qwen-auto/README.md#decision-rule).
 
 <details>
 <summary>GPU checks for the terminal run above</summary>
 
-Every row covers a full model request. The size below comes from the server’s model metadata. GPU memory use varies with the serving configuration.
+Every row covers a full model request. The driver logged no new Xid errors or allocation warnings during this run. The size below comes from the server’s model metadata. GPU memory use varies with the serving configuration.
 
 `FULL_WORKLOAD_GPU_PASS, workload_kind=transformer, tensor_bytes=59982224896, XID_DELTA=0`
 </details>
