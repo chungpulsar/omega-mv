@@ -5,6 +5,7 @@ Drake Stapleton designed Omega and wrote the 408-byte seed by hand. He coined AI
 
 | Model | What it did |
 |---|---|
+| Codex | Added bounded Dew scratch frames and Linux process workers on x86-64, AArch64 and RV64, with a scratch depth restoration proof. |
 | Codex and Gemini Neon High (under Drake Stapleton’s direction) | Built Symphony (`tools/symphony/`, `sym`, embedded `omc sym` and `--build-app sym`), a pure seeded Omega fork of Oh My Pi with 137 embedded offline references, Turing-calibrated hive dispatch, 9-language conversion/comparison, local Atlas conversations, RPC/MCP/ACP protocols, and standalone/embedded parity. |
 | Codex (under Drake Stapleton’s direction) | Separated Qwen’s reasoning allowance from its choice of method. Tested the decision on unequal costs, ties, and messages with client tools. |
 | Codex (under Drake Stapleton’s direction) | Added per-response speed readings to the Omega terminal and paired the Qwen Auto timing display with an exact-answer check and a CSV from the same run. Documented the setup with two measured Spark runs and their proof controls. |
