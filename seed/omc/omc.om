@@ -753,6 +753,7 @@ global rvc_fa2 ulong 32770
 note Wave-3C main statement-pump state for inline frame unwinding.
 global inp_need ulong 1
 global inlp_bsp ulong 8
+global inlp_cbsp ulong 1
 global inlp_ret ulong 1
 global inp_sret ulong 1
 global inlp_sa0 ulong 8
@@ -24838,9 +24839,12 @@ rvc_cont k a0 a1 a2
 end
 
 fn inlp_drain bsp ulong mode ulong exp ulong dst ulong fe ulong to void
+prev = get inlp_cbsp 0
+put inlp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
 while gt get rvc_sp 0 bsp bound 9223372036854775807
 if ne get inp_need 0 0
+put inlp_cbsp 0 prev
 ret
 end
 s = sub get rvc_sp 0 1
@@ -24852,12 +24856,16 @@ else
 rvc_run_cont s k
 end
 end
+put inlp_cbsp 0 prev
 end
 
 fn rvc_resume_inline lv ulong to void
 bsp = get inlp_bsp lv
+prev = get inlp_cbsp 0
+put inlp_cbsp 0 bsp
 while gt get rvc_sp 0 bsp bound 9223372036854775807
 if ne get inp_need 0 0
+put inlp_cbsp 0 prev
 ret
 end
 s = sub get rvc_sp 0 1
@@ -24869,13 +24877,17 @@ else
 rvc_run_cont s k
 end
 end
+put inlp_cbsp 0 prev
 end
 
 fn rdval mode ulong exp ulong dst ulong fe ulong to void
 bsp = get rvc_sp 0
+prev = get inlp_cbsp 0
+put inlp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
 while gt get rvc_sp 0 bsp bound 9223372036854775807
 if ne get inp_need 0 0
+put inlp_cbsp 0 prev
 ret
 end
 s = sub get rvc_sp 0 1
@@ -24887,6 +24899,7 @@ else
 rvc_run_cont s k
 end
 end
+put inlp_cbsp 0 prev
 end
 
 note cond: read a condition (a bool value); emit a branch taken when it is false: B.cond with the opposite
@@ -30804,8 +30817,8 @@ put curret 0 ulong a_gu 23 sub fe 1
 put dead 0 0
 put cur 0 get a_ar add get a_rb 28 sub fe 1
 put line 0 get a_ar add get a_rb 29 sub fe 1
-cp_entry
-inl_run lv
+put inp_need 0 1
+put inlp_bsp lv get inlp_cbsp 0
 end
 
 note inl_bind: hide the caller's local names, bind the parameters, protect every register in use
@@ -30819,25 +30832,6 @@ inl_par fe cb i hb
 i = add i 1
 end
 put held 0 get nslot 0
-end
-
-note inl_run: compile the inlined body's lines until its frame (level lv) is closed
-fn inl_run lv ulong to void
-go = true
-while go bound 9223372036854775807
-m = ulong 0
-while and go lt m 999999 bound 9223372036854775807
-if ne stmt 0
-note d2site 314|inl_run: missing end; condition if ne stmt 0
-put d2site 0 314
-fail 15
-end
-if le get inl 0 lv
-go = false
-end
-m = add m 1
-end
-end
 end
 
 note inlb: the B of an inlined ret, patched to the frame's end (arena group 16)
@@ -39418,6 +39412,10 @@ done = false
 while not done bound 9223372036854775807
 m = ulong 0
 while and not done lt m 999999 bound 9223372036854775807
+if ne get inp_need 0 0
+put inp_need 0 0
+cp_entry
+else
 if ne get inlp_ret 0 0
 put inlp_ret 0 0
 rvc_resume_inline get inl 0
@@ -39428,6 +39426,7 @@ put d2site 0 314
 fail 15
 end
 done = true
+end
 end
 end
 m = add m 1
