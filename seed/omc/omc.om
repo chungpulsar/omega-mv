@@ -18201,167 +18201,9 @@ note before SPSUB (save-area reads are SP-relative) and both packets are checked
 note Stack, exec words: argv strings SP, argv pointers SP+65536 (at most 1025 words), and for execenv
 note env strings SP+81920, env pointers SP+86016 (at most 65 words). Other words: strings SP,
 note pointers SP+4096, 8192 bytes.
-fn hpack c ulong dst ulong x ulong to void
+fn hpack_pure_bpf to void
 errs = new ulong 16 0
 tbl = new ulong 27 0
-e = harray x 0
-if eq c 125
-harg x 2 8
-end
-if eq c 233
-put a_ar add get a_rb 77 add x 23 e
-a_p 77 add x 24 a_g 77 add x 21
-a_p 77 add x 25 a_g 77 add x 22
-e = harray x 0
-put a_ar add get a_rb 77 add x 26 e
-a_p 77 add x 27 a_g 77 add x 21
-a_p 77 add x 28 a_g 77 add x 22
-a_p 77 add x 20 a_g 77 add x 23
-a_p 77 add x 21 a_g 77 add x 24
-a_p 77 add x 22 a_g 77 add x 25
-e = get a_ar add get a_rb 77 add x 23
-end
-save
-basearg 4 e
-loadarg 16 1 get a_ar add get a_rb 77 add x 21
-e3 2332033024 4 4 16
-loadarg 5 1 get a_ar add get a_rb 77 add x 22
-if ne hexw c 0
-matconst 16 65536
-else
-matconst 16 4096
-end
-e3 3942645760 31 5 16
-trapc 8 3
-emit 4043311295
-trapc 3 3
-if eq c 125
-hload x 2 14
-end
-note stack: 8192 bytes for renames, link and symlnk; 81920 for execprog and execpure; 90112 for
-note execenv, whose second pass decodes the environment packet.
-stack = ulong 8192
-if ne hexw c 0
-stack = ulong 81920
-end
-if eq c 233
-note x14 = env base + off (ADD), x15 = env length; length 2..4096 (CMP x15,x16 B.HI; CMP x15,#2 B.LO).
-basearg 14 get a_ar add get a_rb 77 add x 26
-loadarg 16 1 get a_ar add get a_rb 77 add x 27
-e3 2332033024 14 14 16
-loadarg 15 1 get a_ar add get a_rb 77 add x 28
-matconst 16 4096
-e3 3942645760 31 15 16
-trapc 8 3
-emit 4043311615
-trapc 3 3
-stack = ulong 90112
-end
-spsub stack
-stkchk
-pass = ulong 0
-while lt pass hnpass c bound 9223372036854775807
-if eq pass 1
-note MOV x4,x14; MOV x5,x15 (ORR with XZR): the environment packet.
-e3 2852126720 4 31 14
-e3 2852126720 5 31 15
-end
-emit 2034237574
-emit 2432698500
-emit 3506440357
-emit 4043309279
-trapc 0 3
-matconst 16 hplim c pass
-e3 3942645760 31 6 16
-trapc 8 3
-if or or eq c 125 eq c 141 eq c 142
-emit 4043311327
-trapc 1 3
-end
-matconst 9 0
-if eq pass 0
-emit 2432697322
-if ne hexw c 0
-emit 2436908011
-else
-emit 2436892651
-end
-else
-note ADD x10,SP,#20,LSL12; ADD x11,SP,#21,LSL12: env strings and env pointers.
-emit 2436912106
-emit 2436913131
-end
-outer = get oc 0
-e3 3942645760 31 9 6
-done = get oc 0
-emit 1409286146
-emit 4043311295
-trapc 3 3
-emit 2034237580
-emit 2432698500
-emit 3506440357
-e3 3942645760 31 12 5
-trapc 8 3
-note A program path and both rename paths must be nonempty; every environment record is nonempty.
-note (Nested conditions keep om4 within its 16 live registers.)
-if eq pass 0
-if or or eq c 124 eq c 198 eq c 233
-emit 4043309375
-notfirst = get oc 0
-emit 1409286145
-emit 4043309471
-trapc 0 3
-patch19 notfirst get oc 0
-else
-emit 4043309471
-trapc 0 3
-end
-else
-emit 4043309471
-trapc 0 3
-end
-emit 4177527146
-emit 2432704875
-inner = get oc 0
-emit 4043309471
-endstr = get oc 0
-emit 1409286144
-emit 960495757
-emit 4043309503
-trapc 0 3
-emit 956301645
-emit 2432697476
-emit 2432697674
-emit 3506439333
-emit 3506439564
-back inner
-patch19 endstr get oc 0
-emit 956301663
-emit 2432697674
-emit 2432697641
-back outer
-patch19 done get oc 0
-emit 4043309247
-trapc 1 3
-emit 4177527167
-pass = add pass 1
-end
-if or or eq c 124 eq c 198 eq c 233
-if ne get xmac 0 0
-hmac_exec c
-else
-note Exec admits only the caller-assigned standard streams. Linux close_range with UNSHARE
-note closes every descriptor >=3 in a private table. Failure returns without executing a child;
-note no guessed descriptor ceiling or permissive fallback. This is not filesystem isolation.
-matconst 0 3
-matconst 1 4294967295
-matconst 2 2
-hsys 436
-emit 4043309087
-note outer and done are dead after the packet scan; they are reused for the two branch sites here.
-done = get oc 0
-emit 1409286145
-if eq c 198
 note execpure strict stdio profile: Linux UAPI layouts in 640 private guest stack bytes, never an
 note exposed native pointer. sock_filter is u16 code,u8 jt,u8 jf,u32 k; sock_fprog has its length at
 note 0 and its pointer at 8 on AArch64. A Landlock path rule is a packed u64 allowed_access plus an
@@ -18540,6 +18382,168 @@ mimmed 2432697312 16 0 632
 e3 4181721088 11 16 0
 spadd 640
 patch26 outer get oc 0
+end
+
+fn hpack c ulong dst ulong x ulong to void
+e = harray x 0
+if eq c 125
+harg x 2 8
+end
+if eq c 233
+put a_ar add get a_rb 77 add x 23 e
+a_p 77 add x 24 a_g 77 add x 21
+a_p 77 add x 25 a_g 77 add x 22
+e = harray x 0
+put a_ar add get a_rb 77 add x 26 e
+a_p 77 add x 27 a_g 77 add x 21
+a_p 77 add x 28 a_g 77 add x 22
+a_p 77 add x 20 a_g 77 add x 23
+a_p 77 add x 21 a_g 77 add x 24
+a_p 77 add x 22 a_g 77 add x 25
+e = get a_ar add get a_rb 77 add x 23
+end
+save
+basearg 4 e
+loadarg 16 1 get a_ar add get a_rb 77 add x 21
+e3 2332033024 4 4 16
+loadarg 5 1 get a_ar add get a_rb 77 add x 22
+if ne hexw c 0
+matconst 16 65536
+else
+matconst 16 4096
+end
+e3 3942645760 31 5 16
+trapc 8 3
+emit 4043311295
+trapc 3 3
+if eq c 125
+hload x 2 14
+end
+note stack: 8192 bytes for renames, link and symlnk; 81920 for execprog and execpure; 90112 for
+note execenv, whose second pass decodes the environment packet.
+stack = ulong 8192
+if ne hexw c 0
+stack = ulong 81920
+end
+if eq c 233
+note x14 = env base + off (ADD), x15 = env length; length 2..4096 (CMP x15,x16 B.HI; CMP x15,#2 B.LO).
+basearg 14 get a_ar add get a_rb 77 add x 26
+loadarg 16 1 get a_ar add get a_rb 77 add x 27
+e3 2332033024 14 14 16
+loadarg 15 1 get a_ar add get a_rb 77 add x 28
+matconst 16 4096
+e3 3942645760 31 15 16
+trapc 8 3
+emit 4043311615
+trapc 3 3
+stack = ulong 90112
+end
+spsub stack
+stkchk
+pass = ulong 0
+while lt pass hnpass c bound 9223372036854775807
+if eq pass 1
+note MOV x4,x14; MOV x5,x15 (ORR with XZR): the environment packet.
+e3 2852126720 4 31 14
+e3 2852126720 5 31 15
+end
+emit 2034237574
+emit 2432698500
+emit 3506440357
+emit 4043309279
+trapc 0 3
+matconst 16 hplim c pass
+e3 3942645760 31 6 16
+trapc 8 3
+if or or eq c 125 eq c 141 eq c 142
+emit 4043311327
+trapc 1 3
+end
+matconst 9 0
+if eq pass 0
+emit 2432697322
+if ne hexw c 0
+emit 2436908011
+else
+emit 2436892651
+end
+else
+note ADD x10,SP,#20,LSL12; ADD x11,SP,#21,LSL12: env strings and env pointers.
+emit 2436912106
+emit 2436913131
+end
+outer = get oc 0
+e3 3942645760 31 9 6
+done = get oc 0
+emit 1409286146
+emit 4043311295
+trapc 3 3
+emit 2034237580
+emit 2432698500
+emit 3506440357
+e3 3942645760 31 12 5
+trapc 8 3
+note A program path and both rename paths must be nonempty; every environment record is nonempty.
+note (Nested conditions keep om4 within its 16 live registers.)
+if eq pass 0
+if or or eq c 124 eq c 198 eq c 233
+emit 4043309375
+notfirst = get oc 0
+emit 1409286145
+emit 4043309471
+trapc 0 3
+patch19 notfirst get oc 0
+else
+emit 4043309471
+trapc 0 3
+end
+else
+emit 4043309471
+trapc 0 3
+end
+emit 4177527146
+emit 2432704875
+inner = get oc 0
+emit 4043309471
+endstr = get oc 0
+emit 1409286144
+emit 960495757
+emit 4043309503
+trapc 0 3
+emit 956301645
+emit 2432697476
+emit 2432697674
+emit 3506439333
+emit 3506439564
+back inner
+patch19 endstr get oc 0
+emit 956301663
+emit 2432697674
+emit 2432697641
+back outer
+patch19 done get oc 0
+emit 4043309247
+trapc 1 3
+emit 4177527167
+pass = add pass 1
+end
+if or or eq c 124 eq c 198 eq c 233
+if ne get xmac 0 0
+hmac_exec c
+else
+note Exec admits only the caller-assigned standard streams. Linux close_range with UNSHARE
+note closes every descriptor >=3 in a private table. Failure returns without executing a child;
+note no guessed descriptor ceiling or permissive fallback. This is not filesystem isolation.
+matconst 0 3
+matconst 1 4294967295
+matconst 2 2
+hsys 436
+emit 4043309087
+note outer and done are dead after the packet scan; they are reused for the two branch sites here.
+done = get oc 0
+emit 1409286145
+if eq c 198
+hpack_pure_bpf
 else
 emit 2432697312
 emit 2436908001
@@ -20583,137 +20587,7 @@ xhdone dst x add z 176
 end
 end
 
-fn hostval c ulong dst ulong to void
-note A native object takes the OM-2 function-mode host subset below (files, identity, clocks), save,
-note inline svc, restore, its pushes charged to the object's stack record (spsub). The device words
-note 166..177 keep error 9: their table lives in the caller's runtime context, which the module linker's
-note program wrapper does not set up.
-if and ne get objmode 0 0 and ge c 166 le c 177
-note d2site 174|hostval: word or declaration in a place that does not allow it; condition if and ne get objmode 0 0 and ge c 166 le c 177
-put d2site 0 174
-fail 9
-end
-if eq get xtarget 0 1
-if and ge c 228 le c 232
-if eq get progmode 0 0
-note d2site 175|hostval: word or declaration in a place that does not allow it; condition if eq get progmode 0 0
-put d2site 0 175
-fail 9
-end
-note d2site 176|hostval: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if and ge c 228 le c 232
-put d2site 0 176
-fail 25
-end
-xhost c dst
-ret
-end
-if ne get xtarget 0 0
-note d2site 177|hostval: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if ne get xtarget 0 0
-put d2site 0 177
-fail 25
-end
-note target a64efi has no Linux beneath it: every host word is error 25 (the fw words are not host words).
-if ne get xefa 0 0
-note d2site 178|hostval: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if ne get xefa 0 0
-put d2site 0 178
-fail 25
-end
-if ne get xmac 0 0
-okm = ulong 0
-if or or eq c 100 eq c 101 or eq c 102 eq c 103
-okm = ulong 1
-end
-if or or eq c 109 eq c 110 or eq c 111 eq c 112
-okm = ulong 1
-end
-if or or eq c 120 eq c 121 or eq c 122 eq c 125
-okm = ulong 1
-end
-if or or eq c 126 eq c 127 or eq c 129 eq c 130
-okm = ulong 1
-end
-if or or eq c 135 eq c 136 or eq c 137 eq c 138
-okm = ulong 1
-end
-if or eq c 139 and ge c 145 le c 148
-okm = ulong 1
-end
-if or or eq c 150 eq c 154 or eq c 155 eq c 156
-okm = ulong 1
-end
-if or eq c 161 eq c 162
-okm = ulong 1
-end
-if eq get xtarget 0 0
-if or and ge c 104 le c 108 and ge c 114 le c 119
-okm = ulong 1
-end
-if or or eq c 123 eq c 124 or eq c 128 eq c 131
-okm = ulong 1
-end
-if or or eq c 134 eq c 140 or eq c 149 eq c 165
-okm = ulong 1
-end
-if or or eq c 221 eq c 222 or eq c 224 eq c 233
-okm = ulong 1
-end
-end
-if eq okm 0
-note d2site 629|hostval: host word not supported on target a64macos; condition if eq okm 0
-put d2site 0 629
-fail 25
-end
-end
-note Function mode (no program image: no argv in x27, no x28 stack floor, no globals) refuses host
-note words with error 9, except in an OM-2 unit the file and identity subset that needs none of the
-note image: fclose 100, fopen 110, fstat 117, stat 140, getuid 145, geteuid 146, getgid 147, getegid 148,
-note lstat 149 (OMEGESE.md 10, spec/omegese-om2.md); the clocks monons 109, realns 130 and sleepns 120;
-note and the device subset devctl 166, mapnew 167, mapdrop 168, mapread 169, mapwrite 170, devcall 171,
-note uvmctl 172, mapaddr 173, mapget 174, mapset 175, maphold 176 and mapbind 177. Fixed replacement
-note is only over a whole live PROT_NONE reservation owned by this table. Each is save, inline svc,
-note restore; x7 and x19..x28 are never written. Function-mode table entry31 points at a 32-byte
-note header (capacity1..4098, generation base, generation limit, reserved) then capacity32-byte slots.
-note Handles use13slot bits; program mode retains its raw128slots and8slot-bit handles.
-if eq get progmode 0 0
-if eq get om2 0 0
-note d2site 179|hostval: word or declaration in a place that does not allow it; condition if eq get om2 0 0
-put d2site 0 179
-fail 9
-end
-ok = ulong 0
-if or or eq c 100 eq c 110 or eq c 117 eq c 140
-ok = ulong 1
-end
-if and ge c 145 le c 149
-ok = ulong 1
-end
-if or or eq c 109 eq c 120 eq c 130
-ok = ulong 1
-end
-if and ge c 166 le c 177
-ok = ulong 1
-end
-if eq ok 0
-note d2site 180|hostval: word or declaration in a place that does not allow it; condition if eq ok 0
-put d2site 0 180
-fail 9
-end
-end
-eff_rec c
-v2_nopur
-x = mul get depth 0 32
-put a_ar add get a_rb 77 add x 7 get nslot 0
-if and ge c 241 le c 243
-mtinit
-if eq c 241
-kctl dst x
-else
-mnew c dst x
-end
-ret
-end
-note VFIO words are program-only. These IDs are disjoint from efi178, qty223 and peername224.
-if and ge c 228 le c 232
+fn hostval_vfio c ulong dst ulong x ulong to void
 if eq get fdtab 0 0
 fdpool = get poolb 0
 if gt fdpool 1073739776
@@ -20963,6 +20837,141 @@ matconst 1 q
 hsys 29
 hreturn dst x
 end
+ret
+end
+
+fn hostval c ulong dst ulong to void
+note A native object takes the OM-2 function-mode host subset below (files, identity, clocks), save,
+note inline svc, restore, its pushes charged to the object's stack record (spsub). The device words
+note 166..177 keep error 9: their table lives in the caller's runtime context, which the module linker's
+note program wrapper does not set up.
+if and ne get objmode 0 0 and ge c 166 le c 177
+note d2site 174|hostval: word or declaration in a place that does not allow it; condition if and ne get objmode 0 0 and ge c 166 le c 177
+put d2site 0 174
+fail 9
+end
+if eq get xtarget 0 1
+if and ge c 228 le c 232
+if eq get progmode 0 0
+note d2site 175|hostval: word or declaration in a place that does not allow it; condition if eq get progmode 0 0
+put d2site 0 175
+fail 9
+end
+note d2site 176|hostval: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if and ge c 228 le c 232
+put d2site 0 176
+fail 25
+end
+xhost c dst
+ret
+end
+if ne get xtarget 0 0
+note d2site 177|hostval: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if ne get xtarget 0 0
+put d2site 0 177
+fail 25
+end
+note target a64efi has no Linux beneath it: every host word is error 25 (the fw words are not host words).
+if ne get xefa 0 0
+note d2site 178|hostval: unknown target, an AArch64-only path on another target, or an x86efi refusal (bare unit, Linux host word, efi OP literal outside 0..14); condition if ne get xefa 0 0
+put d2site 0 178
+fail 25
+end
+if ne get xmac 0 0
+okm = ulong 0
+if or or eq c 100 eq c 101 or eq c 102 eq c 103
+okm = ulong 1
+end
+if or or eq c 109 eq c 110 or eq c 111 eq c 112
+okm = ulong 1
+end
+if or or eq c 120 eq c 121 or eq c 122 eq c 125
+okm = ulong 1
+end
+if or or eq c 126 eq c 127 or eq c 129 eq c 130
+okm = ulong 1
+end
+if or or eq c 135 eq c 136 or eq c 137 eq c 138
+okm = ulong 1
+end
+if or eq c 139 and ge c 145 le c 148
+okm = ulong 1
+end
+if or or eq c 150 eq c 154 or eq c 155 eq c 156
+okm = ulong 1
+end
+if or eq c 161 eq c 162
+okm = ulong 1
+end
+if eq get xtarget 0 0
+if or and ge c 104 le c 108 and ge c 114 le c 119
+okm = ulong 1
+end
+if or or eq c 123 eq c 124 or eq c 128 eq c 131
+okm = ulong 1
+end
+if or or eq c 134 eq c 140 or eq c 149 eq c 165
+okm = ulong 1
+end
+if or or eq c 221 eq c 222 or eq c 224 eq c 233
+okm = ulong 1
+end
+end
+if eq okm 0
+note d2site 629|hostval: host word not supported on target a64macos; condition if eq okm 0
+put d2site 0 629
+fail 25
+end
+end
+note Function mode (no program image: no argv in x27, no x28 stack floor, no globals) refuses host
+note words with error 9, except in an OM-2 unit the file and identity subset that needs none of the
+note image: fclose 100, fopen 110, fstat 117, stat 140, getuid 145, geteuid 146, getgid 147, getegid 148,
+note lstat 149 (OMEGESE.md 10, spec/omegese-om2.md); the clocks monons 109, realns 130 and sleepns 120;
+note and the device subset devctl 166, mapnew 167, mapdrop 168, mapread 169, mapwrite 170, devcall 171,
+note uvmctl 172, mapaddr 173, mapget 174, mapset 175, maphold 176 and mapbind 177. Fixed replacement
+note is only over a whole live PROT_NONE reservation owned by this table. Each is save, inline svc,
+note restore; x7 and x19..x28 are never written. Function-mode table entry31 points at a 32-byte
+note header (capacity1..4098, generation base, generation limit, reserved) then capacity32-byte slots.
+note Handles use13slot bits; program mode retains its raw128slots and8slot-bit handles.
+if eq get progmode 0 0
+if eq get om2 0 0
+note d2site 179|hostval: word or declaration in a place that does not allow it; condition if eq get om2 0 0
+put d2site 0 179
+fail 9
+end
+ok = ulong 0
+if or or eq c 100 eq c 110 or eq c 117 eq c 140
+ok = ulong 1
+end
+if and ge c 145 le c 149
+ok = ulong 1
+end
+if or or eq c 109 eq c 120 eq c 130
+ok = ulong 1
+end
+if and ge c 166 le c 177
+ok = ulong 1
+end
+if eq ok 0
+note d2site 180|hostval: word or declaration in a place that does not allow it; condition if eq ok 0
+put d2site 0 180
+fail 9
+end
+end
+eff_rec c
+v2_nopur
+x = mul get depth 0 32
+put a_ar add get a_rb 77 add x 7 get nslot 0
+if and ge c 241 le c 243
+mtinit
+if eq c 241
+kctl dst x
+else
+mnew c dst x
+end
+ret
+end
+note VFIO words are program-only. These IDs are disjoint from efi178, qty223 and peername224.
+if and ge c 228 le c 232
+hostval_vfio c dst x
 ret
 end
 if eq c 197
