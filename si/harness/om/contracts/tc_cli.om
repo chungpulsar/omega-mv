@@ -1555,7 +1555,7 @@ fn tcc_stage_opt_ret_patch rpsha edit uchar * to ulong
   if lt rr 0
     ret TC_ERR_IO
   end
-  prc = tc_check_patch_paths g_file ulong rr
+  prc = tc_check_return_patch_paths g_file ulong rr
   if ne prc 0
     ret prc
   end
@@ -1816,7 +1816,7 @@ fn tcc_verify_res_artifacts to ulong
   if lt rr 0
     ret TC_ERR_SHA
   end
-  prc = tc_check_patch_paths g_file ulong rr
+  prc = tc_check_return_patch_paths g_file ulong rr
   if ne prc 0
     ret prc
   end

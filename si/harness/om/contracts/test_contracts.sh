@@ -481,6 +481,12 @@ printf 'OMTC01\nid=tc_tamp_10\norigin=spark\ntarget=cloud-x86\ngate=test-seed-x8
 expect_rc 61 "Reg F10: submit-result rejects tampered stored contract signature" \
   "$BIN_A64" submit-result "$STORE" "tc_tamp_10" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$LOG_B"
 
+# Reg D11b: Broker submit-result rejects executable (100755) return patch
+EXEC_RET="$TMP_ROOT/exec_ret.patch"
+printf 'diff --git a/si/run.sh b/si/run.sh\nnew file mode 100755\n--- /dev/null\n+++ b/si/run.sh\n@@ -0,0 +1 @@\n+#!/bin/sh\n' > "$EXEC_RET"
+expect_rc 64 "Reg D11b: broker submit-result rejects 100755 executable return patch" \
+  "$BIN_A64" submit-result "$STORE" "tc_spark_pi5_03" "$KEYS/pi5.seed" "$PUBS" "PASS" "0" "$LOG_A" "$EXEC_RET"
+
 # Reg M02: Overlong CLI argument (>250 B) fails closed instead of silently truncating
 LONG_ARG="$(awk 'BEGIN{for(i=0;i<260;i++) printf "a"}')"
 expect_rc 69 "Reg M02: CLI argument >250 B fails closed (zero silent truncation)" \

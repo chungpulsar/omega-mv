@@ -463,6 +463,82 @@ expect_rc 0 "T10: replaceable alternate transport executor plugs in cleanly" \
 expect_rc 0 "T10: alternate transport receipt verified by omega-tc" \
   "$TC_BIN" verify-result "$STORE" "tc_ad_10" "$PUBS"
 
+# 14. T11..T14: Adapter audit regressions (D6 malformed JSON, D11b 100755 return patch, D16 spaced JSON, D17 missing thread.started)
+M11="$MOCKS/mock_d6_malformed"
+make_mock "$M11" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_d6\"}\n{BROKEN_JSON\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_11\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_11" "n_ad_11"
+expect_rc 75 "T11 (Reg D6): malformed JSONL line fails closed into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_11" "$TC_BIN" "$M11" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M12="$MOCKS/mock_d11b_exec"
+make_mock "$M12" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_d11b\"}\n{\"type\":\"turn.completed\"}\n'
+cat > \"\$out\" <<'RES'
+OMTCR_RESULT_V1
+id=tc_ad_12
+status=PASS
+exit_code=0
+BEGIN_LOG
+ok
+END_LOG
+BEGIN_RETURN_PATCH
+diff --git a/si/run.sh b/si/run.sh
+new file mode 100755
+--- /dev/null
++++ b/si/run.sh
+@@ -0,0 +1 @@
++#!/bin/sh
+END_RETURN_PATCH
+RES
+"
+admit_contract "tc_ad_12" "n_ad_12"
+expect_rc 75 "T12 (Reg D11b): executable 100755 return patch rejected into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_12" "$TC_BIN" "$M12" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M13="$MOCKS/mock_d16_spaced"
+make_mock "$M13" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\": \"thread.started\", \"thread_id\": \"thr_d16_spaced\"}\n{\"type\": \"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_13\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nspaced_json_ok=1\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_13" "n_ad_13"
+expect_rc 0 "T13 (Reg D16): valid spaced JSONL accepted cleanly" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_13" "$TC_BIN" "$M13" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q '^thread_id=thr_d16_spaced$' "$STORE/dispatches/tc_ad_13.omtd" \
+  && pass "T13 (Reg D16): spaced JSONL thread_id extracted cleanly" \
+  || fail "T13 (Reg D16): missing thread_id in .omtd"
+
+M14="$MOCKS/mock_d17_no_thr"
+make_mock "$M14" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_14\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_14" "n_ad_14"
+expect_rc 75 "T14 (Reg D17): missing thread.started fails closed into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_14" "$TC_BIN" "$M14" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
 git -C "$REPO" worktree remove --force "$SPARK_WT"
 
 printf '\nOMEGA_TC_CLOUD_ADAPTER_SUITE PASS checks=%s fails=%s\n' "$PASS_CNT" "$FAIL_CNT"

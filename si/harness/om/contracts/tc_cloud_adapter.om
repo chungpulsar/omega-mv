@@ -112,11 +112,15 @@ text tca_m_elog "END_LOG"
 text tca_m_bret "BEGIN_RETURN_PATCH"
 text tca_m_eret "END_RETURN_PATCH"
 
-text tca_j_thrs "\"type\":\"thread.started\""
-text tca_j_tid "\"thread_id\":\""
-text tca_j_tcomp "\"type\":\"turn.completed\""
-text tca_j_tfail "\"type\":\"turn.failed\""
-text tca_j_err "\"type\":\"error\""
+text tca_jk_type "type"
+text tca_jk_tid "thread_id"
+text tca_jv_thrs "thread.started"
+text tca_jv_tcomp "turn.completed"
+text tca_jv_tfail "turn.failed"
+text tca_jv_err "error"
+text tca_j_true "true"
+text tca_j_false "false"
+text tca_j_null "null"
 
 text tca_r_exec "exec_nonzero_or_signal"
 text tca_r_noev "missing_events_jsonl"
@@ -132,12 +136,17 @@ text tca_u_se "--- STDERR ---\n"
 text tca_u_lm "--- LAST_MESSAGE ---\n"
 
 text tca_sf_ev "{\"type\":\"thread.started\",\"thread_id\":\"thr_self_01\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"turn.completed\"}\n"
+text tca_sf_ev_sp "{\"type\": \"thread.started\", \"thread_id\": \"thr_self_sp\"}\n{\"type\": \"turn.completed\"}\n"
 text tca_sf_ev_bad "{\"type\":\"thread.started\",\"thread_id\":\"thr_self_02\"}\n{\"type\":\"turn.started\"}\n"
+text tca_sf_ev_mal "{\"type\":\"thread.started\",\"thread_id\":\"thr_self_03\"}\n{BROKEN_JSON\n{\"type\":\"turn.completed\"}\n"
+text tca_sf_ev_notid "{\"type\":\"turn.completed\"}\n"
 text tca_sf_last "OMTCR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nall green\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/si/a.om b/si/a.om\n--- a/si/a.om\n+++ b/si/a.om\n@@ -1 +1 @@\n-x\n+y\nEND_RETURN_PATCH\n"
 text tca_sf_badret "OMTCR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/.aien/always b/.aien/always\n--- a/.aien/always\n+++ b/.aien/always\nEND_RETURN_PATCH\n"
+text tca_sf_execret "OMTCR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/si/run.sh b/si/run.sh\nnew file mode 100755\n--- /dev/null\n+++ b/si/run.sh\n@@ -0,0 +1 @@\n+#!/bin/sh\nEND_RETURN_PATCH\n"
 text tca_sf_id "tc_self_1"
 
 global g_a uchar 4096
+global g_jstr uchar 256
 global g_alen ulong 16
 global g_arg_err ulong 1
 global g_f uchar 4096
@@ -1266,71 +1275,393 @@ fn tca_run_child alen ulong elen ulong useIn bool to long
   ret long uint get st 1
 end
 
-note Substring search inside g_ev[0..n).
-fn tca_ev_has n ulong pat view uchar * to bool
-  pn = len pat
-  if or eq pn 0 lt n pn
-    ret false
+fn tca_j_ws c uchar to bool
+  ret or eq c 32 or eq c 9 eq c 13
+end
+
+fn tca_j_skip_ws p ulong lim ulong to ulong
+  q = p
+  while lt q lim bound 262144
+    if not tca_j_ws get g_ev q
+      ret q
+    end
+    q = add q 1
   end
-  lim = add sub n pn 1
-  for i ulong lim bound 262144
-    ok = true
-    for j ulong pn bound 64
-      if ne get g_ev add i j get pat j
-        ok = false
+  ret q
+end
+
+fn tca_j_is_esc c uchar to bool
+  if or eq c 34 or eq c 92 or eq c 47 eq c 98
+    ret true
+  end
+  ret or eq c 102 or eq c 110 or eq c 114 eq c 116
+end
+
+fn tca_j_parse_str p ulong lim ulong slen edit ulong 1 to long
+  if ge p lim
+    ret -1
+  end
+  if ne get g_ev p 34
+    ret -1
+  end
+  q = add p 1
+  k = ulong 0
+  while lt q lim bound 262144
+    c = get g_ev q
+    if eq c 34
+      put slen 0 k
+      ret long add q 1
+    end
+    if lt c 32
+      ret -1
+    end
+    if eq c 92
+      q = add q 1
+      if ge q lim
+        ret -1
+      end
+      ec = get g_ev q
+      if eq ec 117
+        if gt add q 4 lim
+          ret -1
+        end
+        for hi ulong 4 bound 4
+          if lt tc_hex_val get g_ev add add q 1 hi 0
+            ret -1
+          end
+        end
+        q = add q 4
+      else
+        if not tca_j_is_esc ec
+          ret -1
+        end
+      end
+      if lt k 250
+        put g_jstr k ec
+      end
+      k = add k 1
+    else
+      if lt k 250
+        put g_jstr k c
+      end
+      k = add k 1
+    end
+    q = add q 1
+  end
+  ret -1
+end
+
+fn tca_j_is_dig c uchar to bool
+  ret and ge c 48 le c 57
+end
+
+fn tca_j_parse_num p ulong lim ulong to long
+  q = p
+  if ge q lim
+    ret -1
+  end
+  if eq get g_ev q 45
+    q = add q 1
+    if ge q lim
+      ret -1
+    end
+  end
+  if eq get g_ev q 48
+    q = add q 1
+  else
+    if not and ge get g_ev q 49 le get g_ev q 57
+      ret -1
+    end
+    while lt q lim bound 64
+      if not tca_j_is_dig get g_ev q
         break
       end
+      q = add q 1
     end
-    if ok
-      ret true
+  end
+  if lt q lim
+    if eq get g_ev q 46
+      q = add q 1
+      if ge q lim
+        ret -1
+      end
+      if not tca_j_is_dig get g_ev q
+        ret -1
+      end
+      while lt q lim bound 64
+        if not tca_j_is_dig get g_ev q
+          break
+        end
+        q = add q 1
+      end
     end
+  end
+  if lt q lim
+    c = get g_ev q
+    if or eq c 101 eq c 69
+      q = add q 1
+      if lt q lim
+        sc = get g_ev q
+        if or eq sc 43 eq sc 45
+          q = add q 1
+        end
+      end
+      if ge q lim
+        ret -1
+      end
+      if not tca_j_is_dig get g_ev q
+        ret -1
+      end
+      while lt q lim bound 64
+        if not tca_j_is_dig get g_ev q
+          break
+        end
+        q = add q 1
+      end
+    end
+  end
+  ret long q
+end
+
+fn tca_j_match_lit p ulong lim ulong lit view uchar * to long
+  ln = len lit
+  if gt add p ln lim
+    ret -1
+  end
+  for i ulong ln bound 8
+    if ne get g_ev add p i get lit i
+      ret -1
+    end
+  end
+  ret long add p ln
+end
+
+fn tca_jstr_eq n ulong t view uchar * to bool
+  if ne n len t
+    ret false
+  end
+  for i ulong n bound 250
+    if ne get g_jstr i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_j_record_top topKey ulong slen ulong flg edit ulong 4 to void
+  if eq topKey 1
+    if tca_jstr_eq slen tca_jv_thrs
+      put flg 0 1
+    end
+    if tca_jstr_eq slen tca_jv_tcomp
+      put flg 1 1
+    end
+    if or tca_jstr_eq slen tca_jv_tfail tca_jstr_eq slen tca_jv_err
+      put flg 2 1
+    end
+  end
+  if eq topKey 2
+    if and gt slen 0 le slen 120
+      for i ulong slen bound 120
+        put g_tid i get g_jstr i
+      end
+      put g_tid_len 0 slen
+    end
+  end
+end
+
+fn tca_j_parse_prim p ulong lim ulong slen edit ulong 1 to long
+  c = get g_ev p
+  if eq c 34
+    ret tca_j_parse_str p lim slen
+  end
+  if eq c 116
+    ret tca_j_match_lit p lim tca_j_true
+  end
+  if eq c 102
+    ret tca_j_match_lit p lim tca_j_false
+  end
+  if eq c 110
+    ret tca_j_match_lit p lim tca_j_null
+  end
+  ret tca_j_parse_num p lim
+end
+
+note Strict iterative RFC-8259 JSON object validator + top-level type/thread_id extractor.
+fn tca_parse_json_line ls ulong lim ulong flg edit ulong 4 to bool
+  stk = new uchar 64 0
+  slen = new ulong 1 0
+  p = tca_j_skip_ws ls lim
+  if eq p lim
+    ret true
+  end
+  if ne get g_ev p 123
+    ret false
+  end
+  put stk 0 1
+  depth = ulong 1
+  expect = ulong 1
+  topKey = ulong 0
+  p = add p 1
+  for step ulong 262144 bound 262144
+    p = tca_j_skip_ws p lim
+    if eq depth 0
+      if eq p lim
+        put flg 3 add get flg 3 1
+        ret true
+      end
+      ret false
+    end
+    if ge p lim
+      ret false
+    end
+    c = get g_ev p
+    if or eq expect 1 eq expect 4
+      if and eq expect 1 eq c 125
+        depth = sub depth 1
+        p = add p 1
+        expect = ulong 3
+        continue
+      end
+      if ne c 34
+        ret false
+      end
+      np = tca_j_parse_str p lim slen
+      if lt np 0
+        ret false
+      end
+      if eq depth 1
+        topKey = ulong 0
+        if tca_jstr_eq get slen 0 tca_jk_type
+          topKey = ulong 1
+        end
+        if tca_jstr_eq get slen 0 tca_jk_tid
+          topKey = ulong 2
+        end
+      end
+      p = ulong np
+      expect = ulong 2
+      continue
+    end
+    if eq expect 2
+      if ne c 58
+        ret false
+      end
+      p = add p 1
+      expect = ulong 0
+      continue
+    end
+    if eq expect 3
+      if eq c 44
+        p = add p 1
+        if eq get stk sub depth 1 1
+          expect = ulong 4
+        else
+          expect = ulong 0
+        end
+        continue
+      end
+      if and eq get stk sub depth 1 1 eq c 125
+        depth = sub depth 1
+        p = add p 1
+        expect = ulong 3
+        continue
+      end
+      if and eq get stk sub depth 1 2 eq c 93
+        depth = sub depth 1
+        p = add p 1
+        expect = ulong 3
+        continue
+      end
+      ret false
+    end
+    if and eq expect 5 eq c 93
+      depth = sub depth 1
+      p = add p 1
+      expect = ulong 3
+      continue
+    end
+    if eq c 123
+      if ge depth 64
+        ret false
+      end
+      put stk depth 1
+      depth = add depth 1
+      p = add p 1
+      expect = ulong 1
+      continue
+    end
+    if eq c 91
+      if ge depth 64
+        ret false
+      end
+      put stk depth 2
+      depth = add depth 1
+      p = add p 1
+      expect = ulong 5
+      continue
+    end
+    np2 = tca_j_parse_prim p lim slen
+    if lt np2 0
+      ret false
+    end
+    if and eq depth 1 eq c 34
+      tca_j_record_top topKey get slen 0 flg
+    end
+    if eq depth 1
+      topKey = ulong 0
+    end
+    p = ulong np2
+    expect = ulong 3
   end
   ret false
 end
 
-note Extract thread_id from JSONL ("thread_id":"<val>") into g_tid.
+note Best-effort thread_id extraction across valid JSON lines (used on crash/non-zero exit).
 fn tca_ev_extract_tid n ulong to void
+  flg = new ulong 4 0
   put g_tid_len 0 0
-  pn = len tca_j_tid
-  if lt n pn
-    ret
+  ls = ulong 0
+  for i ulong n bound 262144
+    if eq get g_ev i 10
+      ign = tca_parse_json_line ls i flg
+      ls = add i 1
+    end
   end
-  lim = add sub n pn 1
-  for i ulong lim bound 262144
-    ok = true
-    for j ulong pn bound 32
-      if ne get g_ev add i j get tca_j_tid j
-        ok = false
-        break
-      end
-    end
-    if ok
-      pos = add i pn
-      k = ulong 0
-      while lt add pos k n bound 120
-        c = get g_ev add pos k
-        if or eq c 34 or eq c 10 lt c 32
-          break
-        end
-        put g_tid k c
-        k = add k 1
-      end
-      put g_tid_len 0 k
-      ret
-    end
+  if lt ls n
+    ign2 = tca_parse_json_line ls n flg
   end
 end
 
-note Verify JSONL stream has turn.completed and zero turn.failed/error events.
+note Strict JSONL verifier: every non-empty line valid JSON, requires thread.started + thread_id
+note + turn.completed, and rejects any turn.failed or error event.
 fn tca_verify_jsonl n ulong to bool
   if eq n 0
     ret false
   end
-  tca_ev_extract_tid n
-  if or tca_ev_has n tca_j_tfail tca_ev_has n tca_j_err
+  flg = new ulong 4 0
+  put g_tid_len 0 0
+  ls = ulong 0
+  for i ulong n bound 262144
+    if eq get g_ev i 10
+      if not tca_parse_json_line ls i flg
+        ret false
+      end
+      ls = add i 1
+    end
+  end
+  if lt ls n
+    if not tca_parse_json_line ls n flg
+      ret false
+    end
+  end
+  if or eq get flg 3 0 eq get flg 0 0
     ret false
   end
-  ret tca_ev_has n tca_j_tcomp
+  if or eq get g_tid_len 0 0 eq get flg 1 0
+    ret false
+  end
+  ret eq get flg 2 0
 end
 
 fn tca_last_line_eq ls ulong ln ulong t view uchar * to bool
@@ -1521,7 +1852,7 @@ fn tca_parse_last_msg n ulong expId view uchar * to ulong
     end
   end
   if eq get g_has_retp 0 1
-    prc = tc_check_patch_paths g_retp get g_retp_len 0
+    prc = tc_check_return_patch_paths g_retp get g_retp_len 0
     if ne prc 0
       ret 2
     end
@@ -1891,11 +2222,29 @@ fn tca_cmd_selftest to int
   if eq get g_tid_len 0 0
     ret 12
   end
+  for s1 ulong len tca_sf_ev_sp bound 256
+    put g_ev s1 get tca_sf_ev_sp s1
+  end
+  if not tca_verify_jsonl len tca_sf_ev_sp
+    ret 21
+  end
   for j ulong len tca_sf_ev_bad bound 256
     put g_ev j get tca_sf_ev_bad j
   end
   if tca_verify_jsonl len tca_sf_ev_bad
     ret 13
+  end
+  for s2 ulong len tca_sf_ev_mal bound 256
+    put g_ev s2 get tca_sf_ev_mal s2
+  end
+  if tca_verify_jsonl len tca_sf_ev_mal
+    ret 22
+  end
+  for s3 ulong len tca_sf_ev_notid bound 256
+    put g_ev s3 get tca_sf_ev_notid s3
+  end
+  if tca_verify_jsonl len tca_sf_ev_notid
+    ret 23
   end
   for k ulong len tca_sf_last bound 512
     put g_last k get tca_sf_last k
@@ -1911,6 +2260,12 @@ fn tca_cmd_selftest to int
   end
   if ne tca_parse_last_msg len tca_sf_badret tca_sf_id 2
     ret 16
+  end
+  for m2 ulong len tca_sf_execret bound 512
+    put g_last m2 get tca_sf_execret m2
+  end
+  if ne tca_parse_last_msg len tca_sf_execret tca_sf_id 2
+    ret 24
   end
   tca_w 1 tca_pass_self
   ret 0

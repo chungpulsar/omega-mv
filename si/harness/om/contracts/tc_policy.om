@@ -65,6 +65,11 @@ text tc_p_git3 "old mode 160"
 text tc_p_git4 "deleted file mode 160"
 text tc_p_idx_sym " 120000"
 text tc_p_idx_git " 160000"
+text tc_p_idx_exec " 100755"
+text tc_p_nfmode "new file mode "
+text tc_p_nf644 "new file mode 100644"
+text tc_p_nmode "new mode "
+text tc_p_n644 "new mode 100644"
 text tc_p_hunk "@@ "
 text tc_p_devnull "/dev/null"
 text tc_p_ab_a "a/"
@@ -568,6 +573,83 @@ fn tc_check_patch_paths buf view uchar * n ulong to ulong
   end
   if eq get st 0 0
     ret TC_ERR_PATH
+  end
+  ret TC_OK
+end
+
+fn tc_line_is_ret_bad_mode line view uchar * to bool
+  if tc_starts_with line tc_p_nfmode
+    if not tc_eq line tc_p_nf644
+      ret true
+    end
+  end
+  if tc_starts_with line tc_p_nmode
+    if not tc_eq line tc_p_n644
+      ret true
+    end
+  end
+  if tc_starts_with line tc_p_idx
+    if tc_ends_with line tc_p_idx_exec
+      ret true
+    end
+  end
+  ret false
+end
+
+fn tc_check_ret_line line view uchar * st edit ulong 4 to bool
+  if tc_starts_with line tc_p_diff
+    put st 1 0
+    ret true
+  end
+  if tc_starts_with line tc_p_hunk
+    put st 1 1
+    ret true
+  end
+  if eq get st 1 1
+    if eq len line 0
+      ret true
+    end
+    c0 = get line 0
+    if or eq c0 43 or eq c0 45 or eq c0 32 eq c0 92
+      ret true
+    end
+    put st 1 0
+  end
+  ret not tc_line_is_ret_bad_mode line
+end
+
+note Strict return-patch firewall: full path/mode checks PLUS rejects executable/non-100644 modes.
+fn tc_check_return_patch_paths buf view uchar * n ulong to ulong
+  rc = tc_check_patch_paths buf n
+  if ne rc 0
+    ret rc
+  end
+  st = new ulong 4 0
+  ls = ulong 0
+  for i ulong n bound 4194304
+    if eq get buf i 10
+      le_pos = i
+      if gt le_pos ls
+        if eq get buf sub le_pos 1 13
+          le_pos = sub le_pos 1
+        end
+      end
+      if not tc_check_ret_line part buf ls sub le_pos ls st
+        ret TC_ERR_PATH
+      end
+      ls = add i 1
+    end
+  end
+  if lt ls n
+    le2 = n
+    if gt le2 ls
+      if eq get buf sub le2 1 13
+        le2 = sub le2 1
+      end
+    end
+    if not tc_check_ret_line part buf ls sub le2 ls st
+      ret TC_ERR_PATH
+    end
   end
   ret TC_OK
 end
