@@ -657,6 +657,49 @@ admit_contract "tc_ad_20" "n_ad_20"
 expect_rc 75 "T20 (Reg P7): duplicate diff --git entry for same file rejected -> UNCERTAIN" \
   "$AD_A64" dispatch "$STORE" "tc_ad_20" "$TC_BIN" "$M20" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
 
+# T21: BLOCKED_OPERATOR with empty BEGIN_RETURN_PATCH/END_RETURN_PATCH (no trailing LF)
+M21="$MOCKS/mock_blocked_empty_ret"
+make_mock "$M21" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_blk_empty\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_21\nstatus=BLOCKED_OPERATOR\nexit_code=1\nBEGIN_LOG\nRead-only file system\nEND_LOG\nBEGIN_RETURN_PATCH\nEND_RETURN_PATCH' > \"\$out\"
+"
+admit_contract "tc_ad_21" "n_ad_21"
+expect_rc 0 "T21: BLOCKED_OPERATOR with empty return-patch block (no trailing LF) preserved" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_21" "$TC_BIN" "$M21" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q '^status=BLOCKED_OPERATOR$' "$STORE/results/tc_ad_21.omtr" \
+  && grep -q '^return_patch_sha256=none$' "$STORE/results/tc_ad_21.omtr" \
+  && pass "T21: receipt preserves BLOCKED_OPERATOR and return_patch_sha256=none" \
+  || fail "T21: unexpected receipt contents"
+
+# T22: Negative control — non-empty blank line inside BEGIN_RETURN_PATCH still fails closed
+M22="$MOCKS/mock_blank_line_ret"
+make_mock "$M22" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_blank_ret\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_22\nstatus=BLOCKED_OPERATOR\nexit_code=1\nBEGIN_LOG\nRead-only file system\nEND_LOG\nBEGIN_RETURN_PATCH\n\nEND_RETURN_PATCH\n' > \"\$out\"
+"
+admit_contract "tc_ad_22" "n_ad_22"
+expect_rc 75 "T22: non-empty blank line inside return-patch block rejected -> UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_22" "$TC_BIN" "$M22" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+# T23: PASS with empty BEGIN_RETURN_PATCH/END_RETURN_PATCH treated as no return patch
+M23="$MOCKS/mock_pass_empty_ret"
+make_mock "$M23" "
+cat >/dev/null
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_pass_empty\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_23\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\nBEGIN_RETURN_PATCH\nEND_RETURN_PATCH\n' > \"\$out\"
+"
+admit_contract "tc_ad_23" "n_ad_23"
+expect_rc 0 "T23: PASS with empty return-patch block treated as no return patch" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_23" "$TC_BIN" "$M23" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q '^return_patch_sha256=none$' "$STORE/results/tc_ad_23.omtr" \
+  && pass "T23: receipt records return_patch_sha256=none" \
+  || fail "T23: unexpected return_patch_sha256"
+
 git -C "$REPO" worktree remove --force "$SPARK_WT"
 
 printf '\nOMEGA_TC_CLOUD_ADAPTER_SUITE PASS checks=%s fails=%s\n' "$PASS_CNT" "$FAIL_CNT"

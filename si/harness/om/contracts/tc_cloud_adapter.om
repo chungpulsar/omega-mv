@@ -1808,7 +1808,9 @@ fn tca_parse_last_line ls ulong ln ulong expId view uchar * st edit ulong 6 to b
   if eq mode 2
     if tca_last_line_eq ls ln tca_m_eret
       put st 0 0
-      put g_has_retp 0 1
+      if gt get g_retp_len 0 0
+        put g_has_retp 0 1
+      end
       ret true
     end
     ret tca_append_retp ls ln
