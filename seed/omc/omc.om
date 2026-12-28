@@ -728,6 +728,7 @@ global irdep ulong 1
 note Global stacks for iterative ccmp_go and wh_conj (breaks self-recursion SCCs).
 global ccmp_sp ulong 16
 global ccmp_sd ulong 16
+global ccmp_ur uchar 16
 global whc_sd ulong 16
 note Explicit frame stack for iterative ir_val (breaks 9-fn IR expression SCC).
 global irv_sp ulong 1
@@ -21526,10 +21527,14 @@ end
 fn ccmp_go pcc ulong dep ulong to ulong
 put ccmp_sp 0 pcc
 put ccmp_sd 0 dep
+put ccmp_ur 0 0
 sp = ulong 1
 while gt sp 0 bound 65536
 sp = sub sp 1
 curp = get ccmp_sp sp
+if ne get ccmp_ur sp 0
+curp = get rv 0
+end
 cd = get ccmp_sd sp
 if gt cd 8
 ret 0
@@ -21546,11 +21551,13 @@ if eq op 38
 if ge add sp 2 16
 ret 0
 end
-put ccmp_sp sp get rv 0
+put ccmp_sp sp 0
 put ccmp_sd sp add cd 1
+put ccmp_ur sp 1
 sp = add sp 1
 put ccmp_sp sp curp
 put ccmp_sd sp add cd 1
+put ccmp_ur sp 0
 sp = add sp 1
 else
 if and ge op 43 le op 48
@@ -35810,6 +35817,11 @@ else
 ir_val_cont k d e c a0 a1
 end
 end
+end
+
+note Non-cyclic compatibility hook for seed/omc/uni/omc_compose.om (t_fn_val -> omc_ir_valb_orig).
+fn ir_valb dst ulong exp ulong to void
+ir_val dst exp
 end
 
 fn ir_fltlit dst ulong exp ulong to void
