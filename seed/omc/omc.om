@@ -17076,13 +17076,403 @@ dn = ulong 128
 e3 2852126720 0 31 1
 e3 2852126720 1 31 3
 end
+if eq n 200
+dn = ulong 104
+end
+if eq n 201
+dn = ulong 106
+end
+if eq n 203
+dn = ulong 98
+end
+if eq n 204
+dn = ulong 32
+end
+if eq n 205
+dn = ulong 31
+end
+if eq n 206
+dn = ulong 133
+end
+if eq n 207
+dn = ulong 29
+end
+if eq n 208
+dn = ulong 105
+end
+if eq n 210
+dn = ulong 134
+end
+if eq n 211
+dn = ulong 28
+end
+if eq n 221
+dn = ulong 59
+end
+if eq n 260
+dn = ulong 7
+end
 matconst 16 dn
+note enc: 0xD4001001 SVC #0x80
 emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
 emit 3665835008
 ret
 end
 matconst 8 n
+note enc: 0xD4000001 SVC #0
 emit 3556769793
+end
+note Darwin ARM64 helper: apply Linux O_CLOEXEC (0x80000) and O_NONBLOCK (0x800) bits in X<flr> to fd X<fdr>.
+fn hmac_fdflags fdr ulong flr ulong to void
+matconst 16 524288
+e3 2315255808 17 flr 16
+mimmed 4043309056 31 17 0
+skipc = mbranch 0
+e3 2852126720 0 31 fdr
+matconst 1 2
+matconst 2 1
+matconst 16 92
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+patch19 skipc get oc 0
+matconst 16 2048
+e3 2315255808 17 flr 16
+mimmed 4043309056 31 17 0
+skipn = mbranch 0
+e3 2852126720 0 31 fdr
+matconst 1 4
+matconst 2 4
+matconst 16 92
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+patch19 skipn get oc 0
+end
+note Darwin ARM64 helper: set SO_NOSIGPIPE=1 on socket fd X<fdr> so send/sendmsg match Linux MSG_NOSIGNAL.
+fn hmac_nosigpipe fdr ulong to void
+spsub 16
+stkchk
+matconst 0 1
+mimmed 3103784960 0 31 0
+e3 2852126720 0 31 fdr
+matconst 1 65535
+matconst 2 4130
+mimmed 2432696320 3 31 0
+matconst 4 4
+matconst 16 105
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+spadd 16
+end
+note Darwin ARM64 helper: translate 144-byte Darwin struct stat64 at SP into 128-byte Omega/Linux ARM64 struct stat at X10.
+fn hmac_stat_cvt to void
+mimmed 4043309056 31 0 0
+bad = mbranch 11
+for j ulong 16
+mstore 31 10 j
+end
+mimmed 3107979264 11 31 0
+mstore 11 10 0
+mload 11 31 1
+mstore 11 10 1
+mimmed 2034237440 11 31 2
+mimmed 3103784960 11 10 4
+mimmed 2034237440 11 31 3
+mimmed 3103784960 11 10 5
+mimmed 3107979264 11 31 4
+mimmed 3103784960 11 10 6
+mimmed 3107979264 11 31 5
+mimmed 3103784960 11 10 7
+mimmed 3107979264 11 31 6
+mstore 11 10 4
+mload 11 31 12
+mstore 11 10 6
+mimmed 3107979264 11 31 28
+mimmed 3103784960 11 10 14
+mload 11 31 13
+mstore 11 10 8
+mload 11 31 4
+mstore 11 10 9
+mload 11 31 5
+mstore 11 10 10
+mload 11 31 6
+mstore 11 10 11
+mload 11 31 7
+mstore 11 10 12
+mload 11 31 8
+mstore 11 10 13
+mload 11 31 9
+mstore 11 10 14
+patch19 bad get oc 0
+spadd 160
+end
+note Darwin ARM64 helper: convert signed nanosecond timeout in X2 to Darwin poll(2) millisecond timeout in X2.
+fn hmac_poll_ms to void
+mimmed 4043309056 31 2 0
+isneg = mbranch 11
+zero = mbranch 0
+matconst 3 2147483647000000
+e3 3942645760 31 2 3
+big = mbranch 12
+matconst 3 999999
+e3 2332033024 2 2 3
+matconst 3 1000000
+e3 2596276224 2 2 3
+done1 = get oc 0
+emit 335544320
+patch19 big get oc 0
+matconst 2 2147483647
+done2 = get oc 0
+emit 335544320
+patch19 isneg get oc 0
+matconst 2 18446744073709551615
+patch19 zero get oc 0
+patch26 done1 get oc 0
+patch26 done2 get oc 0
+end
+note Darwin ARM64 helper for socknew (104), accept (106), fork (107), dupfd (108).
+fn hmac_scalar c ulong to void
+if eq c 104
+e3 2852126720 11 31 1
+matconst 16 255
+e3 2315255808 1 1 16
+matconst 16 97
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+mimmed 4043309056 31 0 0
+bad = mbranch 11
+e3 2852126720 10 31 0
+hmac_fdflags 10 11
+hmac_nosigpipe 10
+e3 2852126720 0 31 10
+patch19 bad get oc 0
+ret
+end
+if eq c 106
+matconst 16 526336
+e3 2315255808 12 3 16
+e3 3942645760 31 12 3
+okf = mbranch 0
+matconst 0 sub ulong 0 22
+badf = get oc 0
+emit 335544320
+patch19 okf get oc 0
+e3 2852126720 11 31 3
+matconst 1 0
+matconst 2 0
+matconst 16 30
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+mimmed 4043309056 31 0 0
+bada = mbranch 11
+e3 2852126720 10 31 0
+hmac_fdflags 10 11
+hmac_nosigpipe 10
+e3 2852126720 0 31 10
+patch19 bada get oc 0
+patch26 badf get oc 0
+ret
+end
+if eq c 107
+matconst 16 2
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+badk = mbranch 2
+mimmed 4043309056 31 1 0
+par = mbranch 0
+matconst 0 0
+parend = get oc 0
+emit 335544320
+patch19 badk get oc 0
+e3 3405774848 0 31 0
+patch19 par get oc 0
+patch26 parend get oc 0
+ret
+end
+if eq c 108
+matconst 16 524288
+e3 2315255808 12 2 16
+e3 3942645760 31 12 2
+okd = mbranch 0
+matconst 0 sub ulong 0 22
+badd1 = get oc 0
+emit 335544320
+patch19 okd get oc 0
+e3 3942645760 31 0 1
+neqd = mbranch 1
+matconst 0 sub ulong 0 22
+badd2 = get oc 0
+emit 335544320
+patch19 neqd get oc 0
+e3 2852126720 11 31 2
+matconst 16 90
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+mimmed 4043309056 31 0 0
+badd3 = mbranch 11
+e3 2852126720 10 31 0
+hmac_fdflags 10 11
+e3 2852126720 0 31 10
+patch19 badd3 get oc 0
+patch26 badd1 get oc 0
+patch26 badd2 get oc 0
+ret
+end
+end
+note Darwin ARM64 helper for execprog (124) and execenv (233): close fds 3..min(RLIMIT_NOFILE,4096)-1 then execve.
+fn hmac_exec c ulong to void
+spsub 16
+stkchk
+matconst 0 8
+mimmed 2432696320 1 31 0
+matconst 16 194
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+mimmed 4043309056 31 0 0
+rlbad = mbranch 11
+mload 13 31 0
+rlok = get oc 0
+emit 335544320
+patch19 rlbad get oc 0
+matconst 13 256
+patch26 rlok get oc 0
+spadd 16
+matconst 16 4096
+e3 3942645760 31 13 16
+clok = mbranch 9
+matconst 13 4096
+patch19 clok get oc 0
+matconst 12 3
+cllp = get oc 0
+e3 3942645760 31 12 13
+cldn = mbranch 2
+e3 2852126720 0 31 12
+matconst 16 6
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+mimmed 2432696320 12 12 1
+back cllp
+patch19 cldn get oc 0
+mimmed 2432696320 0 31 0
+note enc: 0x914043E1 ADD X1, SP, #16, LSL #12
+emit 2436908001
+if eq c 233
+note enc: 0x914057E2 ADD X2, SP, #21, LSL #12
+emit 2436913122
+else
+e3 2852126720 2 31 11
+end
+hsys 221
+end
+note Darwin ARM64 helper for sockopt (134): translate allowlisted Linux (level,opt) to Darwin SOL_SOCKET/SO_* values.
+fn hmac_optgate to void
+ok = new ulong 6 0
+jm = new ulong 5 0
+mimmed 4043309056 31 1 1
+notsol = mbranch 1
+mimmed 4043309056 31 2 2
+put ok 0 mbranch 0
+mimmed 4043309056 31 2 15
+put ok 1 mbranch 0
+mimmed 4043309056 31 2 6
+put ok 2 mbranch 0
+mimmed 4043309056 31 2 9
+put ok 3 mbranch 0
+mimmed 4043309056 31 2 7
+put ok 4 mbranch 0
+mimmed 4043309056 31 2 8
+put ok 5 mbranch 0
+bad1 = get oc 0
+emit 335544320
+patch19 get ok 0 get oc 0
+matconst 2 4
+put jm 0 get oc 0
+emit 335544320
+patch19 get ok 1 get oc 0
+matconst 2 512
+put jm 1 get oc 0
+emit 335544320
+patch19 get ok 2 get oc 0
+matconst 2 32
+put jm 2 get oc 0
+emit 335544320
+patch19 get ok 3 get oc 0
+matconst 2 8
+put jm 3 get oc 0
+emit 335544320
+patch19 get ok 4 get oc 0
+matconst 2 4097
+put jm 4 get oc 0
+emit 335544320
+patch19 get ok 5 get oc 0
+matconst 2 4098
+for k ulong 5
+patch26 get jm k get oc 0
+end
+matconst 1 65535
+solok = get oc 0
+emit 335544320
+patch19 notsol get oc 0
+mimmed 4043309056 31 1 6
+bad2 = mbranch 1
+mimmed 4043309056 31 2 1
+tcpok = mbranch 0
+patch26 bad1 get oc 0
+patch19 bad2 get oc 0
+matconst 0 sub ulong 0 92
+done = get oc 0
+emit 335544320
+patch26 solok get oc 0
+patch19 tcpok get oc 0
+mimmed 4043309056 31 4 4
+szok = mbranch 0
+matconst 0 sub ulong 0 22
+badsz = get oc 0
+emit 335544320
+patch19 szok get oc 0
+hsys 208
+patch26 done get oc 0
+patch26 badsz get oc 0
+end
+note Darwin ARM64 helper for pipefds (128): SYS_pipe (42) returns fds in X0/X1, applies O_CLOEXEC/O_NONBLOCK via fcntl.
+fn hmac_pipe to void
+matconst 16 526336
+e3 2315255808 12 1 16
+e3 3942645760 31 12 1
+okf = mbranch 0
+matconst 0 sub ulong 0 22
+badf = get oc 0
+emit 335544320
+patch19 okf get oc 0
+e3 2852126720 10 31 0
+e3 2852126720 11 31 1
+matconst 16 42
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+mimmed 4043309056 31 0 0
+badp = mbranch 11
+mimmed 3103784960 0 10 0
+mimmed 3103784960 1 10 1
+e3 2852126720 12 31 0
+e3 2852126720 13 31 1
+mimmed 4043309056 31 11 0
+nofl = mbranch 0
+hmac_fdflags 12 11
+hmac_fdflags 13 11
+patch19 nofl get oc 0
+matconst 0 0
+patch19 badp get oc 0
+patch26 badf get oc 0
 end
 fn hreturn dst ulong x ulong to void
 sl = get a_ar add get a_rb 77 add x 7
@@ -17132,7 +17522,11 @@ for i ulong 5
 matconst add i 1 0
 end
 end
+if and ne get xmac 0 0 or or eq c 104 eq c 106 or eq c 107 eq c 108
+hmac_scalar c
+else
 hsys hsysno c
+end
 if and ne get progmode 0 0 eq c 108
 mimmed 4043309056 31 0 0
 baddup = mbranch 11
@@ -17426,30 +17820,50 @@ matconst 4 0
 matconst 5 0
 if eq c 119
 nr = ulong 206
+if eq get xmac 0 0
 matconst 16 16384
 e3 2852126720 3 3 16
 end
 end
+end
 
+if and ne get xmac 0 0 eq c 117
+e3 2852126720 10 31 1
+spsub 160
+stkchk
+mimmed 2432696320 1 31 0
+matconst 16 339
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+hmac_stat_cvt
+else
 if or eq c 131 eq c 224
 note Socket-name queries use a private 32-bit socklen and return the full length.
 spsub 16
 stkchk
+note enc: 0xB90003E2 STR W2, [SP]
 emit 3103785954
+note enc: 0x910003E2 ADD X2, SP, #0
 emit 2432697314
 if eq c 224
 hsys 205
 else
 hsys 204
 end
+note enc: 0xF100001F CMP X0, #0
 emit 4043309087
 failed = get oc 0
+note enc: 0x5400000B B.LT #0
 emit 1409286155
+note enc: 0xB94003E0 LDR W0, [SP]
 emit 3107980256
 patch19 failed get oc 0
 spadd 16
 else
 hsys nr
+end
 end
 hreturn dst x
 end
@@ -17589,9 +18003,29 @@ e3 3942645760 31 1 16
 trapc 8 3
 spsub 32
 stkchk
+note enc: 0xF90003FF STR XZR, [SP]
 emit 4177527807
+note enc: 0xB90003E0 STR W0, [SP]
 emit 3103785952
+note enc: 0x79000BE1 STRH W1, [SP, #4]
 emit 2030046177
+if ne get xmac 0 0
+hmac_poll_ms
+mimmed 2432696320 0 31 0
+matconst 1 1
+matconst 16 230
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+mimmed 4043309056 31 0 0
+failed = mbranch 13
+mimmed 2034237440 0 31 3
+patch19 failed get oc 0
+spadd 32
+hreturn dst x
+ret
+end
 matconst 3 1000000000
 emit 4043309151
 forever = get oc 0
@@ -17801,6 +18235,9 @@ emit 4177527167
 pass = add pass 1
 end
 if or or eq c 124 eq c 198 eq c 233
+if ne get xmac 0 0
+hmac_exec c
+else
 note Exec admits only the caller-assigned standard streams. Linux close_range with UNSHARE
 note closes every descriptor >=3 in a private table. Failure returns without executing a child;
 note no guessed descriptor ceiling or permissive fallback. This is not filesystem isolation.
@@ -18004,6 +18441,7 @@ end
 hsys 221
 end
 patch19 done get oc 0
+end
 else
 if eq c 125
 emit 2436892656
@@ -18115,7 +18553,25 @@ if eq c 149
 matconst 3 256
 end
 hcopy
+if ne get xmac 0 0
+e3 2852126720 10 31 2
+e3 2852126720 0 31 1
+spsub 160
+stkchk
+mimmed 2432696320 1 31 0
+sn = ulong 338
+if eq c 149
+sn = ulong 340
+end
+matconst 16 sn
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+hmac_stat_cvt
+else
 hsys 79
+end
 spadd 4096
 hreturn dst x
 end
@@ -18140,6 +18596,10 @@ end
 note Socket option allowlist. Linux asm-generic/socket.h and linux/tcp.h own these IDs.
 note Unknown options retain ENOPROTOOPT (-92); malformed scalar sizes return EINVAL (-22).
 fn hoptgate to void
+if ne get xmac 0 0
+hmac_optgate
+ret
+end
 ok = new ulong 7 0
 mimmed 4043309056 31 1 1
 tcp = get oc 0
@@ -18304,6 +18764,16 @@ trapc 8 3
 matconst 16 8
 e3 2596276224 1 1 16
 hload x 2 2
+if ne get xmac 0 0
+hmac_poll_ms
+matconst 16 230
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+hreturn dst x
+ret
+end
 spsub 16
 stkchk
 matconst 3 1000000000
@@ -18337,8 +18807,10 @@ harg x 2 8
 save
 hload x 4 0
 hload x 2 2
+if eq get xmac 0 0
 matconst 16 16384
 e3 2852126720 2 2 16
+end
 basearg 3 e
 loadarg 16 1 get a_ar add get a_rb 77 add x 21
 e3 2332033024 3 3 16
@@ -20060,6 +20532,20 @@ end
 if or eq c 161 eq c 162
 okm = ulong 1
 end
+if eq get xtarget 0 0
+if or and ge c 104 le c 108 and ge c 114 le c 119
+okm = ulong 1
+end
+if or or eq c 123 eq c 124 or eq c 128 eq c 131
+okm = ulong 1
+end
+if or or eq c 134 eq c 140 or eq c 149 eq c 165
+okm = ulong 1
+end
+if or or eq c 221 eq c 222 or eq c 224 eq c 233
+okm = ulong 1
+end
+end
 if eq okm 0
 note d2site 629|hostval: host word not supported on target a64macos; condition if eq okm 0
 put d2site 0 629
@@ -20665,7 +21151,11 @@ basearg 0 e
 loadarg 16 1 get a_ar add get a_rb 77 add x 21
 e3 2332033024 0 0 16
 hload x 2 1
+if ne get xmac 0 0
+hmac_pipe
+else
 hsys 59
+end
 hreturn dst x
 ret
 end
