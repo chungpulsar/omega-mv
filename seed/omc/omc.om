@@ -1935,17 +1935,7 @@ mputh and shr v mul sub 7 i 8 255
 end
 end
 
-fn rc_emit st ulong to void
-if eq get rcmode 0 0
-ret
-end
-d2finish
-rc_body_hash
-rc_sig_hash
-rc_con_hash
-rc_pid_hash
-rc_out_hash st
-put mc 0 0
+fn rc_emit_ids to void
 for i ulong len rct_hdr
 mputb get rct_hdr i
 end
@@ -1989,6 +1979,9 @@ end
 for i ulong len rct_ob
 mputb get rct_ob i
 end
+end
+
+fn rc_emit_meta st ulong to void
 mputn sub get oc 0 st
 for i ulong len rct_cs
 mputb get rct_cs i
@@ -2027,10 +2020,9 @@ mputn get rc_cnt 0
 for i ulong len rct_ew
 mputb get rct_ew i
 end
-rc_putw64 get rc_w 3
-rc_putw64 get rc_w 2
-rc_putw64 get rc_w 1
-rc_putw64 get rc_w 0
+end
+
+fn rc_emit_rid to void
 plen = get mc 0
 rc_sha_init
 for i ulong len rcdom_r
@@ -2052,6 +2044,26 @@ mputh ulong get rc_rid i
 end
 mputb 10
 w = write 2 msg 0 get mc 0
+end
+
+fn rc_emit st ulong to void
+if eq get rcmode 0 0
+ret
+end
+d2finish
+rc_body_hash
+rc_sig_hash
+rc_con_hash
+rc_pid_hash
+rc_out_hash st
+put mc 0 0
+rc_emit_ids
+rc_emit_meta st
+rc_putw64 get rc_w 3
+rc_putw64 get rc_w 2
+rc_putw64 get rc_w 1
+rc_putw64 get rc_w 0
+rc_emit_rid
 end
 
 
@@ -45748,6 +45760,13 @@ note The Omega stack is the rest of the first 8 MiB (X28 = base + 16 KiB), the g
 note aefx: the shared return, X0 = EFI_STATUS. When slot 184 holds a function it is called once on a
 note fresh stack (the slot is cleared first, so a trap inside it returns), then the callee-saved
 note registers and the firmware stack come back and RET returns to the firmware.
+fn aefx_nop25 to void
+for i ulong 25
+note enc: 0xD503201F NOP
+emit 3573751839
+end
+end
+
 fn aefx to void
 emit 4181747561
 emit 3036676841
@@ -46261,9 +46280,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652704
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46271,9 +46288,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652672
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46281,9 +46296,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652640
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46291,9 +46304,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652608
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46301,9 +46312,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652576
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 335544672
 for i ulong 31
 emit 3573751839
@@ -46315,9 +46324,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652512
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46325,9 +46332,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652480
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46335,9 +46340,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652448
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46345,9 +46348,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652416
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46355,9 +46356,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652384
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46365,9 +46364,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652352
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46375,9 +46372,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652320
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46385,9 +46380,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652288
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46395,9 +46388,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652256
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 3573764063
 emit 3577238017
 emit 3577233442
@@ -46405,9 +46396,7 @@ emit 3577241603
 emit 3531612128
 emit 2990604288
 emit 402652224
-for i ulong 25
-emit 3573751839
-end
+aefx_nop25
 emit 2847213536
 emit 2835419106
 emit 2835486692
@@ -48019,13 +48008,7 @@ v2_fbody get v2_fbs f get v2_fbe f
 rc_sha_fin
 end
 
-fn v2_emit to void
-if or eq get rcmode 0 0 eq get v2_any 0 0
-ret
-end
-nfv = get nf 0
-f = ulong 0
-while and lt f nfv lt f 4096 bound 9223372036854775807
+fn v2_emit_row f ulong to void
 v2_fsem f
 put mc 0 0
 for i ulong len v2_sh
@@ -48070,6 +48053,16 @@ end
 mputn get v2_pwr f
 mputb 10
 w = write 2 msg 0 get mc 0
+end
+
+fn v2_emit to void
+if or eq get rcmode 0 0 eq get v2_any 0 0
+ret
+end
+nfv = get nf 0
+f = ulong 0
+while and lt f nfv lt f 4096 bound 9223372036854775807
+v2_emit_row f
 f = add f 1
 end
 end
