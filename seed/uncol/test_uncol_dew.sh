@@ -191,6 +191,23 @@ run_neg const_width 'const X: U32 = 4294967296; pub fn main() -> U32 { X }'
 run_neg const_suffix 'const X: U32 = 1u64; pub fn main() -> U32 { X }'
 run_neg const_overflow 'const X: U64 = 18446744073709551616; pub fn main() -> U64 { X }'
 
+# These errors must be diagnosed by Dew before the process exit conversion.
+run_neg immutable_param 'pub fn f(a: U64) -> U64 { a = 3u64; return a }'
+run_neg immutable_update 'pub fn f(a: U64) -> U64 { a += 1u64; a }'
+run_neg return_width 'pub fn main() -> I32 { let n: U64 = 7u64; return (n & 255) }'
+run_neg tail_width 'fn f(v: U64) -> U64 { v } pub fn main() -> I32 { f(7) }'
+inline_pos mutable_shadow 21 'fn f(a: U64) -> U64 { var a: U64 = a; a = a + 1u64; a }
+pub fn main() -> U64 { f(20) }'
+
+# Verify the actual driver. No fallback to the native parser on backend errors.
+for bad in 'relative' "$TMP/missing-backend"; do
+  if "$OMC" --mode dew --dew-backend "$bad" --target "$host" "$ROOT/examples/uncol/hello.dew" > "$TMP/rejected" 2>"$TMP/err"; then
+    fail "unexpected success for backend $bad"
+  fi
+  [ ! -s "$TMP/rejected" ] || fail "unexpected output on backend error"
+done
+pass "backend selection fails closed"
+
 # The driver must preserve every file, including the first one without a final LF.
 printf '%s' 'const BASE: U32 = 40 // end' > "$TMP/base.dew"
 printf '%s\n' 'pub fn main() -> U32 { BASE + 2u32 }' > "$TMP/use.dew"
@@ -205,6 +222,12 @@ if "$OMC" --target "$host" "$TMP/base.dew" "$TMP/missing.dew" "$TMP/use.dew" > "
 fi
 [ ! -s "$TMP/missing.out" ] || fail "partial output on missing input"
 pass "Dew module file order, boundary and missing file"
+# A .dew path is a source, never an option or a response file for the backend.
+if "$OMC" --mode dew --dew-backend /bin/true --target "$host" @bad.dew > "$TMP/inject" 2>"$TMP/err"; then
+  fail "accepted a response-file argument"
+fi
+[ ! -s "$TMP/inject" ] || fail "response-file refusal emitted output"
+
 # 5. omega-inspector --strict check on seed/uncol/uncol_front.om
 if command -v omega-inspector >/dev/null 2>&1; then
   omega-inspector scan --strict "$ROOT/seed/uncol/uncol_front.om" || fail "omega-inspector scan --strict failed"

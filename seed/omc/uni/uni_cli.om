@@ -178,6 +178,10 @@ global uc_bf_alen ulong 16
 
 text uc_f_target "--target"
 text uc_f_mode "--mode"
+text udw_flag "--dew-backend"
+text udw_x86 "x86linux"
+text udw_arm "a64linux"
+text udw_usage "omc: use --mode dew --dew-backend /absolute/path/to/dewdrop --target x86linux|a64linux [file.dew ...] > module.o\n"
 text uc_f_out "--out"
 text uc_f_cache "--cache"
 text uc_f_chip "--chip"
@@ -1605,7 +1609,7 @@ fn uc_parse to ulong
   put uc_st 8 u_ac
   u_i = ulong 1
   u_saw_mod = ulong 0
-  while lt u_i u_ac bound 256
+  while lt u_i u_ac bound 9223372036854775807
     u_l0 = argread u_i uc_arg 0 1024
     if le u_l0 0
       ret uc_fail uc_e_arg

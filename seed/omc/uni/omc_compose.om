@@ -73,6 +73,8 @@ text t_hdr_host "om2 stack256 oom\n"
 text t_mode_core "omc-core"
 text t_mode_host "omc-host"
 text t_mode_og "omgc-core"
+text t_mode_linuxonly "raw-linux"
+text t_mode_nonlinux "raw-nonlinux"
 text t_mode_a64only "raw-a64linux"
 text t_mode_elsehost "raw-other"
 text t_fn_val "fn ir_valb "
@@ -263,7 +265,7 @@ text e_usage "omc_compose: usage: omc_compose [--manifest <path>] [--target <id>
 text e_bad_arg "omc_compose: unknown or malformed argument\n"
 text e_bad_tgt "omc_compose: invalid --target (expected a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text e_open_man "omc_compose: cannot read manifest\n"
-text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME|zsource:NAME|zasset:NAME|aegis-linux|aegis-macos|aegis-efi <path>)\n"
+text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|raw-linux|raw-nonlinux|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME|zsource:NAME|zasset:NAME|aegis-linux|aegis-macos|aegis-efi <path>)\n"
 text e_omz_chk "omc_compose: OMZ1 roundtrip self-check failed\n"
 text e_bad_cat "omc_compose: missing or invalid CLI declarations\n"
 text e_empty_man "omc_compose: manifest contains zero units\n"
@@ -2145,6 +2147,13 @@ fn run_manifest to int
     end
     if man_eq m0 ml t_mode_example
       mode = ulong 9
+    end
+    if or man_eq m0 ml t_mode_linuxonly man_eq m0 ml t_mode_nonlinux
+      u_linux = or eq get g_has_tgt 0 0 or tgt_is t_tgt_a64linux tgt_is t_tgt_x86linux
+      if ne u_linux man_eq m0 ml t_mode_linuxonly
+        continue
+      end
+      mode = ulong 0
     end
     if man_eq m0 ml t_mode_a64only
       if not or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux

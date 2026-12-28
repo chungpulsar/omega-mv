@@ -1,0 +1,62 @@
+note SPDX-License-Identifier: MIT
+note External Dew compilation is a distinct object-producing mode. The caller
+note supplies the executable explicitly. No PATH search, shell or inherited env.
+note execprog packet format and limits are defined by omc.om hpack/xhpack.
+global udw_packet uchar 65536
+text udw_arch_a "aarch64"
+text udw_arch_x "x86_64"
+text udw_os "--os"
+text udw_linux "linux"
+text udw_empty_err "omc: failed to execute explicit Dew backend\n"
+text udw_packet_err "omc: Dew inputs exceed execprog packet capacity\n"
+text udw_note "omc: using explicit upstream Dew backend (Linux object on stdout)\n"
+
+fn udw_append u_p ulong u_v view uchar * to ulong
+  u_n = len u_v
+  if or eq u_p 0 gt add add u_p 2 u_n len udw_packet
+    ret 0
+  end
+  put udw_packet u_p uchar and u_n 255
+  put udw_packet add u_p 1 uchar shr u_n 8
+  for u_i ulong u_n
+    put udw_packet add add u_p 2 u_i get u_v u_i
+  end
+  ret add add u_p 2 u_n
+end
+
+fn udw_exec to int
+  u_ac = ulong argcnt
+  u_num = sub u_ac 2
+  if gt u_num 1024
+    ret int uc_fail udw_packet_err
+  end
+  put udw_packet 0 uchar and u_num 255
+  put udw_packet 1 uchar shr u_num 8
+  u_p = udw_append 2 argview 4
+  u_p = udw_append u_p uc_f_target
+  if sx_equal argview 6 udw_x86
+    u_p = udw_append u_p udw_arch_x
+  else
+    u_p = udw_append u_p udw_arch_a
+  end
+  u_p = udw_append u_p udw_os
+  u_p = udw_append u_p udw_linux
+  for u_i ulong sub u_ac 7
+    u_idx = add u_i 7
+    u_n = argread u_idx uc_arg 0 len uc_arg
+    if le u_n 0
+      ret int uc_fail udw_usage
+    end
+    if or eq get uc_arg 0 64 not uc_is_dew_file ulong u_n
+      ret int uc_fail udw_usage
+    end
+    u_p = udw_append u_p argview u_idx
+  end
+  if eq u_p 0
+    ret int uc_fail udw_packet_err
+  end
+  u_w = write 2 udw_note 0 len udw_note
+  u_er = execprog udw_packet 0 u_p
+  u_w = write 2 udw_empty_err 0 len udw_empty_err
+  ret 127
+end

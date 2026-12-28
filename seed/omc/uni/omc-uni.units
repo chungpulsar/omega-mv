@@ -718,4 +718,6 @@ aegis-linux seed/omc/uni/uni_aegis_linux.om
 aegis-macos seed/omc/uni/uni_aegis_macos.om
 aegis-efi seed/omc/uni/uni_aegis_stub.om
 raw seed/omc/uni/uni_os.om
+raw-linux seed/omc/uni/uni_dew_linux.om
+raw-nonlinux seed/omc/uni/uni_dew_stub.om
 raw seed/omc/uni/uni_main.om
