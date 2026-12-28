@@ -752,8 +752,9 @@ global rvc_fa1 ulong 32770
 global rvc_fa2 ulong 32770
 note Wave-3C main statement-pump state for inline frame unwinding.
 global inp_need ulong 1
+global inp_sif ulong 1
 global inlp_bsp ulong 8
-global inlp_cbsp ulong 1
+global inp_cbsp ulong 1
 global inlp_ret ulong 1
 global inp_sret ulong 1
 global inlp_sa0 ulong 8
@@ -17895,8 +17896,17 @@ emit 2852258784
 hreturn dst x
 ret
 end
-harg x 4 5
-e = harray x 1
+rvc_push3 67 c x dst
+rvc_harg_push x 4 5
+end
+
+fn rvc_hargs_s1 c ulong x ulong dst ulong to void
+rvc_push3 68 c x dst
+rvc_harr_begin x 1
+end
+
+fn rvc_hargs_done c ulong x ulong dst ulong to void
+e = get a_ar add get a_rb 77 add x 20
 save
 hload x 4 0
 if eq c 137
@@ -23686,6 +23696,14 @@ ret
 end
 if eq k 66
 rvc_ca_arr_done a0 a1 a2
+ret
+end
+if eq k 67
+rvc_hargs_s1 a0 a1 a2
+ret
+end
+if eq k 68
+rvc_hargs_done a0 a1 a2
 end
 end
 
@@ -24761,7 +24779,129 @@ ret
 end
 if eq k 253
 rvc_xarray_done a0 a1 a2
+ret
 end
+if eq k 254
+rvc_sif_done
+ret
+end
+if eq k 255
+rvc_swhile_done a0 a1 a2
+end
+end
+
+fn rvc_sif_done to void
+put inp_sif 0 1
+end
+
+fn rvc_sif_post to void
+at = get inlp_sa0 0
+cc = get rv 0
+eol
+if ne if_csel at cc 0
+ret
+end
+bidx = get nb 0
+pushb at 1 0 0 0
+if and eq bidx 0 eq get swp_act 0 1
+put swp_act 0 2
+end
+if and ne get rg_c_ok 0 0 lt bidx 32
+put rg_iop bidx get rg_c_op 0
+put rg_ia bidx get rg_c_a 0
+put rg_ib bidx get rg_c_b 0
+put rg_iim bidx get rg_c_im 0
+put rg_ity bidx get rg_c_ty 0
+rg_nrrwc
+end
+pushnh get nn 0 get held 0
+end
+
+fn rvc_swhile_done a0 ulong a1 ulong a2 ulong to void
+hd = and a0 4294967295
+ci = and shr a0 32 4294967295
+wl_g = and a1 4294967295
+sn = and shr a1 32 4294967295
+sh = and a2 65535
+c = and shr a2 16 65535
+xc = and shr a2 32 65535
+csp = and shr a2 48 65535
+br = get inlp_sa0 0
+if eq xc 2
+wl_g = get xif_gen 0
+end
+if ne get rg_c_ok 0 0
+rg_nrrwc
+end
+wh_nrrw
+rg_wstpt
+n = ulong 1000000
+tok
+k = get tk 0
+if and ne k 0 ne k 3
+if ne k 1
+note d2site 294|s_while: extra words after a complete statement; condition if ne k 1
+put d2site 0 294
+fail 5
+end
+if gt get tl 0 8
+note d2site 295|s_while: extra words after a complete statement; condition if gt get tl 0 8
+put d2site 0 295
+fail 5
+end
+if ne kw get tw 0 70
+note d2site 296|s_while: extra words after a complete statement; condition if ne kw get tw 0 70
+put d2site 0 296
+fail 5
+end
+v = lenval 4
+if ge sub v 1 9223372036854775807
+note d2site 297|s_while: number out of range for its type or place; condition if ge sub v 1 9223372036854775807
+put d2site 0 297
+fail 8
+end
+n = v
+eol
+end
+if eq rg_wbnd n 0
+if eq xc 2
+xw_clmp_fin br hd sn sh n wl_g
+ret
+end
+if and ne xc 0 le n 2147483647
+wrword ci n
+xmem 131 5 5 sub ulong 0 mul add c 1 8
+emitb 1
+xtrap 3 4
+else
+if ne xc 0
+ximm 11 n
+xmem 57 11 5 sub ulong 0 mul add c 1 8
+xtrap 2 4
+xmem 131 0 5 sub ulong 0 mul add c 1 8
+emitb 1
+else
+if ne csp 0
+put nslot 0 get held 0
+lpcnt_sp sub csp 1 n
+else
+lpcnt_w c n
+end
+end
+end
+rg_forb n
+end
+pushb br 3 hd c 0
+k = sub get nb 0 1
+if lt k 64
+put xif_g k wl_g
+end
+if lt k 256
+put blk_csp k csp
+end
+wlmark br add get npar 0 sh
+pushnh sn sh
+cp_skip
 end
 
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
@@ -24839,12 +24979,12 @@ rvc_cont k a0 a1 a2
 end
 
 fn inlp_drain bsp ulong mode ulong exp ulong dst ulong fe ulong to void
-prev = get inlp_cbsp 0
-put inlp_cbsp 0 bsp
+prev = get inp_cbsp 0
+put inp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
 while gt get rvc_sp 0 bsp bound 9223372036854775807
 if ne get inp_need 0 0
-put inlp_cbsp 0 prev
+put inp_cbsp 0 prev
 ret
 end
 s = sub get rvc_sp 0 1
@@ -24856,16 +24996,16 @@ else
 rvc_run_cont s k
 end
 end
-put inlp_cbsp 0 prev
+put inp_cbsp 0 prev
 end
 
 fn rvc_resume_inline lv ulong to void
 bsp = get inlp_bsp lv
-prev = get inlp_cbsp 0
-put inlp_cbsp 0 bsp
+prev = get inp_cbsp 0
+put inp_cbsp 0 bsp
 while gt get rvc_sp 0 bsp bound 9223372036854775807
 if ne get inp_need 0 0
-put inlp_cbsp 0 prev
+put inp_cbsp 0 prev
 ret
 end
 s = sub get rvc_sp 0 1
@@ -24877,17 +25017,17 @@ else
 rvc_run_cont s k
 end
 end
-put inlp_cbsp 0 prev
+put inp_cbsp 0 prev
 end
 
 fn rdval mode ulong exp ulong dst ulong fe ulong to void
 bsp = get rvc_sp 0
-prev = get inlp_cbsp 0
-put inlp_cbsp 0 bsp
+prev = get inp_cbsp 0
+put inp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
 while gt get rvc_sp 0 bsp bound 9223372036854775807
 if ne get inp_need 0 0
-put inlp_cbsp 0 prev
+put inp_cbsp 0 prev
 ret
 end
 s = sub get rvc_sp 0 1
@@ -24899,7 +25039,7 @@ else
 rvc_run_cont s k
 end
 end
-put inlp_cbsp 0 prev
+put inp_cbsp 0 prev
 end
 
 note cond: read a condition (a bool value); emit a branch taken when it is false: B.cond with the opposite
@@ -29581,82 +29721,11 @@ hd = get oc 0
 put xrax_oc 0 0
 cp_head skipln get cur 0 add get line 0 1
 wl_g = get xif_gen 0
-br = cond
-if eq xc 2
-wl_g = get xif_gen 0
-end
-if ne get rg_c_ok 0 0
-rg_nrrwc
-end
-wh_nrrw
-rg_wstpt
-n = ulong 1000000
-tok
-k = get tk 0
-if and ne k 0 ne k 3
-if ne k 1
-note d2site 294|s_while: extra words after a complete statement; condition if ne k 1
-put d2site 0 294
-fail 5
-end
-if gt get tl 0 8
-note d2site 295|s_while: extra words after a complete statement; condition if gt get tl 0 8
-put d2site 0 295
-fail 5
-end
-if ne kw get tw 0 70
-note d2site 296|s_while: extra words after a complete statement; condition if ne kw get tw 0 70
-put d2site 0 296
-fail 5
-end
-v = lenval 4
-if ge sub v 1 9223372036854775807
-note d2site 297|s_while: number out of range for its type or place; condition if ge sub v 1 9223372036854775807
-put d2site 0 297
-fail 8
-end
-n = v
-eol
-end
-if eq rg_wbnd n 0
-if eq xc 2
-xw_clmp_fin br hd sn sh n wl_g
-ret
-end
-if and ne xc 0 le n 2147483647
-wrword ci n
-xmem 131 5 5 sub ulong 0 mul add c 1 8
-emitb 1
-xtrap 3 4
-else
-if ne xc 0
-ximm 11 n
-xmem 57 11 5 sub ulong 0 mul add c 1 8
-xtrap 2 4
-xmem 131 0 5 sub ulong 0 mul add c 1 8
-emitb 1
-else
-if ne csp 0
-put nslot 0 get held 0
-lpcnt_sp sub csp 1 n
-else
-lpcnt_w c n
-end
-end
-end
-rg_forb n
-end
-pushb br 3 hd c 0
-k = sub get nb 0 1
-if lt k 64
-put xif_g k wl_g
-end
-if lt k 256
-put blk_csp k csp
-end
-wlmark br add get npar 0 sh
-pushnh sn sh
-cp_skip
+put rg_c_ok 0 0
+bsp = get rvc_sp 0
+rvc_push3 255 or hd shl ci 32 or wl_g shl sn 32 or or sh shl c 16 or shl xc 32 shl csp 48
+rvc_push3 235 get xtarget 0 0 0
+inlp_drain bsp 0 1 255 0
 end
 
 note sf_br: B.HS (unsigned) or B.GE (signed) to the loop exit, C6.2.34 (distance filled at end); returns
@@ -30818,7 +30887,7 @@ put dead 0 0
 put cur 0 get a_ar add get a_rb 28 sub fe 1
 put line 0 get a_ar add get a_rb 29 sub fe 1
 put inp_need 0 1
-put inlp_bsp lv get inlp_cbsp 0
+put inlp_bsp lv get inp_cbsp 0
 end
 
 note inl_bind: hide the caller's local names, bind the parameters, protect every register in use
@@ -33635,26 +33704,11 @@ note s_if: if cond: the false branch is patched at else / end. om4 S_IF.
 if ne sw_try 0
 ret 0
 end
-at = cond
-cc = get rv 0
-eol
-if ne if_csel at cc 0
-ret 0
-end
-bidx = get nb 0
-pushb at 1 0 0 0
-if and eq bidx 0 eq get swp_act 0 1
-put swp_act 0 2
-end
-if and ne get rg_c_ok 0 0 lt bidx 32
-put rg_iop bidx get rg_c_op 0
-put rg_ia bidx get rg_c_a 0
-put rg_ib bidx get rg_c_b 0
-put rg_iim bidx get rg_c_im 0
-put rg_ity bidx get rg_c_ty 0
-rg_nrrwc
-end
-pushnh get nn 0 get held 0
+put rg_c_ok 0 0
+bsp = get rvc_sp 0
+rvc_push3 254 0 0 0
+rvc_push3 235 get xtarget 0 0 0
+inlp_drain bsp 0 1 255 0
 ret 0
 end
 if eq c 69
@@ -39420,12 +39474,17 @@ if ne get inlp_ret 0 0
 put inlp_ret 0 0
 rvc_resume_inline get inl 0
 else
+if ne get inp_sif 0 0
+put inp_sif 0 0
+rvc_sif_post
+else
 if ne stmt 0
 if gt get inl 0 0
 put d2site 0 314
 fail 15
 end
 done = true
+end
 end
 end
 end
