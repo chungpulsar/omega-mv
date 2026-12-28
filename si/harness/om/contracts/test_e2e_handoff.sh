@@ -224,10 +224,18 @@ set -e
 
 REC2_LOG="$TMP_ROOT/leg2_reconciled.log"
 printf 'reconciled_thread=thr_e2e_leg2_drop\nstatus=PASS\n' > "$REC2_LOG"
+if [ -n "$ZINGA" ]; then
+  "$BZ_BRIDGE" mirror-result "$STORE" "tc_e2e_unc_02" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" "$RAWK/spark.seed" >/dev/null
+  "$BZ_BRIDGE" verify-mirror "$STORE" "tc_e2e_unc_02" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" >/dev/null
+fi
 "$AD_BIN" reconcile "$STORE" "tc_e2e_unc_02" "$TC_BIN" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$REC2_LOG" >/dev/null
+if [ -n "$ZINGA" ]; then
+  "$BZ_BRIDGE" mirror-result "$STORE" "tc_e2e_unc_02" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" "$RAWK/spark.seed" >/dev/null
+  "$BZ_BRIDGE" verify-mirror "$STORE" "tc_e2e_unc_02" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" >/dev/null
+fi
 [ -f "$STORE/results/tc_e2e_unc_02.uncertain.omtr" ] \
   && "$TC_BIN" verify-result "$STORE" "tc_e2e_unc_02" "$PUBS" >/dev/null \
-  && pass "Leg 2: explicit reconcile archived .uncertain.omtr and verified terminal PASS" \
+  && pass "Leg 2: explicit reconcile archived .uncertain.omtr, superseded Bazinga UNCERTAIN mirror (mdl 64->128), and verified terminal PASS" \
   || fail "Leg 2 reconcile failed"
 
 # 6. LEG 3: Cloud -> Spark pre-PR uncommitted handoff + OMTCR1 receipt in inbox/cloud-x86

@@ -93,6 +93,7 @@ text tcb_code "code"
 text tcb_refusal "refusal"
 text tcb_s_1 "1"
 text tcb_s_64 "64"
+text tcb_s_128 "128"
 text tcb_s_100 "100"
 
 text tcb_k_id "id="
@@ -178,6 +179,7 @@ global gb_psha uchar 32
 global gb_lsha uchar 32
 global gb_rpsha uchar 32
 global gb_has_rp ulong 1
+global gb_is_unc ulong 1
 
 global gb_win_id uchar 256
 global gb_win_bh uchar 256
@@ -1798,6 +1800,7 @@ fn tcb_parse_omtr_hashes n ulong to bool
   lno = ulong 0
   gotl = false
   gotr = false
+  gots = false
   for i ulong n bound 65536
     if eq get gb_out i 10
       ln = sub i ls
@@ -1806,6 +1809,12 @@ fn tcb_parse_omtr_hashes n ulong to bool
           ret false
         end
       else
+        if tcb_out_starts ls ln tcb_k_st
+          if or gots not tcb_store_kv ls ln len tcb_k_st 3
+            ret false
+          end
+          gots = true
+        end
         if tcb_out_starts ls ln tcb_k_lsh
           if or gotl not tcb_store_kv ls ln len tcb_k_lsh 1
             ret false
@@ -1823,7 +1832,7 @@ fn tcb_parse_omtr_hashes n ulong to bool
       ls = add i 1
     end
   end
-  ret and eq lno 9 and gotl gotr
+  ret and eq lno 9 and gots and gotl gotr
 end
 
 fn tcb_eq_f_t slot ulong t view uchar * to bool
@@ -1879,6 +1888,11 @@ fn tcb_load_tc_digests to ulong
   end
   if not tcb_parse_omtr_hashes ulong rn
     ret TCB_ERR_MIRROR
+  end
+  if tcb_eq_f_t 3 tc_st_unc
+    put gb_is_unc 0 1
+  else
+    put gb_is_unc 0 0
   end
   if not tcb_is_lower_hex64_v gb_f TCB_STRIDE get gb_flen 1
     ret TCB_ERR_MIRROR
@@ -2029,7 +2043,11 @@ fn tcb_admit_exec kind ulong sp ulong op ulong to long
   a = tcb_pkt_add_a a gb_omrcp op
   a = tcb_pkt_add_a_t a tcb_s_1
   a = tcb_pkt_add_a_t a tcb_s_1
-  a = tcb_pkt_add_a_t a tcb_s_64
+  if ne get gb_is_unc 0 0
+    a = tcb_pkt_add_a_t a tcb_s_64
+  else
+    a = tcb_pkt_add_a_t a tcb_s_128
+  end
   a = tcb_pkt_add_a_t a tcb_s_100
   a = tcb_pkt_add_a_t a tcb_zero
   a = tcb_pkt_add_a_arg a 7
@@ -2074,95 +2092,6 @@ fn tcb_admit_one kind ulong seed view uchar 32 to ulong
     ret TCB_ERR_MIRROR
   end
   ret TC_OK
-end
-
-note Preflight all artifacts first; admit payloads (patch/log/return) before receipt commit marker.
-fn tcb_cmd_mirror_result to int
-  seed = new uchar 32 0
-  apk = new uchar 32 0
-  rsha = new uchar 32 0
-  psha = new uchar 32 0
-  lsha = new uchar 32 0
-  rpsha = new uchar 32 0
-  if not tcb_is_safe_id_v gb_a mul 2 TCB_STRIDE get gb_alen 2
-    ret int TC_ERR_SIG
-  end
-  if not tcb_call_tc_verify
-    ret int TCB_ERR_MIRROR
-  end
-  if not tcb_call_zinga_verify
-    ret int TCB_ERR_TAMPER
-  end
-  rc = tcb_load_and_replay 5
-  if ne rc 0
-    ret int rc
-  end
-  if not tcb_read_p1_exact tcb_p1_a 0 7 seed 32
-    ret int TC_ERR_IO
-  end
-  ues_pubkey seed apk
-  if or not tcb_is_authorized apk tcb_is_quar apk
-    ret int TCB_ERR_AUTH
-  end
-  rc = tcb_load_tc_digests
-  if ne rc 0
-    ret int rc
-  end
-  n_at = ulong 3
-  if ne get gb_has_rp 0 0
-    n_at = ulong 4
-  end
-  for i ulong n_at bound 4
-    rc = tcb_preflight_one i
-    if ne rc 0
-      ret int rc
-    end
-  end
-  rc = tcb_admit_one 1 seed
-  if ne rc 0
-    ret int rc
-  end
-  rc = tcb_admit_one 2 seed
-  if ne rc 0
-    ret int rc
-  end
-  if ne get gb_has_rp 0 0
-    rc = tcb_admit_one 3 seed
-    if ne rc 0
-      ret int rc
-    end
-  end
-  rc = tcb_admit_one 0 seed
-  if ne rc 0
-    ret int rc
-  end
-  if not tcb_call_zinga_project
-    ret int TCB_ERR_TAMPER
-  end
-  for i ulong 32
-    put rsha i get gb_rsha i
-    put psha i get gb_psha i
-    put lsha i get gb_lsha i
-    put rpsha i get gb_rpsha i
-  end
-  tcb_w 1 tcb_ok_mirr
-  tcb_w_a 1 2
-  tcb_w 1 tcb_k_atms
-  tcb_w_u64 1 n_at
-  tcb_w 1 tcb_k_rsha
-  tcb_w_hex32 1 rsha
-  tcb_w 1 tcb_k_psha
-  tcb_w_hex32 1 psha
-  tcb_w 1 tcb_k_lsha
-  tcb_w_hex32 1 lsha
-  tcb_w 1 tcb_k_rpsh
-  if ne get gb_has_rp 0 0
-    tcb_w_hex32 1 rpsha
-  else
-    tcb_w 1 tcb_none
-  end
-  tcb_w 1 tc_nl
-  ret 0
 end
 
 note --- End-to-End Tamper Verification Across omega-tc, OMZA01, OMRC01, and Bazinga blobs/ ---
@@ -2460,6 +2389,114 @@ fn tcb_verify_one_mirrored kind ulong to ulong
   ret TC_OK
 end
 
+fn tcb_verify_projected_winners n_at ulong to ulong
+  rc = tcb_scan_exported_lattice
+  if ne rc 0
+    ret rc
+  end
+  for i ulong n_at bound 4
+    rc = tcb_verify_one_mirrored i
+    if ne rc 0
+      ret rc
+    end
+  end
+  ret TC_OK
+end
+
+note Preflight all artifacts first; admit payloads before receipt commit marker (UNCERTAIN mdl=64, terminal mdl=128);
+note verify projected Bazinga winners match before returning rc=0.
+fn tcb_cmd_mirror_result to int
+  seed = new uchar 32 0
+  apk = new uchar 32 0
+  rsha = new uchar 32 0
+  psha = new uchar 32 0
+  lsha = new uchar 32 0
+  rpsha = new uchar 32 0
+  if not tcb_is_safe_id_v gb_a mul 2 TCB_STRIDE get gb_alen 2
+    ret int TC_ERR_SIG
+  end
+  if not tcb_call_tc_verify
+    ret int TCB_ERR_MIRROR
+  end
+  if not tcb_call_zinga_verify
+    ret int TCB_ERR_TAMPER
+  end
+  rc = tcb_load_and_replay 5
+  if ne rc 0
+    ret int rc
+  end
+  if not tcb_read_p1_exact tcb_p1_a 0 7 seed 32
+    ret int TC_ERR_IO
+  end
+  ues_pubkey seed apk
+  if or not tcb_is_authorized apk tcb_is_quar apk
+    ret int TCB_ERR_AUTH
+  end
+  rc = tcb_load_tc_digests
+  if ne rc 0
+    ret int rc
+  end
+  n_at = ulong 3
+  if ne get gb_has_rp 0 0
+    n_at = ulong 4
+  end
+  for i ulong n_at bound 4
+    rc = tcb_preflight_one i
+    if ne rc 0
+      ret int rc
+    end
+  end
+  rc = tcb_admit_one 1 seed
+  if ne rc 0
+    ret int rc
+  end
+  rc = tcb_admit_one 2 seed
+  if ne rc 0
+    ret int rc
+  end
+  if ne get gb_has_rp 0 0
+    rc = tcb_admit_one 3 seed
+    if ne rc 0
+      ret int rc
+    end
+  end
+  rc = tcb_admit_one 0 seed
+  if ne rc 0
+    ret int rc
+  end
+  if not tcb_call_zinga_project
+    ret int TCB_ERR_TAMPER
+  end
+  rc = tcb_verify_projected_winners n_at
+  if ne rc 0
+    ret int rc
+  end
+  for i ulong 32
+    put rsha i get gb_rsha i
+    put psha i get gb_psha i
+    put lsha i get gb_lsha i
+    put rpsha i get gb_rpsha i
+  end
+  tcb_w 1 tcb_ok_mirr
+  tcb_w_a 1 2
+  tcb_w 1 tcb_k_atms
+  tcb_w_u64 1 n_at
+  tcb_w 1 tcb_k_rsha
+  tcb_w_hex32 1 rsha
+  tcb_w 1 tcb_k_psha
+  tcb_w_hex32 1 psha
+  tcb_w 1 tcb_k_lsha
+  tcb_w_hex32 1 lsha
+  tcb_w 1 tcb_k_rpsh
+  if ne get gb_has_rp 0 0
+    tcb_w_hex32 1 rpsha
+  else
+    tcb_w 1 tcb_none
+  end
+  tcb_w 1 tc_nl
+  ret 0
+end
+
 fn tcb_cmd_verify_mirror to int
   if not tcb_is_safe_id_v gb_a mul 2 TCB_STRIDE get gb_alen 2
     ret int TC_ERR_SIG
@@ -2481,19 +2518,13 @@ fn tcb_cmd_verify_mirror to int
   if ne drc 0
     ret int drc
   end
-  src = tcb_scan_exported_lattice
-  if ne src 0
-    ret int src
-  end
   n_at = ulong 3
   if ne get gb_has_rp 0 0
     n_at = ulong 4
   end
-  for k ulong n_at bound 4
-    vrc = tcb_verify_one_mirrored k
-    if ne vrc 0
-      ret int vrc
-    end
+  vrc = tcb_verify_projected_winners n_at
+  if ne vrc 0
+    ret int vrc
   end
   rsha = new uchar 32 0
   for i ulong 32

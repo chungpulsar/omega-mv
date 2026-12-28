@@ -390,4 +390,49 @@ printf 'OMTCR1\nforged_higher_mdl_winner\n' > "$BOGUS_REC"
 expect_rc 76 "B31_T9: verify-mirror catches higher-MDL valid substitution attack on mirrored receipt" \
   "$BZ_BRIDGE" verify-mirror "$STORE" "tc_bz_01" "$PUBS" "$TC_BIN" "$BZT9" "$ZINGA"
 
+# 14. ADV 1b Regression: UNCERTAIN (mdl=64) -> reconcile terminal PASS (mdl=128) across 8 contracts
+# Deterministic MDL tiering ensures reconciled terminal receipt & log ALWAYS beat prior UNCERTAIN
+# atoms with zero 50/50 atom-ID tie-break, and mirror-result verifies projected winners before rc=0.
+REC_OK=0
+for idx in 1 2 3 4 5 6 7 8; do
+  cid="tc_bz_rec_0${idx}"
+  cf="$TMP_ROOT/${cid}.omtc"
+  ulog="$TMP_ROOT/${cid}_unc.log"
+  plog="$TMP_ROOT/${cid}_pass.log"
+  printf 'uncertain_attempt=%s\nstatus=UNCERTAIN\n' "$idx" > "$ulog"
+  printf 'reconciled_attempt=%s\nstatus=PASS\n' "$idx" > "$plog"
+  "$TC_BIN" sign-contract "$cf" "$HEXK/spark.seed" "$cid" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$P1" "$NOW_TS" "n_rec_${idx}" >/dev/null
+  "$TC_BIN" submit "$STORE" "$cf" "$P1" "$PUBS" "$NOW_TS" >/dev/null
+  "$TC_BIN" submit-result "$STORE" "$cid" "$HEXK/cloud-x86.seed" "$PUBS" "UNCERTAIN" "-1" "$ulog" >/dev/null
+  "$BZ_BRIDGE" mirror-result "$STORE" "$cid" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" "$RAWK/spark.seed" >/dev/null
+  "$BZ_BRIDGE" verify-mirror "$STORE" "$cid" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" >/dev/null
+  "$TC_BIN" submit-result "$STORE" "$cid" "$HEXK/cloud-x86.seed" "$PUBS" "PASS" "0" "$plog" "$RET1" >/dev/null
+  "$BZ_BRIDGE" mirror-result "$STORE" "$cid" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" "$RAWK/spark.seed" >/dev/null
+  "$BZ_BRIDGE" verify-mirror "$STORE" "$cid" "$PUBS" "$TC_BIN" "$BZ_DIR" "$ZINGA" >/dev/null
+  REC_OK=$((REC_OK + 1))
+done
+[ "$REC_OK" -eq 8 ] \
+  && pass "B32a: 8/8 UNCERTAIN -> mirror -> reconcile PASS -> re-mirror -> verify-mirror deterministic PASS (ADV 1b)" \
+  || fail "B32a: reconciliation mirror failed ($REC_OK/8)"
+
+RSI_REC="$TMP_ROOT/rsi_rec.tsv"
+"$ZINGA" rsi-export "$BZ_DIR" "$RSI_REC" >/dev/null
+awk -F'\t' '$7 == "tc/tc_bz_rec_01/receipt.omtr" {print $5}' "$RSI_REC" | grep -qx '64' \
+  && awk -F'\t' '$7 == "tc/tc_bz_rec_01/receipt.omtr" {print $5}' "$RSI_REC" | grep -qx '128' \
+  && awk -F'\t' '$7 == "tc/tc_bz_rec_01/result.log" {print $5}' "$RSI_REC" | grep -qx '64' \
+  && awk -F'\t' '$7 == "tc/tc_bz_rec_01/result.log" {print $5}' "$RSI_REC" | grep -qx '128' \
+  && pass "B32b: Bazinga lattice records strict MDL tiers (UNCERTAIN=64 < terminal=128) on receipt and log" \
+  || fail "B32b: unexpected MDL tiers in rsi-export"
+
+# B33: Negative control — mirror-result itself refuses rc=0 if a higher-MDL bogus atom already
+# occupies tc/<id>/receipt.omtr so the newly mirrored receipt does not win Bazinga projection.
+BZ_PRE="$TMP_ROOT/bz_pre_hi"; cp -r "$BZ_DIR" "$BZ_PRE"
+C_HI="$TMP_ROOT/c_hi.omtc"
+"$TC_BIN" sign-contract "$C_HI" "$HEXK/spark.seed" "tc_bz_hi_nc" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$P1" "$NOW_TS" "n_hi_nc" >/dev/null
+"$TC_BIN" submit "$STORE" "$C_HI" "$P1" "$PUBS" "$NOW_TS" >/dev/null
+"$TC_BIN" submit-result "$STORE" "tc_bz_hi_nc" "$HEXK/cloud-x86.seed" "$PUBS" "PASS" "0" "$LOG1" >/dev/null
+"$ZINGA" admit-atom "$BZ_PRE" code "tc/tc_bz_hi_nc/receipt.omtr" "$BOGUS_REC" "$EXT_OMRC" 1 1 999 100 zero "$RAWK/spark.seed" >/dev/null
+expect_rc 76 "B33: mirror-result fails closed (rc=76) when projected lattice winner does not match mirrored receipt" \
+  "$BZ_BRIDGE" mirror-result "$STORE" "tc_bz_hi_nc" "$PUBS" "$TC_BIN" "$BZ_PRE" "$ZINGA" "$RAWK/spark.seed"
+
 printf '\nOMEGA_TC_BAZINGA_BRIDGE_SUITE PASS checks=%s fails=%s\n' "$PASS_CNT" "$FAIL_CNT"
