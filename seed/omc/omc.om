@@ -17769,58 +17769,12 @@ vdone 1 r 9
 end
 fn hscalar c ulong dst ulong x ulong to void
 np = hargc c
-for i ulong np
-ty = ulong 8
-if or and eq c 103 eq i 1 and eq c 139 eq i 1
-ty = ulong 9
+if eq np 0
+rvc_hscalar_done x c dst
+ret
 end
-harg x i ty
-end
-note VFIO descriptor-kind state exists only in standalone programs, never in OM-2 unit contexts.
-if and ne get progmode 0 0 or eq c 100 eq c 108
-if eq get fdtab 0 0
-fdpool = get poolb 0
-if gt fdpool 1073739776
-note d2site 163|hscalar: size capacity; condition if gt fdpool 1073739776
-put d2site 0 163
-fail 23
-end
-put fdtab 0 add 276824064 fdpool
-put poolb 0 add fdpool 2048
-end
-end
-save
-if and ne get progmode 0 0 eq c 100
-hload x 0 10
-fdforget
-end
-for i ulong np
-hload x i i
-end
-if eq c 106
-hload x 1 3
-matconst 1 0
-matconst 2 0
-end
-if eq c 107
-matconst 0 17
-for i ulong 5
-matconst add i 1 0
-end
-end
-if and ne get xmac 0 0 or or eq c 104 eq c 106 or eq c 107 eq c 108
-hmac_scalar c
-else
-hsys hsysno c
-end
-if and ne get progmode 0 0 eq c 108
-mimmed 4043309056 31 0 0
-baddup = mbranch 11
-hload x 1 10
-fdforget
-patch19 baddup get oc 0
-end
-hreturn dst x
+rvc_push3 165 x or c shl dst 16 shl np 8
+rvc_harg_push x 0 8
 end
 fn hclock c ulong dst ulong x ulong to void
 save
@@ -17974,184 +17928,12 @@ emit 2432697313
 matconst 0 18446744073709551516
 end
 fn hpath c ulong dst ulong x ulong to void
-e = harray x 0
-if or eq c 110 eq c 151
-harg x 2 8
-harg x 3 8
-end
-if or or or eq c 112 eq c 143 eq c 144 eq c 157
-harg x 2 8
-end
-if eq c 150
-harg x 2 9
-end
-hpathcp x
-if or eq c 110 eq c 151
-hload x 2 2
-hload x 3 3
-end
-if eq c 111
-matconst 2 0
-end
-if eq c 126
-matconst 2 512
-end
-if eq c 112
-hload x 2 2
-end
-if or eq c 143 eq c 144
-hload x 2 2
-matconst 3 0
-end
-if eq c 157
-hload x 2 2
-end
-if eq c 150
-hload x 2 2
-end
-hcopy
-nr = ulong 56
-if or eq c 111 eq c 126
-nr = ulong 35
-if and ne get xmac 0 0 eq c 126
-nr = ulong 1035
-end
-end
-if eq c 112
-nr = ulong 34
-end
-if eq c 143
-nr = ulong 53
-end
-if eq c 144
-nr = ulong 48
-end
-if eq c 157
-nr = ulong 279
-end
-if eq c 150
-nr = ulong 45
-end
-if eq c 151
-nr = ulong 54
-end
-if eq c 138
-nr = ulong 49
-note hcopy leaves AT_FDCWD in X0 and the path in X1; chdir takes the path in X0.
-e3 2852126720 0 31 1
-end
-if eq c 150
-note truncate takes the path in X0 and the length in X1.
-e3 2852126720 0 31 1
-e3 2852126720 1 31 2
-end
-if eq c 151
-note fchownat(dirfd, path, uid, gid, 0): X2/X3 are the ids, X4 is set after the copy.
-matconst 4 0
-end
-if eq c 157
-note memfd_create(name, flags): X0 = name, X1 = flags.
-e3 2852126720 0 31 1
-e3 2852126720 1 31 2
-end
-hsys nr
-spadd 4096
-hreturn dst x
+rvc_push3 181 x c dst
+rvc_harr_begin x 0
 end
 fn hbuffer c ulong dst ulong x ulong to void
-harg x 4 8
-wr = ulong 0
-if or or or or or eq c 113 eq c 116 eq c 117 eq c 118 eq c 131 eq c 224
-wr = ulong 1
-end
-e = harray x wr
-if or or eq c 116 eq c 118 eq c 119
-harg x 2 8
-end
-if or eq c 116 eq c 117
-need = ulong 4
-if eq c 117
-need = ulong 128
-end
-tmp = alloc
-matconst tmp need
-hcmp_r get a_ar add get a_rb 77 add x 22 tmp
-trapc 3 3
-end
-save
-hload x 4 0
-basearg 1 e
-loadarg 16 1 get a_ar add get a_rb 77 add x 21
-e3 2332033024 1 1 16
-loadarg 2 1 get a_ar add get a_rb 77 add x 22
-nr = ulong 61
-if eq c 114
-nr = ulong 203
-end
-if eq c 115
-nr = ulong 200
-end
-if eq c 116
-nr = ulong 260
-hload x 2 2
-matconst 3 0
-end
-if eq c 117
-nr = ulong 80
-end
-if or eq c 118 eq c 119
-nr = ulong 207
-hload x 2 3
-matconst 4 0
-matconst 5 0
-if eq c 119
-nr = ulong 206
-if eq get xmac 0 0
-matconst 16 16384
-e3 2852126720 3 3 16
-end
-end
-end
-
-if and ne get xmac 0 0 eq c 117
-e3 2852126720 10 31 1
-spsub 160
-stkchk
-mimmed 2432696320 1 31 0
-matconst 16 339
-note enc: 0xD4001001 SVC #0x80
-emit 3556773889
-note enc: 0xDA803400 CNEG X0, X0, CS
-emit 3665835008
-hmac_stat_cvt
-else
-if or eq c 131 eq c 224
-note Socket-name queries use a private 32-bit socklen and return the full length.
-spsub 16
-stkchk
-note enc: 0xB90003E2 STR W2, [SP]
-emit 3103785954
-note enc: 0x910003E2 ADD X2, SP, #0
-emit 2432697314
-if eq c 224
-hsys 205
-else
-hsys 204
-end
-note enc: 0xF100001F CMP X0, #0
-emit 4043309087
-failed = get oc 0
-note enc: 0x5400000B B.LT #0
-emit 1409286155
-note enc: 0xB94003E0 LDR W0, [SP]
-emit 3107980256
-patch19 failed get oc 0
-spadd 16
-else
-hsys nr
-end
-end
-hreturn dst x
+rvc_push3 180 x c dst
+rvc_harg_push x 4 8
 end
 fn hargs c ulong dst ulong x ulong to void
 if eq c 121
@@ -18793,26 +18575,8 @@ note Linux newfstatat(AT_FDCWD, path, out, 0); returns 0 or -errno. A short outp
 note pread/pwrite: fd, byte slice (off, n), position long. The file offset is not moved.
 note pread (161) writes A, so A must be writable (error 20); pwrite (162) only reads A, so a text is allowed.
 fn hpread c ulong dst ulong x ulong to void
-harg x 4 8
-wr = ulong 0
-if eq c 161
-wr = ulong 1
-end
-e = harray x wr
-harg x 3 9
-save
-hload x 4 0
-basearg 1 e
-loadarg 16 1 get a_ar add get a_rb 77 add x 21
-e3 2332033024 1 1 16
-loadarg 2 1 get a_ar add get a_rb 77 add x 22
-hload x 3 3
-nr = ulong 67
-if eq c 162
-nr = ulong 68
-end
-hsys nr
-hreturn dst x
+rvc_push3 178 x c dst
+rvc_harg_push x 4 8
 end
 
 fn hstat c ulong dst ulong x ulong to void
@@ -18866,21 +18630,8 @@ spadd 4096
 hreturn dst x
 end
 fn hsockopt dst ulong x ulong to void
-harg x 2 8
-harg x 3 8
-harg x 4 8
-e = harray x 0
-save
-hload x 2 0
-hload x 3 1
-hload x 4 2
-basearg 3 e
-loadarg 16 1 get a_ar add get a_rb 77 add x 21
-e3 2332033024 3 3 16
-loadarg 4 1 get a_ar add get a_rb 77 add x 22
-note Only scalar transport options; no filters, devices, credentials or pointer-bearing options.
-hoptgate
-hreturn dst x
+rvc_push3 184 x 0 dst
+rvc_harg_push x 2 8
 end
 
 note Socket option allowlist. Linux asm-generic/socket.h and linux/tcp.h own these IDs.
@@ -18940,32 +18691,8 @@ note byte slice checked like every host slice (trap 3). n 16 reads: new NULL, ol
 note little-endian u64 at A[off..off+16). n 32 sets from A[off..off+16) and writes the old pair to
 note A[off+16..off+32). Any other n returns -22 (EINVAL) without a kernel call. x4 = &A[off], x5 = n.
 fn hprlim dst ulong x ulong to void
-harg x 2 8
-harg x 3 8
-e = harray x 1
-save
-hload x 2 0
-hload x 3 1
-basearg 4 e
-loadarg 16 1 get a_ar add get a_rb 77 add x 21
-e3 2332033024 4 4 16
-loadarg 5 1 get a_ar add get a_rb 77 add x 22
-matconst 2 0
-e3 2852126720 3 31 4
-mimmed 4043309056 31 5 16
-rd = mbranch 0
-mimmed 4043309056 31 5 32
-setp = mbranch 0
-matconst 0 sub ulong 0 22
-bad = get oc 0
-emit 335544320
-patch19 setp get oc 0
-e3 2852126720 2 31 4
-mimmed 2432696320 3 4 16
-patch19 rd get oc 0
-hsys 261
-patch26 bad get oc 0
-hreturn dst x
+rvc_push3 179 x 0 dst
+rvc_harg_push x 2 8
 end
 
 note cpuset 236 / cpuget 237 pid A off n: Linux sched_setaffinity 122 / sched_getaffinity 123 (ARM64),
@@ -19011,27 +18738,8 @@ end
 
 note SO_PEERCRED: fixed 12-byte ucred result, never a caller-chosen getsockopt operation.
 fn hpeercr dst ulong x ulong to void
-harg x 4 8
-e = harray x 1
-save
-hload x 4 0
-basearg 3 e
-loadarg 16 1 get a_ar add get a_rb 77 add x 21
-e3 2332033024 3 3 16
-loadarg 4 1 get a_ar add get a_rb 77 add x 22
-matconst 16 12
-e3 3942645760 31 4 16
-trapc 3 3
-matconst 1 1
-matconst 2 17
-spsub 16
-stkchk
-matconst 4 12
-emit or ulong 3103785952 4
-emit or ulong 2432697312 4
-hsys 209
-spadd 16
-hreturn dst x
+rvc_push3 168 x dst 0
+rvc_harg_push x 4 8
 end
 
 note pollfds uses packed Linux pollfd records; length is bytes, each record is 8 bytes.
@@ -23165,6 +22873,435 @@ ret
 end
 end
 
+fn rvc_hscalar_done x ulong c ulong dst ulong to void
+np = hargc c
+note VFIO descriptor-kind state exists only in standalone programs, never in OM-2 unit contexts.
+if and ne get progmode 0 0 or eq c 100 eq c 108
+if eq get fdtab 0 0
+fdpool = get poolb 0
+if gt fdpool 1073739776
+note d2site 163|hscalar: size capacity; condition if gt fdpool 1073739776
+put d2site 0 163
+fail 23
+end
+put fdtab 0 add 276824064 fdpool
+put poolb 0 add fdpool 2048
+end
+end
+save
+if and ne get progmode 0 0 eq c 100
+hload x 0 10
+fdforget
+end
+for i ulong np
+hload x i i
+end
+if eq c 106
+hload x 1 3
+matconst 1 0
+matconst 2 0
+end
+if eq c 107
+matconst 0 17
+for i ulong 5
+matconst add i 1 0
+end
+end
+if and ne get xmac 0 0 or or eq c 104 eq c 106 or eq c 107 eq c 108
+hmac_scalar c
+else
+hsys hsysno c
+end
+if and ne get progmode 0 0 eq c 108
+mimmed 4043309056 31 0 0
+baddup = mbranch 11
+hload x 1 10
+fdforget
+patch19 baddup get oc 0
+end
+hreturn dst x
+end
+
+fn rvc_hscalar_step x ulong c_dst ulong i_np ulong to void
+i = add and i_np 255 1
+np = shr i_np 8
+c = and c_dst 65535
+if lt i np
+ty = ulong 8
+if or and eq c 103 eq i 1 and eq c 139 eq i 1
+ty = ulong 9
+end
+rvc_push3 165 x c_dst or i shl np 8
+rvc_harg_push x i ty
+ret
+end
+rvc_hscalar_done x c shr c_dst 16
+end
+
+fn rvc_hpeercr_s1 x ulong dst ulong to void
+rvc_push3 169 x dst 0
+rvc_harr_begin x 1
+end
+
+fn rvc_hpeercr_done x ulong dst ulong to void
+e = get a_ar add get a_rb 77 add x 20
+save
+hload x 4 0
+basearg 3 e
+loadarg 16 1 get a_ar add get a_rb 77 add x 21
+e3 2332033024 3 3 16
+loadarg 4 1 get a_ar add get a_rb 77 add x 22
+matconst 16 12
+e3 3942645760 31 4 16
+trapc 3 3
+matconst 1 1
+matconst 2 17
+spsub 16
+stkchk
+matconst 4 12
+emit or ulong 3103785952 4
+emit or ulong 2432697312 4
+hsys 209
+spadd 16
+hreturn dst x
+end
+
+fn rvc_hpread_step x ulong cs ulong dst ulong to void
+c = and cs 65535
+st = shr cs 16
+if eq st 0
+wr = ulong 0
+if eq c 161
+wr = ulong 1
+end
+rvc_push3 178 x or c 65536 dst
+rvc_harr_begin x wr
+ret
+end
+if eq st 1
+rvc_push3 178 x or c 131072 dst
+rvc_harg_push x 3 9
+ret
+end
+e = get a_ar add get a_rb 77 add x 20
+save
+hload x 4 0
+basearg 1 e
+loadarg 16 1 get a_ar add get a_rb 77 add x 21
+e3 2332033024 1 1 16
+loadarg 2 1 get a_ar add get a_rb 77 add x 22
+hload x 3 3
+nr = ulong 67
+if eq c 162
+nr = ulong 68
+end
+hsys nr
+hreturn dst x
+end
+
+fn rvc_hprlim_step x ulong st ulong dst ulong to void
+if eq st 0
+rvc_push3 179 x 1 dst
+rvc_harg_push x 3 8
+ret
+end
+if eq st 1
+rvc_push3 179 x 2 dst
+rvc_harr_begin x 1
+ret
+end
+e = get a_ar add get a_rb 77 add x 20
+save
+hload x 2 0
+hload x 3 1
+basearg 4 e
+loadarg 16 1 get a_ar add get a_rb 77 add x 21
+e3 2332033024 4 4 16
+loadarg 5 1 get a_ar add get a_rb 77 add x 22
+matconst 2 0
+e3 2852126720 3 31 4
+mimmed 4043309056 31 5 16
+rd = mbranch 0
+mimmed 4043309056 31 5 32
+setp = mbranch 0
+matconst 0 sub ulong 0 22
+bad = get oc 0
+emit 335544320
+patch19 setp get oc 0
+e3 2852126720 2 31 4
+mimmed 2432696320 3 4 16
+patch19 rd get oc 0
+hsys 261
+patch26 bad get oc 0
+hreturn dst x
+end
+
+fn rvc_hbuffer_step x ulong cs ulong dst ulong to void
+c = and cs 65535
+st = shr cs 16
+if eq st 0
+wr = ulong 0
+if or or or or or eq c 113 eq c 116 eq c 117 eq c 118 eq c 131 eq c 224
+wr = ulong 1
+end
+rvc_push3 180 x or c 65536 dst
+rvc_harr_begin x wr
+ret
+end
+if and eq st 1 or or eq c 116 eq c 118 eq c 119
+rvc_push3 180 x or c 131072 dst
+rvc_harg_push x 2 8
+ret
+end
+e = get a_ar add get a_rb 77 add x 20
+if or eq c 116 eq c 117
+need = ulong 4
+if eq c 117
+need = ulong 128
+end
+tmp = alloc
+matconst tmp need
+hcmp_r get a_ar add get a_rb 77 add x 22 tmp
+trapc 3 3
+end
+save
+hload x 4 0
+basearg 1 e
+loadarg 16 1 get a_ar add get a_rb 77 add x 21
+e3 2332033024 1 1 16
+loadarg 2 1 get a_ar add get a_rb 77 add x 22
+nr = ulong 61
+if eq c 114
+nr = ulong 203
+end
+if eq c 115
+nr = ulong 200
+end
+if eq c 116
+nr = ulong 260
+hload x 2 2
+matconst 3 0
+end
+if eq c 117
+nr = ulong 80
+end
+if or eq c 118 eq c 119
+nr = ulong 207
+hload x 2 3
+matconst 4 0
+matconst 5 0
+if eq c 119
+nr = ulong 206
+if eq get xmac 0 0
+matconst 16 16384
+e3 2852126720 3 3 16
+end
+end
+end
+if and ne get xmac 0 0 eq c 117
+e3 2852126720 10 31 1
+spsub 160
+stkchk
+mimmed 2432696320 1 31 0
+matconst 16 339
+note enc: 0xD4001001 SVC #0x80
+emit 3556773889
+note enc: 0xDA803400 CNEG X0, X0, CS
+emit 3665835008
+hmac_stat_cvt
+else
+if or eq c 131 eq c 224
+note Socket-name queries use a private 32-bit socklen and return the full length.
+spsub 16
+stkchk
+note enc: 0xB90003E2 STR W2, [SP]
+emit 3103785954
+note enc: 0x910003E2 ADD X2, SP, #0
+emit 2432697314
+if eq c 224
+hsys 205
+else
+hsys 204
+end
+note enc: 0xF100001F CMP X0, #0
+emit 4043309087
+failed = get oc 0
+note enc: 0x5400000B B.LT #0
+emit 1409286155
+note enc: 0xB94003E0 LDR W0, [SP]
+emit 3107980256
+patch19 failed get oc 0
+spadd 16
+else
+hsys nr
+end
+end
+hreturn dst x
+end
+
+fn rvc_hpath_step x ulong cs ulong dst ulong to void
+c = and cs 65535
+st = shr cs 16
+if eq st 0
+if or eq c 110 eq c 151
+rvc_push3 181 x or c 65536 dst
+rvc_harg_push x 2 8
+ret
+end
+if or or or eq c 112 eq c 143 eq c 144 eq c 157
+rvc_push3 181 x or c 131072 dst
+rvc_harg_push x 2 8
+ret
+end
+if eq c 150
+rvc_push3 181 x or c 131072 dst
+rvc_harg_push x 2 9
+ret
+end
+end
+if eq st 1
+rvc_push3 181 x or c 131072 dst
+rvc_harg_push x 3 8
+ret
+end
+hpathcp x
+if or eq c 110 eq c 151
+hload x 2 2
+hload x 3 3
+end
+if eq c 111
+matconst 2 0
+end
+if eq c 126
+matconst 2 512
+end
+if eq c 112
+hload x 2 2
+end
+if or eq c 143 eq c 144
+hload x 2 2
+matconst 3 0
+end
+if eq c 157
+hload x 2 2
+end
+if eq c 150
+hload x 2 2
+end
+hcopy
+nr = ulong 56
+if or eq c 111 eq c 126
+nr = ulong 35
+if and ne get xmac 0 0 eq c 126
+nr = ulong 1035
+end
+end
+if eq c 112
+nr = ulong 34
+end
+if eq c 143
+nr = ulong 53
+end
+if eq c 144
+nr = ulong 48
+end
+if eq c 157
+nr = ulong 279
+end
+if eq c 150
+nr = ulong 45
+end
+if eq c 151
+nr = ulong 54
+end
+if eq c 138
+nr = ulong 49
+note hcopy leaves AT_FDCWD in X0 and the path in X1; chdir takes the path in X0.
+e3 2852126720 0 31 1
+end
+if eq c 150
+note truncate takes the path in X0 and the length in X1.
+e3 2852126720 0 31 1
+e3 2852126720 1 31 2
+end
+if eq c 151
+note fchownat(dirfd, path, uid, gid, 0): X2/X3 are the ids, X4 is set after the copy.
+matconst 4 0
+end
+if eq c 157
+note memfd_create(name, flags): X0 = name, X1 = flags.
+e3 2852126720 0 31 1
+e3 2852126720 1 31 2
+end
+hsys nr
+spadd 4096
+hreturn dst x
+end
+
+fn rvc_hsockopt_step x ulong st ulong dst ulong to void
+if eq st 0
+rvc_push3 184 x 1 dst
+rvc_harg_push x 3 8
+ret
+end
+if eq st 1
+rvc_push3 184 x 2 dst
+rvc_harg_push x 4 8
+ret
+end
+if eq st 2
+rvc_push3 184 x 3 dst
+rvc_harr_begin x 0
+ret
+end
+e = get a_ar add get a_rb 77 add x 20
+save
+hload x 2 0
+hload x 3 1
+hload x 4 2
+basearg 3 e
+loadarg 16 1 get a_ar add get a_rb 77 add x 21
+e3 2332033024 3 3 16
+loadarg 4 1 get a_ar add get a_rb 77 add x 22
+note Only scalar transport options; no filters, devices, credentials or pointer-bearing options.
+hoptgate
+hreturn dst x
+end
+
+fn rvc_cont_3a k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 165
+rvc_hscalar_step a0 a1 a2
+ret
+end
+if eq k 168
+rvc_hpeercr_s1 a0 a1
+ret
+end
+if eq k 169
+rvc_hpeercr_done a0 a1
+ret
+end
+if eq k 178
+rvc_hpread_step a0 a1 a2
+ret
+end
+if eq k 179
+rvc_hprlim_step a0 a1 a2
+ret
+end
+if eq k 180
+rvc_hbuffer_step a0 a1 a2
+ret
+end
+if eq k 181
+rvc_hpath_step a0 a1 a2
+ret
+end
+if eq k 184
+rvc_hsockopt_step a0 a1 a2
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -23184,6 +23321,9 @@ ret
 end
 if eq k 5
 rvc_bin_r a0 a1 a2
+end
+if and ge k 163 le k 194
+rvc_cont_3a k a0 a1 a2
 end
 if and ge k 150 le k 179
 rvc_cont_2c_e k a0 a1 a2
