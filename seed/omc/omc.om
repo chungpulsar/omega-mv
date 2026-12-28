@@ -37936,7 +37936,7 @@ end
 ret
 end
 if eq k 10
-ir_call_step c d a0 a1
+ir_call_step e d c a0
 end
 end
 

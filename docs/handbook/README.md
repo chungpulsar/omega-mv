@@ -5,7 +5,7 @@
 **A complete, human-readable formal reference to how Omega is structured, how it works, and how every claim is verified.**
 
 > **Snapshot:** Documented against Omega 2.1.1 (`v2.1.1`, 2026-12-26, `si/release/CURRENT.tsv`, **Omega 2.1**).
-> **Pinned compiler:** `seed/out/omc` (`13,812,116` bytes, SHA-256 `9df44dcfa1ecb257f617bdad4b16361ebf11b2f2160aaa938d4d2645a85ce1de`), `seed/out/omc-macos` (`12,086,976` bytes, `cacea561aad642e5244116e3bc999652659e8f9d125800a1d331c808834197fe`), `seed/out/omc-x86_64` (`13,735,350` bytes, `1e1a2919033bc8504deadc7db8a6344ffcfca5c3596f241240fcfc7bdb179b11`), built from Rung-5 `seed/omc/omc.om` (`993,934` bytes, SHA-256 `1773eea043427a1178809617ea4c1bdbeef30d8860b17c96a705871e6f58f2c4`) + Rung-6 `seed/omc/uni/` + `seed/uncol/`.
+> **Pinned compiler:** `seed/out/omc` (`13,812,116` bytes, SHA-256 `3b33b80b5ea46955a10a466b5ba082096a13ed60cb4dd8eb588769f22dfb17e3`), `seed/out/omc-macos` (`12,086,976` bytes, `7ee8892338b3c66d654901641ebebbeec264c9dc41a9a41c00452e1370e63ae2`), `seed/out/omc-x86_64` (`13,735,350` bytes, `62dd8a0ac64e4103eba0cce3ccf243be84c333e3babbb2de7eacdb6e0d28a184`), built from Rung-5 `seed/omc/omc.om` (`993,934` bytes, SHA-256 `914028392795f46c6e43b19130491101ea6b06b19319cf12c56eaa89e40a01fe`) + Rung-6 `seed/omc/uni/` + `seed/uncol/`.
 > **Normative precedence:** Where this handbook summarizes a normative specification (such as `docs/one_layer/OMEGESE.md`, `spec/omegese-om2.md`, `spec/omegese-om3.md`, `spec/omegese-om4.md`, or `seed/ng/IR.md`), the normative specification and executable gates are authoritative.
 
 ---
