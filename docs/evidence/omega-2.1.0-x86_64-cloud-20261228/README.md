@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega 2.1.0 (`v2.1.0`) Linux x86-64 Cloud VM Verification Receipt
 
-**Verified on 2026-12-28 (UTC)** · [Machine-readable receipt](receipt.json) · [Input digests](inputs.sha256) · [Check outputs](checks.txt) · [Checksums](SHA256SUMS.txt)
+**Verified on 2026-12-28 (UTC)** · [Machine-readable receipt](receipt.cdabe2b43bde45eecca4488687afef7d45d3b8713e6af42a153a20a6405a0663.json) · [Input digests](inputs.sha256) · [Check outputs](checks.txt) · [Checksums](SHA256SUMS.txt)
 
 This receipt records native Linux x86-64 verification of the published Omega `v2.1.0` compiler (`omc-x86_64`) pulled from [drakestapleton/omega-mv release `v2.1.0`](https://github.com/drakestapleton/omega-mv/releases/tag/v2.1.0) on a virtualized KVM cloud host (`CLOUD_X86_VM` / `VIRTUAL`).
 
