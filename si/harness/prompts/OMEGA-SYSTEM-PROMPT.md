@@ -17,7 +17,7 @@ Drop this prompt into any coding agent session working on Pure Seeded Omega (`.o
   - `seed/out/omc` (Linux ARM64, `13,812,244 B`): `935cc1c658fc578477ee082032b87f40af0606ca23ddbdde9d654350fea53647`
   - `seed/out/omc-macos` (Apple Silicon macOS, `12,086,976 B`): `514e3f2549a13d1ea53c96bd55ae2d76b3713516765670b5c272f26c7ab8f9bb`
   - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,735,526 B`): `93b02a15e74591fa5ee3a9b880114b6f107d2cc8c3697d9b4da9baee9d007149`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `993,983 B`): `48d9459e130c333bad0a977d8410026b8963f7befcccdd2abfbe61b2278bc78c`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `993,965 B`): `48d9459e130c333bad0a977d8410026b8963f7befcccdd2abfbe61b2278bc78c`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
 ## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities
