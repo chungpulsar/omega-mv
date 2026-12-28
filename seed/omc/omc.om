@@ -750,6 +750,15 @@ global rvc_ff ulong 32770
 global rvc_fa0 ulong 32770
 global rvc_fa1 ulong 32770
 global rvc_fa2 ulong 32770
+note Wave-3C main statement-pump state for inline frame unwinding.
+global inp_need ulong 1
+global inlp_bsp ulong 8
+global inlp_ret ulong 1
+global inp_sret ulong 1
+global inlp_sa0 ulong 8
+global inlp_sa1 ulong 8
+global inlp_sa2 ulong 8
+global inlp_sa3 ulong 8
 fn poolc0 i ulong to ulong
 if lt i 7
 ret i
@@ -23716,6 +23725,253 @@ rvc_ca_arr_done a0 a1 a2
 end
 end
 
+fn rvc_cond_done xt ulong to void
+if ne xt 0
+if ne get rt 0 1
+note d2site 236|cond: type mismatch; condition if ne get rt 0 1
+put d2site 0 236
+fail 7
+end
+if eq get rk 0 4
+if eq get oc 0 get rg_c_oc 0
+put rg_c_ok 0 1
+end
+put inlp_sa0 0 xbranch xor get rv 0 1
+ret
+end
+if eq get rk 0 3
+if ne get rv 0 0
+put inlp_sa0 0 0
+ret
+end
+put inlp_sa0 0 xbranch 14
+ret
+end
+r = matreg get rk 0 get rv 0 get rt 0
+xcmp r 0 1
+put inlp_sa0 0 xbranch 0
+ret
+end
+if ne get rt 0 1
+note d2site 237|cond: type mismatch; condition if ne get rt 0 1
+put d2site 0 237
+fail 7
+end
+if eq get rk 0 4
+if eq get oc 0 get rg_c_oc 0
+put rg_c_ok 0 1
+end
+at = get oc 0
+note enc: 0x54000000 B.cond
+emit or 1409286144 xor get rv 0 1
+put inlp_sa0 0 at
+ret
+end
+if and ne get om2 0 0 eq get rk 0 3
+if ne get rv 0 0
+put inlp_sa0 0 18446744073709551615
+ret
+end
+at = get oc 0
+note enc: 0x5400000E B.AL
+emit 1409286158
+put inlp_sa0 0 at
+ret
+end
+r = matreg get rk 0 get rv 0 get rt 0
+at = get oc 0
+note enc: 0xB4000000 CBZ
+emit or 3019898880 r
+put inlp_sa0 0 at
+end
+
+fn rvc_siret_done lv ulong r ulong cfm ulong to void
+if ne cfm 0
+if ne get rt 0 r
+note d2site 315|s_iret: type mismatch; condition if ne get rt 0 r
+put d2site 0 315
+fail 7
+end
+rr = matreg get rk 0 get rv 0 r
+eol
+cp_post 1 rr r
+force 1 rr r get il_res lv
+else
+if ne get rt 0 r
+note d2site 316|s_iret: type mismatch; condition if ne get rt 0 r
+put d2site 0 316
+fail 7
+end
+force get rk 0 get rv 0 get rt 0 get il_res lv
+eol
+cp_post 1 get il_res lv r
+end
+inlb
+dead1
+end
+
+fn rvc_sret_done r ulong cfm ulong to void
+if ne get rt 0 r
+put d2t1 0 get rt 0
+put d2t2 0 r
+note d2site 269|s_ret: type mismatch; condition if ne get rt 0 r
+put d2site 0 269
+fail 7
+end
+if ne cfm 0
+rr = matreg get rk 0 get rv 0 r
+eol
+cp_post 1 rr r
+force 1 rr r 0
+else
+sr_d = ulong 0
+if ne get xtarget 0 0
+if or eq get rk 0 1 eq get rk 0 3
+if eq isfloat get rt 0 0
+if eq get cfhas 0 0
+if ne get xtarget 0 2
+sr_d = ulong 1
+end
+end
+end
+end
+end
+if ne sr_d 0
+rk0 = get rk 0
+rv0 = get rv 0
+eol
+cp_post rk0 rv0 r
+if eq rk0 3
+ximm 0 rv0
+else
+xload 0 rv0
+end
+if ne get x_r15 0 0
+xmem 139 15 5 sub ulong 0 8
+end
+if eq get x_nofrm 0 0
+emitb 201
+end
+emitb 195
+dead1
+ret
+end
+force get rk 0 get rv 0 get rt 0 0
+eol
+cp_post 1 0 r
+end
+epi
+dead1
+end
+
+fn rvc_sconst_done w ulong t ulong to void
+if ne get rk 0 6
+note d2site 280|s_const: syntax: unknown or misplaced word; condition if ne get rk 0 6
+put d2site 0 280
+fail 16
+end
+v = fspan t get rv 0
+addname w 0 t 0 9 v
+put nglob 0 get nn 0
+eol
+end
+
+fn rvc_stmt_done kind ulong to void
+if eq kind 0
+eol
+ret
+end
+if eq kind 1
+if ne get rt 0 8
+note d2site 336|stmt: type mismatch; condition if ne get rt 0 8
+put d2site 0 336
+fail 7
+end
+force get rk 0 get rv 0 get rt 0 0
+if ne get xtarget 0 0
+xload 0 0
+xleave
+else
+if ne get xefa 0 0
+emit or 335544320 bdisp get oc 0 520 26
+else
+if ne get xmac 0 0
+note enc: 0xD2800030 MOVZ
+emit 3531604016
+note enc: 0xD4001001 SVC
+emit 3556773889
+else
+note enc: 0xD2800BA8 MOVZ
+emit 3531606952
+note enc: 0xD4000001 SVC
+emit 3556769793
+end
+end
+end
+dead1
+eol
+end
+end
+
+fn rvc_cselseif_done a0 ulong a1 ulong a2 ulong to void
+ns0 = and a0 4294967295
+h0 = shr a0 32
+at = and a1 4294967295
+cc = shr a1 32
+r = and a2 255
+f1 = and shr a2 8 255
+t1 = and shr a2 16 255
+put held 0 h0
+if ne get rk 0 4
+put nslot 0 ns0
+put oc 0 at
+note enc: 0x54000000 B.cond
+emit or 1409286144 xor cc 1
+put inlp_sa0 0 0
+ret
+end
+t2 = alloc
+cs_arm t2 r get rv 0 0
+note enc: 0xF100001F CMP
+emit or 4043309087 shl f1 5
+note enc: 0x9A801000 CSEL
+emit or or or 2592083968 shl t2 16 shl t1 5 r
+rg_kill r
+put nslot 0 ns0
+put cur 0 get cs_p2 0
+put line 0 get cs_p2 1
+put inlp_sa0 0 1
+end
+
+fn rvc_cont_3c k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 230
+ret
+end
+if eq k 235
+rvc_cond_done a0
+ret
+end
+if eq k 236
+rvc_siret_done a0 a1 a2
+ret
+end
+if eq k 237
+rvc_sret_done a0 a1
+ret
+end
+if eq k 238
+rvc_sconst_done a0 a1
+ret
+end
+if eq k 247
+rvc_stmt_done a0
+ret
+end
+if eq k 248
+rvc_cselseif_done a0 a1 a2
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -23735,6 +23991,9 @@ ret
 end
 if eq k 5
 rvc_bin_r a0 a1 a2
+end
+if and ge k 230 le k 255
+rvc_cont_3c k a0 a1 a2
 end
 if and ge k 195 le k 229
 rvc_cont_3b k a0 a1 a2
@@ -23780,10 +24039,47 @@ a2 = get rvc_fa2 s
 rvc_cont k a0 a1 a2
 end
 
+fn inlp_drain bsp ulong mode ulong exp ulong dst ulong fe ulong to void
+rvc_push 0 mode exp dst fe
+while gt get rvc_sp 0 bsp bound 9223372036854775807
+if ne get inp_need 0 0
+ret
+end
+s = sub get rvc_sp 0 1
+put rvc_sp 0 s
+k = ulong get rvc_fk s
+if eq k 0
+rvc_run_eval s
+else
+rvc_run_cont s k
+end
+end
+end
+
+fn rvc_resume_inline lv ulong to void
+bsp = get inlp_bsp lv
+while gt get rvc_sp 0 bsp bound 9223372036854775807
+if ne get inp_need 0 0
+ret
+end
+s = sub get rvc_sp 0 1
+put rvc_sp 0 s
+k = ulong get rvc_fk s
+if eq k 0
+rvc_run_eval s
+else
+rvc_run_cont s k
+end
+end
+end
+
 fn rdval mode ulong exp ulong dst ulong fe ulong to void
 bsp = get rvc_sp 0
 rvc_push 0 mode exp dst fe
 while gt get rvc_sp 0 bsp bound 9223372036854775807
+if ne get inp_need 0 0
+ret
+end
 s = sub get rvc_sp 0 1
 put rvc_sp 0 s
 k = ulong get rvc_fk s
@@ -23799,55 +24095,10 @@ note cond: read a condition (a bool value); emit a branch taken when it is false
 note condition (C6.2.34), or CBZ Xr (C6.2.78). Returns that branch's place. om4 COND.
 fn cond to ulong
 put rg_c_ok 0 0
-if ne get xtarget 0 0
-rdval 0 1 255 0
-if ne get rt 0 1
-note d2site 236|cond: type mismatch; condition if ne get rt 0 1
-put d2site 0 236
-fail 7
-end
-if eq get rk 0 4
-if eq get oc 0 get rg_c_oc 0
-put rg_c_ok 0 1
-end
-ret xbranch xor get rv 0 1
-end
-if eq get rk 0 3
-if ne get rv 0 0
-ret 0
-end
-ret xbranch 14
-end
-r = matreg get rk 0 get rv 0 get rt 0
-xcmp r 0 1
-ret xbranch 0
-end
-rdval 0 1 255 0
-if ne get rt 0 1
-note d2site 237|cond: type mismatch; condition if ne get rt 0 1
-put d2site 0 237
-fail 7
-end
-if eq get rk 0 4
-if eq get oc 0 get rg_c_oc 0
-put rg_c_ok 0 1
-end
-at = get oc 0
-emit or 1409286144 xor get rv 0 1
-ret at
-end
-if and ne get om2 0 0 eq get rk 0 3
-if ne get rv 0 0
-ret 18446744073709551615
-end
-at = get oc 0
-emit 1409286158
-ret at
-end
-r = matreg get rk 0 get rv 0 get rt 0
-at = get oc 0
-emit or 3019898880 r
-ret at
+bsp = get rvc_sp 0
+rvc_push3 235 get xtarget 0 0 0
+inlp_drain bsp 0 1 255 0
+ret get inlp_sa0 0
 end
 
 note ======== statements, one per line (om4 STMT and the S_ parts) ========
@@ -24538,8 +24789,9 @@ note d2site 252|s_name: value-returning function called as bare statement (bind 
 put d2site 0 252
 fail 7
 end
-rdval 2 0 255 f
-eol
+bsp = get rvc_sp 0
+rvc_push3 247 0 0 0
+inlp_drain bsp 2 0 255 f
 end
 
 note fn_p: the type of parameter np (name pw) of function f (index): T, or view / edit T N (an array:
@@ -25672,61 +25924,14 @@ if ne x_tco r 0
 ret
 end
 dst = ulong 0
+cfm = ulong 0
 if and ne get cfhas 0 0 eq get crel 0 0
 dst = ulong 255
+cfm = ulong 1
 end
-rdval 0 r dst 0
-if ne get rt 0 r
-put d2t1 0 get rt 0
-put d2t2 0 r
-note d2site 269|s_ret: type mismatch; condition if ne get rt 0 r
-put d2site 0 269
-fail 7
-end
-if and ne get cfhas 0 0 eq get crel 0 0
-rr = matreg get rk 0 get rv 0 r
-eol
-cp_post 1 rr r
-force 1 rr r 0
-else
-sr_d = ulong 0
-if ne get xtarget 0 0
-if or eq get rk 0 1 eq get rk 0 3
-if eq isfloat get rt 0 0
-if eq get cfhas 0 0
-if ne get xtarget 0 2
-sr_d = ulong 1
-end
-end
-end
-end
-end
-if ne sr_d 0
-rk0 = get rk 0
-rv0 = get rv 0
-eol
-cp_post rk0 rv0 r
-if eq rk0 3
-ximm 0 rv0
-else
-xload 0 rv0
-end
-if ne get x_r15 0 0
-xmem 139 15 5 sub ulong 0 8
-end
-if eq get x_nofrm 0 0
-emitb 201
-end
-emitb 195
-dead1
-ret
-end
-force get rk 0 get rv 0 get rt 0 0
-eol
-cp_post 1 0 r
-end
-epi
-dead1
+bsp = get rvc_sp 0
+rvc_push3 237 r cfm 0
+inlp_drain bsp 0 r dst 0
 end
 
 note s_break: leave the innermost loop: find the nearest block of kind 3 (while) or 4 (for), emit an
@@ -25913,16 +26118,9 @@ end
 if ne isfloat t 0
 note float constant: rdval reads the float token as a value (kind 6); fspan converts it to the
 note target type's bits and rdval has already balanced the nesting depth.
-rdval 0 0 255 0
-if ne get rk 0 6
-note d2site 280|s_const: syntax: unknown or misplaced word; condition if ne get rk 0 6
-put d2site 0 280
-fail 16
-end
-v = fspan t get rv 0
-addname w 0 t 0 9 v
-put nglob 0 get nn 0
-eol
+bsp = get rvc_sp 0
+rvc_push3 238 w t 0
+inlp_drain bsp 0 0 255 0
 ret
 end
 tok
@@ -30277,29 +30475,14 @@ dead1
 ret
 end
 if and ne get cfhas get inl 0 0 eq get crel 0 0
-rdval 0 r 255 0
-if ne get rt 0 r
-note d2site 315|s_iret: type mismatch; condition if ne get rt 0 r
-put d2site 0 315
-fail 7
-end
-rr = matreg get rk 0 get rv 0 r
-eol
-cp_post 1 rr r
-force 1 rr r get il_res lv
+bsp = get rvc_sp 0
+rvc_push3 236 lv r 1
+inlp_drain bsp 0 r 255 0
 else
-rdval 0 r get il_res lv 0
-if ne get rt 0 r
-note d2site 316|s_iret: type mismatch; condition if ne get rt 0 r
-put d2site 0 316
-fail 7
+bsp = get rvc_sp 0
+rvc_push3 236 lv r 0
+inlp_drain bsp 0 r get il_res lv 0
 end
-force get rk 0 get rv 0 get rt 0 get il_res lv
-eol
-cp_post 1 get il_res lv r
-end
-inlb
-dead1
 end
 
 fn inl_rgx lv ulong fe ulong to void
@@ -30364,6 +30547,7 @@ put fz_n 0 get il_fz lv
 put rk 0 1
 put rv 0 get il_res lv
 put rt 0 ulong uchar get a_ar add get a_rb 23 sub fe 1
+put inlp_ret 0 1
 end
 
 note inl_pat: patch the frame's ret B words (from p0) to here, after taking back a last one that is the
@@ -32439,23 +32623,10 @@ put cs_p2 1 get line 0
 put held 0 get nslot 0
 put cur 0 c2c
 put line 0 c2l
-rdval 0 1 255 0
-put held 0 h0
-if ne get rk 0 4
-put nslot 0 ns0
-put oc 0 at
-emit or 1409286144 xor cc 1
-ret 0
-end
-t2 = alloc
-cs_arm t2 r get rv 0 0
-emit or 4043309087 shl f1 5
-emit or or or 2592083968 shl t2 16 shl t1 5 r
-rg_kill r
-put nslot 0 ns0
-put cur 0 get cs_p2 0
-put line 0 get cs_p2 1
-ret 1
+bsp = get rvc_sp 0
+rvc_push3 248 or ns0 shl h0 32 or at shl cc 32 or or r shl f1 8 shl t1 16
+inlp_drain bsp 0 1 255 0
+ret get inlp_sa0 0
 end
 
 fn cs_is_kw k ulong to ulong
@@ -32973,8 +33144,9 @@ note d2site 332|stmt: value-returning function called as bare statement (bind it
 put d2site 0 332
 fail 7
 end
-rdval 2 0 255 f
-eol
+bsp = get rvc_sp 0
+rvc_push3 247 0 0 0
+inlp_drain bsp 2 0 255 f
 ret 0
 end
 end
@@ -33121,31 +33293,9 @@ v2_nopur
 note exit compiles the same in a native object as in function mode.
 note s_exit: exit value (int): Linux exit (system call 93: MOVZ X8, #93, C6.2.285; SVC #0, C6.2.466); the
 note path ends. om4 S_EXIT.
-rdval 0 8 255 0
-if ne get rt 0 8
-note d2site 336|stmt: type mismatch; condition if ne get rt 0 8
-put d2site 0 336
-fail 7
-end
-force get rk 0 get rv 0 get rt 0 0
-if ne get xtarget 0 0
-xload 0 0
-xleave
-else
-if ne get xefa 0 0
-emit or 335544320 bdisp get oc 0 520 26
-else
-if ne get xmac 0 0
-emit 3531604016
-emit 3556773889
-else
-emit 3531606952
-emit 3556769793
-end
-end
-end
-dead1
-eol
+bsp = get rvc_sp 0
+rvc_push3 247 1 0 0
+inlp_drain bsp 0 8 255 0
 ret 0
 end
 if eq c 86
@@ -38925,8 +39075,17 @@ done = false
 while not done bound 9223372036854775807
 m = ulong 0
 while and not done lt m 999999 bound 9223372036854775807
+if ne get inlp_ret 0 0
+put inlp_ret 0 0
+rvc_resume_inline get inl 0
+else
 if ne stmt 0
+if gt get inl 0 0
+put d2site 0 314
+fail 15
+end
 done = true
+end
 end
 m = add m 1
 end
