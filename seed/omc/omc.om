@@ -22535,9 +22535,24 @@ end
 rdval_bin c exp dst
 end
 
+fn rvc_cont_2c_d k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 120
+rvc_ab_seal_done a0 a1
+end
+if eq k 121
+rvc_ly_get_done a0 a1 a2
+end
+if eq k 122
+rvc_vt_fget_go_done a0 a1 a2
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
+end
+if and ge k 120 le k 149
+rvc_cont_2c_d k a0 a1 a2
 end
 end
 
@@ -33054,6 +33069,22 @@ end
 put rt 0 ulong get ab_base sub t 64
 end
 
+fn rvc_ab_seal_done a ulong fe ulong to void
+t = ulong get ab_base a
+if ne get rt 0 t
+note d2site 387|ab_seal: type mismatch; condition if ne get rt 0 t
+put d2site 0 387
+fail 7
+end
+r = matreg get rk 0 get rv 0 get rt 0
+if ne get ab_holds a 0
+ab_check fe a r
+end
+put rk 0 1
+put rv 0 r
+put rt 0 add a 64
+end
+
 note ab_seal: seal NAME v, only in the function NAMEmk (inlined or not) returning NAME (else error 28)
 fn ab_seal to void
 tok
@@ -33082,19 +33113,8 @@ put d2site 0 386
 fail 28
 end
 t = ulong get ab_base a
-rdval 0 t 255 0
-if ne get rt 0 t
-note d2site 387|ab_seal: type mismatch; condition if ne get rt 0 t
-put d2site 0 387
-fail 7
-end
-r = matreg get rk 0 get rv 0 get rt 0
-if ne get ab_holds a 0
-ab_check fe a r
-end
-put rk 0 1
-put rv 0 r
-put rt 0 add a 64
+rvc_push3 120 a fe 0
+rvc_push 0 0 t 255 0
 end
 
 note ab_ctor: 1 when function fe (index + 1) is NAMEmk for abstract a and returns it
@@ -34108,21 +34128,41 @@ sp_ld 16 a_g 8 sub e 1
 ret 16
 end
 
+fn rvc_ly_get_done j ulong e ulong dst ulong to void
+ft = ulong get lf_type j
+x = ly_ix j get rk 0 get rv 0 get rt 0
+rd = destreg dst
+b = st_base e ulong a_gu 4 sub e 1
+if ne get xtarget 0 0
+xlayout 0 b x ft rd
+else
+emit or or or ldun ft rd shl b 5 shl x 16
+end
+if ne get lf_big j 0
+ly_rev ft rd rd
+end
+if gt ft 5
+canon rd ft
+end
+put rk 0 1
+put rv 0 rd
+put rt 0 ft
+end
+
 fn ly_get e ulong dst ulong to ulong
 j = ly_fld e
 if eq j 0
 ret 0
 end
 j = sub j 1
+if ne get lf_cnt j 0
+rvc_push3 121 j e dst
+rvc_push 0 0 5 255 0
+ret 1
+end
 ft = ulong get lf_type j
-x = ulong 0
-if eq get lf_cnt j 0
 x = alloc
 matconst x get lf_off j
-else
-rdval 0 5 255 0
-x = ly_ix j get rk 0 get rv 0 get rt 0
-end
 rd = destreg dst
 b = st_base e ulong a_gu 4 sub e 1
 if ne get xtarget 0 0
@@ -34194,22 +34234,11 @@ emit or or or stun ft v shl b 5 shl x 16
 end
 end
 
-note vt_fget_go: field j of struct name e. Scalar, or an index then the element.
-fn vt_fget_go e ulong dst ulong j ulong to void
+fn rvc_vt_fget_go_done e ulong dst ulong j ulong to void
 fl = ulong get sf_len j
 ft = ulong get sf_type j
 off = ulong get sf_off j
 base = ulong a_gu 4 sub e 1
-if eq fl 0
-idx = alloc
-d = dst
-if and ne get om2 0 0 eq d 255
-d = idx
-end
-base = st_base e base
-st_store_ld base idx off ft d
-else
-rdval 0 5 255 0
 if eq get rt 0 1
 note d2site 443|vt_fget_go: type mismatch; condition if eq get rt 0 1
 put d2site 0 443
@@ -34253,6 +34282,25 @@ st_ixreg idx sp_matr off fl ft
 base = st_base e base
 st_ld base idx ft d
 end
+end
+
+note vt_fget_go: field j of struct name e. Scalar, or an index then the element.
+fn vt_fget_go e ulong dst ulong j ulong to void
+fl = ulong get sf_len j
+ft = ulong get sf_type j
+off = ulong get sf_off j
+base = ulong a_gu 4 sub e 1
+if eq fl 0
+idx = alloc
+d = dst
+if and ne get om2 0 0 eq d 255
+d = idx
+end
+base = st_base e base
+st_store_ld base idx off ft d
+else
+rvc_push3 122 e dst j
+rvc_push 0 0 5 255 0
 end
 end
 
