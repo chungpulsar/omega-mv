@@ -1,0 +1,1967 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note si/harness/om/contracts/tc_cloud_adapter.om: Pure Seeded OM-2 Replaceable Transport
+note Adapter for `codex exec --cloud` (>= 0.175.0, stdin prompt, --json JSONL events,
+note -o final-message output). Preserves single-authority submission (<store>/.broker.lock
+note + O_EXCL <store>/dispatches/<id>.omtd), atomic temp+fsync+renames writes, strict
+note response & return-patch firewalling, and durable UNCERTAIN + reconcile handling.
+note Compose: { printf 'om2\n'; cat protocol/edge/om/revtun/sha256.om protocol/edge/om/revtun/sha512.om
+note            protocol/edge/om/revtun/ed25519.om protocol/edge/om/revtun/ed_sign.om
+note            si/harness/om/contracts/tc_policy.om si/harness/om/contracts/tc_cloud_adapter.om; }
+note            | omc --target a64linux --out omega-tc-cloud
+
+const TCA_RDONLY int 0
+const TCA_WR_EXCL int 193
+const TCA_WR_CT int 577
+const TCA_MODE_PRIV int 384
+const TCA_MODE_FILE int 420
+const TCA_MODE_DIR int 493
+const TCA_STRIDE ulong 256
+const TCA_ERR_UNCERTAIN int 75
+
+text tca_usage "usage:\n  omega-tc-cloud selftest\n  omega-tc-cloud dispatch <store> <id> <tc_bin> <exec_bin> <env_id|none> <target_seed> <pub_dir>\n  omega-tc-cloud reconcile <store> <id> <tc_bin> <target_seed> <pub_dir> <status> <exit_code> <log_file> [ret_patch]\n"
+
+text tca_c_self "selftest"
+text tca_c_disp "dispatch"
+text tca_c_rec "reconcile"
+
+text tca_pass_self "OMEGA_TC_CLOUD_SELFTEST PASS route=codex-exec-cloud jsonl=strict response=strict patch_fw=strict\n"
+text tca_ok_disp "CLOUD_DISPATCH_ADMITTED id="
+text tca_ok_unc "CLOUD_DISPATCH_UNCERTAIN id="
+text tca_ok_rec "CLOUD_RECONCILE_ADMITTED id="
+text tca_k_st " status="
+text tca_k_rsn " reason="
+text tca_k_thr " thread="
+
+text tca_arg_exec "exec"
+text tca_arg_cloud "--cloud"
+text tca_arg_env "--env"
+text tca_arg_json "--json"
+text tca_arg_out "-o"
+text tca_arg_dash "-"
+text tca_arg_subres "submit-result"
+text tca_arg_verres "verify-result"
+text tca_arg_unc "UNCERTAIN"
+text tca_arg_neg1 "-1"
+text tca_none "none"
+text tca_zero "0"
+text tca_unknown "unknown"
+
+text tca_env_dnt "DO_NOT_TRACK=1"
+text tca_env_dtel "DISABLE_TELEMETRY=1"
+text tca_epfx_path "PATH="
+text tca_epfx_home "HOME="
+text tca_epfx_tmp "TMPDIR="
+text tca_epfx_chome "CODEX_HOME="
+
+text tca_slash "/"
+text tca_d_disp "/dispatches"
+text tca_d_con "/contracts"
+text tca_d_art "/artifacts"
+text tca_d_res "/results"
+text tca_f_lock "/.broker.lock"
+text tca_tmp_sfx ".tmp."
+text tca_ext_omtc ".omtc"
+text tca_ext_omtr ".omtr"
+text tca_ext_omtd ".omtd"
+text tca_ext_patch ".patch"
+text tca_ext_prompt ".prompt.txt"
+text tca_ext_events ".events.jsonl"
+text tca_ext_stderr ".stderr.log"
+text tca_ext_last ".last.txt"
+text tca_ext_vlog ".verified.log"
+text tca_ext_ulog ".uncertain.log"
+text tca_ext_retp ".ret.patch"
+text tca_ext_subo ".sub.out"
+text tca_ext_sube ".sub.err"
+text tca_dotpub ".pub"
+text tca_dotrev ".revoked"
+
+text tca_hdr_c "OMTC01"
+text tca_hdr_d "OMTD01\n"
+text tca_hdr_r "OMTR_RESULT_V1"
+text tca_k_id "id="
+text tca_k_ori "origin="
+text tca_k_tgt "target="
+text tca_k_gat "gate="
+text tca_k_bas "base="
+text tca_k_psh "patch_sha256="
+text tca_k_ts "ts="
+text tca_k_non "nonce="
+text tca_k_sig "sig="
+text tca_k_env "env="
+text tca_k_state "state="
+text tca_k_tid "thread_id="
+text tca_k_reason "reason="
+text tca_k_res_st "status="
+text tca_k_res_rc "exit_code="
+text tca_st_disp "DISPATCHED"
+text tca_st_comp "COMPLETED"
+text tca_st_unc "UNCERTAIN"
+text tca_st_rec "RECONCILED"
+text tca_f_st_disp "state=DISPATCHED"
+text tca_f_st_unc "state=UNCERTAIN"
+
+text tca_pm_hdr "OMEGA_TESTING_CONTRACT_DISPATCH_V1\nApply the embedded patch in a disposable worktree at the pinned base commit, run the allowlisted gate, and reply with the exact OMTR_RESULT_V1 block below.\n"
+text tca_pm_bpatch "BEGIN_OMTC_PATCH\n"
+text tca_pm_epatch "END_OMTC_PATCH\n"
+text tca_pm_fmt "REQUIRED_FINAL_MESSAGE_FORMAT:\nOMTR_RESULT_V1\nid=<contract_id>\nstatus=<PASS|FAIL|NOT_RUN|BLOCKED_HARDWARE|BLOCKED_OPERATOR>\nexit_code=<int>\nBEGIN_LOG\n<verbatim output>\nEND_LOG\nOptional return fix patch:\nBEGIN_RETURN_PATCH\n<unified diff>\nEND_RETURN_PATCH\n"
+
+text tca_m_blog "BEGIN_LOG"
+text tca_m_elog "END_LOG"
+text tca_m_bret "BEGIN_RETURN_PATCH"
+text tca_m_eret "END_RETURN_PATCH"
+
+text tca_j_thrs "\"type\":\"thread.started\""
+text tca_j_tid "\"thread_id\":\""
+text tca_j_tcomp "\"type\":\"turn.completed\""
+text tca_j_tfail "\"type\":\"turn.failed\""
+text tca_j_err "\"type\":\"error\""
+
+text tca_r_exec "exec_nonzero_or_signal"
+text tca_r_noev "missing_events_jsonl"
+text tca_r_inc "incomplete_or_failed_jsonl_turn"
+text tca_r_nolast "missing_last_message"
+text tca_r_badres "malformed_result_or_id_mismatch"
+text tca_r_badret "return_patch_rejected_by_firewall"
+text tca_r_admit "broker_submit_or_verify_failed"
+
+text tca_u_hdr "OMTD_UNCERTAIN_DIAGNOSTIC_V1\n"
+text tca_u_ev "--- EVENTS_JSONL ---\n"
+text tca_u_se "--- STDERR ---\n"
+text tca_u_lm "--- LAST_MESSAGE ---\n"
+
+text tca_sf_ev "{\"type\":\"thread.started\",\"thread_id\":\"thr_self_01\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"turn.completed\"}\n"
+text tca_sf_ev_bad "{\"type\":\"thread.started\",\"thread_id\":\"thr_self_02\"}\n{\"type\":\"turn.started\"}\n"
+text tca_sf_last "OMTR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nall green\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/si/a.om b/si/a.om\n--- a/si/a.om\n+++ b/si/a.om\n@@ -1 +1 @@\n-x\n+y\nEND_RETURN_PATCH\n"
+text tca_sf_badret "OMTR_RESULT_V1\nid=tc_self_1\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\nBEGIN_RETURN_PATCH\ndiff --git a/.aien/always b/.aien/always\n--- a/.aien/always\n+++ b/.aien/always\nEND_RETURN_PATCH\n"
+text tca_sf_id "tc_self_1"
+
+global g_a uchar 4096
+global g_alen ulong 16
+global g_arg_err ulong 1
+global g_f uchar 4096
+global g_flen ulong 16
+global g_p1 uchar 1024
+global g_p1_ovf ulong 1
+global g_p2 uchar 1088
+global g_pkt uchar 2240
+global g_apkt uchar 8192
+global g_epkt uchar 8192
+global g_file uchar 4194304
+global g_out uchar 65536
+global g_msg uchar 65536
+global g_ev uchar 262144
+global g_ev_len ulong 1
+global g_last uchar 262144
+global g_last_len ulong 1
+global g_log uchar 262144
+global g_log_len ulong 1
+global g_retp uchar 262144
+global g_retp_len ulong 1
+global g_tid uchar 128
+global g_tid_len ulong 1
+global g_rst uchar 64
+global g_rst_len ulong 1
+global g_rrc uchar 32
+global g_rrc_len ulong 1
+global g_has_retp ulong 1
+global g_paths uchar 10240
+global g_plens ulong 16
+global g_envtmp uchar 1024
+
+fn tca_w_off fd int s view uchar * off ulong n ulong to void
+  p = ulong 0
+  while lt p n bound 4096
+    w = write fd s add off p sub n p
+    if le w 0
+      ret
+    end
+    p = add p ulong w
+  end
+end
+
+fn tca_w fd int s view uchar * to void
+  tca_w_off fd s 0 len s
+end
+
+fn tca_w_a fd int slot ulong to void
+  tca_w_off fd g_a mul slot TCA_STRIDE get g_alen slot
+end
+
+fn tca_eq_a_t slot ulong t view uchar * to bool
+  n = get g_alen slot
+  if ne n len t
+    ret false
+  end
+  base = mul slot TCA_STRIDE
+  for i ulong n bound 256
+    if ne get g_a add base i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_eq_f_a fslot ulong aslot ulong to bool
+  nf = get g_flen fslot
+  if ne nf get g_alen aslot
+    ret false
+  end
+  fb = mul fslot TCA_STRIDE
+  ab = mul aslot TCA_STRIDE
+  for i ulong nf bound 256
+    if ne get g_f add fb i get g_a add ab i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_eq_f_n slot ulong s view uchar * n ulong to bool
+  if ne get g_flen slot n
+    ret false
+  end
+  base = mul slot TCA_STRIDE
+  for i ulong n bound 256
+    if ne get g_f add base i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_eq_v b view uchar * off ulong n ulong t view uchar * to bool
+  ret tc_eq part b off n t
+end
+
+fn tca_is_safe_id_v b view uchar * off ulong n ulong to bool
+  ret tc_is_safe_id part b off n
+end
+
+fn tca_is_lower_hex_v b view uchar * off ulong n ulong want ulong to bool
+  ret tc_is_lower_hex_len part b off n want
+end
+
+fn tca_node_id_v b view uchar * off ulong n ulong to ulong
+  ret tc_node_id part b off n
+end
+
+fn tca_gate_allowed_v tid ulong b view uchar * off ulong n ulong to bool
+  ret tc_gate_allowed tid part b off n
+end
+
+fn tca_is_terminal_v b view uchar * off ulong n ulong to bool
+  ret tc_is_terminal_status part b off n
+end
+
+fn tca_is_int_v b view uchar * off ulong n ulong to bool
+  ret tc_is_int_str part b off n
+end
+
+fn tca_hex_to_bytes_v b view uchar * off ulong n ulong dst edit uchar * to bool
+  ret tc_hex_to_bytes part b off n dst len dst
+end
+
+fn tca_p1_t off ulong s view uchar * to ulong
+  if eq off 0
+    put g_p1_ovf 0 0
+  end
+  n = len s
+  if gt add off n 1024
+    put g_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 1024
+    put g_p1 add off i get s i
+  end
+  ret add off n
+end
+
+fn tca_p1_a off ulong slot ulong to ulong
+  if eq off 0
+    put g_p1_ovf 0 0
+  end
+  base = mul slot TCA_STRIDE
+  n = get g_alen slot
+  if gt add off n 1024
+    put g_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 256
+    put g_p1 add off i get g_a add base i
+  end
+  ret add off n
+end
+
+fn tca_p1_f off ulong slot ulong to ulong
+  if eq off 0
+    put g_p1_ovf 0 0
+  end
+  base = mul slot TCA_STRIDE
+  n = get g_flen slot
+  if gt add off n 1024
+    put g_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 256
+    put g_p1 add off i get g_f add base i
+  end
+  ret add off n
+end
+
+fn tca_mkdir_p1 plen ulong to void
+  if ne get g_p1_ovf 0 0
+    ret
+  end
+  ign = makedir g_p1 0 plen TCA_MODE_DIR
+end
+
+fn tca_exists_p1 plen ulong to bool
+  if ne get g_p1_ovf 0 0
+    ret false
+  end
+  fd = fopen g_p1 0 plen TCA_RDONLY 0
+  if lt fd 0
+    ret false
+  end
+  ign = fclose int fd
+  ret true
+end
+
+fn tca_read_p1_to_out plen ulong to long
+  if ne get g_p1_ovf 0 0
+    ret -1
+  end
+  extra = new uchar 1 0
+  fd = fopen g_p1 0 plen TCA_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 65000 bound 4096
+    r = read int fd g_out tot sub 65000 tot
+    if lt r 0
+      ign0 = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  if eq tot 65000
+    pr = read int fd extra 0 1
+    if ne pr 0
+      ign1 = fclose int fd
+      ret -2
+    end
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tca_read_p1_to_file plen ulong to long
+  if ne get g_p1_ovf 0 0
+    ret -1
+  end
+  extra = new uchar 1 0
+  fd = fopen g_p1 0 plen TCA_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 4194304 bound 16384
+    r = read int fd g_file tot sub 4194304 tot
+    if lt r 0
+      ign0 = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  if eq tot 4194304
+    pr = read int fd extra 0 1
+    if ne pr 0
+      ign1 = fclose int fd
+      ret -2
+    end
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tca_read_pslot_to_ev slot ulong to long
+  extra = new uchar 1 0
+  fd = fopen g_paths mul slot 1024 get g_plens slot TCA_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 262144 bound 8192
+    r = read int fd g_ev tot sub 262144 tot
+    if lt r 0
+      ign0 = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  if eq tot 262144
+    pr = read int fd extra 0 1
+    if ne pr 0
+      ign1 = fclose int fd
+      ret -2
+    end
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tca_read_pslot_to_last slot ulong to long
+  extra = new uchar 1 0
+  fd = fopen g_paths mul slot 1024 get g_plens slot TCA_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 262144 bound 8192
+    r = read int fd g_last tot sub 262144 tot
+    if lt r 0
+      ign0 = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  if eq tot 262144
+    pr = read int fd extra 0 1
+    if ne pr 0
+      ign1 = fclose int fd
+      ret -2
+    end
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tca_write_pslot slot ulong src view uchar * n ulong to bool
+  fd = fopen g_paths mul slot 1024 get g_plens slot TCA_WR_CT TCA_MODE_FILE
+  if lt fd 0
+    ret false
+  end
+  p = ulong 0
+  while lt p n bound 16384
+    w = write int fd src p sub n p
+    if le w 0
+      ign0 = fclose int fd
+      ret false
+    end
+    p = add p ulong w
+  end
+  ign1 = fsync int fd
+  ign2 = fclose int fd
+  ret true
+end
+
+fn tca_read_p1_local plen ulong dst edit uchar * cap ulong to long
+  if ne get g_p1_ovf 0 0
+    ret -1
+  end
+  fd = fopen g_p1 0 plen TCA_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot cap bound 1024
+    r = read int fd dst tot sub cap tot
+    if le r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tca_write_path path view uchar * plen ulong src view uchar * n ulong to bool
+  fd = fopen path 0 plen TCA_WR_CT TCA_MODE_FILE
+  if lt fd 0
+    ret false
+  end
+  p = ulong 0
+  while lt p n bound 16384
+    w = write int fd src p sub n p
+    if le w 0
+      ign0 = fclose int fd
+      ret false
+    end
+    p = add p ulong w
+  end
+  ign1 = fsync int fd
+  ign2 = fclose int fd
+  ret true
+end
+
+fn tca_write_p1_excl plen ulong src view uchar * n ulong to bool
+  if ne get g_p1_ovf 0 0
+    ret false
+  end
+  fd = fopen g_p1 0 plen TCA_WR_EXCL TCA_MODE_FILE
+  if lt fd 0
+    ret false
+  end
+  p = ulong 0
+  while lt p n bound 16384
+    w = write int fd src p sub n p
+    if le w 0
+      ign0 = fclose int fd
+      ret false
+    end
+    p = add p ulong w
+  end
+  ign1 = fsync int fd
+  ign2 = fclose int fd
+  ret true
+end
+
+fn tca_build_tmp_p2 plen ulong to ulong
+  if or ne get g_p1_ovf 0 0 gt plen 1024
+    ret 0
+  end
+  for i ulong plen bound 1024
+    put g_p2 i get g_p1 i
+  end
+  off = plen
+  for j ulong len tca_tmp_sfx bound 16
+    put g_p2 add off j get tca_tmp_sfx j
+  end
+  off = add off len tca_tmp_sfx
+  pid = ulong getpid
+  dig = new uchar 24 0
+  dn = ulong 0
+  if eq pid 0
+    put dig 0 48
+    dn = ulong 1
+  else
+    while gt pid 0 bound 20
+      put dig dn uchar add 48 rem pid 10
+      pid = div pid 10
+      dn = add dn 1
+    end
+  end
+  for k ulong dn bound 20
+    put g_p2 add off k get dig sub sub dn 1 k
+  end
+  ret add off dn
+end
+
+fn tca_rename_p2_to_p1 tlen ulong plen ulong to bool
+  put g_pkt 0 2
+  put g_pkt 1 0
+  put g_pkt 2 uchar and tlen 255
+  put g_pkt 3 uchar shr tlen 8
+  for i ulong tlen bound 1088
+    put g_pkt add 4 i get g_p2 i
+  end
+  o2 = add 4 tlen
+  put g_pkt o2 uchar and plen 255
+  put g_pkt add o2 1 uchar shr plen 8
+  for j ulong plen bound 1024
+    put g_pkt add add o2 2 j get g_p1 j
+  end
+  tot = add add o2 2 plen
+  ret eq renames g_pkt 0 tot 0 0
+end
+
+fn tca_write_p1_atomic plen ulong src view uchar * n ulong to bool
+  tlen = tca_build_tmp_p2 plen
+  if eq tlen 0
+    ret false
+  end
+  if not tca_write_path g_p2 tlen src n
+    ignu = unlink g_p2 0 tlen
+    ret false
+  end
+  if not tca_rename_p2_to_p1 tlen plen
+    ignu2 = unlink g_p2 0 tlen
+    ret false
+  end
+  ret true
+end
+
+fn tca_lock_path_p2 to ulong
+  sn = get g_alen 1
+  ln = len tca_f_lock
+  if gt add sn ln 1080
+    ret 0
+  end
+  base = mul 1 TCA_STRIDE
+  for i ulong sn bound 256
+    put g_p2 i get g_a add base i
+  end
+  for j ulong ln bound 32
+    put g_p2 add sn j get tca_f_lock j
+  end
+  ret add sn ln
+end
+
+fn tca_lock_store to bool
+  p = tca_p1_a 0 1
+  tca_mkdir_p1 p
+  pd = tca_p1_t p tca_d_disp
+  tca_mkdir_p1 pd
+  lp = tca_lock_path_p2
+  if eq lp 0
+    ret false
+  end
+  for attempt ulong 2000 bound 2000
+    fd = fopen g_p2 0 lp TCA_WR_EXCL TCA_MODE_PRIV
+    if ge fd 0
+      ign = fclose int fd
+      ret true
+    end
+    ign2 = sleepns 2000000
+  end
+  ret false
+end
+
+fn tca_unlock_store to void
+  lp = tca_lock_path_p2
+  if gt lp 0
+    ign = unlink g_p2 0 lp
+  end
+end
+
+fn tca_trim_nl buf view uchar * n ulong to ulong
+  k = n
+  while gt k 0 bound 4096
+    c = get buf sub k 1
+    if or eq c 10 or eq c 13 eq c 32
+      k = sub k 1
+    else
+      break
+    end
+  end
+  ret k
+end
+
+fn tca_load_hex32_p1 plen ulong dst edit uchar * to bool
+  tmp = new uchar 128 0
+  r = tca_read_p1_local plen tmp 120
+  if lt r 64
+    ret false
+  end
+  n = tca_trim_nl tmp ulong r
+  ret tc_hex_to_bytes part tmp 0 n dst 32
+end
+
+fn tca_read_node_pk pubSlot ulong nodeFslot ulong pk edit uchar * to ulong
+  p = tca_p1_a 0 pubSlot
+  p = tca_p1_t p tca_slash
+  p = tca_p1_f p nodeFslot
+  pr = tca_p1_t p tca_dotrev
+  if tca_exists_p1 pr
+    ret TC_ERR_REVOKED
+  end
+  pp = tca_p1_t p tca_dotpub
+  if not tca_load_hex32_p1 pp pk
+    ret TC_ERR_SIG
+  end
+  ret TC_OK
+end
+
+fn tca_out_starts ls ulong ln ulong key view uchar * to bool
+  kn = len key
+  if lt ln kn
+    ret false
+  end
+  for j ulong kn bound 64
+    if ne get g_out add ls j get key j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_out_eq_t ls ulong ln ulong t view uchar * to bool
+  if ne ln len t
+    ret false
+  end
+  for j ulong ln bound 64
+    if ne get g_out add ls j get t j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_store_kv ls ulong ln ulong kn ulong fslot ulong to bool
+  vn = sub ln kn
+  if or eq vn 0 gt vn 250
+    ret false
+  end
+  base = mul fslot TCA_STRIDE
+  for j ulong vn bound 256
+    put g_f add base j get g_out add add ls kn j
+  end
+  put g_flen fslot vn
+  ret true
+end
+
+fn tca_omtc_match_line ls ulong ln ulong seen edit ulong 1 to bool
+  kslot = ulong 99
+  kn = ulong 0
+  if tca_out_starts ls ln tca_k_id
+    kslot = ulong 0
+    kn = len tca_k_id
+  end
+  if tca_out_starts ls ln tca_k_ori
+    kslot = ulong 1
+    kn = len tca_k_ori
+  end
+  if tca_out_starts ls ln tca_k_tgt
+    kslot = ulong 2
+    kn = len tca_k_tgt
+  end
+  if tca_out_starts ls ln tca_k_gat
+    kslot = ulong 3
+    kn = len tca_k_gat
+  end
+  if tca_out_starts ls ln tca_k_bas
+    kslot = ulong 4
+    kn = len tca_k_bas
+  end
+  if tca_out_starts ls ln tca_k_psh
+    kslot = ulong 5
+    kn = len tca_k_psh
+  end
+  if tca_out_starts ls ln tca_k_ts
+    kslot = ulong 6
+    kn = len tca_k_ts
+  end
+  if tca_out_starts ls ln tca_k_non
+    kslot = ulong 7
+    kn = len tca_k_non
+  end
+  if tca_out_starts ls ln tca_k_sig
+    kslot = ulong 8
+    kn = len tca_k_sig
+  end
+  if eq kslot 99
+    ret false
+  end
+  bit = shl ulong 1 kslot
+  if ne and get seen 0 bit 0
+    ret false
+  end
+  if not tca_store_kv ls ln kn kslot
+    ret false
+  end
+  put seen 0 or get seen 0 bit
+  ret true
+end
+
+fn tca_parse_omtc n ulong to bool
+  if eq n 0
+    ret false
+  end
+  if ne get g_out sub n 1 10
+    ret false
+  end
+  seen = new ulong 1 0
+  ls = ulong 0
+  lno = ulong 0
+  for i ulong n bound 65536
+    if eq get g_out i 10
+      ln = sub i ls
+      if eq lno 0
+        if not tca_out_eq_t ls ln tca_hdr_c
+          ret false
+        end
+      else
+        if not tca_omtc_match_line ls ln seen
+          ret false
+        end
+      end
+      lno = add lno 1
+      ls = add i 1
+    end
+  end
+  ret and eq lno 10 eq get seen 0 511
+end
+
+fn tca_msg_t off ulong s view uchar * to ulong
+  n = len s
+  for i ulong n bound 4096
+    if lt add off i 65536
+      put g_msg add off i get s i
+    end
+  end
+  ret add off n
+end
+
+fn tca_msg_f off ulong slot ulong to ulong
+  base = mul slot TCA_STRIDE
+  n = get g_flen slot
+  for i ulong n bound 256
+    if lt add off i 65536
+      put g_msg add off i get g_f add base i
+    end
+  end
+  ret tca_msg_t add off n tc_nl
+end
+
+fn tca_build_omtc_from_f to ulong
+  p = tca_msg_t 0 tc_m_omtc
+  p = tca_msg_f p 0
+  p = tca_msg_f p 1
+  p = tca_msg_f p 2
+  p = tca_msg_f p 3
+  p = tca_msg_f p 4
+  p = tca_msg_f p 5
+  p = tca_msg_f p 6
+  p = tca_msg_f p 7
+  ret p
+end
+
+fn tca_verify_contract pubSlot ulong to ulong
+  pk = new uchar 32 0
+  sig = new uchar 64 0
+  p = tca_p1_a 0 1
+  p = tca_p1_t p tca_d_con
+  p = tca_p1_t p tca_slash
+  p = tca_p1_a p 2
+  p = tca_p1_t p tca_ext_omtc
+  cr = tca_read_p1_to_out p
+  if le cr 0
+    ret TC_ERR_IO
+  end
+  if not tca_parse_omtc ulong cr
+    ret TC_ERR_SIG
+  end
+  if not tca_eq_f_a 0 2
+    ret TC_ERR_SIG
+  end
+  if or not tca_is_safe_id_v g_f 0 get g_flen 0 not tca_is_safe_id_v g_f mul 7 TCA_STRIDE get g_flen 7
+    ret TC_ERR_SIG
+  end
+  if or not tca_is_lower_hex_v g_f mul 4 TCA_STRIDE get g_flen 4 40 not tca_is_lower_hex_v g_f mul 5 TCA_STRIDE get g_flen 5 64
+    ret TC_ERR_SHA
+  end
+  oid = tca_node_id_v g_f mul 1 TCA_STRIDE get g_flen 1
+  tid = tca_node_id_v g_f mul 2 TCA_STRIDE get g_flen 2
+  if or eq oid 0 eq tid 0
+    ret TC_ERR_GATE
+  end
+  if not tca_gate_allowed_v tid g_f mul 3 TCA_STRIDE get g_flen 3
+    ret TC_ERR_GATE
+  end
+  prc = tca_read_node_pk pubSlot 1 pk
+  if ne prc 0
+    ret prc
+  end
+  if not tca_hex_to_bytes_v g_f mul 8 TCA_STRIDE get g_flen 8 sig
+    ret TC_ERR_SIG
+  end
+  mlen = tca_build_omtc_from_f
+  if ne edverify pk g_msg mlen sig 0 1
+    ret TC_ERR_SIG
+  end
+  ret TC_OK
+end
+
+note Build dispatch file paths in g_paths[slot*1024..] (<store>/dispatches/<id><ext>).
+fn tca_mk_dpath slot ulong ext view uchar * to bool
+  p = tca_p1_a 0 1
+  p = tca_p1_t p tca_d_disp
+  p = tca_p1_t p tca_slash
+  p = tca_p1_a p 2
+  p = tca_p1_t p ext
+  if ne get g_p1_ovf 0 0
+    ret false
+  end
+  base = mul slot 1024
+  for i ulong p bound 1024
+    put g_paths add base i get g_p1 i
+  end
+  put g_plens slot p
+  ret true
+end
+
+fn tca_prepare_paths to bool
+  if not tca_mk_dpath 0 tca_ext_prompt
+    ret false
+  end
+  if not tca_mk_dpath 1 tca_ext_events
+    ret false
+  end
+  if not tca_mk_dpath 2 tca_ext_stderr
+    ret false
+  end
+  if not tca_mk_dpath 3 tca_ext_last
+    ret false
+  end
+  if not tca_mk_dpath 4 tca_ext_vlog
+    ret false
+  end
+  if not tca_mk_dpath 5 tca_ext_ulog
+    ret false
+  end
+  if not tca_mk_dpath 6 tca_ext_retp
+    ret false
+  end
+  if not tca_mk_dpath 7 tca_ext_subo
+    ret false
+  end
+  ret tca_mk_dpath 8 tca_ext_sube
+end
+
+fn tca_out_t off ulong s view uchar * to ulong
+  n = len s
+  for i ulong n bound 4096
+    if lt add off i 65536
+      put g_out add off i get s i
+    end
+  end
+  ret add off n
+end
+
+fn tca_out_n off ulong s view uchar * n ulong to ulong
+  for i ulong n bound 4096
+    if lt add off i 65536
+      put g_out add off i get s i
+    end
+  end
+  ret add off n
+end
+
+fn tca_out_a off ulong slot ulong to ulong
+  base = mul slot TCA_STRIDE
+  n = get g_alen slot
+  for i ulong n bound 256
+    if lt add off i 65536
+      put g_out add off i get g_a add base i
+    end
+  end
+  ret add off n
+end
+
+fn tca_out_f off ulong slot ulong to ulong
+  base = mul slot TCA_STRIDE
+  n = get g_flen slot
+  for i ulong n bound 256
+    if lt add off i 65536
+      put g_out add off i get g_f add base i
+    end
+  end
+  ret add off n
+end
+
+fn tca_format_omtd state view uchar * rsn view uchar * to ulong
+  p = tca_out_t 0 tca_hdr_d
+  p = tca_out_t p tca_k_id
+  p = tca_out_a p 2
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_tgt
+  p = tca_out_f p 2
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_env
+  p = tca_out_a p 5
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_state
+  p = tca_out_t p state
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_tid
+  if gt get g_tid_len 0 0
+    p = tca_out_n p g_tid get g_tid_len 0
+  else
+    p = tca_out_t p tca_unknown
+  end
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_reason
+  p = tca_out_t p rsn
+  p = tca_out_t p tc_nl
+  ret p
+end
+
+fn tca_omtd_path_p1 to ulong
+  p = tca_p1_a 0 1
+  p = tca_p1_t p tca_d_disp
+  p = tca_p1_t p tca_slash
+  p = tca_p1_a p 2
+  ret tca_p1_t p tca_ext_omtd
+end
+
+note Single-authority claim: inside .broker.lock, refuse if result or dispatch already exists,
+note then O_EXCL commit dispatches/<id>.omtd with state=DISPATCHED.
+fn tca_claim_dispatch to ulong
+  if not tca_lock_store
+    ret TC_ERR_IO
+  end
+  pr = tca_p1_a 0 1
+  pr = tca_p1_t pr tca_d_res
+  pr = tca_p1_t pr tca_slash
+  pr = tca_p1_a pr 2
+  pr = tca_p1_t pr tca_ext_omtr
+  if tca_exists_p1 pr
+    tca_unlock_store
+    ret TC_ERR_REPLAY
+  end
+  put g_tid_len 0 0
+  olen = tca_format_omtd tca_st_disp tca_none
+  pd = tca_omtd_path_p1
+  ok = tca_write_p1_excl pd g_out olen
+  tca_unlock_store
+  if not ok
+    ret TC_ERR_REPLAY
+  end
+  ret TC_OK
+end
+
+fn tca_update_dispatch state view uchar * rsn view uchar * to bool
+  if not tca_lock_store
+    ret false
+  end
+  olen = tca_format_omtd state rsn
+  pd = tca_omtd_path_p1
+  ok = tca_write_p1_atomic pd g_out olen
+  tca_unlock_store
+  ret ok
+end
+
+fn tca_write_all_fd fd int src view uchar * n ulong to bool
+  p = ulong 0
+  while lt p n bound 16384
+    w = write fd src p sub n p
+    if le w 0
+      ret false
+    end
+    p = add p ulong w
+  end
+  ret true
+end
+
+note Write deterministic stdin prompt containing OMTC01 metadata + verified unified patch.
+fn tca_write_prompt plen ulong to bool
+  p = tca_out_t 0 tca_pm_hdr
+  p = tca_out_t p tca_k_id
+  p = tca_out_f p 0
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_ori
+  p = tca_out_f p 1
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_tgt
+  p = tca_out_f p 2
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_gat
+  p = tca_out_f p 3
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_bas
+  p = tca_out_f p 4
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_k_psh
+  p = tca_out_f p 5
+  p = tca_out_t p tc_nl
+  p = tca_out_t p tca_pm_bpatch
+  fd = fopen g_paths 0 get g_plens 0 TCA_WR_CT TCA_MODE_FILE
+  if lt fd 0
+    ret false
+  end
+  ok = tca_write_all_fd int fd g_out p
+  if ok
+    ok = tca_write_all_fd int fd g_file plen
+  end
+  if ok
+    ok = tca_write_all_fd int fd tca_pm_epatch len tca_pm_epatch
+  end
+  if ok
+    ok = tca_write_all_fd int fd tca_pm_fmt len tca_pm_fmt
+  end
+  ign1 = fsync int fd
+  ign2 = fclose int fd
+  ret ok
+end
+
+note Packed list helpers for execenv (argv packet in g_apkt, safe env packet in g_epkt).
+fn tca_pkt_init_a to ulong
+  put g_apkt 0 0
+  put g_apkt 1 0
+  ret 2
+end
+
+fn tca_pkt_add_a off ulong s view uchar * n ulong to ulong
+  if gt add add off 2 n 8190
+    ret 0
+  end
+  cnt = add ulong get g_apkt 0 mul ulong get g_apkt 1 256
+  cnt = add cnt 1
+  put g_apkt 0 uchar and cnt 255
+  put g_apkt 1 uchar shr cnt 8
+  put g_apkt off uchar and n 255
+  put g_apkt add off 1 uchar shr n 8
+  for i ulong n bound 1024
+    put g_apkt add add off 2 i get s i
+  end
+  ret add add off 2 n
+end
+
+fn tca_pkt_add_a_t off ulong s view uchar * to ulong
+  ret tca_pkt_add_a off s len s
+end
+
+fn tca_pkt_add_a_pslot off ulong slot ulong to ulong
+  n = get g_plens slot
+  base = mul slot 1024
+  if gt add add off 2 n 8190
+    ret 0
+  end
+  cnt = add ulong get g_apkt 0 mul ulong get g_apkt 1 256
+  cnt = add cnt 1
+  put g_apkt 0 uchar and cnt 255
+  put g_apkt 1 uchar shr cnt 8
+  put g_apkt off uchar and n 255
+  put g_apkt add off 1 uchar shr n 8
+  for i ulong n bound 1024
+    put g_apkt add add off 2 i get g_paths add base i
+  end
+  ret add add off 2 n
+end
+
+fn tca_pkt_add_a_arg off ulong slot ulong to ulong
+  n = get g_alen slot
+  base = mul slot TCA_STRIDE
+  if gt add add off 2 n 8190
+    ret 0
+  end
+  cnt = add ulong get g_apkt 0 mul ulong get g_apkt 1 256
+  cnt = add cnt 1
+  put g_apkt 0 uchar and cnt 255
+  put g_apkt 1 uchar shr cnt 8
+  put g_apkt off uchar and n 255
+  put g_apkt add off 1 uchar shr n 8
+  for i ulong n bound 256
+    put g_apkt add add off 2 i get g_a add base i
+  end
+  ret add add off 2 n
+end
+
+fn tca_env_starts_t n ulong pfx view uchar * to bool
+  pn = len pfx
+  if lt n pn
+    ret false
+  end
+  for i ulong pn bound 32
+    if ne get g_envtmp i get pfx i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_pkt_add_e off ulong s view uchar * n ulong to ulong
+  if gt add add off 2 n 8190
+    ret off
+  end
+  cnt = add ulong get g_epkt 0 mul ulong get g_epkt 1 256
+  if ge cnt 60
+    ret off
+  end
+  cnt = add cnt 1
+  put g_epkt 0 uchar and cnt 255
+  put g_epkt 1 uchar shr cnt 8
+  put g_epkt off uchar and n 255
+  put g_epkt add off 1 uchar shr n 8
+  for i ulong n bound 1024
+    put g_epkt add add off 2 i get s i
+  end
+  ret add add off 2 n
+end
+
+note Build safe child env: allowlist PATH/HOME/TMPDIR/CODEX_HOME + DO_NOT_TRACK=1 + DISABLE_TELEMETRY=1.
+fn tca_build_safe_env to ulong
+  put g_epkt 0 0
+  put g_epkt 1 0
+  off = ulong 2
+  off = tca_pkt_add_e off tca_env_dnt len tca_env_dnt
+  off = tca_pkt_add_e off tca_env_dtel len tca_env_dtel
+  ec = ulong envcnt
+  if gt ec 256
+    ec = ulong 256
+  end
+  for i ulong ec bound 256
+    r = envread i g_envtmp 0 1000
+    if gt r 0
+      un = ulong r
+      keep = or tca_env_starts_t un tca_epfx_path or tca_env_starts_t un tca_epfx_home or tca_env_starts_t un tca_epfx_tmp tca_env_starts_t un tca_epfx_chome
+      if keep
+        off = tca_pkt_add_e off g_envtmp un
+      end
+    end
+  end
+  ret off
+end
+
+fn tca_child_redir_in slot ulong to void
+  fi = fopen g_paths mul slot 1024 get g_plens slot TCA_RDONLY 0
+  if lt fi 0
+    exit 126
+  end
+  if ne fi 0
+    ign = dupfd int fi 0 0
+    ign2 = fclose int fi
+  end
+end
+
+fn tca_child_redir_out outSlot ulong errSlot ulong to void
+  fo = fopen g_paths mul outSlot 1024 get g_plens outSlot TCA_WR_CT TCA_MODE_FILE
+  if lt fo 0
+    exit 126
+  end
+  if ne fo 1
+    ign = dupfd int fo 1 0
+    ign2 = fclose int fo
+  end
+  fe = fopen g_paths mul errSlot 1024 get g_plens errSlot TCA_WR_CT TCA_MODE_FILE
+  if lt fe 0
+    exit 126
+  end
+  if ne fe 2
+    ign3 = dupfd int fe 2 0
+    ign4 = fclose int fe
+  end
+end
+
+note Fork + execenv child with redirected stdio; returns child exit code (or 128+sig, or -1 on fork/wait err).
+fn tca_run_child alen ulong elen ulong useIn bool to long
+  st = new uchar 4 0
+  pid = fork
+  if lt pid 0
+    ret -1
+  end
+  if eq pid 0
+    if useIn
+      tca_child_redir_in 0
+      tca_child_redir_out 1 2
+    else
+      tca_child_redir_out 7 8
+    end
+    er = execenv g_apkt 0 alen g_epkt 0 elen
+    exit 127
+  end
+  w = waitpid int pid st 0 4 0
+  if ne w pid
+    ret -1
+  end
+  sig = and uint get st 0 127
+  if ne sig 0
+    ret long add 128 sig
+  end
+  ret long uint get st 1
+end
+
+note Substring search inside g_ev[0..n).
+fn tca_ev_has n ulong pat view uchar * to bool
+  pn = len pat
+  if or eq pn 0 lt n pn
+    ret false
+  end
+  lim = add sub n pn 1
+  for i ulong lim bound 262144
+    ok = true
+    for j ulong pn bound 64
+      if ne get g_ev add i j get pat j
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret true
+    end
+  end
+  ret false
+end
+
+note Extract thread_id from JSONL ("thread_id":"<val>") into g_tid.
+fn tca_ev_extract_tid n ulong to void
+  put g_tid_len 0 0
+  pn = len tca_j_tid
+  if lt n pn
+    ret
+  end
+  lim = add sub n pn 1
+  for i ulong lim bound 262144
+    ok = true
+    for j ulong pn bound 32
+      if ne get g_ev add i j get tca_j_tid j
+        ok = false
+        break
+      end
+    end
+    if ok
+      pos = add i pn
+      k = ulong 0
+      while lt add pos k n bound 120
+        c = get g_ev add pos k
+        if or eq c 34 or eq c 10 lt c 32
+          break
+        end
+        put g_tid k c
+        k = add k 1
+      end
+      put g_tid_len 0 k
+      ret
+    end
+  end
+end
+
+note Verify JSONL stream has turn.completed and zero turn.failed/error events.
+fn tca_verify_jsonl n ulong to bool
+  if eq n 0
+    ret false
+  end
+  tca_ev_extract_tid n
+  if or tca_ev_has n tca_j_tfail tca_ev_has n tca_j_err
+    ret false
+  end
+  ret tca_ev_has n tca_j_tcomp
+end
+
+fn tca_last_line_eq ls ulong ln ulong t view uchar * to bool
+  if ne ln len t
+    ret false
+  end
+  for j ulong ln bound 64
+    if ne get g_last add ls j get t j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_last_line_starts ls ulong ln ulong pfx view uchar * to bool
+  pn = len pfx
+  if lt ln pn
+    ret false
+  end
+  for j ulong pn bound 64
+    if ne get g_last add ls j get pfx j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_last_val_eq ls ulong ln ulong off ulong exp view uchar * to bool
+  vn = sub ln off
+  if ne vn len exp
+    ret false
+  end
+  for j ulong vn bound 256
+    if ne get g_last add add ls off j get exp j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tca_append_log ls ulong ln ulong to bool
+  cur = get g_log_len 0
+  if gt add add cur ln 1 262140
+    ret false
+  end
+  for j ulong ln bound 65536
+    put g_log add cur j get g_last add ls j
+  end
+  put g_log add cur ln 10
+  put g_log_len 0 add add cur ln 1
+  ret true
+end
+
+fn tca_append_retp ls ulong ln ulong to bool
+  cur = get g_retp_len 0
+  if gt add add cur ln 1 262140
+    ret false
+  end
+  for j ulong ln bound 65536
+    put g_retp add cur j get g_last add ls j
+  end
+  put g_retp add cur ln 10
+  put g_retp_len 0 add add cur ln 1
+  ret true
+end
+
+fn tca_parse_res_hdr ls ulong ln ulong expId view uchar * st edit ulong 6 to bool
+  if tca_last_line_eq ls ln tca_hdr_r
+    put st 1 1
+    ret true
+  end
+  if tca_last_line_starts ls ln tca_k_id
+    if not tca_last_val_eq ls ln len tca_k_id expId
+      ret false
+    end
+    put st 2 1
+    ret true
+  end
+  if tca_last_line_starts ls ln tca_k_res_st
+    vn = sub ln len tca_k_res_st
+    if or eq vn 0 gt vn 60
+      ret false
+    end
+    for j ulong vn bound 64
+      put g_rst j get g_last add add ls len tca_k_res_st j
+    end
+    put g_rst_len 0 vn
+    put st 3 1
+    ret true
+  end
+  if tca_last_line_starts ls ln tca_k_res_rc
+    vn = sub ln len tca_k_res_rc
+    if or eq vn 0 gt vn 30
+      ret false
+    end
+    for j ulong vn bound 32
+      put g_rrc j get g_last add add ls len tca_k_res_rc j
+    end
+    put g_rrc_len 0 vn
+    put st 4 1
+    ret true
+  end
+  ret true
+end
+
+fn tca_parse_last_line ls ulong ln ulong expId view uchar * st edit ulong 6 to bool
+  mode = get st 0
+  if eq mode 1
+    if tca_last_line_eq ls ln tca_m_elog
+      put st 0 0
+      put st 5 1
+      ret true
+    end
+    ret tca_append_log ls ln
+  end
+  if eq mode 2
+    if tca_last_line_eq ls ln tca_m_eret
+      put st 0 0
+      put g_has_retp 0 1
+      ret true
+    end
+    ret tca_append_retp ls ln
+  end
+  if tca_last_line_eq ls ln tca_m_blog
+    put st 0 1
+    ret true
+  end
+  if tca_last_line_eq ls ln tca_m_bret
+    put st 0 2
+    ret true
+  end
+  ret tca_parse_res_hdr ls ln expId st
+end
+
+note Parse OMTR_RESULT_V1 block from g_last[0..n). Validates expId, terminal status, PASS=>0,
+note non-empty log, and optional return patch firewall. Returns 0=OK, 1=bad_result, 2=bad_ret_patch.
+fn tca_parse_last_msg n ulong expId view uchar * to ulong
+  put g_log_len 0 0
+  put g_retp_len 0 0
+  put g_rst_len 0 0
+  put g_rrc_len 0 0
+  put g_has_retp 0 0
+  if eq n 0
+    ret 1
+  end
+  st = new ulong 6 0
+  ls = ulong 0
+  for i ulong n bound 262144
+    if eq get g_last i 10
+      le_pos = i
+      if gt le_pos ls
+        if eq get g_last sub le_pos 1 13
+          le_pos = sub le_pos 1
+        end
+      end
+      if not tca_parse_last_line ls sub le_pos ls expId st
+        ret 1
+      end
+      ls = add i 1
+    end
+  end
+  if lt ls n
+    le2 = n
+    if gt le2 ls
+      if eq get g_last sub le2 1 13
+        le2 = sub le2 1
+      end
+    end
+    if not tca_parse_last_line ls sub le2 ls expId st
+      ret 1
+    end
+  end
+  if or ne get st 0 0 or eq get st 1 0 or eq get st 2 0 or eq get st 3 0 or eq get st 4 0 eq get st 5 0
+    ret 1
+  end
+  if eq get g_log_len 0 0
+    ret 1
+  end
+  if not tca_is_terminal_v g_rst 0 get g_rst_len 0
+    ret 1
+  end
+  if not tca_is_int_v g_rrc 0 get g_rrc_len 0
+    ret 1
+  end
+  if tca_eq_v g_rst 0 get g_rst_len 0 tc_st_pass
+    if not tca_eq_v g_rrc 0 get g_rrc_len 0 tca_zero
+      ret 1
+    end
+  end
+  if eq get g_has_retp 0 1
+    prc = tc_check_patch_paths g_retp get g_retp_len 0
+    if ne prc 0
+      ret 2
+    end
+  end
+  ret 0
+end
+
+fn tca_invoke_verify_res tcSlot ulong pubSlot ulong to bool
+  elen = tca_build_safe_env
+  off2 = tca_pkt_init_a
+  off2 = tca_pkt_add_a_arg off2 tcSlot
+  off2 = tca_pkt_add_a_t off2 tca_arg_verres
+  off2 = tca_pkt_add_a_arg off2 1
+  off2 = tca_pkt_add_a_arg off2 2
+  off2 = tca_pkt_add_a_arg off2 pubSlot
+  if eq off2 0
+    ret false
+  end
+  ret eq tca_run_child off2 elen false 0
+end
+
+fn tca_invoke_submit_term tcSlot ulong seedSlot ulong pubSlot ulong to bool
+  elen = tca_build_safe_env
+  off = tca_pkt_init_a
+  off = tca_pkt_add_a_arg off tcSlot
+  off = tca_pkt_add_a_t off tca_arg_subres
+  off = tca_pkt_add_a_arg off 1
+  off = tca_pkt_add_a_arg off 2
+  off = tca_pkt_add_a_arg off seedSlot
+  off = tca_pkt_add_a_arg off pubSlot
+  off = tca_pkt_add_a off g_rst get g_rst_len 0
+  off = tca_pkt_add_a off g_rrc get g_rrc_len 0
+  off = tca_pkt_add_a_pslot off 4
+  if eq get g_has_retp 0 1
+    off = tca_pkt_add_a_pslot off 6
+  end
+  if eq off 0
+    ret false
+  end
+  if ne tca_run_child off elen false 0
+    ret false
+  end
+  ret tca_invoke_verify_res tcSlot pubSlot
+end
+
+fn tca_invoke_submit_unc tcSlot ulong seedSlot ulong pubSlot ulong to bool
+  elen = tca_build_safe_env
+  off = tca_pkt_init_a
+  off = tca_pkt_add_a_arg off tcSlot
+  off = tca_pkt_add_a_t off tca_arg_subres
+  off = tca_pkt_add_a_arg off 1
+  off = tca_pkt_add_a_arg off 2
+  off = tca_pkt_add_a_arg off seedSlot
+  off = tca_pkt_add_a_arg off pubSlot
+  off = tca_pkt_add_a_t off tca_arg_unc
+  off = tca_pkt_add_a_t off tca_arg_neg1
+  off = tca_pkt_add_a_pslot off 5
+  if eq off 0
+    ret false
+  end
+  if ne tca_run_child off elen false 0
+    ret false
+  end
+  ret tca_invoke_verify_res tcSlot pubSlot
+end
+
+note Write durable UNCERTAIN diagnostic log combining reason, events.jsonl, stderr, and last message.
+fn tca_write_unc_log rsn view uchar * to bool
+  fd = fopen g_paths mul ulong 5 1024 get g_plens 5 TCA_WR_CT TCA_MODE_FILE
+  if lt fd 0
+    ret false
+  end
+  ign = write int fd tca_u_hdr 0 len tca_u_hdr
+  ign = write int fd tca_k_reason 0 len tca_k_reason
+  ign = write int fd rsn 0 len rsn
+  ign = write int fd tc_nl 0 1
+  ign = write int fd tca_k_tid 0 len tca_k_tid
+  if gt get g_tid_len 0 0
+    ign = write int fd g_tid 0 get g_tid_len 0
+  else
+    ign = write int fd tca_unknown 0 len tca_unknown
+  end
+  ign = write int fd tc_nl 0 1
+  ign = write int fd tca_u_ev 0 len tca_u_ev
+  if gt get g_ev_len 0 0
+    ign = write int fd g_ev 0 get g_ev_len 0
+  end
+  ign = write int fd tca_u_se 0 len tca_u_se
+  sr = tca_read_pslot_to_ev 2
+  if gt sr 0
+    ign = write int fd g_ev 0 ulong sr
+  end
+  ign = write int fd tca_u_lm 0 len tca_u_lm
+  if gt get g_last_len 0 0
+    ign = write int fd g_last 0 get g_last_len 0
+  end
+  ign = fsync int fd
+  ign = fclose int fd
+  ret true
+end
+
+fn tca_record_uncertain rsn view uchar * to int
+  ign1 = tca_write_unc_log rsn
+  ign2 = tca_update_dispatch tca_st_unc rsn
+  ok = tca_invoke_submit_unc 3 6 7
+  if not ok
+    ret int TC_ERR_IO
+  end
+  tca_w 1 tca_ok_unc
+  tca_w_a 1 2
+  tca_w 1 tca_k_rsn
+  tca_w 1 rsn
+  tca_w 1 tca_k_thr
+  if gt get g_tid_len 0 0
+    tca_w_off 1 g_tid 0 get g_tid_len 0
+  else
+    tca_w 1 tca_unknown
+  end
+  tca_w 1 tc_nl
+  ret TCA_ERR_UNCERTAIN
+end
+
+fn tca_exec_cloud_child to long
+  elen = tca_build_safe_env
+  off = tca_pkt_init_a
+  off = tca_pkt_add_a_arg off 4
+  off = tca_pkt_add_a_t off tca_arg_exec
+  off = tca_pkt_add_a_t off tca_arg_cloud
+  if not tca_eq_a_t 5 tca_none
+    off = tca_pkt_add_a_t off tca_arg_env
+    off = tca_pkt_add_a_arg off 5
+  end
+  off = tca_pkt_add_a_t off tca_arg_json
+  off = tca_pkt_add_a_t off tca_arg_out
+  off = tca_pkt_add_a_pslot off 3
+  off = tca_pkt_add_a_t off tca_arg_dash
+  if eq off 0
+    ret -1
+  end
+  ret tca_run_child off elen true
+end
+
+fn tca_load_verified_patch to long
+  gotSha = new uchar 64 0
+  p = tca_p1_a 0 1
+  p = tca_p1_t p tca_d_art
+  p = tca_p1_t p tca_slash
+  p = tca_p1_f p 5
+  p = tca_p1_t p tca_ext_patch
+  pr = tca_read_p1_to_file p
+  if lt pr 0
+    ret -1
+  end
+  prc = tc_check_patch_paths g_file ulong pr
+  if ne prc 0
+    ret -2
+  end
+  tc_sha256_hex g_file ulong pr gotSha
+  if not tca_eq_f_n 5 gotSha 64
+    ret -3
+  end
+  ret pr
+end
+
+fn tca_parse_dispatch_out expBuf view uchar * expOff ulong expLen ulong to ulong
+  evr = tca_read_pslot_to_ev 1
+  if le evr 0
+    put g_ev_len 0 0
+    ret 1
+  end
+  put g_ev_len 0 ulong evr
+  if not tca_verify_jsonl ulong evr
+    ret 2
+  end
+  lr = tca_read_pslot_to_last 3
+  if le lr 0
+    put g_last_len 0 0
+    ret 3
+  end
+  put g_last_len 0 ulong lr
+  pm = tca_parse_last_msg ulong lr part expBuf expOff expLen
+  if eq pm 1
+    ret 4
+  end
+  if eq pm 2
+    ret 5
+  end
+  ret 0
+end
+
+fn tca_cmd_dispatch to int
+  if not tca_is_safe_id_v g_a mul 2 TCA_STRIDE get g_alen 2
+    ret int TC_ERR_SIG
+  end
+  crc = tca_verify_contract 7
+  if ne crc 0
+    ret int crc
+  end
+  pr = tca_load_verified_patch
+  if eq pr -2
+    ret int TC_ERR_PATH
+  end
+  if eq pr -3
+    ret int TC_ERR_SHA
+  end
+  if lt pr 0
+    ret int TC_ERR_IO
+  end
+  if not tca_prepare_paths
+    ret int TC_ERR_IO
+  end
+  clrc = tca_claim_dispatch
+  if ne clrc 0
+    ret int clrc
+  end
+  if not tca_write_prompt ulong pr
+    ret tca_record_uncertain tca_r_exec
+  end
+  put g_ev_len 0 0
+  put g_last_len 0 0
+  put g_tid_len 0 0
+  erc = tca_exec_cloud_child
+  if ne erc 0
+    evr0 = tca_read_pslot_to_ev 1
+    if gt evr0 0
+      put g_ev_len 0 ulong evr0
+      tca_ev_extract_tid ulong evr0
+    end
+    ret tca_record_uncertain tca_r_exec
+  end
+  prc2 = tca_parse_dispatch_out g_a mul 2 TCA_STRIDE get g_alen 2
+  if eq prc2 1
+    ret tca_record_uncertain tca_r_noev
+  end
+  if eq prc2 2
+    ret tca_record_uncertain tca_r_inc
+  end
+  if eq prc2 3
+    ret tca_record_uncertain tca_r_nolast
+  end
+  if eq prc2 4
+    ret tca_record_uncertain tca_r_badres
+  end
+  if eq prc2 5
+    ret tca_record_uncertain tca_r_badret
+  end
+  if not tca_write_pslot 4 g_log get g_log_len 0
+    ret tca_record_uncertain tca_r_admit
+  end
+  if eq get g_has_retp 0 1
+    if not tca_write_pslot 6 g_retp get g_retp_len 0
+      ret tca_record_uncertain tca_r_admit
+    end
+  end
+  if not tca_invoke_submit_term 3 6 7
+    ret tca_record_uncertain tca_r_admit
+  end
+  ign3 = tca_update_dispatch tca_st_comp tca_none
+  tca_w 1 tca_ok_disp
+  tca_w_a 1 2
+  tca_w 1 tca_k_st
+  tca_w_off 1 g_rst 0 get g_rst_len 0
+  tca_w 1 tca_k_thr
+  if gt get g_tid_len 0 0
+    tca_w_off 1 g_tid 0 get g_tid_len 0
+  else
+    tca_w 1 tca_unknown
+  end
+  tca_w 1 tc_nl
+  ret 0
+end
+
+fn tca_omtd_can_reconcile n ulong to bool
+  ls = ulong 0
+  for i ulong n bound 65536
+    if eq get g_out i 10
+      ln = sub i ls
+      if or tca_out_eq_t ls ln tca_f_st_unc tca_out_eq_t ls ln tca_f_st_disp
+        ret true
+      end
+      ls = add i 1
+    end
+  end
+  ret false
+end
+
+fn tca_invoke_reconcile_sub to bool
+  elen = tca_build_safe_env
+  off = tca_pkt_init_a
+  off = tca_pkt_add_a_arg off 3
+  off = tca_pkt_add_a_t off tca_arg_subres
+  off = tca_pkt_add_a_arg off 1
+  off = tca_pkt_add_a_arg off 2
+  off = tca_pkt_add_a_arg off 4
+  off = tca_pkt_add_a_arg off 5
+  off = tca_pkt_add_a_arg off 6
+  off = tca_pkt_add_a_arg off 7
+  off = tca_pkt_add_a_arg off 8
+  if ge ulong argcnt 11
+    off = tca_pkt_add_a_arg off 9
+  end
+  if eq off 0
+    ret false
+  end
+  r1 = tca_run_child off elen false
+  if ne r1 0
+    ret false
+  end
+  off2 = tca_pkt_init_a
+  off2 = tca_pkt_add_a_arg off2 3
+  off2 = tca_pkt_add_a_t off2 tca_arg_verres
+  off2 = tca_pkt_add_a_arg off2 1
+  off2 = tca_pkt_add_a_arg off2 2
+  off2 = tca_pkt_add_a_arg off2 5
+  if eq off2 0
+    ret false
+  end
+  r2 = tca_run_child off2 elen false
+  ret eq r2 0
+end
+
+fn tca_cmd_reconcile to int
+  if not tca_is_safe_id_v g_a mul 2 TCA_STRIDE get g_alen 2
+    ret int TC_ERR_SIG
+  end
+  if not tca_is_terminal_v g_a mul 6 TCA_STRIDE get g_alen 6
+    ret int TC_ERR_GATE
+  end
+  if not tca_is_int_v g_a mul 7 TCA_STRIDE get g_alen 7
+    ret int TC_ERR_GATE
+  end
+  if not tca_prepare_paths
+    ret int TC_ERR_IO
+  end
+  pd = tca_omtd_path_p1
+  dr = tca_read_p1_to_out pd
+  if le dr 0
+    ret int TC_ERR_IO
+  end
+  if not tca_omtd_can_reconcile ulong dr
+    ret int TC_ERR_REPLAY
+  end
+  crc = tca_verify_contract 5
+  if ne crc 0
+    ret int crc
+  end
+  if not tca_invoke_reconcile_sub
+    ret int TC_ERR_IO
+  end
+  put g_tid_len 0 0
+  ign = tca_update_dispatch tca_st_rec tca_none
+  tca_w 1 tca_ok_rec
+  tca_w_a 1 2
+  tca_w 1 tca_k_st
+  tca_w_a 1 6
+  tca_w 1 tc_nl
+  ret 0
+end
+
+fn tca_cmd_selftest to int
+  for i ulong len tca_sf_ev bound 256
+    put g_ev i get tca_sf_ev i
+  end
+  if not tca_verify_jsonl len tca_sf_ev
+    ret 11
+  end
+  if eq get g_tid_len 0 0
+    ret 12
+  end
+  for j ulong len tca_sf_ev_bad bound 256
+    put g_ev j get tca_sf_ev_bad j
+  end
+  if tca_verify_jsonl len tca_sf_ev_bad
+    ret 13
+  end
+  for k ulong len tca_sf_last bound 512
+    put g_last k get tca_sf_last k
+  end
+  if ne tca_parse_last_msg len tca_sf_last tca_sf_id 0
+    ret 14
+  end
+  if ne get g_has_retp 0 1
+    ret 15
+  end
+  for m ulong len tca_sf_badret bound 512
+    put g_last m get tca_sf_badret m
+  end
+  if ne tca_parse_last_msg len tca_sf_badret tca_sf_id 2
+    ret 16
+  end
+  tca_w 1 tca_pass_self
+  ret 0
+end
+
+fn tca_load_arg idx ulong slot ulong to void
+  if ge idx ulong argcnt
+    put g_alen slot 0
+    ret
+  end
+  r = argread idx g_a mul slot TCA_STRIDE 251
+  if or lt r 0 gt r 250
+    put g_arg_err 0 1
+    put g_alen slot 0
+    ret
+  end
+  put g_alen slot ulong r
+end
+
+fn tca_load_all_args to void
+  put g_arg_err 0 0
+  tca_load_arg 1 0
+  tca_load_arg 2 1
+  tca_load_arg 3 2
+  tca_load_arg 4 3
+  tca_load_arg 5 4
+  tca_load_arg 6 5
+  tca_load_arg 7 6
+  tca_load_arg 8 7
+  tca_load_arg 9 8
+  tca_load_arg 10 9
+end
+
+fn main to int
+  if lt ulong argcnt 2
+    tca_w 2 tca_usage
+    ret 2
+  end
+  tca_load_all_args
+  if ne get g_arg_err 0 0
+    ret int TC_ERR_IO
+  end
+  if tca_eq_a_t 0 tca_c_self
+    ret tca_cmd_selftest
+  end
+  if and tca_eq_a_t 0 tca_c_disp ge ulong argcnt 9
+    ret tca_cmd_dispatch
+  end
+  if and tca_eq_a_t 0 tca_c_rec ge ulong argcnt 10
+    ret tca_cmd_reconcile
+  end
+  tca_w 2 tca_usage
+  ret 2
+end

@@ -1,0 +1,465 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# Offline fixture & negative-control test suite for the Pure Seeded OM-2 replaceable
+# `codex exec --cloud` transport adapter (omega-tc-cloud).
+# Zero live Cloud jobs, zero downloads, zero settings/credential changes; runs in $TMPDIR.
+
+set -eu
+
+REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../../../.." && pwd)"
+OMC="${OMC:-$HOME/.local/bin/omc}"
+INSPECTOR="${INSPECTOR:-$HOME/.local/bin/omega-inspector}"
+
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/omega-tc-cloud-test.XXXXXX")"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+PASS_CNT=0
+FAIL_CNT=0
+
+pass() {
+  PASS_CNT=$((PASS_CNT + 1))
+  printf 'PASS: %s\n' "$1"
+}
+
+fail() {
+  FAIL_CNT=$((FAIL_CNT + 1))
+  printf 'FAIL: %s\n' "$1" >&2
+  exit 1
+}
+
+expect_rc() {
+  want="$1"
+  desc="$2"
+  shift 2
+  set +e
+  out="$("$@" 2>&1)"
+  got=$?
+  set -e
+  if [ "$got" -ne "$want" ]; then
+    printf 'FAIL: %s (want rc=%s got rc=%s)\n%s\n' "$desc" "$want" "$got" "$out" >&2
+    exit 1
+  fi
+  pass "$desc (rc=$got)"
+}
+
+# 1. Read-only verification of Spark's installed codex CLI flags (NO live job submitted!)
+if command -v codex >/dev/null 2>&1; then
+  CVER="$(codex --version 2>&1 || true)"
+  CHELP="$(codex exec --help 2>&1 || true)"
+  printf '%s' "$CHELP" | grep -q -- '--cloud' \
+    && printf '%s' "$CHELP" | grep -q -- '--env' \
+    && printf '%s' "$CHELP" | grep -q -- '--json' \
+    && printf '%s' "$CHELP" | grep -q -- '--output-last-message' \
+    && pass "Spark installed CLI read-only check: $CVER supports exec --cloud/--env/--json/-o/stdin (LIVE_CLOUD_SERVICE=NOT_RUN)" \
+    || fail "Spark codex CLI missing expected exec --cloud flags"
+fi
+
+# 2. Static inspector + 2-arch compilation + selftest
+if [ -x "$INSPECTOR" ]; then
+  "$INSPECTOR" scan --strict --json "$REPO_ROOT/si/harness/om/contracts/tc_cloud_adapter.om" >/dev/null \
+    && pass "omega-inspector strict CLEAN: tc_cloud_adapter.om" \
+    || fail "omega-inspector strict: tc_cloud_adapter.om"
+fi
+
+SRC_TC="$TMP_ROOT/omega_tc.om"
+SRC_AD="$TMP_ROOT/omega_tc_cloud.om"
+{
+  printf 'om2\n'
+  cat "$REPO_ROOT/protocol/edge/om/revtun/sha256.om" \
+      "$REPO_ROOT/protocol/edge/om/revtun/sha512.om" \
+      "$REPO_ROOT/protocol/edge/om/revtun/ed25519.om" \
+      "$REPO_ROOT/protocol/edge/om/revtun/ed_sign.om" \
+      "$REPO_ROOT/si/harness/om/contracts/tc_policy.om" \
+      "$REPO_ROOT/si/harness/om/contracts/tc_cli.om"
+} > "$SRC_TC"
+{
+  printf 'om2\n'
+  cat "$REPO_ROOT/protocol/edge/om/revtun/sha256.om" \
+      "$REPO_ROOT/protocol/edge/om/revtun/sha512.om" \
+      "$REPO_ROOT/protocol/edge/om/revtun/ed25519.om" \
+      "$REPO_ROOT/protocol/edge/om/revtun/ed_sign.om" \
+      "$REPO_ROOT/si/harness/om/contracts/tc_policy.om" \
+      "$REPO_ROOT/si/harness/om/contracts/tc_cloud_adapter.om"
+} > "$SRC_AD"
+
+if grep -Eq '(^|[[:space:]])dit[[:space:]]+[0-9]' "$SRC_AD"; then
+  fail "Pi 5 ARMv8.2 safety: composed adapter contains unconditional dit"
+else
+  pass "Pi 5 ARMv8.2 safety: zero unconditional dit ops in composed adapter"
+fi
+
+TC_BIN="$TMP_ROOT/omega-tc"
+AD_A64="$TMP_ROOT/omega-tc-cloud-a64"
+AD_X86="$TMP_ROOT/omega-tc-cloud-x86"
+
+OMC_DIAGNOSTICS=2 "$OMC" --target a64linux --out "$TC_BIN" < "$SRC_TC"
+chmod +x "$TC_BIN"
+OMC_DIAGNOSTICS=2 "$OMC" --target a64linux --out "$AD_A64" < "$SRC_AD"
+chmod +x "$AD_A64"
+pass "compile omega-tc-cloud a64linux ($(wc -c < "$AD_A64") B)"
+
+OMC_DIAGNOSTICS=2 "$OMC" --target x86linux --out "$AD_X86" < "$SRC_AD"
+chmod +x "$AD_X86"
+pass "compile omega-tc-cloud x86linux ($(wc -c < "$AD_X86") B)"
+
+expect_rc 0 "selftest omega-tc-cloud a64linux (PHYSICAL Spark AArch64)" "$AD_A64" selftest
+if command -v qemu-x86_64 >/dev/null 2>&1; then
+  expect_rc 0 "selftest omega-tc-cloud x86linux (EMULATED qemu-x86_64)" qemu-x86_64 "$AD_X86" selftest
+fi
+
+# 3. Ephemeral keys, disposable git repo, and store
+KEYS="$TMP_ROOT/keys"
+PUBS="$TMP_ROOT/pubs"
+STORE="$TMP_ROOT/store"
+MOCKS="$TMP_ROOT/mocks"
+mkdir -p "$KEYS" "$PUBS" "$STORE" "$MOCKS"
+
+for node in spark cloud-x86; do
+  "$TC_BIN" keygen "$KEYS/$node.seed" "$PUBS/$node.pub"
+done
+
+REPO="$TMP_ROOT/repo"
+mkdir -p "$REPO/si"
+git -C "$REPO" init -q
+git -C "$REPO" config user.email "fixture@local.invalid"
+git -C "$REPO" config user.name "Fixture Bot"
+printf 'note base\nval = 1\n' > "$REPO/si/mod.om"
+git -C "$REPO" add si/mod.om
+git -C "$REPO" commit -q -m "base"
+BASE_SHA="$(git -C "$REPO" rev-parse HEAD)"
+
+SPARK_WT="$TMP_ROOT/spark-wt"
+git -C "$REPO" worktree add -q --detach "$SPARK_WT" "$BASE_SHA"
+printf 'note base\nval = 2\n' > "$SPARK_WT/si/mod.om"
+PATCH="$TMP_ROOT/uncommitted.patch"
+git -C "$SPARK_WT" diff --binary HEAD > "$PATCH"
+NOW_TS=1767000000
+
+admit_contract() {
+  cid="$1"
+  nonce="$2"
+  cf="$TMP_ROOT/${cid}.omtc"
+  "$TC_BIN" sign-contract "$cf" "$KEYS/spark.seed" "$cid" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$PATCH" "$NOW_TS" "$nonce" >/dev/null
+  "$TC_BIN" submit "$STORE" "$cf" "$PATCH" "$PUBS" "$NOW_TS" >/dev/null
+}
+
+# Helper to create specialized offline mock executors implementing `exec --cloud [--env ID] --json -o FILE -`
+make_mock() {
+  path="$1"
+  body="$2"
+  cat > "$path" <<EOF
+#!/bin/sh
+set -eu
+$body
+EOF
+  chmod +x "$path"
+}
+
+# 4. T1: Happy path with --env + verbatim stdin prompt + JSONL events + result-only return patch
+M1="$MOCKS/mock_pass_ret"
+M1_ARGS="$TMP_ROOT/m1_args.txt"
+M1_STDIN="$TMP_ROOT/m1_stdin.txt"
+make_mock "$M1" "
+printf '%s\n' \"\$*\" > '$M1_ARGS'
+cat > '$M1_STDIN'
+[ \"\${DO_NOT_TRACK:-}\" = '1' ] || exit 91
+[ \"\${DISABLE_TELEMETRY:-}\" = '1' ] || exit 92
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_01\"}\n'
+printf '{\"type\":\"turn.started\"}\n'
+printf '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"phase\":\"final_answer\"}}\n'
+printf '{\"type\":\"turn.completed\",\"usage\":{\"output_tokens\":42}}\n'
+cat > \"\$out\" <<'RES'
+OMTR_RESULT_V1
+id=tc_ad_01
+status=PASS
+exit_code=0
+BEGIN_LOG
+cloud_x86_fixture=PASS
+gate=test-seed-x86
+END_LOG
+BEGIN_RETURN_PATCH
+diff --git a/si/mod.om b/si/mod.om
+--- a/si/mod.om
++++ b/si/mod.om
+@@ -1,2 +1,3 @@
+ note base
+-val = 2
++val = 3
++note cloud fix
+END_RETURN_PATCH
+RES
+"
+
+admit_contract "tc_ad_01" "n_ad_01"
+expect_rc 0 "T1: dispatch happy path (--env, JSONL, result-only return patch)" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_01" "$TC_BIN" "$M1" "env_fixture_unverified" "$KEYS/cloud-x86.seed" "$PUBS"
+
+grep -q '^exec --cloud --env env_fixture_unverified --json -o .* -$' "$M1_ARGS" \
+  && pass "T1: exact codex exec --cloud --env --json -o - argv verified" \
+  || fail "T1: unexpected argv: $(cat "$M1_ARGS")"
+grep -q 'BEGIN_OMTC_PATCH' "$M1_STDIN" && grep -q 'val = 2' "$M1_STDIN" \
+  && pass "T1: stdin prompt carried OMTC01 metadata and uncommitted patch" \
+  || fail "T1: stdin prompt missing patch"
+grep -q '^state=COMPLETED$' "$STORE/dispatches/tc_ad_01.omtd" && grep -q '^thread_id=thr_mock_01$' "$STORE/dispatches/tc_ad_01.omtd" \
+  && pass "T1: dispatch journal recorded COMPLETED + thread_id=thr_mock_01" \
+  || fail "T1: dispatch journal mismatch"
+expect_rc 0 "T1: omega-tc verify-result confirms signed OMTR01 + log + return patch" \
+  "$TC_BIN" verify-result "$STORE" "tc_ad_01" "$PUBS"
+
+RET_SHA="$(awk -F= '/^return_patch_sha256=/{print $2}' "$STORE/inbox/spark/tc_ad_01.omtr")"
+"$TC_BIN" fetch-artifact "$STORE" "spark" "$RET_SHA" "$TMP_ROOT/t1_ret.patch" >/dev/null
+git -C "$SPARK_WT" apply --check "$TMP_ROOT/t1_ret.patch"
+git -C "$SPARK_WT" apply "$TMP_ROOT/t1_ret.patch"
+grep -q 'val = 3' "$SPARK_WT/si/mod.om" \
+  && pass "T1: Spark applied result-only return fix patch cleanly without PR" \
+  || fail "T1: return patch apply failed"
+
+# 5. T2: Happy path with env_id=none (--env omitted) + FAIL (exit_code=1) verdict
+M2="$MOCKS/mock_fail_noenv"
+M2_ARGS="$TMP_ROOT/m2_args.txt"
+make_mock "$M2" "
+printf '%s\n' \"\$*\" > '$M2_ARGS'
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_02\"}\n{\"type\":\"turn.completed\"}\n'
+cat > \"\$out\" <<'RES'
+OMTR_RESULT_V1
+id=tc_ad_02
+status=FAIL
+exit_code=1
+BEGIN_LOG
+unit_test_failed=1
+END_LOG
+RES
+"
+
+admit_contract "tc_ad_02" "n_ad_02"
+expect_rc 0 "T2: dispatch with env_id=none and FAIL/1 verdict" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_02" "$TC_BIN" "$M2" "none" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q '^exec --cloud --json -o .* -$' "$M2_ARGS" \
+  && pass "T2: --env cleanly omitted when env_id=none" \
+  || fail "T2: unexpected argv: $(cat "$M2_ARGS")"
+expect_rc 0 "T2: verify-result confirms signed FAIL receipt" \
+  "$TC_BIN" verify-result "$STORE" "tc_ad_02" "$PUBS"
+
+# 6. T3: Single-authority submission under 8x concurrent coordinator dispatch race
+M3="$MOCKS/mock_race"
+M3_CNT="$TMP_ROOT/m3_calls"
+mkdir -p "$M3_CNT"
+make_mock "$M3" "
+cat >/dev/null
+touch '$M3_CNT/call_'\$\$
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_03\"}\n{\"type\":\"turn.completed\"}\n'
+cat > \"\$out\" <<'RES'
+OMTR_RESULT_V1
+id=tc_ad_03
+status=PASS
+exit_code=0
+BEGIN_LOG
+single_authority_ok=1
+END_LOG
+RES
+"
+
+admit_contract "tc_ad_03" "n_ad_03"
+R3_RCS="$TMP_ROOT/r3_rcs"
+: > "$R3_RCS"
+pids=""
+for i in 1 2 3 4 5 6 7 8; do
+  ( set +e; "$AD_A64" dispatch "$STORE" "tc_ad_03" "$TC_BIN" "$M3" "env_test" "$KEYS/cloud-x86.seed" "$PUBS" >/dev/null 2>&1; printf '%s\n' "$?" >> "$R3_RCS" ) &
+  pids="$pids $!"
+done
+for p in $pids; do wait "$p"; done
+R3_WINS="$(grep -c '^0$' "$R3_RCS" || true)"
+R3_67="$(grep -c '^67$' "$R3_RCS" || true)"
+R3_CALLS="$(ls -1 "$M3_CNT" | wc -l | tr -d ' ')"
+[ "$R3_WINS" -eq 1 ] && [ "$R3_67" -eq 7 ] && [ "$R3_CALLS" -eq 1 ] \
+  && pass "T3: 8x concurrent coordinators -> wins=1 refused(rc=67)=7 remote_invocations=1 (zero duplication)" \
+  || fail "T3 failed: wins=$R3_WINS rc67=$R3_67 calls=$R3_CALLS"
+
+# 7. T4: Durable uncertainty (non-zero exec exit) -> UNCERTAIN (rc=75) -> blind retry refused (rc=67) -> reconcile PASS
+M4="$MOCKS/mock_err"
+M4_CNT="$TMP_ROOT/m4_calls"
+mkdir -p "$M4_CNT"
+make_mock "$M4" "
+cat >/dev/null
+touch '$M4_CNT/call_'\$\$
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_04\"}\n'
+printf 'simulated transport disconnect\n' >&2
+exit 1
+"
+
+admit_contract "tc_ad_04" "n_ad_04"
+expect_rc 75 "T4: non-zero executor exit records durable UNCERTAIN receipt" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_04" "$TC_BIN" "$M4" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q '^state=UNCERTAIN$' "$STORE/dispatches/tc_ad_04.omtd" && grep -q '^thread_id=thr_mock_04$' "$STORE/dispatches/tc_ad_04.omtd" \
+  && pass "T4: dispatch journal durably records UNCERTAIN + thread_id=thr_mock_04" \
+  || fail "T4: dispatch journal wrong"
+expect_rc 0 "T4: UNCERTAIN receipt passes omega-tc verify-result" \
+  "$TC_BIN" verify-result "$STORE" "tc_ad_04" "$PUBS"
+expect_rc 67 "T4: blind re-dispatch of UNCERTAIN contract refused (single-authority)" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_04" "$TC_BIN" "$M4" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+[ "$(ls -1 "$M4_CNT" | wc -l | tr -d ' ')" -eq 1 ] \
+  && pass "T4: blind retry spawned ZERO second remote invocations" \
+  || fail "T4: blind retry invoked remote executor"
+
+REC_LOG4="$TMP_ROOT/rec4.log"
+printf 'reconciled_from_thread=thr_mock_04\nstatus=PASS\n' > "$REC_LOG4"
+expect_rc 0 "T4: explicit reconcile transitions UNCERTAIN -> PASS cleanly" \
+  "$AD_A64" reconcile "$STORE" "tc_ad_04" "$TC_BIN" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$REC_LOG4"
+[ -f "$STORE/results/tc_ad_04.uncertain.omtr" ] && grep -q '^state=RECONCILED$' "$STORE/dispatches/tc_ad_04.omtd" \
+  && pass "T4: prior UNCERTAIN receipt archived & dispatch marked RECONCILED" \
+  || fail "T4: reconcile artifacts incomplete"
+expect_rc 67 "T4: second reconcile on already-RECONCILED contract refused" \
+  "$AD_A64" reconcile "$STORE" "tc_ad_04" "$TC_BIN" "$KEYS/cloud-x86.seed" "$PUBS" "FAIL" "1" "$REC_LOG4"
+
+# 8. T5: Truncated JSONL (missing turn.completed) -> UNCERTAIN (rc=75) -> reconcile FAIL
+M5="$MOCKS/mock_trunc_jsonl"
+make_mock "$M5" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_05\"}\n{\"type\":\"turn.started\"}\n'
+cat > \"\$out\" <<'RES'
+OMTR_RESULT_V1
+id=tc_ad_05
+status=PASS
+exit_code=0
+BEGIN_LOG
+should_not_trust_without_turn_completed
+END_LOG
+RES
+"
+admit_contract "tc_ad_05" "n_ad_05"
+expect_rc 75 "T5: truncated JSONL (no turn.completed) fails closed into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_05" "$TC_BIN" "$M5" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+expect_rc 0 "T5: reconcile UNCERTAIN -> FAIL (exit_code=2)" \
+  "$AD_A64" reconcile "$STORE" "tc_ad_05" "$TC_BIN" "$KEYS/cloud-x86.seed" "$PUBS" "FAIL" "2" "$REC_LOG4"
+
+# 9. T6: turn.failed JSONL event -> UNCERTAIN (rc=75)
+M6="$MOCKS/mock_turn_failed"
+make_mock "$M6" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_06\"}\n{\"type\":\"turn.failed\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTR_RESULT_V1\nid=tc_ad_06\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_06" "n_ad_06"
+expect_rc 75 "T6: turn.failed JSONL event fails closed into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_06" "$TC_BIN" "$M6" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+# 10. T7: Response ID mismatch & PASS with exit_code=1 -> UNCERTAIN (rc=75)
+M7A="$MOCKS/mock_bad_id"
+make_mock "$M7A" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_07a\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTR_RESULT_V1\nid=wrong_id\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_07a" "n_ad_07a"
+expect_rc 75 "T7a: response contract ID mismatch fails closed into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_07a" "$TC_BIN" "$M7A" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+M7B="$MOCKS/mock_pass_rc1"
+make_mock "$M7B" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_07b\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTR_RESULT_V1\nid=tc_ad_07b\nstatus=PASS\nexit_code=1\nBEGIN_LOG\nx\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_07b" "n_ad_07b"
+expect_rc 75 "T7b: PASS with exit_code=1 fails closed into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_07b" "$TC_BIN" "$M7B" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+
+# 11. T8: Malicious return patch touching .aien/always -> rejected into UNCERTAIN (rc=75)
+M8="$MOCKS/mock_bad_ret"
+make_mock "$M8" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"thr_mock_08\"}\n{\"type\":\"turn.completed\"}\n'
+cat > \"\$out\" <<'RES'
+OMTR_RESULT_V1
+id=tc_ad_08
+status=PASS
+exit_code=0
+BEGIN_LOG
+attempted_protected_edit=1
+END_LOG
+BEGIN_RETURN_PATCH
+diff --git a/.aien/always b/.aien/always
+--- a/.aien/always
++++ b/.aien/always
+@@ -1 +1 @@
+-x
++y
+END_RETURN_PATCH
+RES
+"
+admit_contract "tc_ad_08" "n_ad_08"
+expect_rc 75 "T8: return patch touching .aien/always rejected into UNCERTAIN" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_08" "$TC_BIN" "$M8" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q '^reason=return_patch_rejected_by_firewall$' "$STORE/dispatches/tc_ad_08.omtd" \
+  && pass "T8: dispatch journal recorded reason=return_patch_rejected_by_firewall" \
+  || fail "T8: expected firewall reason in .omtd"
+grep -q '^return_patch_sha256=none$' "$STORE/results/tc_ad_08.omtr" \
+  && pass "T8: malicious return patch never attached to OMTR01 receipt" \
+  || fail "T8: malicious return patch attached"
+
+# 12. T9: Coordinator crash mid-flight (state=DISPATCHED, no result) -> dispatch refused, reconcile recovers
+admit_contract "tc_ad_09" "n_ad_09"
+mkdir -p "$STORE/dispatches"
+printf 'OMTD01\nid=tc_ad_09\ntarget=cloud-x86\nenv=env_test\nstate=DISPATCHED\nthread_id=unknown\nreason=none\n' \
+  > "$STORE/dispatches/tc_ad_09.omtd"
+expect_rc 67 "T9: crashed DISPATCHED contract refuses blind re-dispatch" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_09" "$TC_BIN" "$M1" "env_test" "$KEYS/cloud-x86.seed" "$PUBS"
+expect_rc 0 "T9: reconcile recovers crashed DISPATCHED contract into PASS" \
+  "$AD_A64" reconcile "$STORE" "tc_ad_09" "$TC_BIN" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$REC_LOG4"
+expect_rc 0 "T9: reconciled receipt passes omega-tc verify-result" \
+  "$TC_BIN" verify-result "$STORE" "tc_ad_09" "$PUBS"
+
+# 13. T10: Replaceable transport swap (alternate executor binary, same store/contracts)
+M10="$MOCKS/mock_alt_transport"
+make_mock "$M10" "
+cat >/dev/null
+out=''
+while [ \$# -gt 0 ]; do
+  if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi
+done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"alt_carrier_10\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTR_RESULT_V1\nid=tc_ad_10\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nalt_transport_ok=1\nEND_LOG\n' > \"\$out\"
+"
+admit_contract "tc_ad_10" "n_ad_10"
+expect_rc 0 "T10: replaceable alternate transport executor plugs in cleanly" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_10" "$TC_BIN" "$M10" "alt_env" "$KEYS/cloud-x86.seed" "$PUBS"
+expect_rc 0 "T10: alternate transport receipt verified by omega-tc" \
+  "$TC_BIN" verify-result "$STORE" "tc_ad_10" "$PUBS"
+
+git -C "$REPO" worktree remove --force "$SPARK_WT"
+
+printf '\nOMEGA_TC_CLOUD_ADAPTER_SUITE PASS checks=%s fails=%s\n' "$PASS_CNT" "$FAIL_CNT"
