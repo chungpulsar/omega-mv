@@ -469,6 +469,110 @@ LONG_ARG="$(awk 'BEGIN{for(i=0;i<260;i++) printf "a"}')"
 expect_rc 69 "Reg M02: CLI argument >250 B fails closed (zero silent truncation)" \
   "$BIN_A64" hash "$LONG_ARG"
 
+# 11. CONCURRENCY, ATOMICITY & CRASH-RECOVERY CONTROLS (C2, C3, C4, C6, C7, C8, C9)
+
+# C2: 8x concurrent submit same-id distinct-nonces -> exactly 1 win, 1 burned nonce
+SC2="$TMP_ROOT/sc2"
+mkdir -p "$SC2"
+C2_RCS="$TMP_ROOT/c2_rcs"
+: > "$C2_RCS"
+for i in 1 2 3 4 5 6 7 8; do
+  "$BIN_A64" sign-contract "$TMP_ROOT/c2_${i}.omtc" "$KEYS/spark.seed" "tc_conc_c2" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$PATCH_B" "$NOW_TS" "nonce_sc2_${i}" >/dev/null
+done
+pids=""
+for i in 1 2 3 4 5 6 7 8; do
+  ( set +e; "$BIN_A64" submit "$SC2" "$TMP_ROOT/c2_${i}.omtc" "$PATCH_B" "$PUBS" "$NOW_TS" >/dev/null 2>&1; printf '%s\n' "$?" >> "$C2_RCS" ) &
+  pids="$pids $!"
+done
+for p in $pids; do wait "$p"; done
+C2_WINS="$(grep -c '^0$' "$C2_RCS" || true)"
+C2_BURNED="$(ls -1 "$SC2/nonces/"*.seen 2>/dev/null | wc -l | tr -d ' ')"
+[ "$C2_WINS" -eq 1 ] && [ "$C2_BURNED" -eq 1 ] \
+  && pass "Reg C2: 8x same-id/distinct-nonce submit -> wins=1 nonces_burned=1 (zero leak)" \
+  || fail "Reg C2 failed: wins=$C2_WINS burned=$C2_BURNED"
+
+# C3 & C4: Racing PASS vs FAIL on fresh contract and on UNCERTAIN reconciliation (6 rounds each)
+SC3="$TMP_ROOT/sc3"
+mkdir -p "$SC3"
+C3_DW=0; C3_DIV=0; C4_DW=0; C4_DIV=0
+for r in 1 2 3 4 5 6; do
+  id3="tc_sc3_${r}"
+  "$BIN_A64" sign-contract "$TMP_ROOT/${id3}.omtc" "$KEYS/spark.seed" "$id3" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$PATCH_B" "$NOW_TS" "n_sc3_${r}" >/dev/null
+  "$BIN_A64" submit "$SC3" "$TMP_ROOT/${id3}.omtc" "$PATCH_B" "$PUBS" "$NOW_TS" >/dev/null
+  ( set +e; "$BIN_A64" submit-result "$SC3" "$id3" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$LOG_B" >/dev/null 2>&1; printf '%s' "$?" > "$TMP_ROOT/sc3_${r}_a" ) & pa=$!
+  ( set +e; "$BIN_A64" submit-result "$SC3" "$id3" "$KEYS/cloud-x86.seed" "$PUBS" "FAIL" "1" "$LOG_A" >/dev/null 2>&1; printf '%s' "$?" > "$TMP_ROOT/sc3_${r}_b" ) & pb=$!
+  wait "$pa" "$pb"
+  [ "$(cat "$TMP_ROOT/sc3_${r}_a")" -eq 0 ] && [ "$(cat "$TMP_ROOT/sc3_${r}_b")" -eq 0 ] && C3_DW=$((C3_DW + 1))
+  cmp -s "$SC3/results/${id3}.omtr" "$SC3/inbox/spark/${id3}.omtr" || C3_DIV=$((C3_DIV + 1))
+
+  id4="tc_sc4_${r}"
+  "$BIN_A64" sign-contract "$TMP_ROOT/${id4}.omtc" "$KEYS/spark.seed" "$id4" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$PATCH_B" "$NOW_TS" "n_sc4_${r}" >/dev/null
+  "$BIN_A64" submit "$SC3" "$TMP_ROOT/${id4}.omtc" "$PATCH_B" "$PUBS" "$NOW_TS" >/dev/null
+  "$BIN_A64" submit-result "$SC3" "$id4" "$KEYS/cloud-x86.seed" "$PUBS" "UNCERTAIN" "-1" "$UNC_LOG" >/dev/null
+  ( set +e; "$BIN_A64" submit-result "$SC3" "$id4" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$LOG_B" >/dev/null 2>&1; printf '%s' "$?" > "$TMP_ROOT/sc4_${r}_a" ) & pa=$!
+  ( set +e; "$BIN_A64" submit-result "$SC3" "$id4" "$KEYS/cloud-x86.seed" "$PUBS" "FAIL" "1" "$LOG_A" >/dev/null 2>&1; printf '%s' "$?" > "$TMP_ROOT/sc4_${r}_b" ) & pb=$!
+  wait "$pa" "$pb"
+  [ "$(cat "$TMP_ROOT/sc4_${r}_a")" -eq 0 ] && [ "$(cat "$TMP_ROOT/sc4_${r}_b")" -eq 0 ] && C4_DW=$((C4_DW + 1))
+  cmp -s "$SC3/results/${id4}.omtr" "$SC3/inbox/spark/${id4}.omtr" || C4_DIV=$((C4_DIV + 1))
+done
+[ "$C3_DW" -eq 0 ] && [ "$C3_DIV" -eq 0 ] \
+  && pass "Reg C3: 6x racing PASS vs FAIL -> double_win=0 diverged=0" \
+  || fail "Reg C3 failed: double_win=$C3_DW diverged=$C3_DIV"
+[ "$C4_DW" -eq 0 ] && [ "$C4_DIV" -eq 0 ] \
+  && pass "Reg C4: 6x racing UNCERTAIN reconcile PASS vs FAIL -> double_win=0 diverged=0" \
+  || fail "Reg C4 failed: double_win=$C4_DW diverged=$C4_DIV"
+
+# C6: Missing queue/artifact/ACL fails closed on submit-result
+SC6="$TMP_ROOT/sc6"
+mkdir -p "$SC6"
+"$BIN_A64" sign-contract "$TMP_ROOT/c6.omtc" "$KEYS/spark.seed" "tc_sc6" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$PATCH_B" "$NOW_TS" "n_sc6" >/dev/null
+"$BIN_A64" submit "$SC6" "$TMP_ROOT/c6.omtc" "$PATCH_B" "$PUBS" "$NOW_TS" >/dev/null
+rm -f "$SC6/queues/cloud-x86/tc_sc6.omtc"
+expect_rc 69 "Reg C6: submit-result refuses contract with missing queue entry" \
+  "$BIN_A64" submit-result "$SC6" "tc_sc6" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$LOG_B"
+
+# C7: Unauthorized wrong-key submit-result on UNCERTAIN creates ZERO .uncertain.omtr archive
+SC7="$TMP_ROOT/sc7"
+mkdir -p "$SC7"
+"$BIN_A64" sign-contract "$TMP_ROOT/c7.omtc" "$KEYS/spark.seed" "tc_sc7" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$PATCH_B" "$NOW_TS" "n_sc7" >/dev/null
+"$BIN_A64" submit "$SC7" "$TMP_ROOT/c7.omtc" "$PATCH_B" "$PUBS" "$NOW_TS" >/dev/null
+"$BIN_A64" submit-result "$SC7" "tc_sc7" "$KEYS/cloud-x86.seed" "$PUBS" "UNCERTAIN" "-1" "$UNC_LOG" >/dev/null
+expect_rc 61 "Reg C7: wrong-key submit-result on UNCERTAIN rejected" \
+  "$BIN_A64" submit-result "$SC7" "tc_sc7" "$KEYS/pi5.seed" "$PUBS" "PASS" "0" "$LOG_B"
+[ ! -f "$SC7/results/tc_sc7.uncertain.omtr" ] \
+  && pass "Reg C7: unauthorized submit-result left zero .uncertain.omtr side effect" \
+  || fail "Reg C7 created .uncertain.omtr before auth"
+
+# C8: Missing inbox delivery detected by verify-result
+SC8="$TMP_ROOT/sc8"
+mkdir -p "$SC8"
+"$BIN_A64" sign-contract "$TMP_ROOT/c8.omtc" "$KEYS/spark.seed" "tc_sc8" "spark" "cloud-x86" "test-seed-x86" "$BASE_SHA" "$PATCH_B" "$NOW_TS" "n_sc8" >/dev/null
+"$BIN_A64" submit "$SC8" "$TMP_ROOT/c8.omtc" "$PATCH_B" "$PUBS" "$NOW_TS" >/dev/null
+"$BIN_A64" submit-result "$SC8" "tc_sc8" "$KEYS/cloud-x86.seed" "$PUBS" "PASS" "0" "$LOG_B" >/dev/null
+rm -f "$SC8/inbox/spark/tc_sc8.omtr"
+expect_rc 69 "Reg C8: verify-result rejects receipt with missing inbox delivery" \
+  "$BIN_A64" verify-result "$SC8" "tc_sc8" "$PUBS"
+
+# C9: Concurrent stage-artifact + fetch-artifact -> zero transient SHA-256 errors
+SC9="$TMP_ROOT/sc9"
+mkdir -p "$SC9"
+"$BIN_A64" stage-artifact "$SC9" "$PATCH_B" "cloud-x86" >/dev/null
+C9_ERRS="$TMP_ROOT/c9_errs"
+: > "$C9_ERRS"
+pids=""
+for i in 1 2; do
+  ( for j in 1 2 3 4 5 6 7 8 9 10; do "$BIN_A64" stage-artifact "$SC9" "$PATCH_B" "cloud-x86" >/dev/null 2>&1 || true; done ) &
+  pids="$pids $!"
+done
+for i in 1 2; do
+  ( for j in 1 2 3 4 5 6 7 8 9 10; do "$BIN_A64" fetch-artifact "$SC9" "cloud-x86" "$PATCH_B_SHA" "$TMP_ROOT/sc9_o_${i}_${j}" >/dev/null 2>&1 || printf '1\n' >> "$C9_ERRS"; done ) &
+  pids="$pids $!"
+done
+for p in $pids; do wait "$p"; done
+[ "$(wc -l < "$C9_ERRS" | tr -d ' ')" -eq 0 ] \
+  && pass "Reg C9: concurrent stage-artifact + fetch-artifact -> zero transient errors" \
+  || fail "Reg C9 had transient fetch errors"
+
 git -C "$REPO" worktree remove --force "$CLOUD_WT"
 git -C "$REPO" worktree remove --force "$SPARK_DEV"
 
