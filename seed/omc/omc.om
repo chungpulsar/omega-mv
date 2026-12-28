@@ -23972,6 +23972,430 @@ rvc_cselseif_done a0 a1 a2
 end
 end
 
+fn rvc_sa_arr_sp_done w ulong a1 ulong n ulong to void
+t = and a1 255
+sp = and shr a1 8 65535
+by = and shr a1 24 4294967295
+if ne get rt 0 t
+note d2site 725|sa_arr_sp: array element type mismatch
+put d2site 0 725
+fail 7
+end
+v = matreg get rk 0 get rv 0 get rt 0
+spsubk by
+stkchk
+note enc: 0x910003E0 ADD Xd, SP, #0
+emit or 2432697312 ulong 16
+sp_set sp 1 16 5
+if and ne get om2 0 0 ge by 32
+vfill_a 16 t v by
+else
+i = alloc
+note enc: 0xD2800000 MOVZ Xd, #0
+emit or 3531603968 i
+m = ulong 0
+if gt n 4095
+m = alloc
+matconst m n
+end
+lp = get oc 0
+emit or or or stop t v shl ulong 16 5 shl i 16
+note enc: 0x91000400 ADD Xd, Xn, #1
+emit or 2432697344 or i shl i 5
+if le n 4095
+note enc: 0xF100001F SUBS XZR, Xn, #imm
+emit or 4043309087 or shl n 10 shl i 5
+else
+note enc: 0xEB00001F SUBS XZR, Xn, Xm
+emit or 3942645791 or shl m 16 shl i 5
+end
+blo lp
+end
+put nslot 0 get held 0
+addname w 254 t n 1 sp
+put sp_sown sp get nn 0
+end
+
+fn rvc_sa_arr_done w ulong a1 ulong n ulong to void
+t = and a1 255
+r = and shr a1 8 255
+by = and shr a1 24 4294967295
+if ne get rt 0 t
+note d2site 240|sa_arr: type mismatch; condition if ne get rt 0 t
+put d2site 0 240
+fail 7
+end
+v = matreg get rk 0 get rv 0 get rt 0
+spsubk by
+stkchk
+note enc: 0x910003E0 ADD Xd, SP, #0
+emit or 2432697312 r
+if and ne get om2 0 0 ge by 32
+vfill_a r t v by
+addname w r t n 1 0
+ret
+end
+i = alloc
+note enc: 0xD2800000 MOVZ Xd, #0
+emit or 3531603968 i
+m = ulong 0
+if gt n 4095
+m = alloc
+matconst m n
+end
+lp = get oc 0
+emit or or or stop t v shl r 5 shl i 16
+note enc: 0x91000400 ADD Xd, Xn, #1
+emit or or 2432697344 i shl i 5
+if le n 4095
+note enc: 0xF100001F SUBS XZR, Xn, #imm
+emit or or 4043309087 shl n 10 shl i 5
+else
+note enc: 0xEB00001F SUBS XZR, Xn, Xm
+emit or or 3942645791 shl m 16 shl i 5
+end
+blo lp
+addname w r t n 1 0
+end
+
+fn rvc_stco_done fi ulong a1 ulong a2 ulong to void
+np = and a1 255
+i = and shr a1 8 255
+pt = and a2 255
+cb = shr a2 16
+if ne get rt 0 pt
+put d2t1 0 get rt 0
+put d2t2 0 pt
+note d2site 678|s_tco: tail-call argument type differs from the parameter type
+put d2site 0 678
+fail 7
+end
+ok_k = get rk 0
+ok_v = get rv 0
+if and gt np 1 eq ok_k 4
+ok_v = matreg 4 ok_v pt
+ok_k = ulong 1
+end
+q = add cb mul i 3
+a_p 88 q ok_k
+a_p 88 add q 1 ok_v
+a_p 88 add q 2 pt
+ni = add i 1
+if lt ni np
+pt = ulong a_gu 35 add mul fi 8 ni
+if ne isfloat pt 0
+put fpw 0 1
+end
+rvc_push3 244 fi or np shl ni 8 or pt shl cb 16
+rvc_push 0 0 pt 255 0
+ret
+end
+eol
+s_tco_emit np cb
+back get fstart 0
+dead1
+end
+
+fn rvc_xtco_done f ulong pt ulong to void
+if ne get rt 0 pt
+put d2t1 0 get rt 0
+put d2t2 0 pt
+note d2site 727|x_tco: tail-call argument type differs from the parameter type
+put d2site 0 727
+fail 7
+end
+eol
+force get rk 0 get rv 0 pt 0
+if eq get x_nofrm 0 0
+emitb 201
+end
+put xif_gen 0 add get xif_gen 0 1
+n = get ncalls 0
+if ge n get a_gp 9
+a_need 9 n
+end
+put a_ar add get a_rb 41 n get oc 0
+put a_ar add get a_rb 42 n get curfn 0
+put a_ar add get a_rb 43 n f
+put ncalls 0 add n 1
+emitb 233
+xword 0
+dead1
+end
+
+fn rvc_smatch_done to void
+rt0 = get rt 0
+if or eq rt0 1 or eq rt0 10 eq rt0 11
+note d2site 762|s_match: unsupported selector type
+put d2site 0 762
+fail 7
+end
+r = matreg get rk 0 get rv 0 rt0
+eol
+nc = mt_scan
+if eq nc 0
+note d2site 763|s_match: match requires at least one case
+put d2site 0 763
+fail 16
+end
+put mt_act 0 1
+put mt_all 0 1
+put mt_nc 0 nc
+put mt_cur 0 0
+put mt_hasel 0 0
+put mt_reg 0 r
+put mt_ty 0 rt0
+j = ulong 0
+while lt j nc bound 9223372036854775807
+put mt_ex j 0
+put mt_br j 0
+j = add j 1
+end
+if ne get xtarget 0 0
+xload 0 r
+xaluim 7 0 nc
+put mt_def 0 xbranch 2
+xb 72 141 13
+xword 9
+emitb 15
+emitb 183
+emitb 20
+emitb 65
+xb 72 1 209
+emitb 255
+emitb 225
+tab = get oc 0
+put mt_tab 0 tab
+j = ulong 0
+while lt j mul nc 2 bound 9223372036854775807
+emitb 0
+j = add j 1
+end
+else
+put mt_def 0 0
+put mt_tab 0 0
+end
+pushb 0 8 0 r rt0
+pushnh get nn 0 get held 0
+put dead 0 1
+end
+
+fn rvc_sfor_done w ulong t ulong a2 ulong to void
+sn = and a2 4294967295
+sh = shr a2 32
+if ne get rt 0 t
+note d2site 306|s_for: type mismatch; condition if ne get rt 0 t
+put d2site 0 306
+fail 7
+end
+if ne get om2 0 0
+if eq peekw 181
+note d2site 307|s_for: syntax: unknown or misplaced word; condition if eq peekw 181
+put d2site 0 307
+fail 16
+end
+end
+if eq get rk 0 3
+sf_num w t get rv 0 sn sh
+ret
+end
+kr = ulong 0
+if eq get rk 0 10
+if ne get sp_sown get rv 0 18446744073709551615
+kr = add 512 get rv 0
+put nslot 0 sh
+else
+ksp = sp_alsp
+put sp_sown ksp 18446744073709551614
+sp_set ksp 10 get rv 0 t
+put nslot 0 sh
+kr = add 256 ksp
+end
+else
+if and eq get rk 0 1 lt regidx get rv 0 add get npar 0 sh
+kr = get rv 0
+put nslot 0 sh
+else
+if ne sp_need 0
+ksp = sp_alsp
+put sp_sown ksp 18446744073709551614
+sp_set ksp get rk 0 get rv 0 t
+put nslot 0 sh
+kr = add 256 ksp
+else
+kr = matreg get rk 0 get rv 0 get rt 0
+end
+end
+end
+sf_val w t kr sn sh
+end
+
+fn rvc_lyput_done e ulong j ulong sl0 ulong to void
+sp_tspill sl0
+put svk 0 get rk 0
+put svv 0 get rv 0
+put svt 0 get rt 0
+ft = ulong get lf_type j
+rvc_push3 251 e j 0
+rvc_push 0 0 ft 255 0
+end
+
+fn rvc_lyst_done e ulong j ulong to void
+ft = ulong get lf_type j
+cnt = get lf_cnt j
+if ne get rt 0 ft
+note d2site 442|ly_st: type mismatch; condition if ne get rt 0 ft
+put d2site 0 442
+fail 7
+end
+v = matreg get rk 0 get rv 0 get rt 0
+x = ulong 0
+if eq cnt 0
+x = alloc
+matconst x get lf_off j
+else
+x = ly_ix j get svk 0 get svv 0 get svt 0
+end
+if and ne get lf_big j 0 ne tlog ft 0
+y = alloc
+ly_rev ft v y
+v = y
+end
+b = st_base e ulong a_gu 4 sub e 1
+if ne get xtarget 0 0
+xlayout 1 b x ft v
+else
+emit or or or stun ft v shl b 5 shl x 16
+end
+eol
+end
+
+fn rvc_xarray_sp_done w ulong a1 ulong n ulong to void
+t = and a1 255
+sp = and shr a1 8 65535
+by = and shr a1 24 4294967295
+if ne get rt 0 t
+note d2site 753|xarray_sp: array element type mismatch
+put d2site 0 753
+fail 7
+end
+if eq get rk 0 3
+if or eq get rv 0 0 eq tlog t 3
+xcheck add by 8
+xspraw 1 by
+r = alloc
+xmovsp r
+emitb 87
+xload 7 r
+ximm 0 get rv 0
+ximm 1 div by 8
+xb 243 72 171
+emitb 95
+sp_set sp 1 r 5
+put nslot 0 get held 0
+addname w 254 t n 1 sp
+put sp_sown sp get nn 0
+ret
+end
+end
+v = matreg get rk 0 get rv 0 t
+xsp 1 by
+r = alloc
+xmovsp r
+i = alloc
+matconst i 0
+lp = get oc 0
+xmemval 1 r i t v
+xarith 33 5 i 1 1 i
+xcmp i n 1
+blo lp
+sp_set sp 1 r 5
+put nslot 0 get held 0
+addname w 254 t n 1 sp
+put sp_sown sp get nn 0
+end
+
+fn rvc_xarray_done w ulong a1 ulong n ulong to void
+t = and a1 255
+r = and shr a1 8 255
+by = and shr a1 24 4294967295
+if ne get rt 0 t
+note d2site 594|xarray: type mismatch; condition if ne get rt 0 t
+put d2site 0 594
+fail 7
+end
+if eq get rk 0 3
+if or eq get rv 0 0 eq tlog t 3
+xcheck add by 8
+xspraw 1 by
+xmovsp r
+emitb 87
+xload 7 r
+ximm 0 get rv 0
+ximm 1 div by 8
+xb 243 72 171
+emitb 95
+addname w r t n 1 0
+put sp_own regidx r get nn 0
+ret
+end
+end
+v = matreg get rk 0 get rv 0 t
+xsp 1 by
+xmovsp r
+i = alloc
+matconst i 0
+lp = get oc 0
+xmemval 1 r i t v
+xarith 33 5 i 1 1 i
+xcmp i n 1
+blo lp
+addname w r t n 1 0
+put sp_own regidx r get nn 0
+end
+
+fn rvc_cont_3c_b3 k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 241
+rvc_sa_arr_sp_done a0 a1 a2
+ret
+end
+if eq k 242
+rvc_sa_arr_done a0 a1 a2
+ret
+end
+if eq k 244
+rvc_stco_done a0 a1 a2
+ret
+end
+if eq k 245
+rvc_xtco_done a0 a1
+ret
+end
+if eq k 246
+rvc_smatch_done
+ret
+end
+if eq k 249
+rvc_sfor_done a0 a1 a2
+ret
+end
+if eq k 250
+rvc_lyput_done a0 a1 a2
+ret
+end
+if eq k 251
+rvc_lyst_done a0 a1
+ret
+end
+if eq k 252
+rvc_xarray_sp_done a0 a1 a2
+ret
+end
+if eq k 253
+rvc_xarray_done a0 a1 a2
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -23994,6 +24418,9 @@ rvc_bin_r a0 a1 a2
 end
 if and ge k 230 le k 255
 rvc_cont_3c k a0 a1 a2
+end
+if or or eq k 241 eq k 242 or and ge k 244 le k 246 and ge k 249 le k 255
+rvc_cont_3c_b3 k a0 a1 a2
 end
 if and ge k 195 le k 229
 rvc_cont_3b k a0 a1 a2
@@ -24206,45 +24633,9 @@ end
 
 fn sa_arr_sp w ulong t ulong n ulong by ulong to void
 sp = sp_alsp
-rdval 0 t 255 0
-if ne get rt 0 t
-note d2site 725|sa_arr_sp: array element type mismatch
-put d2site 0 725
-fail 7
-end
-v = matreg get rk 0 get rv 0 get rt 0
-spsubk by
-stkchk
-note enc: 0x910003E0 ADD Xd, SP, #0
-emit or 2432697312 ulong 16
-sp_set sp 1 16 5
-if and ne get om2 0 0 ge by 32
-vfill_a 16 t v by
-else
-i = alloc
-note enc: 0xD2800000 MOVZ Xd, #0
-emit or 3531603968 i
-m = ulong 0
-if gt n 4095
-m = alloc
-matconst m n
-end
-lp = get oc 0
-emit or or or stop t v shl ulong 16 5 shl i 16
-note enc: 0x91000400 ADD Xd, Xn, #1
-emit or 2432697344 or i shl i 5
-if le n 4095
-note enc: 0xF100001F SUBS XZR, Xn, #imm
-emit or 4043309087 or shl n 10 shl i 5
-else
-note enc: 0xEB00001F SUBS XZR, Xn, Xm
-emit or 3942645791 or shl m 16 shl i 5
-end
-blo lp
-end
-put nslot 0 get held 0
-addname w 254 t n 1 sp
-put sp_sown sp get nn 0
+bsp = get rvc_sp 0
+rvc_push3 241 w or t or shl sp 8 shl by 24 n
+inlp_drain bsp 0 t 255 0
 end
 
 fn sa_arr w ulong to void
@@ -24275,38 +24666,9 @@ ret
 end
 r = alloc
 put held 0 get nslot 0
-rdval 0 t 255 0
-if ne get rt 0 t
-note d2site 240|sa_arr: type mismatch; condition if ne get rt 0 t
-put d2site 0 240
-fail 7
-end
-v = matreg get rk 0 get rv 0 get rt 0
-spsubk by
-stkchk
-emit or 2432697312 r
-if and ne get om2 0 0 ge by 32
-vfill_a r t v by
-addname w r t n 1 0
-ret
-end
-i = alloc
-emit or 3531603968 i
-m = ulong 0
-if gt n 4095
-m = alloc
-matconst m n
-end
-lp = get oc 0
-emit or or or stop t v shl r 5 shl i 16
-emit or or 2432697344 i shl i 5
-if le n 4095
-emit or or 4043309087 shl n 10 shl i 5
-else
-emit or or 3942645791 shl m 16 shl i 5
-end
-blo lp
-addname w r t n 1 0
+bsp = get rvc_sp 0
+rvc_push3 242 w or t or shl r 8 shl by 24 n
+inlp_drain bsp 0 t 255 0
 end
 
 note s_assign: name [=] value (an existing scalar, or a new one), or name = new T N v. om4 S_ASSIGN. A new
@@ -25595,37 +25957,13 @@ if gt add add get npar 0 get nslot 0 mul np 2 a_rmax
 ret f2_rst
 end
 cb = mul get depth 0 32
-i = ulong 0
-while lt i np bound 9223372036854775807
-p = add mul fi 8 i
-pt = ulong a_gu 35 p
+pt = ulong a_gu 35 mul fi 8
 if ne isfloat pt 0
 put fpw 0 1
 end
-rdval 0 pt 255 0
-if ne get rt 0 pt
-put d2t1 0 get rt 0
-put d2t2 0 pt
-note d2site 678|s_tco: tail-call argument type differs from the parameter type
-put d2site 0 678
-fail 7
-end
-ok_k = get rk 0
-ok_v = get rv 0
-if and gt np 1 eq ok_k 4
-ok_v = matreg 4 ok_v pt
-ok_k = ulong 1
-end
-q = add cb mul i 3
-a_p 88 q ok_k
-a_p 88 add q 1 ok_v
-a_p 88 add q 2 pt
-i = add i 1
-end
-eol
-s_tco_emit np cb
-back get fstart 0
-dead1
+bsp = get rvc_sp 0
+rvc_push3 244 fi np or pt shl cb 16
+inlp_drain bsp 0 pt 255 0
 ret 1
 end
 
@@ -25875,31 +26213,9 @@ end
 if ge pt 12
 ret f2_rst
 end
-rdval 0 pt 255 0
-if ne get rt 0 pt
-put d2t1 0 get rt 0
-put d2t2 0 pt
-note d2site 727|x_tco: tail-call argument type differs from the parameter type
-put d2site 0 727
-fail 7
-end
-eol
-force get rk 0 get rv 0 pt 0
-if eq get x_nofrm 0 0
-emitb 201
-end
-put xif_gen 0 add get xif_gen 0 1
-n = get ncalls 0
-if ge n get a_gp 9
-a_need 9 n
-end
-put a_ar add get a_rb 41 n get oc 0
-put a_ar add get a_rb 42 n get curfn 0
-put a_ar add get a_rb 43 n f
-put ncalls 0 add n 1
-emitb 233
-xword 0
-dead1
+bsp = get rvc_sp 0
+rvc_push3 245 f pt 0
+inlp_drain bsp 0 pt 255 0
 ret 1
 end
 
@@ -26631,61 +26947,9 @@ note d2site 761|s_match: nested match is unsupported
 put d2site 0 761
 fail 16
 end
-rdval 0 255 255 0
-rt0 = get rt 0
-if or eq rt0 1 or eq rt0 10 eq rt0 11
-note d2site 762|s_match: unsupported selector type
-put d2site 0 762
-fail 7
-end
-r = matreg get rk 0 get rv 0 rt0
-eol
-nc = mt_scan
-if eq nc 0
-note d2site 763|s_match: match requires at least one case
-put d2site 0 763
-fail 16
-end
-put mt_act 0 1
-put mt_all 0 1
-put mt_nc 0 nc
-put mt_cur 0 0
-put mt_hasel 0 0
-put mt_reg 0 r
-put mt_ty 0 rt0
-j = ulong 0
-while lt j nc bound 9223372036854775807
-put mt_ex j 0
-put mt_br j 0
-j = add j 1
-end
-if ne get xtarget 0 0
-xload 0 r
-xaluim 7 0 nc
-put mt_def 0 xbranch 2
-xb 72 141 13
-xword 9
-emitb 15
-emitb 183
-emitb 20
-emitb 65
-xb 72 1 209
-emitb 255
-emitb 225
-tab = get oc 0
-put mt_tab 0 tab
-j = ulong 0
-while lt j mul nc 2 bound 9223372036854775807
-emitb 0
-j = add j 1
-end
-else
-put mt_def 0 0
-put mt_tab 0 0
-end
-pushb 0 8 0 r rt0
-pushnh get nn 0 get held 0
-put dead 0 1
+bsp = get rvc_sp 0
+rvc_push3 246 0 0 0
+inlp_drain bsp 0 255 255 0
 end
 
 fn mt_case i ulong to void
@@ -29906,52 +30170,9 @@ end
 sf_num w t get tw 0 sn sh
 ret
 end
-rdval 1 t 255 0
-if ne get rt 0 t
-note d2site 306|s_for: type mismatch; condition if ne get rt 0 t
-put d2site 0 306
-fail 7
-end
-if ne get om2 0 0
-if eq peekw 181
-note d2site 307|s_for: syntax: unknown or misplaced word; condition if eq peekw 181
-put d2site 0 307
-fail 16
-end
-end
-if eq get rk 0 3
-sf_num w t get rv 0 sn sh
-ret
-end
-kr = ulong 0
-if eq get rk 0 10
-if ne get sp_sown get rv 0 18446744073709551615
-kr = add 512 get rv 0
-put nslot 0 sh
-else
-ksp = sp_alsp
-put sp_sown ksp 18446744073709551614
-sp_set ksp 10 get rv 0 t
-put nslot 0 sh
-kr = add 256 ksp
-end
-else
-if and eq get rk 0 1 lt regidx get rv 0 add get npar 0 sh
-kr = get rv 0
-put nslot 0 sh
-else
-if ne sp_need 0
-ksp = sp_alsp
-put sp_sown ksp 18446744073709551614
-sp_set ksp get rk 0 get rv 0 t
-put nslot 0 sh
-kr = add 256 ksp
-else
-kr = matreg get rk 0 get rv 0 get rt 0
-end
-end
-end
-sf_val w t kr sn sh
+bsp = get rvc_sp 0
+rvc_push3 249 w t or sn shl sh 32
+inlp_drain bsp 1 t 255 0
 end
 
 note ======== OM-2 section 4: unroll, inline, folding, the growth bound and trap-site records ========
@@ -35577,46 +35798,21 @@ end
 j = sub j 1
 if ne get lf_cnt j 0
 sl0 = get nslot 0
-rdval 0 5 255 0
-sp_tspill sl0
-put svk 0 get rk 0
-put svv 0 get rv 0
-put svt 0 get rt 0
+bsp = get rvc_sp 0
+rvc_push3 250 e j sl0
+inlp_drain bsp 0 5 255 0
+ret 1
 end
 ly_st e j
-eol
 ret 1
 end
 
 note ly_st: the value of field j (index saved in svk/svv/svt), then the store through layout name e
 fn ly_st e ulong j ulong to void
 ft = ulong get lf_type j
-cnt = get lf_cnt j
-rdval 0 ft 255 0
-if ne get rt 0 ft
-note d2site 442|ly_st: type mismatch; condition if ne get rt 0 ft
-put d2site 0 442
-fail 7
-end
-v = matreg get rk 0 get rv 0 get rt 0
-x = ulong 0
-if eq cnt 0
-x = alloc
-matconst x get lf_off j
-else
-x = ly_ix j get svk 0 get svv 0 get svt 0
-end
-if and ne get lf_big j 0 ne tlog ft 0
-y = alloc
-ly_rev ft v y
-v = y
-end
-b = st_base e ulong a_gu 4 sub e 1
-if ne get xtarget 0 0
-xlayout 1 b x ft v
-else
-emit or or or stun ft v shl b 5 shl x 16
-end
+bsp = get rvc_sp 0
+rvc_push3 251 e j 0
+inlp_drain bsp 0 ft 255 0
 end
 
 fn rvc_vt_fget_go_done e ulong dst ulong j ulong to void
@@ -44387,46 +44583,9 @@ end
 
 fn xarray_sp w ulong t ulong n ulong by ulong to void
 sp = sp_alsp
-rdval 0 t 255 0
-if ne get rt 0 t
-note d2site 753|xarray_sp: array element type mismatch
-put d2site 0 753
-fail 7
-end
-if eq get rk 0 3
-if or eq get rv 0 0 eq tlog t 3
-xcheck add by 8
-xspraw 1 by
-r = alloc
-xmovsp r
-emitb 87
-xload 7 r
-ximm 0 get rv 0
-ximm 1 div by 8
-xb 243 72 171
-emitb 95
-sp_set sp 1 r 5
-put nslot 0 get held 0
-addname w 254 t n 1 sp
-put sp_sown sp get nn 0
-ret
-end
-end
-v = matreg get rk 0 get rv 0 t
-xsp 1 by
-r = alloc
-xmovsp r
-i = alloc
-matconst i 0
-lp = get oc 0
-xmemval 1 r i t v
-xarith 33 5 i 1 1 i
-xcmp i n 1
-blo lp
-sp_set sp 1 r 5
-put nslot 0 get held 0
-addname w 254 t n 1 sp
-put sp_sown sp get nn 0
+bsp = get rvc_sp 0
+rvc_push3 252 w or t or shl sp 8 shl by 24 n
+inlp_drain bsp 0 t 255 0
 end
 
 fn xarray w ulong to void
@@ -44458,40 +44617,9 @@ end
 r = alloc
 put held 0 get nslot 0
 end
-rdval 0 t 255 0
-if ne get rt 0 t
-note d2site 594|xarray: type mismatch; condition if ne get rt 0 t
-put d2site 0 594
-fail 7
-end
-if eq get rk 0 3
-if or eq get rv 0 0 eq tlog t 3
-xcheck add by 8
-xspraw 1 by
-xmovsp r
-emitb 87
-xload 7 r
-ximm 0 get rv 0
-ximm 1 div by 8
-xb 243 72 171
-emitb 95
-addname w r t n 1 0
-put sp_own regidx r get nn 0
-ret
-end
-end
-v = matreg get rk 0 get rv 0 t
-xsp 1 by
-xmovsp r
-i = alloc
-matconst i 0
-lp = get oc 0
-xmemval 1 r i t v
-xarith 33 5 i 1 1 i
-xcmp i n 1
-blo lp
-addname w r t n 1 0
-put sp_own regidx r get nn 0
+bsp = get rvc_sp 0
+rvc_push3 253 w or t or shl r 8 shl by 24 n
+inlp_drain bsp 0 t 255 0
 end
 
 fn xformax t ulong to ulong
