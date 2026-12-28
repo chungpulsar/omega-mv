@@ -753,6 +753,10 @@ global rvc_fa2 ulong 32770
 note Wave-3C main statement-pump state for inline frame unwinding.
 global inp_need ulong 1
 global inp_sif ulong 1
+global inp_cp ulong 1
+global inp_cpa ulong 1
+global inp_cpb ulong 1
+global inp_cpc ulong 1
 global inlp_bsp ulong 8
 global inp_cbsp ulong 1
 global inlp_ret ulong 1
@@ -23964,8 +23968,10 @@ fail 7
 end
 rr = matreg get rk 0 get rv 0 r
 eol
-cp_post 1 rr r
-force 1 rr r get il_res lv
+put inp_cpa 0 rr
+put inp_cpb 0 r
+put inp_cpc 0 lv
+put inp_cp 0 1
 else
 if ne get rt 0 r
 note d2site 316|s_iret: type mismatch; condition if ne get rt 0 r
@@ -23974,10 +23980,10 @@ fail 7
 end
 force get rk 0 get rv 0 get rt 0 get il_res lv
 eol
-cp_post 1 get il_res lv r
+put inp_cpa 0 get il_res lv
+put inp_cpb 0 r
+put inp_cp 0 2
 end
-inlb
-dead1
 end
 
 fn rvc_sret_done r ulong cfm ulong to void
@@ -23991,9 +23997,11 @@ end
 if ne cfm 0
 rr = matreg get rk 0 get rv 0 r
 eol
-cp_post 1 rr r
-force 1 rr r 0
-else
+put inp_cpa 0 rr
+put inp_cpb 0 r
+put inp_cp 0 3
+ret
+end
 sr_d = ulong 0
 if ne get xtarget 0 0
 if or eq get rk 0 1 eq get rk 0 3
@@ -24010,28 +24018,16 @@ if ne sr_d 0
 rk0 = get rk 0
 rv0 = get rv 0
 eol
-cp_post rk0 rv0 r
-if eq rk0 3
-ximm 0 rv0
-else
-xload 0 rv0
-end
-if ne get x_r15 0 0
-xmem 139 15 5 sub ulong 0 8
-end
-if eq get x_nofrm 0 0
-emitb 201
-end
-emitb 195
-dead1
+put inp_cpa 0 rk0
+put inp_cpb 0 rv0
+put inp_cpc 0 r
+put inp_cp 0 4
 ret
 end
 force get rk 0 get rv 0 get rt 0 0
 eol
-cp_post 1 0 r
-end
-epi
-dead1
+put inp_cpa 0 r
+put inp_cp 0 5
 end
 
 fn rvc_sconst_done w ulong t ulong to void
@@ -24755,6 +24751,13 @@ put dead 0 1
 end
 
 fn rvc_sfor_done w ulong t ulong a2 ulong to void
+put inp_cpa 0 w
+put inp_cpb 0 t
+put inp_cpc 0 a2
+put inp_cp 0 6
+end
+
+fn rvc_sfor_post w ulong t ulong a2 ulong to void
 sn = and a2 4294967295
 sh = shr a2 32
 if ne get rt 0 t
@@ -25211,7 +25214,7 @@ prev = get inp_cbsp 0
 put inp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
 while gt get rvc_sp 0 bsp bound 9223372036854775807
-if ne get inp_need 0 0
+if or ne get inp_need 0 0 ne get inp_cp 0 0
 put inp_cbsp 0 prev
 ret
 end
@@ -25232,7 +25235,7 @@ bsp = get inlp_bsp lv
 prev = get inp_cbsp 0
 put inp_cbsp 0 bsp
 while gt get rvc_sp 0 bsp bound 9223372036854775807
-if ne get inp_need 0 0
+if or ne get inp_need 0 0 ne get inp_cp 0 0
 put inp_cbsp 0 prev
 ret
 end
@@ -25254,7 +25257,7 @@ prev = get inp_cbsp 0
 put inp_cbsp 0 bsp
 rvc_push 0 mode exp dst fe
 while gt get rvc_sp 0 bsp bound 9223372036854775807
-if ne get inp_need 0 0
+if or ne get inp_need 0 0 ne get inp_cp 0 0
 put inp_cbsp 0 prev
 ret
 end
@@ -39594,6 +39597,60 @@ put cur 0 p
 put line 0 l
 end
 
+fn rvc_cp_post to void
+k = get inp_cp 0
+a = get inp_cpa 0
+b = get inp_cpb 0
+c = get inp_cpc 0
+put inp_cp 0 0
+if eq k 1
+cp_post 1 a b
+force 1 a b get il_res c
+inlb
+dead1
+ret
+end
+if eq k 2
+cp_post 1 a b
+inlb
+dead1
+ret
+end
+if eq k 3
+cp_post 1 a b
+force 1 a b 0
+epi
+dead1
+ret
+end
+if eq k 4
+cp_post a b c
+if eq a 3
+ximm 0 b
+else
+xload 0 b
+end
+if ne get x_r15 0 0
+xmem 139 15 5 sub ulong 0 8
+end
+if eq get x_nofrm 0 0
+emitb 201
+end
+emitb 195
+dead1
+ret
+end
+if eq k 5
+cp_post 1 0 a
+epi
+dead1
+ret
+end
+if eq k 6
+rvc_sfor_post a b c
+end
+end
+
 note main: read all of stdin into the arena (a read error is 1, no room is 14), find the mode, then one
 note statement per line from output byte 180 (om4 START .. STMT)
 fn main to int
@@ -39706,12 +39763,16 @@ if ne get inp_sif 0 0
 put inp_sif 0 0
 rvc_sif_post
 else
+if ne get inp_cp 0 0
+rvc_cp_post
+else
 if ne stmt 0
 if gt get inl 0 0
 put d2site 0 314
 fail 15
 end
 done = true
+end
 end
 end
 end
