@@ -3,7 +3,7 @@
 c4cdd93ac70fe25b664c71dff5380032ad3d6b0b4474c43ad4d0edf7c7881fb2  docs/licenses/Apache-2.0-WITH-LLVM-exception.txt
 f3931e72ddc5e6462bdf4bacc62ab26dbbe726db2f8cb79f4464d1f0618be8b5  docs/licenses/omega-bridge-NOTICE.txt
 70bf3ad4554a688b1565c88a69ea5f48f545192b9c845cde1ee0230580ed6763  README.md
-d40efdef1c04693f77c2312d42cd341a282335a45a7046b4a1c6c27d40b52bdb  docs/releases/v2.1.0.md
+e7546fa94ab96054397079a377c4d5dbda71d0c84b2ba159871f13a41cb08450  docs/releases/v2.1.0.md
 5b217bd51dc0937604d498a897325d068c46666187cd35692388b7e0058ee3af  docs/img/launch/32-Omega-2-0-Hero.jpg
 a89936f76520a8403efd15d33e5228fd1b13876cabaa0bdbf0b798a15913d047  docs/img/launch/33-Omega-2-0-Social.jpg
 f9694ecf10afa3ff780ac745a9014602bdec7d5042fd04fc587210508c04415a  docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg
