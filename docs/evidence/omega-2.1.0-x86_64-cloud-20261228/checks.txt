@@ -1,0 +1,87 @@
+# Omega 2.1.0 (v2.1.0 @ 39892994061e82d1517ead0159bd6892e6dc3866) Linux x86-64 Cloud VM Check Summary
+# Runtime: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 GNU/Linux
+# CPU: Intel(R) Xeon(R) CPU @ 2.30GHz (4 vCPUs, AVX2/FMA3/BMI1/BMI2, hypervisor flag set)
+# Virtualization: systemd-detect-virt=kvm, DMI=Cloud Hypervisor (CLOUD_X86_VM / VIRTUAL, cpu-only, host-only)
+
+[identity]
+tag=v2.1.0 tag_object=8b7e9a4a1c1ed3273a86df4a0e18ca35b87111e1 commit=39892994061e82d1517ead0159bd6892e6dc3866
+release_omc_x86_64=4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9 (13528196 B, cmp seed/out/omc-x86_64 rc=0)
+release_sha256sums=bf24cbc58c087525c8d18ff11c29b34119257838cacc8742638a29ae60a52a25 (1871 B, diff si/release-2.1/SHA256SUMS.txt rc=0)
+sha256sum -c si/release-2.1/SHA256SUMS.txt: 20/20 OK
+sha256sum -c seed/out/omc-x86_64.sha256: OK
+LICENSE PASS . (610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb)
+
+[test_release_gate --workload linux-x86_64]
+hello compile=0
+6b0066ca0921d3875f1a2bf8d87fdfc3894e7926fddf47f7346712bee8f50c14  program
+PASS hello
+err03_unknown_name compile=3
+PASS err03_unknown_name
+
+[test_release_gate --rust-stream-native]
+4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9  omc-x86_64
+omc: --stream: unsupported or invalid scalar Rust at line 10
+RUST_STREAM_NATIVE PASS x86linux
+
+[test_release_gate]
+PASS MIT composition and header refusal controls
+RELEASE_GOVERNANCE_GATE PASS version=2.1.0 checks=26
+RELEASE_GOVERNANCE_SELFTEST PASS positive=1 mutants=35/35
+
+[seed/challenge/test-seed-x86.sh --skip-ovmf]
+PASS [seed-x86] seed0_x86_64.hex decodes to verified 328 B, strict W^X p_flags=5 (sha256=8b288c766cdcf5383af109364d7712c5d173fd79925eb7eaa350a9ce4d667d15)
+PASS [seed-x86] seed0 W^X audit rejects RWX (p_flags=7) mutant
+PASS [seed-x86] seed0_x86_64 reproduces itself bit-for-bit (328 B)
+PASS [seed-x86] seed0_x86_64 builds committed hex1_x86_64.bin bit-for-bit (888 B)
+PASS [seed-x86] seed0_x86_64 input controls (bad-char rc=4, partial-word rc=1)
+PASS [seed-x86] m2_efi_seed_check.om (target x86efi) PE32+ deterministic build (31232 B, sha256=5e6e4ed7749f8eda70fe55bc3e685e4ad4e701bc84f9d8172fc4b3e2b948878f)
+PASS [seed-x86] challenge orig (rel+abs): omc_uni=b35b29b1269a8918ac404605d360151dafa24f5373e2de773f77811074293640 4581862
+PASS [seed-x86] challenge guard16 (rel+abs): omc_uni=d9abdcb9d245702df554b9891edbf9ee2e499ba7ada171e67c4e0598546cb2db 4490233
+PASS [seed-x86] challenge v2.0.0 (rel+abs): omc_uni=7d543cafbcf81ba04df061d0854be6f0507259c8db33fc5b3a569fba9f1d5140 8507035
+PASS [seed-x86] live --tree . cold bootstrap (rel+abs, v2.1.0): omc_uni=4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9 13528196
+PASS [seed-x86] cold_x86 -> a64linux matches CURRENT.tsv (6e485286486bbe48fcb6b763c78feb9349d073bdef0f47f303e10ff120f152c6, 13634856 B)
+PASS [seed-x86] cold_x86 -> a64macos matches CURRENT.tsv (8b13549b8e3af46a1b19f1ed85ad216d88414e8938b6f5be1a554276c61eb463, 11905344 B)
+PASS [seed-x86] cold_x86 -> x86linux self-rebuild and CURRENT.tsv match (4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9, 13528196 B)
+PASS [seed-x86] cold_x86 -> m2_efi_seed_check.om PE32+ parity bit-for-bit (5e6e4ed7749f8eda70fe55bc3e685e4ad4e701bc84f9d8172fc4b3e2b948878f)
+PASS [seed-x86:neg] NC1..NC5 caught (5/5)
+SEED_X86 PASS scope=NATIVE_X86_64_VERIFIED host=Linux/x86_64 runner="native" only=all layout=monorepo pass=28 neg=5 efi_ovmf=NOT_RUN(skipped) wall=100s
+
+[seed/omc/gate-agent-v1.sh]
+GATE_AGENT_V1 PASS checks=10 host=Linux-x86_64 binary_bytes=13528196 delta=-106660B (cand=13528196B base=13634856B) agent_bytes=2471 approx_tokens=618 latency_ms=5 keywords=242 topics=17+35 errors=53 sites=797
+
+[ci x86 live workloads]
+SEED-CHALLENGE TEST SUITE PASS (27/27)
+PASS crucible_x86_64 golden=3/3 mutants=7/7
+PASS omgc_nvfp4_x86_64 bytes=5120 sha256=aba576c8146501ec3948ddb1d1be3986a023ff7ddc947158f5cf1d41738ab71b
+LESSON hello rc=0 out=Hello Humanity
+LESSON arrays rc=0 out=204 8 64
+LESSON contracts_ok rc=0 out=
+LESSON contract_requires rc=109 out=before
+LESSON err03_unknown_name rc=3 err=omc: line 6: error 3
+PASS neg_ctrl_cross_arch_test_seed_a64_refusal rc=3
+
+[empty-dir standalone omc-x86_64]
+PASS empty_dir_build_app_list count=131
+PASS neg_outside_app (5/5: open-humanity-firewall, open-humanity-const-gate, open-humanity-trace, open-humanity-relay, open-humanity-cli) rc=2
+PASS empty_dir_build_app_sym_a64 bytes=2738172 sha256=6a883cd48498db7a4befb614f78f713257c43e9e25606a4898d6f2cf2d5f1084
+PASS neg_build_app_sym_x86linux rc=2 err=omc: Symphony requires a64linux
+PASS empty_dir_build_app_atlas_x86 bytes=61197 sha256=880c8fc0438cef5707c7e3bf35911dded32c98dc10e89d77b8d52c0ae4861ab2
+PASS empty_dir_build_os_host_x86linux files=34 (SHA256SUMS.txt 34/34 OK)
+PASS empty_dir_om_compile_run rc=42
+PASS empty_dir_wasm magic=0061736d01000000 bytes=107
+PASS empty_dir_gfx1201 bytes=2560 sha256=79153f5f5ce47b9a7c352b8fd02a87952f86cf249587e5c3ce6c2a1c73e36c08
+PASS empty_dir_build_app_bar0 bytes=6600 sha256=911e48d4a073d22c0c3334e1fa46a43e722f273bee835923bb66844ed581143a
+PASS empty_dir_arch_verify
+PASS native_x86_trap (9/9: trap1_overflow=101, trap1_divmin=101, trap2_div0=102, trap3_bounds=103, trap4_loop=104, trap4_for_bound=104, trap5_conv=105, trap6_stack=106, trap7_shift=107)
+PASS neg_cli (3/3: unknown_target=2, unknown_mode=2, unknown_app=2)
+PASS neg_lean_refusals (3/3: rc=61, zero-Lean host test)
+PASS uncol_gcd (c, rust, go, zig, dew) rc=21 sem_id=93acfe6bd44ccc04b3d59876e42555583750fbfa3652db8e48724c13e209c7e4
+PASS uncol_mix (c, rust, go, zig, dew) rc=241 sem_id=d964ab0932d9aded3775cea6bf75bee3f314691b3edf85011e3aa32b73d225bf
+PASS blood_positive_x86 rc=42
+PASS neg_blood_real_net_seal rc=61 err=blood: line 3: error: capability .Net is not granted in package.blood caps
+PASS empty_dir_clean entries=1
+
+[native x86-64 SIMD (no qemu-x86_64)]
+GATE-SIMD PASS (18/18)
+gate-avx2 functional+trap+compile-refusal: 10/10 PASS (vmovdqu, vfmadd231ps, vfmadd231pd, vpmaddwd, vphaddd verified)
+gate-avx2 step 4 objdump: FAIL objdump: missing expected AVX2/FMA3 instruction vzeroupper (c5 f8 77 count=0 in pos_avx2_float.bin)
