@@ -23845,6 +23845,50 @@ f2_emit f ty
 end
 end
 
+fn s_tco_emit np ulong cb ulong to void
+if eq np 1
+k = a_g 88 cb
+v = a_g 88 add cb 1
+pt = a_g 88 add cb 2
+if eq k 9
+fv2x pt vtw v 0
+else
+force k v pt 0
+end
+else
+i = ulong 0
+while lt i np bound 9223372036854775807
+q = add cb mul i 3
+k = a_g 88 q
+v = a_g 88 add q 1
+pt = a_g 88 add q 2
+tr = alloc
+if eq k 9
+fv2x pt vtw v tr
+else
+force k v pt tr
+end
+a_p 88 add cb add 18 i tr
+i = add i 1
+end
+i = ulong 0
+while lt i np bound 9223372036854775807
+tr = a_g 88 add cb add 18 i
+dr = poolc i
+if ne tr dr
+if ne get xtarget 0 0
+pt = a_g 88 add cb add mul i 3 2
+force 1 tr pt dr
+else
+note enc: 0xAA0003E0 ORR
+emit or or 2852127712 dr shl tr 16
+end
+end
+i = add i 1
+end
+end
+end
+
 fn s_tco r ulong to ulong
 if or eq get om2 0 0 ne get irmode 0 0
 ret 0
@@ -23934,46 +23978,7 @@ a_p 88 add q 2 pt
 i = add i 1
 end
 eol
-if eq np 1
-k = a_g 88 cb
-v = a_g 88 add cb 1
-pt = a_g 88 add cb 2
-if eq k 9
-fv2x pt vtw v 0
-else
-force k v pt 0
-end
-else
-i = ulong 0
-while lt i np bound 9223372036854775807
-q = add cb mul i 3
-k = a_g 88 q
-v = a_g 88 add q 1
-pt = a_g 88 add q 2
-tr = alloc
-if eq k 9
-fv2x pt vtw v tr
-else
-force k v pt tr
-end
-a_p 88 add cb add 18 i tr
-i = add i 1
-end
-i = ulong 0
-while lt i np bound 9223372036854775807
-tr = a_g 88 add cb add 18 i
-dr = poolc i
-if ne tr dr
-if ne get xtarget 0 0
-pt = a_g 88 add cb add mul i 3 2
-force 1 tr pt dr
-else
-emit or or 2852127712 dr shl tr 16
-end
-end
-i = add i 1
-end
-end
+s_tco_emit np cb
 back get fstart 0
 dead1
 ret 1
@@ -44289,9 +44294,7 @@ end
 xe_hi k
 end
 
-note xefx k: 0 image entry, 1 the shared firmware return (every exit site lands here), 2 PE32+ headers.
-fn xefx k ulong a ulong to void
-if eq k 0
+fn xefx_k0 to void
 note Preserve the integer nonvolatiles, MXCSR and XMM6-15 (UEFI 2.3.4.2), then install the owned stack.
 emitb 83
 emitb 85
@@ -44371,9 +44374,9 @@ xpatch no2 get oc 0
 xpatch no3 get oc 0
 xb 72 129 196
 xword 80
-ret
 end
-if eq k 1
+
+fn xefx_k1 to void
 i = ulong 0
 go = true
 while go bound 9223372036854775807
@@ -44439,6 +44442,16 @@ emitb 94
 emitb 93
 emitb 91
 emitb 195
+end
+
+note xefx k: 0 image entry, 1 the shared firmware return (every exit site lands here), 2 PE32+ headers.
+fn xefx k ulong a ulong to void
+if eq k 0
+xefx_k0
+ret
+end
+if eq k 1
+xefx_k1
 ret
 end
 note PE32+ UEFI application. Section/file alignment 4096/512; every address is RIP-relative, so the
@@ -44597,74 +44610,7 @@ note (at most N), result bytes copied, 0 at or past the end. The table comes fro
 note table: the SMBIOS3 entry point (_SM3_, size u32 @12, address u64 @16) first, else SMBIOS 2.x
 note (_SM_, length u16 @22, address u32 @24); 44 when neither is there, an anchor is wrong or the
 note address is 0. Any other ARG is 32. Nothing is written past A+OFF+N.
-fn xf14 to void
-ximm 0 1
-xrr 57 3 0
-p = xbranch 1
-xp 1 1 0
-xmem 139 6 1 24
-ximm 0 0
-xrr 137 7 12
-xrr 137 9 13
-xrr 133 6 6
-z = xbranch 0
-loop = get oc 0
-ximm 2 2
-xrr 57 9 2
-d1 = xbranch 3
-xhraw 2 6 0 2
-xrr 133 2 2
-d2 = xbranch 0
-xhput 2 7 0 2
-xb 72 131 198
-emitb 2
-xb 72 131 199
-emitb 2
-xb 72 131 192
-emitb 2
-xb 73 131 233
-emitb 2
-q = xbranch 14
-xpatch q loop
-xpatch z get oc 0
-xpatch d1 get oc 0
-xpatch d2 get oc 0
-xer 1 0 0
-xpatch p get oc 0
-ximm 0 2
-xrr 57 3 0
-p = xbranch 1
-xp 1 1 0
-xhraw 0 1 32 4
-xer 1 0 0
-xpatch p get oc 0
-xrr 137 6 3
-ximm 0 65535
-xrr 33 6 0
-p = xbranch 1
-xe 3 16 0
-xrr 137 0 3
-xb 72 193 232
-emitb 16
-xrr 137 2 0
-xb 72 193 234
-emitb 32
-xrr 133 2 2
-xer 0 1 32
-ximm 1 0
-emitb 15
-emitb 162
-xhput 0 12 0 4
-xhput 3 12 4 4
-xhput 1 12 8 4
-xhput 2 12 12 4
-ximm 0 16
-xer 1 0 0
-xpatch p get oc 0
-ximm 0 3
-xrr 57 6 0
-xer 0 1 32
-xp 1 1 0
+fn xf14_sub3 to void
 xmem 139 8 1 104
 xmem 139 9 1 112
 f3 = ulong 0
@@ -44741,6 +44687,77 @@ emitb 252
 emitb 243
 emitb 164
 xpatch done get oc 0
+end
+
+fn xf14 to void
+ximm 0 1
+xrr 57 3 0
+p = xbranch 1
+xp 1 1 0
+xmem 139 6 1 24
+ximm 0 0
+xrr 137 7 12
+xrr 137 9 13
+xrr 133 6 6
+z = xbranch 0
+loop = get oc 0
+ximm 2 2
+xrr 57 9 2
+d1 = xbranch 3
+xhraw 2 6 0 2
+xrr 133 2 2
+d2 = xbranch 0
+xhput 2 7 0 2
+xb 72 131 198
+emitb 2
+xb 72 131 199
+emitb 2
+xb 72 131 192
+emitb 2
+xb 73 131 233
+emitb 2
+q = xbranch 14
+xpatch q loop
+xpatch z get oc 0
+xpatch d1 get oc 0
+xpatch d2 get oc 0
+xer 1 0 0
+xpatch p get oc 0
+ximm 0 2
+xrr 57 3 0
+p = xbranch 1
+xp 1 1 0
+xhraw 0 1 32 4
+xer 1 0 0
+xpatch p get oc 0
+xrr 137 6 3
+ximm 0 65535
+xrr 33 6 0
+p = xbranch 1
+xe 3 16 0
+xrr 137 0 3
+xb 72 193 232
+emitb 16
+xrr 137 2 0
+xb 72 193 234
+emitb 32
+xrr 133 2 2
+xer 0 1 32
+ximm 1 0
+emitb 15
+emitb 162
+xhput 0 12 0 4
+xhput 3 12 4 4
+xhput 1 12 8 4
+xhput 2 12 12 4
+ximm 0 16
+xer 1 0 0
+xpatch p get oc 0
+ximm 0 3
+xrr 57 6 0
+xer 0 1 32
+xp 1 1 0
+xf14_sub3
 end
 
 note Device operations: 0 info, 3 GOP Blt, 5 entropy, 6 receive, 7 transmit, 9 pointer, 13 console.
