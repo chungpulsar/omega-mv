@@ -17995,9 +17995,25 @@ end
 note waitio(fd int, events int, timeout_ns long): revents, 0 timeout, or negative errno.
 note ppoll uses one private pollfd and one private timespec. Negative timeout is infinite.
 fn hwaitio dst ulong x ulong to void
-harg x 0 8
-harg x 1 8
-harg x 2 9
+rvc_push3 69 0 dst x
+rvc_harg_push x 0 8
+end
+
+fn rvc_hwaitio_step step ulong dst ulong x ulong to void
+if eq step 0
+rvc_push3 69 1 dst x
+rvc_harg_push x 1 8
+ret
+end
+if eq step 1
+rvc_push3 69 2 dst x
+rvc_harg_push x 2 9
+ret
+end
+rvc_hwaitio_done dst x
+end
+
+fn rvc_hwaitio_done dst ulong x ulong to void
 save
 hload x 0 0
 hload x 1 1
@@ -18280,16 +18296,31 @@ patch26 outer get oc 0
 end
 
 fn hpack c ulong dst ulong x ulong to void
-e = harray x 0
+rvc_push3 70 c dst x
+rvc_harr_begin x 0
+end
+
+fn rvc_hpack_s1 c ulong dst ulong x ulong to void
 if eq c 125
-harg x 2 8
+rvc_push3 71 c dst x
+rvc_harg_push x 2 8
+ret
 end
 if eq c 233
-put a_ar add get a_rb 77 add x 23 e
+a_p 77 add x 23 a_g 77 add x 20
 a_p 77 add x 24 a_g 77 add x 21
 a_p 77 add x 25 a_g 77 add x 22
-e = harray x 0
-put a_ar add get a_rb 77 add x 26 e
+rvc_push3 71 c dst x
+rvc_harr_begin x 0
+ret
+end
+rvc_hpack_done c dst x
+end
+
+fn rvc_hpack_done c ulong dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
+if eq c 233
+a_p 77 add x 26 a_g 77 add x 20
 a_p 77 add x 27 a_g 77 add x 21
 a_p 77 add x 28 a_g 77 add x 22
 a_p 77 add x 20 a_g 77 add x 23
@@ -18485,12 +18516,20 @@ hreturn dst x
 end
 
 fn hreadlnk dst ulong x ulong to void
-e = harray x 0
-put a_ar add get a_rb 77 add x 23 e
+rvc_push3 72 dst x 0
+rvc_harr_begin x 0
+end
+
+fn rvc_hreadlnk_s1 dst ulong x ulong to void
+a_p 77 add x 23 a_g 77 add x 20
 a_p 77 add x 24 a_g 77 add x 21
 a_p 77 add x 25 a_g 77 add x 22
-e = harray x 1
-put a_ar add get a_rb 77 add x 26 e
+rvc_push3 73 dst x 0
+rvc_harr_begin x 1
+end
+
+fn rvc_hreadlnk_done dst ulong x ulong to void
+a_p 77 add x 26 a_g 77 add x 20
 a_p 77 add x 27 a_g 77 add x 21
 a_p 77 add x 28 a_g 77 add x 22
 a_p 77 add x 20 a_g 77 add x 23
@@ -18519,12 +18558,20 @@ rvc_harg_push x 4 8
 end
 
 fn hstat c ulong dst ulong x ulong to void
-e = harray x 0
-put a_ar add get a_rb 77 add x 23 e
+rvc_push3 74 c dst x
+rvc_harr_begin x 0
+end
+
+fn rvc_hstat_s1 c ulong dst ulong x ulong to void
+a_p 77 add x 23 a_g 77 add x 20
 a_p 77 add x 24 a_g 77 add x 21
 a_p 77 add x 25 a_g 77 add x 22
-e = harray x 1
-put a_ar add get a_rb 77 add x 26 e
+rvc_push3 75 c dst x
+rvc_harr_begin x 1
+end
+
+fn rvc_hstat_done c ulong dst ulong x ulong to void
+a_p 77 add x 26 a_g 77 add x 20
 a_p 77 add x 27 a_g 77 add x 21
 a_p 77 add x 28 a_g 77 add x 22
 a_p 77 add x 20 a_g 77 add x 23
@@ -18659,12 +18706,25 @@ spadd 16
 hreturn dst x
 ret
 end
-harg x 2 8
+rvc_push3 76 c dst x
+rvc_harg_push x 2 8
+end
+
+fn rvc_hsched_s1 c ulong dst ulong x ulong to void
 w = ulong 0
 if eq c 237
 w = ulong 1
 end
-e = harray x w
+rvc_push3 77 c dst x
+rvc_harr_begin x w
+end
+
+fn rvc_hsched_done c ulong dst ulong x ulong to void
+w = ulong 0
+if eq c 237
+w = ulong 1
+end
+e = get a_ar add get a_rb 77 add x 20
 save
 hload x 2 0
 basearg 2 e
@@ -18684,8 +18744,17 @@ end
 note pollfds uses packed Linux pollfd records; length is bytes, each record is 8 bytes.
 note Maximum 1024 records, checked before ppoll. Kernel writes only revents in the checked slice.
 fn hpollfds dst ulong x ulong to void
-e = harray x 1
-harg x 2 9
+rvc_push3 78 dst x 0
+rvc_harr_begin x 1
+end
+
+fn rvc_hpollfds_s1 dst ulong x ulong to void
+rvc_push3 79 dst x 0
+rvc_harg_push x 2 9
+end
+
+fn rvc_hpollfds_done dst ulong x ulong to void
+e = get a_ar add get a_rb 77 add x 20
 save
 basearg 0 e
 loadarg 16 1 get a_ar add get a_rb 77 add x 21
@@ -23707,6 +23776,52 @@ rvc_hargs_done a0 a1 a2
 end
 end
 
+fn rvc_cont_4a k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 69
+rvc_hwaitio_step a0 a1 a2
+ret
+end
+if eq k 70
+rvc_hpack_s1 a0 a1 a2
+ret
+end
+if eq k 71
+rvc_hpack_done a0 a1 a2
+ret
+end
+if eq k 72
+rvc_hreadlnk_s1 a0 a1
+ret
+end
+if eq k 73
+rvc_hreadlnk_done a0 a1
+ret
+end
+if eq k 74
+rvc_hstat_s1 a0 a1 a2
+ret
+end
+if eq k 75
+rvc_hstat_done a0 a1 a2
+ret
+end
+if eq k 76
+rvc_hsched_s1 a0 a1 a2
+ret
+end
+if eq k 77
+rvc_hsched_done a0 a1 a2
+ret
+end
+if eq k 78
+rvc_hpollfds_s1 a0 a1
+ret
+end
+if eq k 79
+rvc_hpollfds_done a0 a1
+end
+end
+
 fn rvc_cond_done xt ulong to void
 if ne xt 0
 if ne get rt 0 1
@@ -24957,6 +25072,10 @@ rvc_cont_2c_f k a0 a1 a2
 end
 if and ge k 63 le k 79
 rvc_cont_3d k a0 a1 a2
+end
+if and ge k 69 le k 79
+rvc_cont_4a k a0 a1 a2
+ret
 end
 if and ge k 16 le k 39
 rvc_cont_2c_a k a0 a1 a2
