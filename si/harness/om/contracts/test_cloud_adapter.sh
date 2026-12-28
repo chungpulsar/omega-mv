@@ -735,6 +735,55 @@ expect_rc 61 "T25: env_id with newline rejected fail-closed (rc=61)" \
   && pass "T25: rejected env_id neither claimed .omtd nor invoked exec_bin" \
   || fail "T25: rejected env_id leaked side effect"
 
+# T26: Negative control — leading-dash env_id (CLI option injection) rejected fail-closed (rc=61)
+M26_CALLED="$TMP_ROOT/m26_called"
+M26="$MOCKS/mock_env_dash"
+make_mock "$M26" "touch '$M26_CALLED'; exit 0"
+admit_contract "tc_ad_26" "n_ad_26"
+expect_rc 61 "T26a: leading-dash env_id (--sandbox) rejected fail-closed (rc=61)" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_26" "$TC_BIN" "$M26" "--sandbox" "$KEYS/cloud-x86.seed" "$PUBS"
+expect_rc 61 "T26b: leading-dash env_id (-o) rejected fail-closed (rc=61)" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_26" "$TC_BIN" "$M26" "-o" "$KEYS/cloud-x86.seed" "$PUBS"
+[ ! -f "$M26_CALLED" ] && [ ! -f "$STORE/dispatches/tc_ad_26.omtd" ] \
+  && pass "T26c: rejected leading-dash env_id neither claimed .omtd nor invoked exec_bin" \
+  || fail "T26c: rejected leading-dash env_id leaked side effect"
+
+# T27: Negative control — malformed tilde / leading-underscore env_ids rejected fail-closed (rc=61)
+M27_CALLED="$TMP_ROOT/m27_called"
+M27="$MOCKS/mock_env_tilde"
+make_mock "$M27" "touch '$M27_CALLED'; exit 0"
+admit_contract "tc_ad_27" "n_ad_27"
+for bad_env in "~bad" "abc~" "a~b~c" "a~-b" "_bad"; do
+  expect_rc 61 "T27: malformed env_id ($bad_env) rejected fail-closed (rc=61)" \
+    "$AD_A64" dispatch "$STORE" "tc_ad_27" "$TC_BIN" "$M27" "$bad_env" "$KEYS/cloud-x86.seed" "$PUBS"
+done
+[ ! -f "$M27_CALLED" ] && [ ! -f "$STORE/dispatches/tc_ad_27.omtd" ] \
+  && pass "T27: malformed tilde/underscore env_ids neither claimed .omtd nor invoked exec_bin" \
+  || fail "T27: malformed env_id leaked side effect"
+
+# T28: omc-x86-smoke maps to real supported flag (--agent, not unsupported --version)
+M28="$MOCKS/mock_x86_smoke"
+M28_STDIN="$TMP_ROOT/m28_stdin.txt"
+make_mock "$M28" "
+cat > '$M28_STDIN'
+out=''; while [ \$# -gt 0 ]; do if [ \"\$1\" = '-o' ]; then out=\"\$2\"; shift 2; else shift; fi; done
+printf '{\"type\":\"thread.started\",\"thread_id\":\"t_smoke_28\"}\n{\"type\":\"turn.completed\"}\n'
+printf 'OMTCR_RESULT_V1\nid=tc_ad_28\nstatus=PASS\nexit_code=0\nBEGIN_LOG\nok\nEND_LOG\n' > \"\$out\"
+"
+C28="$TMP_ROOT/tc_ad_28.omtc"
+"$TC_BIN" sign-contract "$C28" "$KEYS/spark.seed" "tc_ad_28" "spark" "cloud-x86" "omc-x86-smoke" "$BASE_SHA" "$PATCH" "$NOW_TS" "n_ad_28" >/dev/null
+"$TC_BIN" submit "$STORE" "$C28" "$PATCH" "$PUBS" "$NOW_TS" >/dev/null
+expect_rc 0 "T28a: omc-x86-smoke dispatch succeeds" \
+  "$AD_A64" dispatch "$STORE" "tc_ad_28" "$TC_BIN" "$M28" "$COMP_ENV" "$KEYS/cloud-x86.seed" "$PUBS"
+grep -q '^gate_cmd=seed/out/omc-x86_64 --agent$' "$M28_STDIN" \
+  && ! grep -q -- '--version' "$M28_STDIN" \
+  && pass "T28b: omc-x86-smoke maps to supported gate_cmd=seed/out/omc-x86_64 --agent" \
+  || fail "T28b: unexpected omc-x86-smoke gate_cmd: $(grep '^gate_cmd=' "$M28_STDIN" || true)"
+"$OMC" --agent >/dev/null 2>&1 \
+  && ! "$OMC" --version >/dev/null 2>&1 \
+  && pass "T28c: live omc binary confirms --agent exits 0 and --version fails" \
+  || fail "T28c: live omc --agent/--version expectation mismatch"
+
 git -C "$REPO" worktree remove --force "$SPARK_WT"
 
 printf '\nOMEGA_TC_CLOUD_ADAPTER_SUITE PASS checks=%s fails=%s\n' "$PASS_CNT" "$FAIL_CNT"

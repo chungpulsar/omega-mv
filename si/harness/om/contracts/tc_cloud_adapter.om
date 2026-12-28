@@ -106,7 +106,7 @@ text tca_f_st_unc "state=UNCERTAIN"
 text tca_pm_hdr "OMEGA_TESTING_CONTRACT_DISPATCH_V1\nApply the embedded patch in a disposable worktree at the pinned base commit, run only the allowlisted gate_cmd below, and do not commit, push, open PRs, or install packages. Reply ONLY with the plain-text OMTCR_RESULT_V1 block below (no markdown fences). Omit BEGIN_RETURN_PATCH if there is no return patch.\n"
 text tca_pm_gcmd "gate_cmd="
 text tca_cmd_x86_seed "sh seed/challenge/test-seed-x86.sh"
-text tca_cmd_x86_smoke "seed/out/omc-x86_64 --version"
+text tca_cmd_x86_smoke "seed/out/omc-x86_64 --agent"
 text tca_pm_bpatch "BEGIN_OMTC_PATCH\n"
 text tca_pm_epatch "END_OMTC_PATCH\n"
 text tca_pm_fmt "REQUIRED_FINAL_MESSAGE_FORMAT:\nOMTCR_RESULT_V1\nid=<contract_id>\nstatus=<PASS|FAIL|NOT_RUN|BLOCKED_HARDWARE|BLOCKED_OPERATOR>\nexit_code=<int>\nBEGIN_LOG\n<verbatim output>\nEND_LOG\nOptional return fix patch:\nBEGIN_RETURN_PATCH\n<unified diff>\nEND_RETURN_PATCH\n"
@@ -252,15 +252,32 @@ fn tca_is_safe_id_v b view uchar * off ulong n ulong to bool
   ret tc_is_safe_id part b off n
 end
 
+fn tca_is_alnum c uchar to bool
+  ret or and ge c 48 le c 57 or and ge c 97 le c 122 and ge c 65 le c 90
+end
+
 fn tca_is_safe_env_id_v b view uchar * off ulong n ulong to bool
   if or eq n 0 gt n 128
     ret false
   end
+  if not tca_is_alnum get b off
+    ret false
+  end
+  tildes = ulong 0
   for i ulong n bound 128
     c = get b add off i
-    ok = or and ge c 48 le c 57 or and ge c 97 le c 122 or and ge c 65 le c 90 or eq c 45 or eq c 95 eq c 126
-    if not ok
-      ret false
+    if eq c 126
+      tildes = add tildes 1
+      if or gt tildes 1 ge add i 1 n
+        ret false
+      end
+      if not tca_is_alnum get b add off add i 1
+        ret false
+      end
+    else
+      if not or tca_is_alnum c or eq c 45 eq c 95
+        ret false
+      end
     end
   end
   ret true
