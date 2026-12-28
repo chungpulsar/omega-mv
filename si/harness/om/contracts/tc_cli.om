@@ -1,0 +1,2047 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note si/harness/om/contracts/tc_cli.om: Pure Seeded OM-2 4-Node Testing Contract Broker CLI
+note (Spark, Pi 5, MacBook, Codex Cloud). Local-only prototype: zero network changes,
+note zero persistent credentials, fail-closed Ed25519 signing/verification, revocation,
+note timestamp skew, unlimited nonce replay detection, O_EXCL atomic claims, strict
+note contract-to-result binding, artifact SHA-256 re-verification, and UNCERTAIN reconciliation.
+note Compose: { printf 'om2\n'; cat protocol/edge/om/revtun/sha256.om protocol/edge/om/revtun/sha512.om
+note            protocol/edge/om/revtun/ed25519.om protocol/edge/om/revtun/ed_sign.om
+note            si/harness/om/contracts/tc_policy.om si/harness/om/contracts/tc_cli.om; } | omc > omega-tc
+
+const TCF_RDONLY int 0
+const TCF_WR_EXCL int 193
+const TCF_WR_CT int 577
+const TCF_WR_APP int 1089
+const TCF_MODE_PRIV int 384
+const TCF_MODE_FILE int 420
+const TCF_MODE_DIR int 493
+const TC_STRIDE ulong 256
+
+text tcc_usage "usage:\n  omega-tc selftest\n  omega-tc keygen <seed.hex> <pub.hex>\n  omega-tc hash <file>\n  omega-tc check-patch <patch>\n  omega-tc sign-contract <out.omtc> <seed.hex> <id> <origin> <target> <gate> <base40> <patch> <ts> <nonce>\n  omega-tc submit <store> <contract.omtc> <patch> <pub_dir> <now_ts>\n  omega-tc stage-artifact <store> <patch> <allow_node>\n  omega-tc fetch-artifact <store> <node> <sha64> <out>\n  omega-tc submit-result <store> <id> <target_seed.hex> <pub_dir> <status> <exit_code> <log_file> [ret_patch]\n  omega-tc verify-result <store> <id> <pub_dir>\n"
+
+text tcc_c_self "selftest"
+text tcc_c_kgen "keygen"
+text tcc_c_hash "hash"
+text tcc_c_chk "check-patch"
+text tcc_c_sign "sign-contract"
+text tcc_c_sub "submit"
+text tcc_c_stg "stage-artifact"
+text tcc_c_fch "fetch-artifact"
+text tcc_c_res "submit-result"
+text tcc_c_vres "verify-result"
+
+text tcc_urandom "/dev/urandom"
+text tcc_pass_self "OMEGA_TC_SELFTEST PASS crypto=ed25519+sha256 nodes=4 gates=17 path_fw=strict replay=strict\n"
+text tcc_ok_chk "PATCH_POLICY_PASS\n"
+text tcc_ok_sign "CONTRACT_SIGNED sha256="
+text tcc_ok_sub "CONTRACT_ADMITTED id="
+text tcc_ok_stg "ARTIFACT_STAGED sha256="
+text tcc_ok_fch "ARTIFACT_FETCHED sha256="
+text tcc_ok_res "RESULT_RECORDED id="
+text tcc_ok_vres "RESULT_VERIFIED id="
+text tcc_sp " "
+text tcc_slash "/"
+text tcc_dotpub ".pub"
+text tcc_dotrev ".revoked"
+text tcc_dotomtc ".omtc"
+text tcc_dotomtr ".omtr"
+text tcc_dotunc ".uncertain.omtr"
+text tcc_dotpatch ".patch"
+text tcc_dotlog ".log"
+text tcc_dotseen ".seen"
+text tcc_dot "."
+text tcc_zero "0"
+text tcc_hdr_c "OMTC01"
+text tcc_hdr_r "OMTCR1"
+text tcc_d_art "/artifacts"
+text tcc_d_con "/contracts"
+text tcc_d_que "/queues"
+text tcc_d_res "/results"
+text tcc_d_inb "/inbox"
+text tcc_d_acl "/acl"
+text tcc_d_non "/nonces"
+text tcc_f_nonces "/nonces.log"
+text tcc_f_lock "/.broker.lock"
+text tcc_tmp_sfx ".tmp."
+text tcc_none "none"
+text tcc_k_id "id="
+text tcc_k_ori "origin="
+text tcc_k_tgt "target="
+text tcc_k_gat "gate="
+text tcc_k_bas "base="
+text tcc_k_psh "patch_sha256="
+text tcc_k_ts "ts="
+text tcc_k_non "nonce="
+text tcc_k_sig "sig="
+text tcc_k_st "status="
+text tcc_k_rc "exit_code="
+text tcc_k_lsh "log_sha256="
+text tcc_k_rpsh "return_patch_sha256="
+text tcs_ok_p "diff --git a/si/foo.om b/si/foo.om\n--- a/si/foo.om\n+++ b/si/foo.om\n@@ -1 +1 @@\n-a\n+b\n"
+text tcs_bad_p1 "diff --git a/.aien/always b/.aien/always\n--- a/.aien/always\n+++ b/.aien/always\n"
+text tcs_bad_p2 "diff --git a/x b/x\nnew file mode 120000\n--- /dev/null\n+++ b/x\n"
+text tcs_bad_p3 "diff --git a/../escape b/../escape\n--- a/../escape\n+++ b/../escape\n"
+
+global g_file uchar 4194304
+global g_aux uchar 4096
+global g_msg uchar 65536
+global g_out uchar 65536
+global g_p1 uchar 1024
+global g_p1_ovf ulong 1
+global g_p2 uchar 1088
+global g_pkt uchar 2240
+global g_unc uchar 65536
+global g_unc_len ulong 1
+global g_res_raw uchar 65536
+global g_res_len ulong 1
+global g_arg_err ulong 1
+global g_a uchar 4096
+global g_f uchar 4096
+global g_c uchar 1024
+global g_alen ulong 16
+global g_flen ulong 16
+global g_clen ulong 4
+
+fn tcc_w_off fd int s view uchar * off ulong n ulong to void
+  p = ulong 0
+  while lt p n bound 4096
+    w = write fd s add off p sub n p
+    if le w 0
+      ret
+    end
+    p = add p ulong w
+  end
+end
+
+fn tcc_w fd int s view uchar * to void
+  tcc_w_off fd s 0 len s
+end
+
+fn tcc_w_f fd int slot ulong to void
+  tcc_w_off fd g_f mul slot TC_STRIDE get g_flen slot
+end
+
+fn tcc_w_a fd int slot ulong to void
+  tcc_w_off fd g_a mul slot TC_STRIDE get g_alen slot
+end
+
+fn tcc_p1_t off ulong s view uchar * to ulong
+  if eq off 0
+    put g_p1_ovf 0 0
+  end
+  n = len s
+  if gt add off n 1024
+    put g_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 1024
+    put g_p1 add off i get s i
+  end
+  ret add off n
+end
+
+fn tcc_p1_n off ulong s view uchar * n ulong to ulong
+  if eq off 0
+    put g_p1_ovf 0 0
+  end
+  if gt add off n 1024
+    put g_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 1024
+    put g_p1 add off i get s i
+  end
+  ret add off n
+end
+
+fn tcc_p1_a off ulong slot ulong to ulong
+  if eq off 0
+    put g_p1_ovf 0 0
+  end
+  base = mul slot TC_STRIDE
+  n = get g_alen slot
+  if gt add off n 1024
+    put g_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 256
+    put g_p1 add off i get g_a add base i
+  end
+  ret add off n
+end
+
+fn tcc_p1_f off ulong slot ulong to ulong
+  if eq off 0
+    put g_p1_ovf 0 0
+  end
+  base = mul slot TC_STRIDE
+  n = get g_flen slot
+  if gt add off n 1024
+    put g_p1_ovf 0 1
+    ret 1024
+  end
+  for i ulong n bound 256
+    put g_p1 add off i get g_f add base i
+  end
+  ret add off n
+end
+
+fn tcc_out_t off ulong s view uchar * to ulong
+  n = len s
+  for i ulong n bound 4096
+    if lt add off i 65536
+      put g_out add off i get s i
+    end
+  end
+  ret add off n
+end
+
+fn tcc_out_a off ulong slot ulong to ulong
+  base = mul slot TC_STRIDE
+  n = get g_alen slot
+  for i ulong n bound 256
+    if lt add off i 65536
+      put g_out add off i get g_a add base i
+    end
+  end
+  ret add off n
+end
+
+fn tcc_out_f off ulong slot ulong to ulong
+  base = mul slot TC_STRIDE
+  n = get g_flen slot
+  for i ulong n bound 256
+    if lt add off i 65536
+      put g_out add off i get g_f add base i
+    end
+  end
+  ret add off n
+end
+
+fn tcc_msg_t off ulong s view uchar * to ulong
+  n = len s
+  for i ulong n bound 4096
+    if lt add off i 65536
+      put g_msg add off i get s i
+    end
+  end
+  ret add off n
+end
+
+fn tcc_msg_f off ulong slot ulong to ulong
+  base = mul slot TC_STRIDE
+  n = get g_flen slot
+  for i ulong n bound 256
+    if lt add off i 65536
+      put g_msg add off i get g_f add base i
+    end
+  end
+  ret tcc_msg_t add off n tc_nl
+end
+
+fn tcc_set_f_n slot ulong src view uchar * n ulong to void
+  base = mul slot TC_STRIDE
+  for i ulong n bound 256
+    put g_f add base i get src i
+  end
+  put g_flen slot n
+end
+
+fn tcc_set_f_a slot ulong aslot ulong to void
+  fbase = mul slot TC_STRIDE
+  abase = mul aslot TC_STRIDE
+  n = get g_alen aslot
+  for i ulong n bound 256
+    put g_f add fbase i get g_a add abase i
+  end
+  put g_flen slot n
+end
+
+fn tcc_save_c cslot ulong fslot ulong to void
+  cbase = mul cslot TC_STRIDE
+  fbase = mul fslot TC_STRIDE
+  n = get g_flen fslot
+  for i ulong n bound 256
+    put g_c add cbase i get g_f add fbase i
+  end
+  put g_clen cslot n
+end
+
+fn tcc_restore_c fslot ulong cslot ulong to void
+  fbase = mul fslot TC_STRIDE
+  cbase = mul cslot TC_STRIDE
+  n = get g_clen cslot
+  for i ulong n bound 256
+    put g_f add fbase i get g_c add cbase i
+  end
+  put g_flen fslot n
+end
+
+fn tcc_eq_a_t slot ulong t view uchar * to bool
+  n = get g_alen slot
+  if ne n len t
+    ret false
+  end
+  base = mul slot TC_STRIDE
+  for i ulong n bound 256
+    if ne get g_a add base i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_eq_f_t slot ulong t view uchar * to bool
+  n = get g_flen slot
+  if ne n len t
+    ret false
+  end
+  base = mul slot TC_STRIDE
+  for i ulong n bound 256
+    if ne get g_f add base i get t i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_eq_f_a fslot ulong aslot ulong to bool
+  nf = get g_flen fslot
+  if ne nf get g_alen aslot
+    ret false
+  end
+  fb = mul fslot TC_STRIDE
+  ab = mul aslot TC_STRIDE
+  for i ulong nf bound 256
+    if ne get g_f add fb i get g_a add ab i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_eq_f_c fslot ulong cslot ulong to bool
+  nf = get g_flen fslot
+  if ne nf get g_clen cslot
+    ret false
+  end
+  fb = mul fslot TC_STRIDE
+  cb = mul cslot TC_STRIDE
+  for i ulong nf bound 256
+    if ne get g_f add fb i get g_c add cb i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_eq_f_n slot ulong s view uchar * n ulong to bool
+  if ne get g_flen slot n
+    ret false
+  end
+  base = mul slot TC_STRIDE
+  for i ulong n bound 256
+    if ne get g_f add base i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_eq_a_n slot ulong s view uchar * n ulong to bool
+  if ne get g_alen slot n
+    ret false
+  end
+  base = mul slot TC_STRIDE
+  for i ulong n bound 256
+    if ne get g_a add base i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_node_id_v b view uchar * off ulong n ulong to ulong
+  ret tc_node_id part b off n
+end
+
+fn tcc_gate_allowed_v tid ulong b view uchar * off ulong n ulong to bool
+  ret tc_gate_allowed tid part b off n
+end
+
+fn tcc_status_allowed_v b view uchar * off ulong n ulong to bool
+  ret tc_status_allowed part b off n
+end
+
+fn tcc_is_terminal_v b view uchar * off ulong n ulong to bool
+  ret tc_is_terminal_status part b off n
+end
+
+fn tcc_is_int_v b view uchar * off ulong n ulong to bool
+  ret tc_is_int_str part b off n
+end
+
+fn tcc_is_safe_id_v b view uchar * off ulong n ulong to bool
+  ret tc_is_safe_id part b off n
+end
+
+fn tcc_is_lower_hex_v b view uchar * off ulong n ulong want ulong to bool
+  ret tc_is_lower_hex_len part b off n want
+end
+
+fn tcc_parse_u64_v b view uchar * off ulong n ulong dst edit ulong * to bool
+  ret tc_parse_u64 part b off n dst
+end
+
+fn tcc_hex_to_bytes_v b view uchar * off ulong n ulong dst edit uchar * to bool
+  ret tc_hex_to_bytes part b off n dst len dst
+end
+
+fn tcc_read_p1_to_file plen ulong to long
+  if ne get g_p1_ovf 0 0
+    ret -1
+  end
+  extra = new uchar 1 0
+  fd = fopen g_p1 0 plen TCF_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 4194304 bound 16384
+    r = read int fd g_file tot sub 4194304 tot
+    if lt r 0
+      ign0 = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  if eq tot 4194304
+    pr = read int fd extra 0 1
+    if ne pr 0
+      ign1 = fclose int fd
+      ret -2
+    end
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tcc_read_p1_to_out plen ulong to long
+  if ne get g_p1_ovf 0 0
+    ret -1
+  end
+  extra = new uchar 1 0
+  fd = fopen g_p1 0 plen TCF_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot 65000 bound 4096
+    r = read int fd g_out tot sub 65000 tot
+    if lt r 0
+      ign0 = fclose int fd
+      ret -1
+    end
+    if eq r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  if eq tot 65000
+    pr = read int fd extra 0 1
+    if ne pr 0
+      ign1 = fclose int fd
+      ret -2
+    end
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tcc_read_p1_local plen ulong dst edit uchar * cap ulong to long
+  if ne get g_p1_ovf 0 0
+    ret -1
+  end
+  fd = fopen g_p1 0 plen TCF_RDONLY 0
+  if lt fd 0
+    ret -1
+  end
+  tot = ulong 0
+  while lt tot cap bound 1024
+    r = read int fd dst tot sub cap tot
+    if le r 0
+      break
+    end
+    tot = add tot ulong r
+  end
+  ign = fclose int fd
+  ret long tot
+end
+
+fn tcc_write_p1_flags plen ulong src view uchar * n ulong flags int to bool
+  if ne get g_p1_ovf 0 0
+    ret false
+  end
+  mode = TCF_MODE_FILE
+  if eq flags 999
+    mode = TCF_MODE_PRIV
+    flags = TCF_WR_EXCL
+  end
+  fd = fopen g_p1 0 plen flags mode
+  if lt fd 0
+    ret false
+  end
+  p = ulong 0
+  while lt p n bound 16384
+    w = write int fd src p sub n p
+    if le w 0
+      ign0 = fclose int fd
+      ret false
+    end
+    p = add p ulong w
+  end
+  ign1 = fsync int fd
+  ign = fclose int fd
+  ret true
+end
+
+fn tcc_build_tmp_p2 plen ulong to ulong
+  if or ne get g_p1_ovf 0 0 gt plen 1024
+    ret 0
+  end
+  for i ulong plen bound 1024
+    put g_p2 i get g_p1 i
+  end
+  off = plen
+  for j ulong len tcc_tmp_sfx bound 16
+    put g_p2 add off j get tcc_tmp_sfx j
+  end
+  off = add off len tcc_tmp_sfx
+  pid = ulong getpid
+  dig = new uchar 24 0
+  dn = ulong 0
+  if eq pid 0
+    put dig 0 48
+    dn = ulong 1
+  else
+    while gt pid 0 bound 20
+      put dig dn uchar add 48 rem pid 10
+      pid = div pid 10
+      dn = add dn 1
+    end
+  end
+  for k ulong dn bound 20
+    put g_p2 add off k get dig sub sub dn 1 k
+  end
+  ret add off dn
+end
+
+fn tcc_rename_p2_to_p1 tlen ulong plen ulong to bool
+  put g_pkt 0 2
+  put g_pkt 1 0
+  put g_pkt 2 uchar and tlen 255
+  put g_pkt 3 uchar shr tlen 8
+  for i ulong tlen bound 1088
+    put g_pkt add 4 i get g_p2 i
+  end
+  o2 = add 4 tlen
+  put g_pkt o2 uchar and plen 255
+  put g_pkt add o2 1 uchar shr plen 8
+  for j ulong plen bound 1024
+    put g_pkt add add o2 2 j get g_p1 j
+  end
+  tot = add add o2 2 plen
+  ret eq renames g_pkt 0 tot 0 0
+end
+
+note Atomic write to g_p1[0..plen): write temp .tmp.<pid>, fsync, close, atomic rename.
+fn tcc_write_p1_atomic plen ulong src view uchar * n ulong to bool
+  tlen = tcc_build_tmp_p2 plen
+  if eq tlen 0
+    ret false
+  end
+  fd = fopen g_p2 0 tlen TCF_WR_CT TCF_MODE_FILE
+  if lt fd 0
+    ret false
+  end
+  p = ulong 0
+  while lt p n bound 16384
+    w = write int fd src p sub n p
+    if le w 0
+      ign0 = fclose int fd
+      ignu = unlink g_p2 0 tlen
+      ret false
+    end
+    p = add p ulong w
+  end
+  ign1 = fsync int fd
+  ign2 = fclose int fd
+  if not tcc_rename_p2_to_p1 tlen plen
+    ignu2 = unlink g_p2 0 tlen
+    ret false
+  end
+  ret true
+end
+
+fn tcc_lock_path_p2 to ulong
+  sn = get g_alen 1
+  ln = len tcc_f_lock
+  if gt add sn ln 1080
+    ret 0
+  end
+  base = mul 1 TC_STRIDE
+  for i ulong sn bound 256
+    put g_p2 i get g_a add base i
+  end
+  for j ulong ln bound 32
+    put g_p2 add sn j get tcc_f_lock j
+  end
+  ret add sn ln
+end
+
+note Single-authority portable store lock using atomic O_CREAT|O_EXCL on <store>/.broker.lock.
+fn tcc_lock_store to bool
+  tcc_ensure_store
+  lp = tcc_lock_path_p2
+  if eq lp 0
+    ret false
+  end
+  for attempt ulong 2000 bound 2000
+    fd = fopen g_p2 0 lp TCF_WR_EXCL TCF_MODE_PRIV
+    if ge fd 0
+      ign = fclose int fd
+      ret true
+    end
+    ign2 = sleepns 2000000
+  end
+  ret false
+end
+
+fn tcc_unlock_store to void
+  lp = tcc_lock_path_p2
+  if gt lp 0
+    ign = unlink g_p2 0 lp
+  end
+end
+
+fn tcc_write_p1 plen ulong src view uchar * n ulong to bool
+  ret tcc_write_p1_flags plen src n TCF_WR_CT
+end
+
+fn tcc_write_p1_excl plen ulong src view uchar * n ulong to bool
+  ret tcc_write_p1_flags plen src n TCF_WR_EXCL
+end
+
+fn tcc_write_p1_priv_excl plen ulong src view uchar * n ulong to bool
+  ret tcc_write_p1_flags plen src n 999
+end
+
+fn tcc_append_p1_f plen ulong fslot ulong to bool
+  if ne get g_p1_ovf 0 0
+    ret false
+  end
+  fd = fopen g_p1 0 plen TCF_WR_APP TCF_MODE_FILE
+  if lt fd 0
+    ret false
+  end
+  base = mul fslot TC_STRIDE
+  ln = get g_flen fslot
+  w1 = write int fd g_f base ln
+  w2 = write int fd tc_nl 0 1
+  ign = fclose int fd
+  ret and eq w1 long ln eq w2 1
+end
+
+fn tcc_mkdir_p1 plen ulong to void
+  if ne get g_p1_ovf 0 0
+    ret
+  end
+  ign = makedir g_p1 0 plen TCF_MODE_DIR
+end
+
+fn tcc_exists_p1 plen ulong to bool
+  if ne get g_p1_ovf 0 0
+    ret false
+  end
+  fd = fopen g_p1 0 plen TCF_RDONLY 0
+  if lt fd 0
+    ret false
+  end
+  ign = fclose int fd
+  ret true
+end
+
+fn tcc_ensure_store to void
+  p = tcc_p1_a 0 1
+  tcc_mkdir_p1 p
+  p2 = tcc_p1_t p tcc_d_art
+  tcc_mkdir_p1 p2
+  p2 = tcc_p1_t p tcc_d_con
+  tcc_mkdir_p1 p2
+  p2 = tcc_p1_t p tcc_d_que
+  tcc_mkdir_p1 p2
+  p2 = tcc_p1_t p tcc_d_res
+  tcc_mkdir_p1 p2
+  p2 = tcc_p1_t p tcc_d_inb
+  tcc_mkdir_p1 p2
+  p2 = tcc_p1_t p tcc_d_acl
+  tcc_mkdir_p1 p2
+  p2 = tcc_p1_t p tcc_d_non
+  tcc_mkdir_p1 p2
+end
+
+fn tcc_trim_nl buf view uchar * n ulong to ulong
+  k = n
+  while gt k 0 bound 4096
+    c = get buf sub k 1
+    if or eq c 10 or eq c 13 eq c 32
+      k = sub k 1
+    else
+      break
+    end
+  end
+  ret k
+end
+
+fn tcc_load_hex32_p1 plen ulong dst edit uchar * to bool
+  tmp = new uchar 128 0
+  r = tcc_read_p1_local plen tmp 120
+  if lt r 64
+    ret false
+  end
+  n = tcc_trim_nl tmp ulong r
+  ret tc_hex_to_bytes part tmp 0 n dst 32
+end
+
+fn tcc_read_node_pk pubSlot ulong nodeFslot ulong pk edit uchar * to ulong
+  p = tcc_p1_a 0 pubSlot
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p nodeFslot
+  pr = tcc_p1_t p tcc_dotrev
+  if tcc_exists_p1 pr
+    ret TC_ERR_REVOKED
+  end
+  pp = tcc_p1_t p tcc_dotpub
+  if not tcc_load_hex32_p1 pp pk
+    ret TC_ERR_SIG
+  end
+  ret TC_OK
+end
+
+fn tcc_lbuf_eq_f lbuf view uchar * llen ulong fslot ulong to bool
+  if ne llen get g_flen fslot
+    ret false
+  end
+  base = mul fslot TC_STRIDE
+  for j ulong llen bound 256
+    if ne get lbuf j get g_f add base j
+      ret false
+    end
+  end
+  ret true
+end
+
+note Stream-scan nonces.log in 4 KiB chunks (unlimited file size) + O(1) nonces/<nonce>.seen check.
+fn tcc_nonce_seen fslot ulong to bool
+  pm = tcc_p1_a 0 1
+  pm = tcc_p1_t pm tcc_d_non
+  pm = tcc_p1_t pm tcc_slash
+  pm = tcc_p1_f pm fslot
+  pm = tcc_p1_t pm tcc_dotseen
+  if tcc_exists_p1 pm
+    ret true
+  end
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_f_nonces
+  if ne get g_p1_ovf 0 0
+    ret true
+  end
+  fd = fopen g_p1 0 p TCF_RDONLY 0
+  if lt fd 0
+    ret false
+  end
+  lbuf = new uchar 256 0
+  llen = ulong 0
+  ovf = false
+  for blk ulong 1048576 bound 1048576
+    r = read int fd g_aux 0 4096
+    if lt r 0
+      ign0 = fclose int fd
+      ret true
+    end
+    if eq r 0
+      break
+    end
+    for i ulong ulong r bound 4096
+      c = get g_aux i
+      if eq c 10
+        if and not ovf tcc_lbuf_eq_f lbuf llen fslot
+          ign1 = fclose int fd
+          ret true
+        end
+        llen = ulong 0
+        ovf = false
+      else
+        if lt llen 255
+          put lbuf llen c
+          llen = add llen 1
+        else
+          ovf = true
+        end
+      end
+    end
+  end
+  if and gt llen 0 and not ovf tcc_lbuf_eq_f lbuf llen fslot
+    ign2 = fclose int fd
+    ret true
+  end
+  ign3 = fclose int fd
+  ret false
+end
+
+fn tcc_claim_nonce fslot ulong to bool
+  pm = tcc_p1_a 0 1
+  pm = tcc_p1_t pm tcc_d_non
+  pm = tcc_p1_t pm tcc_slash
+  pm = tcc_p1_f pm fslot
+  pm = tcc_p1_t pm tcc_dotseen
+  ret tcc_write_p1_excl pm tc_nl 1
+end
+
+fn tcc_record_nonce_log fslot ulong to bool
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_f_nonces
+  ret tcc_append_p1_f p fslot
+end
+
+fn tcc_out_starts ls ulong ln ulong key view uchar * to bool
+  kn = len key
+  if lt ln kn
+    ret false
+  end
+  for j ulong kn bound 64
+    if ne get g_out add ls j get key j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_out_eq_t ls ulong ln ulong t view uchar * to bool
+  if ne ln len t
+    ret false
+  end
+  for j ulong ln bound 64
+    if ne get g_out add ls j get t j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_store_kv ls ulong ln ulong kn ulong fslot ulong to bool
+  vn = sub ln kn
+  if or eq vn 0 gt vn 250
+    ret false
+  end
+  base = mul fslot TC_STRIDE
+  for j ulong vn bound 256
+    put g_f add base j get g_out add add ls kn j
+  end
+  put g_flen fslot vn
+  ret true
+end
+
+fn tcc_omtc_match_line ls ulong ln ulong seen edit ulong 1 to bool
+  kslot = ulong 99
+  kn = ulong 0
+  if tcc_out_starts ls ln tcc_k_id
+    kslot = ulong 0
+    kn = len tcc_k_id
+  end
+  if tcc_out_starts ls ln tcc_k_ori
+    kslot = ulong 1
+    kn = len tcc_k_ori
+  end
+  if tcc_out_starts ls ln tcc_k_tgt
+    kslot = ulong 2
+    kn = len tcc_k_tgt
+  end
+  if tcc_out_starts ls ln tcc_k_gat
+    kslot = ulong 3
+    kn = len tcc_k_gat
+  end
+  if tcc_out_starts ls ln tcc_k_bas
+    kslot = ulong 4
+    kn = len tcc_k_bas
+  end
+  if tcc_out_starts ls ln tcc_k_psh
+    kslot = ulong 5
+    kn = len tcc_k_psh
+  end
+  if tcc_out_starts ls ln tcc_k_ts
+    kslot = ulong 6
+    kn = len tcc_k_ts
+  end
+  if tcc_out_starts ls ln tcc_k_non
+    kslot = ulong 7
+    kn = len tcc_k_non
+  end
+  if tcc_out_starts ls ln tcc_k_sig
+    kslot = ulong 8
+    kn = len tcc_k_sig
+  end
+  if eq kslot 99
+    ret false
+  end
+  bit = shl ulong 1 kslot
+  if ne and get seen 0 bit 0
+    ret false
+  end
+  if not tcc_store_kv ls ln kn kslot
+    ret false
+  end
+  put seen 0 or get seen 0 bit
+  ret true
+end
+
+fn tcc_parse_omtc n ulong to bool
+  if eq n 0
+    ret false
+  end
+  if ne get g_out sub n 1 10
+    ret false
+  end
+  seen = new ulong 1 0
+  ls = ulong 0
+  lno = ulong 0
+  for i ulong n bound 65536
+    if eq get g_out i 10
+      ln = sub i ls
+      if eq lno 0
+        if not tcc_out_eq_t ls ln tcc_hdr_c
+          ret false
+        end
+      else
+        if not tcc_omtc_match_line ls ln seen
+          ret false
+        end
+      end
+      lno = add lno 1
+      ls = add i 1
+    end
+  end
+  ret and eq lno 10 eq get seen 0 511
+end
+
+fn tcc_omtr_match_line ls ulong ln ulong seen edit ulong 1 to bool
+  kslot = ulong 99
+  kn = ulong 0
+  if tcc_out_starts ls ln tcc_k_id
+    kslot = ulong 0
+    kn = len tcc_k_id
+  end
+  if tcc_out_starts ls ln tcc_k_ori
+    kslot = ulong 1
+    kn = len tcc_k_ori
+  end
+  if tcc_out_starts ls ln tcc_k_tgt
+    kslot = ulong 2
+    kn = len tcc_k_tgt
+  end
+  if tcc_out_starts ls ln tcc_k_st
+    kslot = ulong 3
+    kn = len tcc_k_st
+  end
+  if tcc_out_starts ls ln tcc_k_rc
+    kslot = ulong 4
+    kn = len tcc_k_rc
+  end
+  if tcc_out_starts ls ln tcc_k_lsh
+    kslot = ulong 5
+    kn = len tcc_k_lsh
+  end
+  if tcc_out_starts ls ln tcc_k_rpsh
+    kslot = ulong 6
+    kn = len tcc_k_rpsh
+  end
+  if tcc_out_starts ls ln tcc_k_sig
+    kslot = ulong 8
+    kn = len tcc_k_sig
+  end
+  if eq kslot 99
+    ret false
+  end
+  bit = shl ulong 1 kslot
+  if ne and get seen 0 bit 0
+    ret false
+  end
+  if not tcc_store_kv ls ln kn kslot
+    ret false
+  end
+  put seen 0 or get seen 0 bit
+  ret true
+end
+
+fn tcc_parse_omtr n ulong to bool
+  if eq n 0
+    ret false
+  end
+  if ne get g_out sub n 1 10
+    ret false
+  end
+  seen = new ulong 1 0
+  ls = ulong 0
+  lno = ulong 0
+  for i ulong n bound 65536
+    if eq get g_out i 10
+      ln = sub i ls
+      if eq lno 0
+        if not tcc_out_eq_t ls ln tcc_hdr_r
+          ret false
+        end
+      else
+        if not tcc_omtr_match_line ls ln seen
+          ret false
+        end
+      end
+      lno = add lno 1
+      ls = add i 1
+    end
+  end
+  ret and eq lno 9 eq get seen 0 383
+end
+
+fn tcc_build_omtc_from_f to ulong
+  p = tcc_msg_t 0 tc_m_omtc
+  p = tcc_msg_f p 0
+  p = tcc_msg_f p 1
+  p = tcc_msg_f p 2
+  p = tcc_msg_f p 3
+  p = tcc_msg_f p 4
+  p = tcc_msg_f p 5
+  p = tcc_msg_f p 6
+  p = tcc_msg_f p 7
+  ret p
+end
+
+fn tcc_build_omtr_from_f to ulong
+  p = tcc_msg_t 0 tc_m_omtr
+  p = tcc_msg_f p 0
+  p = tcc_msg_f p 1
+  p = tcc_msg_f p 2
+  p = tcc_msg_f p 3
+  p = tcc_msg_f p 4
+  p = tcc_msg_f p 5
+  p = tcc_msg_f p 6
+  ret p
+end
+
+fn tcc_cmd_keygen to int
+  seed = new uchar 32 0
+  pk = new uchar 32 0
+  shex = new uchar 65 0
+  phex = new uchar 65 0
+  pchk = tcc_p1_a 0 2
+  if or ne get g_p1_ovf 0 0 tcc_exists_p1 pchk
+    ret int TC_ERR_IO
+  end
+  fd = fopen tcc_urandom 0 len tcc_urandom TCF_RDONLY 0
+  if lt fd 0
+    ret int TC_ERR_IO
+  end
+  r = read int fd seed 0 32
+  ign = fclose int fd
+  if ne r 32
+    ret int TC_ERR_IO
+  end
+  ues_pubkey seed pk
+  tc_bytes_to_hex seed 32 shex
+  put shex 64 10
+  tc_bytes_to_hex pk 32 phex
+  put phex 64 10
+  p1 = tcc_p1_a 0 1
+  if not tcc_write_p1_priv_excl p1 shex 65
+    ret int TC_ERR_IO
+  end
+  p2 = tcc_p1_a 0 2
+  if not tcc_write_p1_excl p2 phex 65
+    ret int TC_ERR_IO
+  end
+  ret 0
+end
+
+fn tcc_cmd_hash to int
+  hx = new uchar 65 0
+  p = tcc_p1_a 0 1
+  r = tcc_read_p1_to_file p
+  if lt r 0
+    ret int TC_ERR_IO
+  end
+  tc_sha256_hex g_file ulong r hx
+  put hx 64 10
+  tcc_w 1 hx
+  ret 0
+end
+
+fn tcc_cmd_check_patch to int
+  p = tcc_p1_a 0 1
+  r = tcc_read_p1_to_file p
+  if eq r -2
+    ret int TC_ERR_PATH
+  end
+  if lt r 0
+    ret int TC_ERR_IO
+  end
+  rc = tc_check_patch_paths g_file ulong r
+  if ne rc 0
+    ret int rc
+  end
+  tcc_w 1 tcc_ok_chk
+  ret 0
+end
+
+fn tcc_validate_sign_meta to ulong
+  ts_v = new ulong 1 0
+  if or not tcc_is_safe_id_v g_a mul 3 TC_STRIDE get g_alen 3 not tcc_is_safe_id_v g_a mul 10 TC_STRIDE get g_alen 10
+    ret TC_ERR_SIG
+  end
+  oid = tcc_node_id_v g_a mul 4 TC_STRIDE get g_alen 4
+  tid = tcc_node_id_v g_a mul 5 TC_STRIDE get g_alen 5
+  if or eq oid 0 eq tid 0
+    ret TC_ERR_GATE
+  end
+  if not tcc_gate_allowed_v tid g_a mul 6 TC_STRIDE get g_alen 6
+    ret TC_ERR_GATE
+  end
+  if not tcc_is_lower_hex_v g_a mul 7 TC_STRIDE get g_alen 7 40
+    ret TC_ERR_SHA
+  end
+  if not tcc_parse_u64_v g_a mul 9 TC_STRIDE get g_alen 9 ts_v
+    ret TC_ERR_EXPIRED
+  end
+  ret TC_OK
+end
+
+fn tcc_format_omtc psha view uchar * shex view uchar * to ulong
+  p = tcc_out_t 0 tc_m_omtc
+  p = tcc_out_t p tcc_k_id
+  p = tcc_out_a p 3
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_ori
+  p = tcc_out_a p 4
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_tgt
+  p = tcc_out_a p 5
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_gat
+  p = tcc_out_a p 6
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_bas
+  p = tcc_out_a p 7
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_psh
+  p = tcc_out_t p psha
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_ts
+  p = tcc_out_a p 9
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_non
+  p = tcc_out_a p 10
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_sig
+  p = tcc_out_t p shex
+  p = tcc_out_t p tc_nl
+  ret p
+end
+
+fn tcc_cmd_sign_contract to int
+  seed = new uchar 32 0
+  sig = new uchar 64 0
+  psha = new uchar 64 0
+  shex = new uchar 128 0
+  mrc = tcc_validate_sign_meta
+  if ne mrc 0
+    ret int mrc
+  end
+  sp = tcc_p1_a 0 2
+  if not tcc_load_hex32_p1 sp seed
+    ret int TC_ERR_SIG
+  end
+  pp = tcc_p1_a 0 8
+  pr = tcc_read_p1_to_file pp
+  if eq pr -2
+    ret int TC_ERR_PATH
+  end
+  if lt pr 0
+    ret int TC_ERR_IO
+  end
+  prc = tc_check_patch_paths g_file ulong pr
+  if ne prc 0
+    ret int prc
+  end
+  tc_sha256_hex g_file ulong pr psha
+  tcc_set_f_a 0 3
+  tcc_set_f_a 1 4
+  tcc_set_f_a 2 5
+  tcc_set_f_a 3 6
+  tcc_set_f_a 4 7
+  tcc_set_f_n 5 psha 64
+  tcc_set_f_a 6 9
+  tcc_set_f_a 7 10
+  mlen = tcc_build_omtc_from_f
+  ues_sign seed g_msg mlen sig
+  tc_bytes_to_hex sig 64 shex
+  olen = tcc_format_omtc psha shex
+  op = tcc_p1_a 0 1
+  if not tcc_write_p1 op g_out olen
+    ret int TC_ERR_IO
+  end
+  tcc_w 1 tcc_ok_sign
+  tcc_w 1 psha
+  tcc_w 1 tc_nl
+  ret 0
+end
+
+fn tcc_write_acl_ff nodeSlot ulong shaSlot ulong to bool
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_acl
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p nodeSlot
+  p = tcc_p1_t p tcc_dot
+  p = tcc_p1_f p shaSlot
+  ret tcc_write_p1_atomic p tc_nl 1
+end
+
+fn tcc_write_acl_an nodeAslot ulong sha view uchar * to bool
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_acl
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_a p nodeAslot
+  p = tcc_p1_t p tcc_dot
+  p = tcc_p1_n p sha 64
+  ret tcc_write_p1_atomic p tc_nl 1
+end
+
+fn tcc_write_acl_fn nodeFslot ulong sha view uchar * to bool
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_acl
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p nodeFslot
+  p = tcc_p1_t p tcc_dot
+  p = tcc_p1_n p sha 64
+  ret tcc_write_p1_atomic p tc_nl 1
+end
+
+note Single-authority locked contract admission: check id/nonce, atomically stage
+note artifact/ACL/queue FIRST, then O_EXCL commit contracts/<id>.omtc, then record nonce.
+fn tcc_publish_contract clen ulong plen ulong to ulong
+  if or tcc_contract_exists tcc_nonce_seen 7
+    ret TC_ERR_REPLAY
+  end
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_art
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p 5
+  p = tcc_p1_t p tcc_dotpatch
+  if not tcc_write_p1_atomic p g_file plen
+    ret TC_ERR_IO
+  end
+  if not tcc_write_acl_ff 2 5
+    ret TC_ERR_IO
+  end
+  p3 = tcc_p1_a 0 1
+  p3 = tcc_p1_t p3 tcc_d_que
+  p3 = tcc_p1_t p3 tcc_slash
+  p3 = tcc_p1_f p3 2
+  tcc_mkdir_p1 p3
+  p3 = tcc_p1_t p3 tcc_slash
+  p3 = tcc_p1_f p3 0
+  p3 = tcc_p1_t p3 tcc_dotomtc
+  if not tcc_write_p1_atomic p3 g_out clen
+    ret TC_ERR_IO
+  end
+  p2 = tcc_p1_a 0 1
+  p2 = tcc_p1_t p2 tcc_d_con
+  p2 = tcc_p1_t p2 tcc_slash
+  p2 = tcc_p1_f p2 0
+  p2 = tcc_p1_t p2 tcc_dotomtc
+  if not tcc_write_p1_excl p2 g_out clen
+    ret TC_ERR_REPLAY
+  end
+  if not tcc_claim_nonce 7
+    ret TC_ERR_REPLAY
+  end
+  if not tcc_record_nonce_log 7
+    ret TC_ERR_IO
+  end
+  ret TC_OK
+end
+
+fn tcc_verify_omtc_crypto pubSlot ulong to ulong
+  pk = new uchar 32 0
+  sig = new uchar 64 0
+  prc = tcc_read_node_pk pubSlot 1 pk
+  if ne prc 0
+    ret prc
+  end
+  if not tcc_hex_to_bytes_v g_f mul 8 TC_STRIDE get g_flen 8 sig
+    ret TC_ERR_SIG
+  end
+  mlen = tcc_build_omtc_from_f
+  if ne edverify pk g_msg mlen sig 0 1
+    ret TC_ERR_SIG
+  end
+  ret TC_OK
+end
+
+fn tcc_contract_exists to bool
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_con
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p 0
+  p = tcc_p1_t p tcc_dotomtc
+  ret tcc_exists_p1 p
+end
+
+fn tcc_verify_omtc_fields to ulong
+  if or not tcc_is_safe_id_v g_f 0 get g_flen 0 not tcc_is_safe_id_v g_f mul 7 TC_STRIDE get g_flen 7
+    ret TC_ERR_SIG
+  end
+  if or not tcc_is_lower_hex_v g_f mul 4 TC_STRIDE get g_flen 4 40 not tcc_is_lower_hex_v g_f mul 5 TC_STRIDE get g_flen 5 64
+    ret TC_ERR_SHA
+  end
+  oid = tcc_node_id_v g_f mul 1 TC_STRIDE get g_flen 1
+  tid = tcc_node_id_v g_f mul 2 TC_STRIDE get g_flen 2
+  if or eq oid 0 eq tid 0
+    ret TC_ERR_GATE
+  end
+  if not tcc_gate_allowed_v tid g_f mul 3 TC_STRIDE get g_flen 3
+    ret TC_ERR_GATE
+  end
+  ret TC_OK
+end
+
+fn tcc_verify_omtc_policy to ulong
+  ts_v = new ulong 1 0
+  now_v = new ulong 1 0
+  frc = tcc_verify_omtc_fields
+  if ne frc 0
+    ret frc
+  end
+  if or not tcc_parse_u64_v g_f mul 6 TC_STRIDE get g_flen 6 ts_v not tcc_parse_u64_v g_a mul 5 TC_STRIDE get g_alen 5 now_v
+    ret TC_ERR_EXPIRED
+  end
+  if not tc_ts_in_window get ts_v 0 get now_v 0
+    ret TC_ERR_EXPIRED
+  end
+  if or tcc_nonce_seen 7 tcc_contract_exists
+    ret TC_ERR_REPLAY
+  end
+  ret tcc_verify_omtc_crypto 4
+end
+
+fn tcc_cmd_submit_locked to int
+  gotSha = new uchar 64 0
+  cp = tcc_p1_a 0 2
+  cr = tcc_read_p1_to_out cp
+  if le cr 0
+    ret int TC_ERR_IO
+  end
+  if not tcc_parse_omtc ulong cr
+    ret int TC_ERR_SIG
+  end
+  vrc = tcc_verify_omtc_policy
+  if ne vrc 0
+    ret int vrc
+  end
+  pp = tcc_p1_a 0 3
+  pr = tcc_read_p1_to_file pp
+  if eq pr -2
+    ret int TC_ERR_PATH
+  end
+  if lt pr 0
+    ret int TC_ERR_IO
+  end
+  prc = tc_check_patch_paths g_file ulong pr
+  if ne prc 0
+    ret int prc
+  end
+  tc_sha256_hex g_file ulong pr gotSha
+  if not tcc_eq_f_n 5 gotSha 64
+    ret int TC_ERR_SHA
+  end
+  pubrc = tcc_publish_contract ulong cr ulong pr
+  if ne pubrc 0
+    ret int pubrc
+  end
+  tcc_w 1 tcc_ok_sub
+  tcc_w_f 1 0
+  tcc_w 1 tc_nl
+  ret 0
+end
+
+fn tcc_cmd_submit to int
+  if not tcc_lock_store
+    ret int TC_ERR_IO
+  end
+  rc = tcc_cmd_submit_locked
+  tcc_unlock_store
+  ret rc
+end
+
+fn tcc_cmd_stage_artifact_locked to int
+  sha = new uchar 64 0
+  if eq tcc_node_id_v g_a mul 3 TC_STRIDE get g_alen 3 0
+    ret int TC_ERR_GATE
+  end
+  pp = tcc_p1_a 0 2
+  pr = tcc_read_p1_to_file pp
+  if eq pr -2
+    ret int TC_ERR_PATH
+  end
+  if lt pr 0
+    ret int TC_ERR_IO
+  end
+  prc = tc_check_patch_paths g_file ulong pr
+  if ne prc 0
+    ret int prc
+  end
+  tc_sha256_hex g_file ulong pr sha
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_art
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_n p sha 64
+  p = tcc_p1_t p tcc_dotpatch
+  if not tcc_write_p1_atomic p g_file ulong pr
+    ret int TC_ERR_IO
+  end
+  if not tcc_write_acl_an 3 sha
+    ret int TC_ERR_IO
+  end
+  tcc_w 1 tcc_ok_stg
+  tcc_w 1 sha
+  tcc_w 1 tc_nl
+  ret 0
+end
+
+fn tcc_cmd_stage_artifact to int
+  if not tcc_lock_store
+    ret int TC_ERR_IO
+  end
+  rc = tcc_cmd_stage_artifact_locked
+  tcc_unlock_store
+  ret rc
+end
+
+fn tcc_cmd_fetch_artifact to int
+  gotSha = new uchar 64 0
+  if or eq tcc_node_id_v g_a mul 2 TC_STRIDE get g_alen 2 0 not tcc_is_lower_hex_v g_a mul 3 TC_STRIDE get g_alen 3 64
+    ret int TC_ERR_ACL
+  end
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_acl
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_a p 2
+  p = tcc_p1_t p tcc_dot
+  p = tcc_p1_a p 3
+  if not tcc_exists_p1 p
+    ret int TC_ERR_ACL
+  end
+  p2 = tcc_p1_a 0 1
+  p2 = tcc_p1_t p2 tcc_d_art
+  p2 = tcc_p1_t p2 tcc_slash
+  p2 = tcc_p1_a p2 3
+  p2 = tcc_p1_t p2 tcc_dotpatch
+  r = tcc_read_p1_to_file p2
+  if eq r -2
+    ret int TC_ERR_SHA
+  end
+  if lt r 0
+    ret int TC_ERR_IO
+  end
+  tc_sha256_hex g_file ulong r gotSha
+  if not tcc_eq_a_n 3 gotSha 64
+    ret int TC_ERR_SHA
+  end
+  prc = tc_check_patch_paths g_file ulong r
+  if ne prc 0
+    ret int prc
+  end
+  op = tcc_p1_a 0 4
+  if not tcc_write_p1 op g_file ulong r
+    ret int TC_ERR_IO
+  end
+  tcc_w 1 tcc_ok_fch
+  tcc_w_a 1 3
+  tcc_w 1 tc_nl
+  ret 0
+end
+
+fn tcc_format_omtr lsha view uchar * shex view uchar * to ulong
+  p = tcc_out_t 0 tc_m_omtr
+  p = tcc_out_t p tcc_k_id
+  p = tcc_out_f p 0
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_ori
+  p = tcc_out_f p 1
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_tgt
+  p = tcc_out_f p 2
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_st
+  p = tcc_out_a p 5
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_rc
+  p = tcc_out_a p 6
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_lsh
+  p = tcc_out_t p lsha
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_rpsh
+  p = tcc_out_f p 6
+  p = tcc_out_t p tc_nl
+  p = tcc_out_t p tcc_k_sig
+  p = tcc_out_t p shex
+  p = tcc_out_t p tc_nl
+  ret p
+end
+
+note Atomic result publication: archive prior UNCERTAIN (if reconciling), publish
+note inbox/<origin>/<id>.omtr FIRST, then commit results/<id>.omtr SECOND.
+fn tcc_write_result_files olen ulong to bool
+  if gt get g_unc_len 0 0
+    pa = tcc_p1_a 0 1
+    pa = tcc_p1_t pa tcc_d_res
+    pa = tcc_p1_t pa tcc_slash
+    pa = tcc_p1_f pa 0
+    pa = tcc_p1_t pa tcc_dotunc
+    if not tcc_write_p1_atomic pa g_unc get g_unc_len 0
+      ret false
+    end
+  end
+  p2 = tcc_p1_a 0 1
+  p2 = tcc_p1_t p2 tcc_d_inb
+  p2 = tcc_p1_t p2 tcc_slash
+  p2 = tcc_p1_f p2 1
+  tcc_mkdir_p1 p2
+  p2 = tcc_p1_t p2 tcc_slash
+  p2 = tcc_p1_f p2 0
+  p2 = tcc_p1_t p2 tcc_dotomtr
+  if not tcc_write_p1_atomic p2 g_out olen
+    ret false
+  end
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_res
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p 0
+  p = tcc_p1_t p tcc_dotomtr
+  ret tcc_write_p1_atomic p g_out olen
+end
+
+fn tcc_stage_opt_ret_patch rpsha edit uchar * to ulong
+  if lt ulong argcnt 10
+    ret 0
+  end
+  rp = tcc_p1_a 0 8
+  rr = tcc_read_p1_to_file rp
+  if eq rr -2
+    ret TC_ERR_PATH
+  end
+  if lt rr 0
+    ret TC_ERR_IO
+  end
+  prc = tc_check_return_patch_paths g_file ulong rr
+  if ne prc 0
+    ret prc
+  end
+  tc_sha256_hex g_file ulong rr rpsha
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_art
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_n p rpsha 64
+  p = tcc_p1_t p tcc_dotpatch
+  if not tcc_write_p1_atomic p g_file ulong rr
+    ret TC_ERR_IO
+  end
+  if not tcc_write_acl_fn 1 rpsha
+    ret TC_ERR_IO
+  end
+  ret 1
+end
+
+fn tcc_check_target_seed seed edit uchar 32 to ulong
+  pk = new uchar 32 0
+  expPk = new uchar 32 0
+  sp = tcc_p1_a 0 3
+  if not tcc_load_hex32_p1 sp seed
+    ret TC_ERR_SIG
+  end
+  prc = tcc_read_node_pk 4 2 expPk
+  if ne prc 0
+    ret prc
+  end
+  ues_pubkey seed pk
+  if not tc_eq pk expPk
+    ret TC_ERR_SIG
+  end
+  ret TC_OK
+end
+
+fn tcc_store_log_blob lsha edit uchar * to ulong
+  lp = tcc_p1_a 0 7
+  lr = tcc_read_p1_to_file lp
+  if lt lr 0
+    ret TC_ERR_IO
+  end
+  tc_sha256_hex g_file ulong lr lsha
+  p2 = tcc_p1_a 0 1
+  p2 = tcc_p1_t p2 tcc_d_art
+  p2 = tcc_p1_t p2 tcc_slash
+  p2 = tcc_p1_n p2 lsha 64
+  p2 = tcc_p1_t p2 tcc_dotlog
+  if not tcc_write_p1_atomic p2 g_file ulong lr
+    ret TC_ERR_IO
+  end
+  ret TC_OK
+end
+
+note Verify contract artifact, ACL, and queue exist before admitting a result (crash completeness).
+fn tcc_contract_delivery_intact to bool
+  p1 = tcc_p1_a 0 1
+  p1 = tcc_p1_t p1 tcc_d_art
+  p1 = tcc_p1_t p1 tcc_slash
+  p1 = tcc_p1_f p1 5
+  p1 = tcc_p1_t p1 tcc_dotpatch
+  if not tcc_exists_p1 p1
+    ret false
+  end
+  p2 = tcc_p1_a 0 1
+  p2 = tcc_p1_t p2 tcc_d_acl
+  p2 = tcc_p1_t p2 tcc_slash
+  p2 = tcc_p1_f p2 2
+  p2 = tcc_p1_t p2 tcc_dot
+  p2 = tcc_p1_f p2 5
+  if not tcc_exists_p1 p2
+    ret false
+  end
+  p3 = tcc_p1_a 0 1
+  p3 = tcc_p1_t p3 tcc_d_que
+  p3 = tcc_p1_t p3 tcc_slash
+  p3 = tcc_p1_f p3 2
+  p3 = tcc_p1_t p3 tcc_slash
+  p3 = tcc_p1_f p3 0
+  p3 = tcc_p1_t p3 tcc_dotomtc
+  ret tcc_exists_p1 p3
+end
+
+note Read-only check of existing receipt for id (g_a2): zero disk writes!
+note Saves prior UNCERTAIN bytes into g_unc for atomic archival ONLY after full auth succeeds.
+fn tcc_peek_prior_result to ulong
+  put g_unc_len 0 0
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_res
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_a p 2
+  p = tcc_p1_t p tcc_dotomtr
+  if not tcc_exists_p1 p
+    ret TC_OK
+  end
+  rr = tcc_read_p1_to_out p
+  if le rr 0
+    ret TC_ERR_REPLAY
+  end
+  if not tcc_parse_omtr ulong rr
+    ret TC_ERR_REPLAY
+  end
+  if not tcc_eq_f_t 3 tc_st_unc
+    ret TC_ERR_REPLAY
+  end
+  if not tcc_is_terminal_v g_a mul 5 TC_STRIDE get g_alen 5
+    ret TC_ERR_REPLAY
+  end
+  for i ulong ulong rr bound 65536
+    put g_unc i get g_out i
+  end
+  put g_unc_len 0 ulong rr
+  ret TC_OK
+end
+
+fn tcc_load_verified_contract pubSlot ulong to ulong
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_con
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_a p 2
+  p = tcc_p1_t p tcc_dotomtc
+  cr = tcc_read_p1_to_out p
+  if le cr 0
+    ret TC_ERR_IO
+  end
+  if not tcc_parse_omtc ulong cr
+    ret TC_ERR_SIG
+  end
+  if not tcc_eq_f_a 0 2
+    ret TC_ERR_SIG
+  end
+  frc = tcc_verify_omtc_fields
+  if ne frc 0
+    ret frc
+  end
+  ret tcc_verify_omtc_crypto pubSlot
+end
+
+fn tcc_validate_res_args to ulong
+  if not tcc_is_safe_id_v g_a mul 2 TC_STRIDE get g_alen 2
+    ret TC_ERR_SIG
+  end
+  if not tcc_status_allowed_v g_a mul 5 TC_STRIDE get g_alen 5
+    ret TC_ERR_GATE
+  end
+  if not tcc_is_int_v g_a mul 6 TC_STRIDE get g_alen 6
+    ret TC_ERR_GATE
+  end
+  if tcc_eq_a_t 5 tc_st_pass
+    if not tcc_eq_a_t 6 tcc_zero
+      ret TC_ERR_GATE
+    end
+  end
+  ret TC_OK
+end
+
+fn tcc_cmd_submit_result_locked to int
+  seed = new uchar 32 0
+  sig = new uchar 64 0
+  lsha = new uchar 64 0
+  rpsha = new uchar 64 0
+  shex = new uchar 128 0
+  arc = tcc_validate_res_args
+  if ne arc 0
+    ret int arc
+  end
+  crc = tcc_load_verified_contract 4
+  if ne crc 0
+    ret int crc
+  end
+  krc = tcc_check_target_seed seed
+  if ne krc 0
+    ret int krc
+  end
+  if not tcc_contract_delivery_intact
+    ret int TC_ERR_IO
+  end
+  tcc_save_c 0 0
+  tcc_save_c 1 1
+  tcc_save_c 2 2
+  prrc = tcc_peek_prior_result
+  tcc_restore_c 0 0
+  tcc_restore_c 1 1
+  tcc_restore_c 2 2
+  if ne prrc 0
+    ret int prrc
+  end
+  lrc = tcc_store_log_blob lsha
+  if ne lrc 0
+    ret int lrc
+  end
+  hasRp = tcc_stage_opt_ret_patch rpsha
+  if gt hasRp 1
+    ret int hasRp
+  end
+  tcc_set_f_a 3 5
+  tcc_set_f_a 4 6
+  tcc_set_f_n 5 lsha 64
+  if eq hasRp 1
+    tcc_set_f_n 6 rpsha 64
+  else
+    tcc_set_f_n 6 tcc_none len tcc_none
+  end
+  mlen = tcc_build_omtr_from_f
+  ues_sign seed g_msg mlen sig
+  tc_bytes_to_hex sig 64 shex
+  olen = tcc_format_omtr lsha shex
+  if not tcc_write_result_files olen
+    ret int TC_ERR_IO
+  end
+  tcc_w 1 tcc_ok_res
+  tcc_w_f 1 0
+  tcc_w 1 tcc_sp
+  tcc_w 1 lsha
+  tcc_w 1 tc_nl
+  ret 0
+end
+
+fn tcc_cmd_submit_result to int
+  if not tcc_lock_store
+    ret int TC_ERR_IO
+  end
+  rc = tcc_cmd_submit_result_locked
+  tcc_unlock_store
+  ret rc
+end
+
+fn tcc_verify_res_artifacts to ulong
+  gotSha = new uchar 64 0
+  if not tcc_is_lower_hex_v g_f mul 5 TC_STRIDE get g_flen 5 64
+    ret TC_ERR_SHA
+  end
+  p2 = tcc_p1_a 0 1
+  p2 = tcc_p1_t p2 tcc_d_art
+  p2 = tcc_p1_t p2 tcc_slash
+  p2 = tcc_p1_f p2 5
+  p2 = tcc_p1_t p2 tcc_dotlog
+  lr = tcc_read_p1_to_file p2
+  if lt lr 0
+    ret TC_ERR_SHA
+  end
+  tc_sha256_hex g_file ulong lr gotSha
+  if not tcc_eq_f_n 5 gotSha 64
+    ret TC_ERR_SHA
+  end
+  if tcc_eq_f_t 6 tcc_none
+    ret TC_OK
+  end
+  if not tcc_is_lower_hex_v g_f mul 6 TC_STRIDE get g_flen 6 64
+    ret TC_ERR_SHA
+  end
+  p3 = tcc_p1_a 0 1
+  p3 = tcc_p1_t p3 tcc_d_art
+  p3 = tcc_p1_t p3 tcc_slash
+  p3 = tcc_p1_f p3 6
+  p3 = tcc_p1_t p3 tcc_dotpatch
+  rr = tcc_read_p1_to_file p3
+  if lt rr 0
+    ret TC_ERR_SHA
+  end
+  prc = tc_check_return_patch_paths g_file ulong rr
+  if ne prc 0
+    ret prc
+  end
+  tc_sha256_hex g_file ulong rr gotSha
+  if not tcc_eq_f_n 6 gotSha 64
+    ret TC_ERR_SHA
+  end
+  ret TC_OK
+end
+
+fn tcc_verify_omtr_binding to ulong
+  if not tcc_eq_f_a 0 2
+    ret TC_ERR_SIG
+  end
+  if or not tcc_eq_f_c 1 0 not tcc_eq_f_c 2 1
+    ret TC_ERR_SIG
+  end
+  if not tcc_status_allowed_v g_f mul 3 TC_STRIDE get g_flen 3
+    ret TC_ERR_GATE
+  end
+  if not tcc_is_int_v g_f mul 4 TC_STRIDE get g_flen 4
+    ret TC_ERR_GATE
+  end
+  if tcc_eq_f_t 3 tc_st_pass
+    if not tcc_eq_f_t 4 tcc_zero
+      ret TC_ERR_GATE
+    end
+  end
+  ret TC_OK
+end
+
+fn tcc_verify_inbox_match to bool
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_inb
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p 1
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_f p 0
+  p = tcc_p1_t p tcc_dotomtr
+  ir = tcc_read_p1_to_out p
+  if ne ir long get g_res_len 0
+    ret false
+  end
+  n = get g_res_len 0
+  for i ulong n bound 65536
+    if ne get g_out i get g_res_raw i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tcc_cmd_verify_result to int
+  pk = new uchar 32 0
+  sig = new uchar 64 0
+  if not tcc_is_safe_id_v g_a mul 2 TC_STRIDE get g_alen 2
+    ret int TC_ERR_SIG
+  end
+  crc = tcc_load_verified_contract 3
+  if ne crc 0
+    ret int crc
+  end
+  tcc_save_c 0 1
+  tcc_save_c 1 2
+  p = tcc_p1_a 0 1
+  p = tcc_p1_t p tcc_d_res
+  p = tcc_p1_t p tcc_slash
+  p = tcc_p1_a p 2
+  p = tcc_p1_t p tcc_dotomtr
+  rr = tcc_read_p1_to_out p
+  if le rr 0
+    ret int TC_ERR_IO
+  end
+  for i ulong ulong rr bound 65536
+    put g_res_raw i get g_out i
+  end
+  put g_res_len 0 ulong rr
+  if not tcc_parse_omtr ulong rr
+    ret int TC_ERR_SIG
+  end
+  brc = tcc_verify_omtr_binding
+  if ne brc 0
+    ret int brc
+  end
+  prc = tcc_read_node_pk 3 2 pk
+  if ne prc 0
+    ret int prc
+  end
+  if not tcc_hex_to_bytes_v g_f mul 8 TC_STRIDE get g_flen 8 sig
+    ret int TC_ERR_SIG
+  end
+  mlen = tcc_build_omtr_from_f
+  if ne edverify pk g_msg mlen sig 0 1
+    ret int TC_ERR_SIG
+  end
+  arc = tcc_verify_res_artifacts
+  if ne arc 0
+    ret int arc
+  end
+  if not tcc_verify_inbox_match
+    ret int TC_ERR_IO
+  end
+  tcc_w 1 tcc_ok_vres
+  tcc_w_f 1 0
+  tcc_w 1 tcc_sp
+  tcc_w_f 1 3
+  tcc_w 1 tc_nl
+  ret 0
+end
+
+fn tcc_cmd_selftest to int
+  seed = new uchar 32 0
+  pk = new uchar 32 0
+  sig = new uchar 64 0
+  for i ulong 32 bound 32
+    put seed i uchar add i 7
+  end
+  ues_pubkey seed pk
+  for j ulong len tcs_ok_p bound 256
+    put g_msg j get tcs_ok_p j
+  end
+  ues_sign seed g_msg len tcs_ok_p sig
+  if ne edverify pk g_msg len tcs_ok_p sig 0 1
+    ret 11
+  end
+  put sig 0 xor get sig 0 1
+  if eq edverify pk g_msg len tcs_ok_p sig 0 1
+    ret 12
+  end
+  if ne tc_check_patch_paths tcs_ok_p len tcs_ok_p 0
+    ret 13
+  end
+  if ne tc_check_patch_paths tcs_bad_p1 len tcs_bad_p1 TC_ERR_PATH
+    ret 14
+  end
+  if ne tc_check_patch_paths tcs_bad_p2 len tcs_bad_p2 TC_ERR_PATH
+    ret 15
+  end
+  if ne tc_check_patch_paths tcs_bad_p3 len tcs_bad_p3 TC_ERR_PATH
+    ret 16
+  end
+  if not tc_gate_allowed 1 tc_g_seed
+    ret 17
+  end
+  if tc_gate_allowed 4 tc_g_seed
+    ret 18
+  end
+  if not tc_ts_in_window 1000 1059
+    ret 19
+  end
+  if tc_ts_in_window 1000 1061
+    ret 20
+  end
+  tcc_w 1 tcc_pass_self
+  ret 0
+end
+
+fn tcc_load_arg idx ulong slot ulong to void
+  if ge idx ulong argcnt
+    put g_alen slot 0
+    ret
+  end
+  r = argread idx g_a mul slot TC_STRIDE 251
+  if or lt r 0 gt r 250
+    put g_arg_err 0 1
+    put g_alen slot 0
+    ret
+  end
+  put g_alen slot ulong r
+end
+
+fn tcc_load_all_args to void
+  put g_arg_err 0 0
+  tcc_load_arg 1 0
+  tcc_load_arg 2 1
+  tcc_load_arg 3 2
+  tcc_load_arg 4 3
+  tcc_load_arg 5 4
+  tcc_load_arg 6 5
+  tcc_load_arg 7 6
+  tcc_load_arg 8 7
+  tcc_load_arg 9 8
+  tcc_load_arg 10 9
+  tcc_load_arg 11 10
+end
+
+fn main to int
+  if lt ulong argcnt 2
+    tcc_w 2 tcc_usage
+    ret 2
+  end
+  tcc_load_all_args
+  if ne get g_arg_err 0 0
+    ret int TC_ERR_IO
+  end
+  if tcc_eq_a_t 0 tcc_c_self
+    ret tcc_cmd_selftest
+  end
+  if and tcc_eq_a_t 0 tcc_c_kgen ge ulong argcnt 4
+    ret tcc_cmd_keygen
+  end
+  if and tcc_eq_a_t 0 tcc_c_hash ge ulong argcnt 3
+    ret tcc_cmd_hash
+  end
+  if and tcc_eq_a_t 0 tcc_c_chk ge ulong argcnt 3
+    ret tcc_cmd_check_patch
+  end
+  if and tcc_eq_a_t 0 tcc_c_sign ge ulong argcnt 12
+    ret tcc_cmd_sign_contract
+  end
+  if and tcc_eq_a_t 0 tcc_c_sub ge ulong argcnt 7
+    ret tcc_cmd_submit
+  end
+  if and tcc_eq_a_t 0 tcc_c_stg ge ulong argcnt 5
+    ret tcc_cmd_stage_artifact
+  end
+  if and tcc_eq_a_t 0 tcc_c_fch ge ulong argcnt 6
+    ret tcc_cmd_fetch_artifact
+  end
+  if and tcc_eq_a_t 0 tcc_c_res ge ulong argcnt 9
+    ret tcc_cmd_submit_result
+  end
+  if and tcc_eq_a_t 0 tcc_c_vres ge ulong argcnt 5
+    ret tcc_cmd_verify_result
+  end
+  tcc_w 2 tcc_usage
+  ret 2
+end

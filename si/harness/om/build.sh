@@ -5,10 +5,11 @@
 set -eu
 
 OM_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+REPO_ROOT="$(CDPATH= cd -- "$OM_ROOT/../../.." && pwd)"
 SRC_DIR="$OM_ROOT/src"
 TEST_DIR="$OM_ROOT/tests"
-BUILD_DIR="$OM_ROOT/build"
-BIN_DIR="$OM_ROOT/bin"
+BUILD_DIR="${OUT_BUILD_DIR:-$OM_ROOT/build}"
+BIN_DIR="${OUT_BIN_DIR:-$OM_ROOT/bin}"
 mkdir -p "$BUILD_DIR" "$BIN_DIR"
 
 HOST_OS="$(uname -s)"
@@ -64,6 +65,10 @@ choose_omc_host() {
     return 0
   fi
   if [ "$HOST_OS" = "Linux" ]; then
+    if [ -x "$REPO_ROOT/seed/out/omc" ] && [ -f "$REPO_ROOT/seed/out/omc.sha256" ]; then
+      OMC_BIN="$REPO_ROOT/seed/out/omc"
+      return 0
+    fi
     prefix=${OMEGA_MCP_PREFIX:-$HOME/.local/lib/omega-mcp-codex}
     if [ -n "${OMEGA_MCP_PREFIX:-}" ] || [ -d "$prefix/current/harness" ]; then
       OMC_BIN="$prefix/current/omc"
@@ -115,10 +120,15 @@ ensure_omc_host() {
   choose_omc_host
   if [ "$NATIVE_TARGET" = a64linux ]; then
     OMC_BIN=$(readlink -f "$OMC_BIN")
-    want=$(sed -n 's/^omc-sha256 //p' "$OM_ROOT/../PIN")
+    want=""
+    if [ -f "$OM_ROOT/../PIN" ]; then
+      want=$(sed -n 's/^omc-sha256 //p' "$OM_ROOT/../PIN")
+    elif [ -f "$REPO_ROOT/seed/out/omc.sha256" ]; then
+      want=$(awk '{print $1}' "$REPO_ROOT/seed/out/omc.sha256")
+    fi
     got=$(sha256_file "$OMC_BIN" | cut -d' ' -f1)
     [ -n "$want" ] && [ "$got" = "$want" ] ||
-      { echo "ERROR: compiler sha256 $got differs from Harness lock $want" >&2; exit 2; }
+      { echo "ERROR: compiler sha256 $got differs from live lock $want" >&2; exit 2; }
     echo "compiler_sha256=$got"
   fi
   OMC_VERIFIED_PATH=$OMC_BIN
@@ -136,22 +146,35 @@ compile_omc_target() {
 
   if [ "$target_kind" = "x86linux" ]; then
     {
-      printf 'target x86linux\nom2\n'
+      printf 'om2\n'
       cat "$@"
     } > "$tmp_src"
     desc="omc x86_64 linux static"
+    set +e
+    "$OMC_BIN" --target x86linux --out "$tmp_bin" < "$tmp_src"
+    rc=$?
+    set -e
+  elif [ "$target_kind" = "a64macos" ]; then
+    {
+      printf 'om2\n'
+      cat "$@"
+    } > "$tmp_src"
+    desc="omc a64 macos Mach-O"
+    set +e
+    "$OMC_BIN" --target a64macos --out "$tmp_bin" < "$tmp_src"
+    rc=$?
+    set -e
   else
     {
       printf 'om2\n'
       cat "$@"
     } > "$tmp_src"
     desc="omc a64 linux static"
+    set +e
+    "$OMC_BIN" --target a64linux --out "$tmp_bin" < "$tmp_src"
+    rc=$?
+    set -e
   fi
-
-  set +e
-  "$OMC_BIN" < "$tmp_src" > "$tmp_bin"
-  rc=$?
-  set -e
   rm -f "$tmp_src"
   if [ "$rc" -ne 0 ]; then
     rm -f "$tmp_bin"
@@ -488,6 +511,78 @@ build_mock_zenodo() {
   build_discovery_bin "$OM_ROOT/discovery/mock_zenodo.om" "mock-zenodo"
 }
 
+build_omega_tc_for() {
+  target_kind="$1"
+  suffix="$2"
+  rev="$REPO_ROOT/protocol/edge/om/revtun"
+  cdir="$OM_ROOT/contracts"
+  compile_omc_target "$target_kind" "$BIN_DIR/omega-tc${suffix}" \
+    "$rev/sha256.om" \
+    "$rev/sha512.om" \
+    "$rev/ed25519.om" \
+    "$rev/ed_sign.om" \
+    "$cdir/tc_policy.om" \
+    "$cdir/tc_cli.om"
+}
+
+build_omega_tc_cloud_for() {
+  target_kind="$1"
+  suffix="$2"
+  rev="$REPO_ROOT/protocol/edge/om/revtun"
+  cdir="$OM_ROOT/contracts"
+  compile_omc_target "$target_kind" "$BIN_DIR/omega-tc-cloud${suffix}" \
+    "$rev/sha256.om" \
+    "$rev/sha512.om" \
+    "$rev/ed25519.om" \
+    "$rev/ed_sign.om" \
+    "$cdir/tc_policy.om" \
+    "$cdir/tc_cloud_adapter.om"
+}
+
+build_omega_tc_bazinga_for() {
+  target_kind="$1"
+  suffix="$2"
+  rev="$REPO_ROOT/protocol/edge/om/revtun"
+  cdir="$OM_ROOT/contracts"
+  compile_omc_target "$target_kind" "$BIN_DIR/omega-tc-bazinga${suffix}" \
+    "$rev/sha256.om" \
+    "$rev/sha512.om" \
+    "$rev/ed25519.om" \
+    "$rev/ed_sign.om" \
+    "$cdir/tc_policy.om" \
+    "$cdir/tc_bazinga_bridge.om"
+}
+
+build_omega_tc() {
+  build_omega_tc_for "$NATIVE_TARGET" ""
+}
+
+build_omega_tc_cloud() {
+  build_omega_tc_cloud_for "$NATIVE_TARGET" ""
+}
+
+build_omega_tc_bazinga() {
+  build_omega_tc_bazinga_for "$NATIVE_TARGET" ""
+}
+
+build_testing_contracts() {
+  build_omega_tc
+  if [ "$NATIVE_TARGET" != "a64macos" ]; then
+    build_omega_tc_cloud
+    build_omega_tc_bazinga
+  fi
+}
+
+build_testing_contracts_cross() {
+  build_omega_tc_for a64linux -a64linux
+  build_omega_tc_for x86linux -x86linux
+  build_omega_tc_for a64macos -a64macos
+  build_omega_tc_cloud_for a64linux -a64linux
+  build_omega_tc_cloud_for x86linux -x86linux
+  build_omega_tc_bazinga_for a64linux -a64linux
+  build_omega_tc_bazinga_for x86linux -x86linux
+}
+
 build_unit_tests() {
   build_unit_tests_for "$NATIVE_TARGET" ""
 }
@@ -705,6 +800,21 @@ case "$MODE" in
     build_mock_zenodo
     build_discovery_safety_test
     ;;
+  omega-tc)
+    build_omega_tc
+    ;;
+  omega-tc-cloud)
+    build_omega_tc_cloud
+    ;;
+  omega-tc-bazinga)
+    build_omega_tc_bazinga
+    ;;
+  testing-contracts)
+    build_testing_contracts
+    ;;
+  testing-contracts-cross)
+    build_testing_contracts_cross
+    ;;
   a64linux)
     build_suite_for a64linux -a64linux
     ;;
@@ -739,7 +849,7 @@ case "$MODE" in
     fi
     ;;
   *)
-    echo "Usage: $0 [all|a64linux|x86linux|a64macos|cross|m1-smoke|unit-tests|mock-router|omega|q36-chat|omega-router|discovery|discovery-board|discovery-monitor-droid]" >&2
+    echo "Usage: $0 [all|a64linux|x86linux|a64macos|cross|m1-smoke|unit-tests|mock-router|omega|q36-chat|omega-router|discovery|discovery-board|discovery-monitor-droid|omega-tc|omega-tc-cloud|testing-contracts|testing-contracts-cross]" >&2
     exit 2
     ;;
 esac
