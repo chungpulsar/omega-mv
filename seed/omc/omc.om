@@ -22549,6 +22549,17 @@ rvc_vt_fget_go_done a0 a1 a2
 end
 end
 
+fn rvc_cont_2c_c k ulong a0 ulong a1 ulong a2 ulong to void
+if eq k 80
+rvc_inl_step a0 a1 a2
+ret
+end
+if eq k 81
+rvc_inl_scal a0 a1 a2
+ret
+end
+end
+
 fn rvc_cont k ulong a0 ulong a1 ulong a2 ulong to void
 if eq k 1
 rvc_c88_done a0
@@ -22563,6 +22574,9 @@ vdec
 end
 if and ge k 120 le k 149
 rvc_cont_2c_d k a0 a1 a2
+end
+if and ge k 80 le k 119
+rvc_cont_2c_c k a0 a1 a2
 end
 end
 
@@ -28753,29 +28767,31 @@ ret 0
 end
 note inl_call: a call of an inline function fe (index + 1): the result register first (dst, or the next
 note pool slot), then the arguments left to right exactly as for a call, then the body in place.
-fn inl_call fe ulong dst ulong to void
-s0 = get nslot 0
-rres = ulong 255
-ns = s0
-if ne uchar get a_ar add get a_rb 23 sub fe 1 12
-if eq dst 255
-rres = alloc
-ns = add s0 1
-else
-rres = dst
+fn rvc_inl_scal fe ulong a1 ulong s0 ulong to void
+cb = and a1 4294967295
+i = and shr a1 32 65535
+dst = and shr a1 48 255
+rres = and shr a1 56 255
+p = add mul sub fe 1 8 i
+ca_scal p add cb mul i 3
+i = add i 1
+an = or or or cb shl i 32 shl dst 48 shl rres 56
+rvc_push3 80 fe an s0
 end
-end
-cb = mul get depth 0 32
-np = ulong uchar get a_ar add get a_rb 24 sub fe 1
-put a_ar add get a_rb 88 add cb 24 np
-a_p 88 add cb 25 get nslot 0
-a_p 88 add cb 26 get sp_tn 0
-i = ulong 0
+
+fn rvc_inl_step fe ulong a1 ulong s0 ulong to void
+cb = and a1 4294967295
+i = and shr a1 32 65535
+dst = and shr a1 48 255
+rres = and shr a1 56 255
+np = get a_ar add get a_rb 88 add cb 24
 while lt i np bound 9223372036854775807
 p = add mul sub fe 1 8 i
 if eq a_gu 37 p 0
-rdval 0 ulong a_gu 35 p 255 0
-ca_scal p add cb mul i 3
+ac = or or or cb shl i 32 shl dst 48 shl rres 56
+rvc_push3 81 fe ac s0
+rvc_push 0 0 ulong a_gu 35 p 255 0
+ret
 else
 if ge a_gu 37 p 6
 ca_st fe i cb
@@ -28790,7 +28806,27 @@ a_p 88 add cb 25 s0
 ca_end fe dst cb
 ret
 end
+ns = a_g 88 add cb 25
 inl_body fe cb ns rres
+end
+
+fn inl_call fe ulong dst ulong to void
+s0 = get nslot 0
+rres = ulong 255
+if ne uchar get a_ar add get a_rb 23 sub fe 1 12
+if eq dst 255
+rres = alloc
+else
+rres = dst
+end
+end
+cb = mul get depth 0 32
+np = ulong uchar get a_ar add get a_rb 24 sub fe 1
+put a_ar add get a_rb 88 add cb 24 np
+a_p 88 add cb 25 get nslot 0
+a_p 88 add cb 26 get sp_tn 0
+a1 = or or cb shl dst 48 shl rres 56
+rvc_inl_step fe a1 s0
 end
 
 fn inl_ail fe ulong p ulong q ulong k ulong v ulong pi ulong to ulong
