@@ -355,6 +355,8 @@ global uf_spec_buf uchar *
 global uf_spec_len ulong 1
 
 global uf_tkind uchar *
+global uf_dew_slots ulong *
+global uf_dew_size ulong 1
 global uf_tpos ulong *
 global uf_tlen ulong *
 global uf_tline uint *
@@ -8782,8 +8784,154 @@ fn uf_py_try_bi_ident u_vf ulong to bool
   ret false
 end
 
+note Dew module constants point to immutable literal tokens. Index before parsing
+note functions so files can refer to constants declared later in the manifest.
+
+fn uf_dew_slot u_tok ulong to ulong
+  u_cap = get uf_dew_size 0
+  u_h = ulong 0
+  for u_j ulong uf_tl u_tok
+    u_h = add mul u_h 31 uf_byte add uf_tp u_tok u_j
+  end
+  u_i = rem u_h u_cap
+  for u_probe ulong u_cap
+    u_key = get uf_dew_slots u_i
+    if eq u_key 0
+      ret u_i
+    end
+    if uf_tok_same u_key u_tok
+      ret u_i
+    end
+    u_i = rem add u_i 1 u_cap
+  end
+  uf_fail_cur UF_ERR_CAP
+  ret 0
+end
+
+fn uf_dew_const_ty u_name ulong to ulong
+  u_tok = add u_name 2
+  if uf_in_tbl uf_ty_dew_u32 uf_tp u_tok uf_tl u_tok
+    ret UF_T_UINT
+  end
+  if uf_in_tbl uf_ty_dew_u64 uf_tp u_tok uf_tl u_tok
+    ret UF_T_ULONG
+  end
+  ret UF_T_UNKNOWN
+end
+
+fn uf_dew_const_valid u_num ulong u_ty ulong to bool
+  if uf_num_is_float u_num
+    ret false
+  end
+  u_sfx = uf_dew_num_ty u_num
+  if and ne u_sfx UF_T_UNKNOWN ne u_sfx u_ty
+    ret false
+  end
+  u_max = sub ulong 0 1
+  if eq u_ty UF_T_UINT
+    u_max = ulong 4294967295
+  end
+  u_base = ulong 10
+  u_p = uf_tp u_num
+  u_i = ulong 0
+  if and ge uf_tl u_num 2 eq uf_byte u_p 48
+    u_tag = or uf_byte add u_p 1 32
+    if eq u_tag 120
+      u_base = 16
+    end
+    if eq u_tag 98
+      u_base = 2
+    end
+    if eq u_tag 111
+      u_base = 8
+    end
+    if ne u_base 10
+      u_i = 2
+    end
+  end
+  u_acc = ulong 0
+  while lt u_i uf_tl u_num bound 4294967295
+    u_c = uf_byte add u_p u_i
+    u_i = add u_i 1
+    if eq u_c 95
+      continue
+    end
+    u_d = uf_hex_val u_c
+    if ge u_d u_base
+      ret ne u_sfx UF_T_UNKNOWN
+    end
+    if gt u_acc div sub u_max u_d u_base
+      ret false
+    end
+    u_acc = add mul u_acc u_base u_d
+  end
+  ret true
+end
+
+fn uf_dew_index to void
+  u_n = get uf_st 10
+  u_count = ulong 0
+  for u_i ulong u_n
+    if uf_tok_eq u_i uf_kw_const
+      u_count = add u_count 1
+    end
+  end
+  u_cap = add 1 mul 2 u_count
+  put uf_dew_size 0 u_cap
+  if gt u_cap len uf_dew_slots
+    u_r = enlarge uf_dew_slots u_cap
+    if lt u_r 0
+      uf_fail_cur UF_ERR_CAP
+      ret
+    end
+  end
+  for u_j ulong u_cap
+    put uf_dew_slots u_j 0
+  end
+  u_depth = ulong 0
+  for u_k ulong u_n
+    u_kind = uf_tk u_k
+    if eq u_kind UF_TK_LBRACE
+      u_depth = add u_depth 1
+    end
+    if and eq u_kind UF_TK_RBRACE gt u_depth 0
+      u_depth = sub u_depth 1
+    end
+    if or ne u_depth 0 not uf_tok_eq u_k uf_kw_const
+      continue
+    end
+    u_id = add u_k 1
+    u_val = add u_k 5
+    u_ty = uf_dew_const_ty u_id
+    u_end = uf_tk add u_k 6
+    u_ok = and eq uf_tk u_id UF_TK_IDENT eq uf_tk add u_k 2 UF_TK_COLON
+    u_ok = and u_ok and ne u_ty UF_T_UNKNOWN eq uf_tk add u_k 4 UF_TK_ASSIGN
+    u_ok = and u_ok or eq u_end UF_TK_NL or eq u_end UF_TK_SEMI eq u_end UF_TK_EOF
+    if or not u_ok ne uf_tk u_val UF_TK_NUM
+      put uf_st 11 u_k
+      uf_fail_cur UF_ERR_SYNTAX
+      ret
+    end
+    u_slot = uf_dew_slot u_id
+    if or ne get uf_dew_slots u_slot 0 not uf_dew_const_valid u_val u_ty
+      put uf_st 11 u_id
+      uf_fail_cur UF_ERR_UNSUP
+      ret
+    end
+    put uf_dew_slots u_slot u_id
+  end
+end
 fn uf_e_handle_ident to ulong
   u_id = uf_take
+  if eq get uf_st 3 UF_LANG_DEW
+    u_def = get uf_dew_slots uf_dew_slot u_id
+    if and ne u_def 0 eq uf_var_find u_id 0
+      u_cn = uf_mk_node UF_N_NUM add u_def 4 0 0
+      uf_set_nty u_cn uf_dew_const_ty u_def
+      uf_e_push_val u_cn
+      ret 1
+    end
+  end
   if uf_is_banned_tok u_id
     uf_fail UF_ERR_UNSUP ulong get uf_tline u_id
     ret 0
@@ -23701,6 +23849,12 @@ fn uf_parse_one_fn to void
 end
 
 fn uf_parse_top to void
+  if eq get uf_st 3 UF_LANG_DEW
+    uf_dew_index
+    if not uf_ok
+      ret
+    end
+  end
   if eq get uf_ls_flags 4 1
     u_want_evp = eq get uf_cfg 1 UF_LEAN_EVP
     if not u_want_evp
@@ -23769,6 +23923,10 @@ fn uf_parse_top to void
     if ne u_k UF_TK_IDENT
       uf_fail_cur UF_ERR_SYNTAX
       ret
+    end
+    if and eq get uf_st 3 UF_LANG_DEW uf_tok_eq get uf_st 11 uf_kw_const
+      put uf_st 11 add get uf_st 11 6
+      continue
     end
     if uf_tok_eq get uf_st 11 uf_kw_typedef
       if eq get uf_ls_flags 2 UF_TY_C

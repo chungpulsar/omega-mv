@@ -5,7 +5,13 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-OMC="${OMC:-$ROOT/seed/out/omc}"
+case "$(uname -sm)" in
+  "Linux x86_64") host=x86linux; binary=omc-x86_64 ;;
+  "Darwin arm64") host=a64macos; binary=omc-macos ;;
+  "Linux aarch64") host=a64linux; binary=omc ;;
+  *) echo "NOT_RUN unsupported host" >&2; exit 3 ;;
+esac
+OMC="${OMC:-$ROOT/seed/out/$binary}"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/uncol_dew.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
@@ -19,7 +25,7 @@ sed -e 's/text uc_t_m_ln "lean"/text uc_t_m_ln "lean"\ntext uc_t_m_dew "dew"/' \
     -e 's/ret UF_LANG_LEAN/ret UF_LANG_LEAN\n  end\n  if uc_t_eq u_al uc_t_m_dew\n    ret UF_LANG_DEW/' \
     "$ROOT/seed/uncol/uncol_cli_test.om" > "$TMP/cli.om"
 
-(printf 'om2\n'; cat "$ROOT/seed/uncol/uncol_front.om" "$TMP/cli.om") | timeout 120 "$OMC" > "$TMP/uncol_dew_cli" 2>"$TMP/build.err" \
+(printf 'om2\n'; cat "$ROOT/seed/uncol/uncol_front.om" "$TMP/cli.om") | timeout 120 "$OMC" --target "$host" > "$TMP/uncol_dew_cli" 2>"$TMP/build.err" \
   || fail "failed to build uncol_dew_cli: $(cat "$TMP/build.err")"
 chmod +x "$TMP/uncol_dew_cli"
 CLI="$TMP/uncol_dew_cli"
@@ -56,7 +62,7 @@ run_pos() {
   src_file="$3"
   "$CLI" --mode dew < "$src_file" > "$TMP/${name}.om" 2>"$TMP/${name}.err" \
     || fail "pos $name lower failed: $(cat "$TMP/${name}.err")"
-  timeout 30 "$OMC" < "$TMP/${name}.om" > "$TMP/${name}.bin" 2>"$TMP/${name}.omc.err" \
+  timeout 30 "$OMC" --target "$host" < "$TMP/${name}.om" > "$TMP/${name}.bin" 2>"$TMP/${name}.omc.err" \
     || fail "pos $name omc failed: $(cat "$TMP/${name}.omc.err")"
   chmod +x "$TMP/${name}.bin"
   set +e
@@ -175,6 +181,30 @@ run_neg banned_in_test 'test "x" { struct S { a: U32 } }'
 run_neg mutate_let 'pub fn main() -> U32 { let x: U32 = 1u32; x = 2u32; x }'
 run_neg empty_input ''
 
+inline_pos dew_forward 42 'pub fn main() -> U32 { BASE + DELTA }
+const BASE: U32 = 0x00_20
+const DELTA: U32 = 10u32'
+inline_pos dew_shadow 12 'const N: U32 = 11
+pub fn main() -> U32 { let N: U32 = 12u32; N }'
+run_neg const_dup 'const X: U32 = 1; const X: U32 = 2; pub fn main() -> U32 { X }'
+run_neg const_width 'const X: U32 = 4294967296; pub fn main() -> U32 { X }'
+run_neg const_suffix 'const X: U32 = 1u64; pub fn main() -> U32 { X }'
+run_neg const_overflow 'const X: U64 = 18446744073709551616; pub fn main() -> U64 { X }'
+
+# The driver must preserve every file, including the first one without a final LF.
+printf '%s' 'const BASE: U32 = 40 // end' > "$TMP/base.dew"
+printf '%s\n' 'pub fn main() -> U32 { BASE + 2u32 }' > "$TMP/use.dew"
+"$OMC" --target "$host" "$TMP/base.dew" "$TMP/use.dew" --out "$TMP/forward"
+"$OMC" --target "$host" --mode dew "$TMP/use.dew" "$TMP/base.dew" --out "$TMP/reverse"
+cmp "$TMP/forward" "$TMP/reverse" || fail "file order changed constant result"
+rc=0
+"$TMP/forward" || rc=$?
+[ "$rc" -eq 42 ] || fail "multiple input files returned $rc"
+if "$OMC" --target "$host" "$TMP/base.dew" "$TMP/missing.dew" "$TMP/use.dew" > "$TMP/missing.out" 2> "$TMP/missing.err"; then
+  fail "missing input silently ignored"
+fi
+[ ! -s "$TMP/missing.out" ] || fail "partial output on missing input"
+pass "Dew module file order, boundary and missing file"
 # 5. omega-inspector --strict check on seed/uncol/uncol_front.om
 if command -v omega-inspector >/dev/null 2>&1; then
   omega-inspector scan --strict "$ROOT/seed/uncol/uncol_front.om" || fail "omega-inspector scan --strict failed"
