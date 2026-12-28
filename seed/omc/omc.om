@@ -725,6 +725,10 @@ global irg_dlen ulong 1
 global irg_mem ulong 1
 global irg_dat uchar 262144
 global irdep ulong 1
+note Global stacks for iterative ccmp_go and wh_conj (breaks self-recursion SCCs).
+global ccmp_sp ulong 16
+global ccmp_sd ulong 16
+global whc_sd ulong 16
 fn poolc0 i ulong to ulong
 if lt i 7
 ret i
@@ -3014,11 +3018,6 @@ n = get mc 0
 while lt off n bound 9223372036854775807
 w = write 1 msg off sub n off
 if le w 0
-if ne get d2mode 0 0
-note d2site 623|mflush: standard output refused a diagnostic or query chunk
-put d2site 0 623
-fail 2
-end
 exit int 2
 end
 off = add off ulong w
@@ -4839,7 +4838,6 @@ emitb 10
 end
 put fmtm 0 0
 put om2m 0 0
-writeout 0
 end
 
 note tok_hex (OM-2): 0x and 1..16 digits 0-9 a-f is the unsigned value (tk 2, tbig as tok_num). A - before
@@ -21516,7 +21514,14 @@ ret 1
 end
 
 fn ccmp_go pcc ulong dep ulong to ulong
-if gt dep 8
+put ccmp_sp 0 pcc
+put ccmp_sd 0 dep
+sp = ulong 1
+while gt sp 0 bound 65536
+sp = sub sp 1
+curp = get ccmp_sp sp
+cd = get ccmp_sd sp
+if gt cd 8
 ret 0
 end
 tok
@@ -21528,15 +21533,27 @@ ret 0
 end
 op = kw get tw 0
 if eq op 38
-if eq ccmp_go pcc add dep 1 0
+if ge add sp 2 16
 ret 0
 end
-ret ccmp_go get rv 0 add dep 1
-end
+put ccmp_sp sp get rv 0
+put ccmp_sd sp add cd 1
+sp = add sp 1
+put ccmp_sp sp curp
+put ccmp_sd sp add cd 1
+sp = add sp 1
+else
 if and ge op 43 le op 48
-ret ccmp_c1 pcc op
-end
+r1 = ccmp_c1 curp op
+if eq r1 0
 ret 0
+end
+else
+ret 0
+end
+end
+end
+ret 1
 end
 
 fn ccmp_try pcc ulong to ulong
@@ -27351,7 +27368,12 @@ cp_skip
 end
 
 fn wh_conj dep ulong to ulong
-if gt dep 4
+put whc_sd 0 dep
+sp = ulong 1
+while gt sp 0 bound 65536
+sp = sub sp 1
+cd = get whc_sd sp
+if gt cd 4
 ret 0
 end
 tok
@@ -27363,18 +27385,20 @@ if le get tl 0 8
 c = kw get tw 0
 end
 if eq c 38
-if eq wh_conj add dep 1 0
+if ge add sp 2 16
 ret 0
 end
-ret wh_conj add dep 1
-end
+put whc_sd sp add cd 1
+sp = add sp 1
+put whc_sd sp add cd 1
+sp = add sp 1
+else
 if eq c 0
 e = findname get tw 0
-if and ne e 0 and eq a_gu 7 sub e 1 0 eq a_gu 5 sub e 1 1
-ret 1
-end
+if or eq e 0 or ne a_gu 7 sub e 1 0 ne a_gu 5 sub e 1 1
 ret 0
 end
+else
 if or eq c 43 or eq c 44 or eq c 45 or eq c 46 or eq c 47 eq c 48
 tok
 if ne get tk 0 1
@@ -27412,17 +27436,23 @@ if gt mv get rg_wgd r
 put rg_wgd r mv
 end
 end
-ret 1
-end
+else
 if eq get tk 0 1
 e2 = findname get tw 0
-if and ne e2 0 eq a_gu 7 sub e2 1 0
+if or eq e2 0 ne a_gu 7 sub e2 1 0
+ret 0
+end
+else
+ret 0
+end
+end
+else
+ret 0
+end
+end
+end
+end
 ret 1
-end
-end
-ret 0
-end
-ret 0
 end
 
 fn wh_count to void
@@ -30179,6 +30209,7 @@ exit int 0
 end
 if ne get fmtm 0 0
 fmtout
+st = ulong 0
 end
 o = sub get oc 0 st
 if eq get om2m 0 1
