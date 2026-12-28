@@ -23,6 +23,7 @@ Instead of direct machine-to-machine shells or forcing half-baked work through G
 | `tc_cloud_adapter.om` | Pure Seeded OM-2 replaceable outbound transport adapter (`omega-tc-cloud`) targeting the current `codex exec --cloud` route (`>= 0.175.0`: stdin prompt `-`, `--json` JSONL events, `-o` final-message output, optional `--env <env_id>`). Enforces single-authority dispatch (`<store>/.broker.lock` + `O_EXCL` `<store>/dispatches/<id>.omtd`), allowlisted child env (`PATH`/`HOME`/`TMPDIR`/`CODEX_HOME` + `DO_NOT_TRACK=1`/`DISABLE_TELEMETRY=1`, zero shell interpolation via `execenv`), strict iterative RFC-8259 JSONL validation (hard 128-level nesting safety cap, accepts valid JSON whitespace, rejects malformed JSON, requires exactly one `thread.started` with non-empty consistent `thread_id` preceding exactly one `turn.completed`, rejects `turn.failed`/`error`) + `OMTCR_RESULT_V1` + strict return-patch firewall verification, durable `UNCERTAIN` fallback (`rc=75`) preserving raw JSONL/stderr, and explicit `reconcile` recovery (`UNCERTAIN`/`DISPATCHED` -> terminal). Compiles natively to `a64linux` and `x86linux`. |
 | `test_contracts.sh` | Offline fixture, security, concurrency, and crash-recovery suite (`99` checks) using disposable `$TMPDIR` git repositories, temporary `GIT_INDEX_FILE` patch packing, disposable `git worktree` application, ephemeral Ed25519 keys, ephemeral Bazinga Dual-Root `zinga init`/`verify`, and full negative/concurrency controls (`NC1..NC10`, `F01..F11`, `M02`, `C2..C4`, `C6..C9`, `D11b`). |
 | `test_cloud_adapter.sh` | Offline replaceable transport adapter test suite (`T1..T20`, `51` checks) verifying Spark's installed `codex-cli 0.180.0` flags read-only, exact `exec --cloud [--env ID] --json -o FILE -` argv + stdin prompt framing, 8x concurrent coordinator single-authority race, durable `UNCERTAIN` handling on non-zero exit / malformed JSON / >128 nesting / truncated JSONL / missing, out-of-order, or duplicate `thread.started` & `turn.completed` / `turn.failed` / ID mismatch / `PASS`+`exit_code=1` / malicious `.aien/always`, `100755` (new/old/deleted), or duplicate-entry return patches, valid spaced & 64-level nested JSON acceptance, crashed-`DISPATCHED` recovery via `reconcile`, and alternate transport swap (live Cloud service explicitly `NOT_RUN`). |
+| `test_e2e_handoff.sh` | Synthetic offline end-to-end integration test exercising `si/harness/om/build.sh testing-contracts` (2x deterministic + 5-target cross build), canonical base (`398929940`), `si/STACK.tsv` + `si/units.tsv` wiring, ephemeral Bazinga Dual-Root (`b826fc7bf69a`) store coexistence, bidirectional Spark <-> Cloud mock handoffs, `UNCERTAIN -> PASS` reconciliation, and structured E2E receipt JSON generation (`LIVE_CLOUD_TRANSPORT=NOT_RUN`). |
 
 ## Conservative Reconciliation, Single-Authority Submission & Result Delivery
 
@@ -40,11 +41,14 @@ Instead of direct machine-to-machine shells or forcing half-baked work through G
 | `macbook` | Bazinga `:8850/udp` + `OML301` LAN + `OMWH01` blind-relay wormhole | Native `omc-macos` (`a64macos`), Apple Silicon Mach-O fixpoint, and `codesign --verify`. |
 | `cloud-x86` | Replaceable outbound HTTPS TCP 443 boundary via `codex exec --cloud` (`omega-tc-cloud`; Spark installed CLI verified read-only at `codex-cli 0.180.0`, `>= 0.175.0`) | Saved environment ID and live Cloud service behavior remain **`UNVERIFIED` / `NOT_RUN`**; offline mocks only. |
 
-## Running Offline Tests
+## Building & Running Offline Tests
 
 ```sh
+sh si/harness/om/build.sh testing-contracts
+sh si/harness/om/build.sh testing-contracts-cross
 sh si/harness/om/contracts/test_contracts.sh
 sh si/harness/om/contracts/test_cloud_adapter.sh
+sh si/harness/om/contracts/test_e2e_handoff.sh
 ```
 
 ## Approval-Dependent Activation Steps (NOT Activated)
