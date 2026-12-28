@@ -729,6 +729,16 @@ note Global stacks for iterative ccmp_go and wh_conj (breaks self-recursion SCCs
 global ccmp_sp ulong 16
 global ccmp_sd ulong 16
 global whc_sd ulong 16
+note Explicit frame stack for iterative ir_val (breaks 9-fn IR expression SCC).
+global irv_sp ulong 1
+global irv_fk uchar 32770
+global irv_fd ulong 32770
+global irv_fe ulong 32770
+global irv_fc ulong 32770
+global irv_fa0 ulong 32770
+global irv_fa1 ulong 32770
+global irv_ca ulong 32770
+global irv_casp ulong 1
 fn poolc0 i ulong to ulong
 if lt i 7
 ret i
@@ -35117,49 +35127,7 @@ r = ulong get ir_nrr sub e 1
 ir_set 65534 r ulong get ir_rty r
 end
 
-fn ir_un c ulong dst ulong to void
-ir_val 65534 0
-if ne get ir_isb 0 0
-note d2site 488|ir_un: bare number without a type from its context; condition if ne get ir_isb 0 0
-put d2site 0 488
-fail 11
-end
-ty = get ir_vt 0
-if and eq c 49 eq ty 1
-note d2site 489|ir_un: type mismatch; condition if and eq c 49 eq ty 1
-put d2site 0 489
-fail 7
-end
-if and eq c 50 ne ir_isflt ty 0
-note d2site 729|ir_un: invalid unary operation on floating point
-put d2site 0 729
-fail 7
-end
-d = dst
-if or eq dst 65534 eq dst 65535
-d = ir_newreg ty
-end
-su = ulong 1
-if eq c 50
-su = ulong 3
-if ne ty 1
-su = ulong 2
-end
-end
-ir_op 4 su d get ir_rr 0 0
-put ir_rr 0 d
-put ir_vt 0 ty
-put ir_isb 0 0
-end
 
-fn ir_bin_r left ulong lty ulong c ulong dst ulong to void
-exp2 = lty
-if or eq c 41 eq c 42
-exp2 = ulong 0
-end
-ir_val 65534 exp2
-ir_bin_done left lty c dst
-end
 
 note Reuse only unnamed integer results from this outer expression.
 note No assignment can intervene. Stop at calls, casts, changes of block,
@@ -35304,12 +35272,89 @@ put ir_vt 0 lty
 put ir_isb 0 0
 end
 
-fn ir_bin c ulong dst ulong to void
-ir_val 65534 0
+
+note ir_cast: TYPE v. The operand keeps its own type (as native rdval reads it, exp 0); a bare number is
+note checked against TYPE (8). bool converts to and from numbers only by comparison (9, as vt_conv).
+note Only a constant of TYPE is the value itself; any other same-type value is a mov, as the C oracle.
+
+note ir_val: one IR-mode value (ir_valb), counted in irdep. IR mode reads values by recursion as rdval does,
+note so it has the same stack-derived bound (rdval's notes): deeper than 32768 is error 14 on its line,
+note never a trap 6 in omc. Measured 2026-11-11: omc f4fa7951 trapped 6 at 140000 nested IR calls.
+fn ir_fpush k ulong d ulong e ulong c ulong a0 ulong a1 ulong to void
+s = get irv_sp 0
+if ge s 32768
+note d2site 497|ir_val: capacity exceeded (the host refused to grow the compiler's arena or its memory ceiling OMC_MEMORY_MAX was reached, value nesting past omc's own stack, the program image, or an OM-2 expansion bound); condition if gt get irdep 0 32768
+put d2site 0 497
+fail 14
+end
+put irv_fk s uchar k
+put irv_fd s d
+put irv_fe s e
+put irv_fc s c
+put irv_fa0 s a0
+put irv_fa1 s a1
+put irv_sp 0 add s 1
+end
+
+fn ir_un_done c ulong dst ulong exp ulong to void
+if ne get ir_isb 0 0
+note d2site 488|ir_un: bare number without a type from its context; condition if ne get ir_isb 0 0
+put d2site 0 488
+fail 11
+end
+ty = get ir_vt 0
+if and eq c 49 eq ty 1
+note d2site 489|ir_un: type mismatch; condition if and eq c 49 eq ty 1
+put d2site 0 489
+fail 7
+end
+if and eq c 50 ne ir_isflt ty 0
+note d2site 729|ir_un: invalid unary operation on floating point
+put d2site 0 729
+fail 7
+end
+d = dst
+if or eq dst 65534 eq dst 65535
+d = ir_newreg ty
+end
+su = ulong 1
+if eq c 50
+su = ulong 3
+if ne ty 1
+su = ulong 2
+end
+end
+ir_op 4 su d get ir_rr 0 0
+put ir_rr 0 d
+put ir_vt 0 ty
+put ir_isb 0 0
+if and ne exp 0 ne get ir_vt 0 exp
+note d2site 501|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
+put d2site 0 501
+fail 7
+end
+end
+
+fn ir_bin_l c ulong dst ulong exp ulong to void
 if eq get ir_isb 0 1
-mag = get ir_bare 0
-bg = get ir_bbig 0
-ir_val 65534 0
+ir_fpush 3 dst exp c get ir_bare 0 get ir_bbig 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if eq get ir_isb 0 2
+ir_fpush 4 dst exp c get ir_fts 0 get ir_ftl 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+exp2 = get ir_vt 0
+if or eq c 41 eq c 42
+exp2 = ulong 0
+end
+ir_fpush 5 dst exp c get ir_rr 0 get ir_vt 0
+ir_fpush 0 65534 exp2 0 0 0
+end
+
+fn ir_bin_bare c ulong dst ulong exp ulong mag ulong bg ulong to void
 if ne get ir_isb 0 0
 note d2site 495|ir_bin: bare number without a type from its context; condition if ne get ir_isb 0 0
 put d2site 0 495
@@ -35322,14 +35367,15 @@ put d2site 0 733
 fail 7
 end
 range mag ty bg
-left = ir_lit mag ty
-ir_bin_done left ty c dst
-ret
+ir_bin_done ir_lit mag ty ty c dst
+if and ne exp 0 ne get ir_vt 0 exp
+note d2site 500|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
+put d2site 0 500
+fail 7
 end
-if eq get ir_isb 0 2
-fts = get ir_fts 0
-ftl = get ir_ftl 0
-ir_val 65534 0
+end
+
+fn ir_bin_flt c ulong dst ulong exp ulong fts ulong ftl ulong to void
 if ne get ir_isb 0 0
 note d2site 734|ir_bin: bare operand needs a type
 put d2site 0 734
@@ -35346,20 +35392,24 @@ fb = ulong 10
 if eq ty 14
 fb = ulong 11
 end
-left = ir_lit fbits fb ty
-ir_bin_done left ty c dst
-ret
+ir_bin_done ir_lit fbits fb ty ty c dst
+if and ne exp 0 ne get ir_vt 0 exp
+note d2site 500|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
+put d2site 0 500
+fail 7
 end
-left = get ir_rr 0
-lty = get ir_vt 0
-ir_bin_r left lty c dst
 end
 
-note ir_cast: TYPE v. The operand keeps its own type (as native rdval reads it, exp 0); a bare number is
-note checked against TYPE (8). bool converts to and from numbers only by comparison (9, as vt_conv).
-note Only a constant of TYPE is the value itself; any other same-type value is a mov, as the C oracle.
-fn ir_cast c ulong dst ulong to void
-ir_val 65534 0
+fn ir_bin_rdone c ulong dst ulong exp ulong left ulong lty ulong to void
+ir_bin_done left lty c dst
+if and ne exp 0 ne get ir_vt 0 exp
+note d2site 500|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
+put d2site 0 500
+fail 7
+end
+end
+
+fn ir_cast_done c ulong dst ulong to void
 if eq get ir_isb 0 1
 if ne ir_isflt c 0
 range get ir_bare 0 9 get ir_bbig 0
@@ -35375,8 +35425,7 @@ put ir_isb 0 0
 ret
 end
 range get ir_bare 0 c get ir_bbig 0
-r = ir_lit get ir_bare 0 c
-ir_set dst r c
+ir_set dst ir_lit get ir_bare 0 c c
 ret
 end
 if eq get ir_isb 0 2
@@ -35390,8 +35439,7 @@ fb = ulong 10
 if eq c 14
 fb = ulong 11
 end
-r = ir_lit fbits fb c
-ir_set dst r c
+ir_set dst ir_lit fbits fb c c
 ret
 end
 src = get ir_rr 0
@@ -35431,21 +35479,337 @@ put ir_vt 0 c
 put ir_isb 0 0
 end
 
-note ir_val: one IR-mode value (ir_valb), counted in irdep. IR mode reads values by recursion as rdval does,
-note so it has the same stack-derived bound (rdval's notes): deeper than 32768 is error 14 on its line,
-note never a trap 6 in omc. Measured 2026-11-11: omc f4fa7951 trapped 6 at 140000 nested IR calls.
-fn ir_val dst ulong exp ulong to void
-if eq get irdep 0 0
-put ir_floor 0 get ir_no 0
+fn ir_bitcast_done ty ulong dst ulong to void
+if ne get ir_isb 0 0
+note d2site 739|ir_bitcast: bare operand needs a type
+put d2site 0 739
+fail 11
 end
-put irdep 0 add get irdep 0 1
-if gt get irdep 0 32768
-note d2site 497|ir_val: capacity exceeded (the host refused to grow the compiler's arena or its memory ceiling OMC_MEMORY_MAX was reached, value nesting past omc's own stack, the program image, or an OM-2 expansion bound); condition if gt get irdep 0 32768
+src = get ir_rr 0
+sty = get ir_vt 0
+bc = ir_bclass sty
+if or eq bc 0 ne bc ir_bclass ty
+note d2site 740|ir_bitcast: incompatible bitcast widths or types
+put d2site 0 740
+fail 7
+end
+d = dst
+if or eq dst 65534 eq dst 65535
+d = ir_newreg ty
+end
+ir_op 32 d src 0 0
+put ir_rr 0 d
+put ir_vt 0 ty
+put ir_isb 0 0
+end
+
+fn ir_get_done r ulong dst ulong exp ulong ty ulong to void
+ix = ulong 0
+if eq get ir_isb 0 1
+range get ir_bare 0 5 get ir_bbig 0
+ix = ir_lit get ir_bare 0 5
+else
+if ne get ir_isb 0 0
+note d2site 777|ir_idx: index requires a typed value
+put d2site 0 777
+fail 7
+end
+ity = get ir_vt 0
+if or lt ity 2 gt ity 9
+note d2site 778|ir_idx: expected an integer index
+put d2site 0 778
+fail 7
+end
+ix = get ir_rr 0
+end
+if and ne exp 0 ne ty exp
+note d2site 779|ir_get: region element type does not match the expected type
+put d2site 0 779
+fail 7
+end
+d = dst
+if or eq dst 65534 eq dst 65535
+d = ir_newreg ty
+end
+ir_op 30 d r ix 0
+put ir_rr 0 d
+put ir_vt 0 ty
+put ir_isb 0 0
+end
+
+fn ir_call_step j ulong dst ulong cab ulong i ulong to void
+ty = ulong get irf_pt add mul j 6 i
+if ne get ir_vt 0 ty
+note d2site 506|ir_valb: type mismatch; condition if ne get ir_vt 0 ty
+put d2site 0 506
+fail 7
+end
+put irv_ca add cab i get ir_rr 0
+ni = add i 1
+np = get irf_np j
+if lt ni np
+nty = ulong get irf_pt add mul j 6 ni
+ir_fpush 10 dst j cab ni 0
+ir_fpush 0 65534 nty 0 0 0
+ret
+end
+for k ulong np
+put ir_args k get irv_ca add cab k
+end
+put irv_casp 0 cab
+rtv = ulong get irf_ret j
+r = dst
+if or eq dst 65534 eq dst 65535
+r = ir_newreg rtv
+end
+ir_callop r j np
+put ir_rr 0 r
+put ir_vt 0 rtv
+end
+
+fn ir_val_call dst ulong to void
+put ir_cl 0 get tl 0
+put ir_cs 0 get ts 0
+f = ir_findfn get tw 0
+if eq f 0
+note d2site 504|ir_valb: unknown name or field, or a word this mode does not provide; condition if eq f 0
+put d2site 0 504
+fail 3
+end
+j = sub f 1
+if ne get ir_rec 0 0
+if ge j sub get ir_fcur 0 1
+if eq get ir_srec 0 0
+put ir_srec 0 1
+put ir_rln 0 get line 0
+end
+end
+end
+rtv = ulong get irf_ret j
+if eq rtv 76
+note d2site 505|ir_valb: type mismatch; condition if eq rtv 76
+put d2site 0 505
+fail 7
+end
+np = get irf_np j
+if eq np 0
+r = dst
+if or eq dst 65534 eq dst 65535
+r = ir_newreg rtv
+end
+ir_callop r j 0
+put ir_rr 0 r
+put ir_vt 0 rtv
+ret
+end
+cab = get irv_casp 0
+if ge add cab np 32768
+note d2site 497|ir_val: call argument stack capacity exceeded
 put d2site 0 497
 fail 14
 end
-ir_valb dst exp
-put irdep 0 sub get irdep 0 1
+put irv_casp 0 add cab np
+ty = ulong get irf_pt mul j 6
+ir_fpush 10 dst j cab 0 0
+ir_fpush 0 65534 ty 0 0 0
+end
+
+fn ir_val_step dst ulong exp ulong to void
+put ir_isb 0 0
+put ir_miss 0 0
+tok
+if or eq get tk 0 0 eq get tk 0 3
+note d2site 498|ir_valb: the line ends where a word or value is needed; condition if or eq get tk 0 0 eq get tk 0 3
+put d2site 0 498
+fail 4
+end
+if eq get tk 0 4
+note d2site 499|ir_valb: word or declaration in a place that does not allow it; condition if or eq get tk 0 4 eq get tk 0 5
+put d2site 0 499
+fail 9
+end
+if eq get tk 0 5
+if eq get ir_rec 0 0
+note d2site 741|ir_valb: floating literal unavailable in this IR mode
+put d2site 0 741
+fail 9
+end
+ir_fltlit dst exp
+ret
+end
+if eq get tk 0 2
+if eq exp 0
+put ir_bare 0 get tw 0
+put ir_bbig 0 get tbig 0
+put ir_isb 0 1
+ret
+end
+if ne ir_isflt exp 0
+note d2site 742|ir_valb: integer value in a floating context
+put d2site 0 742
+fail 7
+end
+range get tw 0 exp get tbig 0
+ir_set dst ir_lit get tw 0 exp exp
+ret
+end
+c = ir_kwt
+if and ge c 1 le c 9
+ir_fpush 6 dst exp c 0 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if ne get ir_rec 0 0
+if eq c 88
+ir_mark_v7
+ir_fpush 6 dst exp 13 0 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if eq c 89
+ir_mark_v7
+ir_fpush 6 dst exp 14 0 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if eq c 90
+ir_mark_v7
+ir_fpush 7 dst exp ir_type 0 0 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if eq c 51
+r = ir_regarg
+ir_fpush 8 dst exp r ulong get irg_ty r 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if eq c 52
+ir_len dst exp
+ret
+end
+if or and ge c 91 le c 94 eq c 227
+ir_mark_v7
+note d2site 721|ir_valb: floating-point intrinsic is unsupported for this IR target
+put d2site 0 721
+fail 7
+end
+if eq c 74
+ir_fpush 9 dst exp 0 0 0
+ir_fpush 0 dst exp 0 0 0
+ret
+end
+end
+if and ge c 33 le c 48
+ir_fpush 2 dst exp c 0 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if or eq c 49 eq c 50
+ir_fpush 1 dst exp c 0 0
+ir_fpush 0 65534 0 0 0 0
+ret
+end
+if eq c 55
+if and ne exp 0 ne exp 1
+note d2site 502|ir_valb: type mismatch; condition if and ne exp 0 ne exp 1
+put d2site 0 502
+fail 7
+end
+ir_set dst ir_lit 1 1 1
+ret
+end
+if eq c 56
+if and ne exp 0 ne exp 1
+note d2site 503|ir_valb: type mismatch; condition if and ne exp 0 ne exp 1
+put d2site 0 503
+fail 7
+end
+ir_set dst ir_lit 0 1 1
+ret
+end
+ir_name
+if ne get ir_miss 0 0
+ir_val_call dst
+ret
+end
+if ne dst 65534
+ir_set dst get ir_rr 0 get ir_vt 0
+end
+end
+
+fn ir_val_cont k ulong d ulong e ulong c ulong a0 ulong a1 ulong to void
+if eq k 1
+ir_un_done c d e
+ret
+end
+if eq k 2
+ir_bin_l c d e
+ret
+end
+if eq k 3
+ir_bin_bare c d e a0 a1
+ret
+end
+if eq k 4
+ir_bin_flt c d e a0 a1
+ret
+end
+if eq k 5
+ir_bin_rdone c d e a0 a1
+ret
+end
+if eq k 6
+ir_cast_done c d
+ret
+end
+if eq k 7
+ir_bitcast_done c d
+ret
+end
+if eq k 8
+ir_get_done c d e a0
+ret
+end
+if eq k 9
+tok
+if ne get tk 0 1
+note d2site 722|ir_valb: expected closing parenthesis
+put d2site 0 722
+fail 16
+end
+if ne ir_kwt 75
+note d2site 723|ir_valb: expected closing parenthesis
+put d2site 0 723
+fail 16
+end
+ret
+end
+if eq k 10
+ir_call_step c d a0 a1
+end
+end
+
+fn ir_val dst ulong exp ulong to void
+put ir_floor 0 get ir_no 0
+put irv_sp 0 0
+put irv_casp 0 0
+ir_fpush 0 dst exp 0 0 0
+while gt get irv_sp 0 0 bound 9223372036854775807
+s = sub get irv_sp 0 1
+put irv_sp 0 s
+k = ulong get irv_fk s
+d = get irv_fd s
+e = get irv_fe s
+c = get irv_fc s
+a0 = get irv_fa0 s
+a1 = get irv_fa1 s
+if eq k 0
+ir_val_step d e
+else
+ir_val_cont k d e c a0 a1
+end
+end
 end
 
 fn ir_fltlit dst ulong exp ulong to void
@@ -35484,31 +35848,6 @@ r = ir_lit fbits fb ft
 ir_set dst r ft
 end
 
-fn ir_bitcast dst ulong to void
-ty = ir_type 0
-ir_val 65534 0
-if ne get ir_isb 0 0
-note d2site 739|ir_bitcast: bare operand needs a type
-put d2site 0 739
-fail 11
-end
-src = get ir_rr 0
-sty = get ir_vt 0
-bc = ir_bclass sty
-if or eq bc 0 ne bc ir_bclass ty
-note d2site 740|ir_bitcast: incompatible bitcast widths or types
-put d2site 0 740
-fail 7
-end
-d = dst
-if or eq dst 65534 eq dst 65535
-d = ir_newreg ty
-end
-ir_op 32 d src 0 0
-put ir_rr 0 d
-put ir_vt 0 ty
-put ir_isb 0 0
-end
 
 fn ir_regarg to ulong
 tok
@@ -35531,44 +35870,7 @@ end
 ret sub r 1
 end
 
-fn ir_idx to ulong
-ir_val 65534 0
-if eq get ir_isb 0 1
-range get ir_bare 0 5 get ir_bbig 0
-ret ir_lit get ir_bare 0 5
-end
-if ne get ir_isb 0 0
-note d2site 777|ir_idx: index requires a typed value
-put d2site 0 777
-fail 7
-end
-ty = get ir_vt 0
-if or lt ty 2 gt ty 9
-note d2site 778|ir_idx: expected an integer index
-put d2site 0 778
-fail 7
-end
-ret get ir_rr 0
-end
 
-fn ir_get dst ulong exp ulong to void
-r = ir_regarg
-ty = ulong get irg_ty r
-ix = ir_idx
-if and ne exp 0 ne ty exp
-note d2site 779|ir_get: region element type does not match the expected type
-put d2site 0 779
-fail 7
-end
-d = dst
-if or eq dst 65534 eq dst 65535
-d = ir_newreg ty
-end
-ir_op 30 d r ix 0
-put ir_rr 0 d
-put ir_vt 0 ty
-put ir_isb 0 0
-end
 
 fn ir_len dst ulong exp ulong to void
 r = ir_regarg
@@ -35581,186 +35883,6 @@ reg = ir_lit get irg_cnt r 5
 ir_set dst reg 5
 end
 
-fn ir_valb dst ulong exp ulong to void
-put ir_isb 0 0
-put ir_miss 0 0
-tok
-if or eq get tk 0 0 eq get tk 0 3
-note d2site 498|ir_valb: the line ends where a word or value is needed; condition if or eq get tk 0 0 eq get tk 0 3
-put d2site 0 498
-fail 4
-end
-if eq get tk 0 4
-note d2site 499|ir_valb: word or declaration in a place that does not allow it; condition if or eq get tk 0 4 eq get tk 0 5
-put d2site 0 499
-fail 9
-end
-if eq get tk 0 5
-if eq get ir_rec 0 0
-note d2site 741|ir_valb: floating literal unavailable in this IR mode
-put d2site 0 741
-fail 9
-end
-ir_fltlit dst exp
-ret
-end
-if eq get tk 0 2
-if eq exp 0
-put ir_bare 0 get tw 0
-put ir_bbig 0 get tbig 0
-put ir_isb 0 1
-ret
-end
-if ne ir_isflt exp 0
-note d2site 742|ir_valb: integer value in a floating context
-put d2site 0 742
-fail 7
-end
-range get tw 0 exp get tbig 0
-r = ir_lit get tw 0 exp
-ir_set dst r exp
-ret
-end
-c = ir_kwt
-if and ge c 1 le c 9
-ir_cast c dst
-ret
-end
-if ne get ir_rec 0 0
-if eq c 88
-ir_mark_v7
-ir_cast 13 dst
-ret
-end
-if eq c 89
-ir_mark_v7
-ir_cast 14 dst
-ret
-end
-if eq c 90
-ir_mark_v7
-ir_bitcast dst
-ret
-end
-if eq c 51
-ir_get dst exp
-ret
-end
-if eq c 52
-ir_len dst exp
-ret
-end
-if or and ge c 91 le c 94 eq c 227
-ir_mark_v7
-note d2site 721|ir_valb: floating-point intrinsic is unsupported for this IR target
-put d2site 0 721
-fail 7
-end
-if eq c 74
-ir_val dst exp
-tok
-if ne get tk 0 1
-note d2site 722|ir_valb: expected closing parenthesis
-put d2site 0 722
-fail 16
-end
-if ne ir_kwt 75
-note d2site 723|ir_valb: expected closing parenthesis
-put d2site 0 723
-fail 16
-end
-ret
-end
-end
-if and ge c 33 le c 48
-ir_bin c dst
-if and ne exp 0 ne get ir_vt 0 exp
-note d2site 500|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
-put d2site 0 500
-fail 7
-end
-ret
-end
-if or eq c 49 eq c 50
-ir_un c dst
-if and ne exp 0 ne get ir_vt 0 exp
-note d2site 501|ir_valb: type mismatch; condition if and ne exp 0 ne get ir_vt 0 exp
-put d2site 0 501
-fail 7
-end
-ret
-end
-if eq c 55
-if and ne exp 0 ne exp 1
-note d2site 502|ir_valb: type mismatch; condition if and ne exp 0 ne exp 1
-put d2site 0 502
-fail 7
-end
-r = ir_lit 1 1
-ir_set dst r 1
-ret
-end
-if eq c 56
-if and ne exp 0 ne exp 1
-note d2site 503|ir_valb: type mismatch; condition if and ne exp 0 ne exp 1
-put d2site 0 503
-fail 7
-end
-r = ir_lit 0 1
-ir_set dst r 1
-ret
-end
-ir_name
-if ne get ir_miss 0 0
-put ir_cl 0 get tl 0
-put ir_cs 0 get ts 0
-f = ir_findfn get tw 0
-if eq f 0
-note d2site 504|ir_valb: unknown name or field, or a word this mode does not provide; condition if eq f 0
-put d2site 0 504
-fail 3
-end
-j = sub f 1
-if ne get ir_rec 0 0
-if ge j sub get ir_fcur 0 1
-if eq get ir_srec 0 0
-put ir_srec 0 1
-put ir_rln 0 get line 0
-end
-end
-end
-rtv = ulong get irf_ret j
-if eq rtv 76
-note d2site 505|ir_valb: type mismatch; condition if eq rtv 76
-put d2site 0 505
-fail 7
-end
-np = get irf_np j
-i = ulong 0
-while lt i np bound 9223372036854775807
-ty = ulong get irf_pt add mul j 6 i
-ir_val 65534 ty
-if ne get ir_vt 0 ty
-note d2site 506|ir_valb: type mismatch; condition if ne get ir_vt 0 ty
-put d2site 0 506
-fail 7
-end
-put ir_args i get ir_rr 0
-i = add i 1
-end
-r = dst
-if or eq dst 65534 eq dst 65535
-r = ir_newreg rtv
-end
-ir_callop r j np
-put ir_rr 0 r
-put ir_vt 0 rtv
-ret
-end
-if ne dst 65534
-ir_set dst get ir_rr 0 get ir_vt 0
-end
-end
 
 fn ir_end to void
 n = sub get ir_nf 0 1
@@ -36122,6 +36244,26 @@ ret add get ir_fb i 1
 end
 end
 ret 0
+end
+
+fn ir_idx to ulong
+ir_val 65534 0
+if eq get ir_isb 0 1
+range get ir_bare 0 5 get ir_bbig 0
+ret ir_lit get ir_bare 0 5
+end
+if ne get ir_isb 0 0
+note d2site 777|ir_idx: index requires a typed value
+put d2site 0 777
+fail 7
+end
+ty = get ir_vt 0
+if or lt ty 2 gt ty 9
+note d2site 778|ir_idx: expected an integer index
+put d2site 0 778
+fail 7
+end
+ret get ir_rr 0
 end
 
 fn ir_put to void
