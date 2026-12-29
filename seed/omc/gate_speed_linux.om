@@ -1,0 +1,32 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/gate_speed_linux.om: child process layer of gate_speed.om for a64linux and x86linux.
+note Appended after gate_speed.om. Uses cpath/bpath and the packed argument list av.
+
+fn plat_init to bool
+ret true
+end
+note start the chosen program with stdout on fd; returns the pid, negative on failure
+fn spawn fd int isbase bool to long
+put av 0 2
+put av 1 0
+p = pack 2 isbase
+e = pack_arg p
+pid = fork
+if eq pid 0
+if ne dupfd fd 1 0 1
+exit 126
+end
+r = execprog av 0 e
+exit 127
+end
+ret pid
+end
+note pid when reaped (status word in stb), 0 while running, negative on failure
+fn reap pid long to long
+ret waitpid int pid stb 0 len stb 1
+end
+fn abandon pid long to void
+k = killpid int pid 9
+r = waitpid int pid stb 0 len stb 0
+end

@@ -9,8 +9,9 @@
 #   4. core compiler suites (gate-range, gate-simd, gate-avx2, gate-fma, gate-regalloc,
 #      gate-recursion, gate-params8, gate-global-view, gate-contracts-v2, gate-macos-lib on Darwin)
 #   5. AIEN Crucible (gate_crucible.sh golden 3/3 + 7/7 mutants, plus 64 MiB timing check;
-#      required fail-closed; fails if BASE_OMC is set and candidate regresses >5% min wall
-#      unless CRUCIBLE_ALLOW_REGRESS=1)
+#      required fail-closed; fails on a >5% regression unless CRUCIBLE_ALLOW_REGRESS=1).
+#      With BASE_OMC set, gate_speed.om alternates candidate and baseline for 21 pairs and
+#      judges the median pair ratio. Without it, the candidate min is compared to HISTORY.tsv.
 #   6. gate-uni-m1.sh (Unified Rung-6 omc M1 gate: OM-1/OM-2/diag/fmt, .omi infix, CLI flags,
 #      om-mod OMMD01 seal/verify/tamper, and Rung-6 self-host fixpoint; runs when present)
 #   7. gate-uni-m2.sh (Unified Rung-6 omc M2 gate: 20-col/15-col chips.tsv, direct OSC1IR v9/v10
@@ -284,22 +285,39 @@ if ! is_pos_num "$CRUC_WALL" || ! is_pos_num "$CRUC_MIN"; then
 fi
 BASE_WALL=""
 BASE_MIN=""
+CRUC_DELTA="NOT_RUN"
 CRUC_BASE_SRC=""
 if [ -n "$BASE_OMC" ]; then
   if [ ! -f "$BASE_OMC" ] || [ ! -x "$BASE_OMC" ]; then
     echo "CRUCIBLE FAIL: BASE_OMC is set but not an executable regular file: $BASE_OMC" >&2
     exit 1
   fi
-  BASE_OUT="$TMP/crucible_base.txt"
-  OMC_BIN="$BASE_OMC" OMEGA_LABEL="Omega (base)" \
-    sh bench/aien_crucible/run.sh --size 262144 --rounds 3 --only omega > "$BASE_OUT"
-  cat "$BASE_OUT"
-  BASE_WALL=$(awk '/^EXACT[[:space:]]+Omega/{s=$0; sub(/^.*wall=[[:space:]]*/, "", s); sub(/[[:space:]].*$/, "", s); print s; exit}' "$BASE_OUT")
-  BASE_MIN=$(awk '/^EXACT[[:space:]]+Omega/{s=$0; sub(/^.*min[[:space:]]+/, "", s); sub(/[,[:space:]].*$/, "", s); print s; exit}' "$BASE_OUT")
-  if ! is_pos_num "$BASE_MIN"; then
-    echo "CRUCIBLE FAIL: invalid EXACT 64 MiB baseline min time for BASE_OMC=$BASE_OMC (min=${BASE_MIN:-empty})" >&2
+  SPEED_OS=linux
+  [ "$OS" = "Darwin" ] && SPEED_OS=macos
+  # The baseline compiler builds the timer, so the compiler under test does not judge itself.
+  if ! { printf '%s' "$TGT_PREFIX"; cat seed/omc/gate_speed.om "seed/omc/gate_speed_$SPEED_OS.om"; } |
+       "$BASE_OMC" > "$TMP/gate_speed"; then
+    echo "CRUCIBLE FAIL: BASE_OMC could not build gate_speed" >&2
     exit 1
   fi
+  if ! { printf '%s' "$TGT_PREFIX"; cat bench/aien_crucible/omega/crucible.om; } |
+       "$BASE_OMC" > "$TMP/crucible_base"; then
+    echo "CRUCIBLE FAIL: BASE_OMC could not build the Crucible baseline" >&2
+    exit 1
+  fi
+  { printf '%s' "$TGT_PREFIX"; cat bench/aien_crucible/omega/crucible.om; } | "$OMC" > "$TMP/crucible_cand"
+  chmod 755 "$TMP/gate_speed" "$TMP/crucible_base" "$TMP/crucible_cand"
+  speed_rc=0
+  "$TMP/gate_speed" "$TMP/crucible_cand" "$TMP/crucible_base" 262144 \
+    bench/aien_crucible/expect/262144.txt "$TMP/speed.out" 21 50 > "$TMP/speed.txt" || speed_rc=$?
+  cat "$TMP/speed.txt"
+  CRUC_DELTA=$(sed -n 's/^SPEED RESULT .* median_delta_permille=\(-\{0,1\}[0-9]*\) .*/\1/p' "$TMP/speed.txt")
+  BASE_MIN=$(awk '/^SPEED RESULT /{for(i=1;i<=NF;i++) if(sub(/^min_base_us=/,"",$i)) printf "%.2f", $i/1000}' "$TMP/speed.txt")
+  if [ "$speed_rc" -gt 1 ] || [ -z "$CRUC_DELTA" ] || ! is_pos_num "$BASE_MIN"; then
+    echo "CRUCIBLE FAIL: speed comparison did not complete (rc=$speed_rc)" >&2
+    exit 1
+  fi
+  REGRESS="$speed_rc"
   CRUC_BASE_SRC="BASE_OMC"
 else
   HIST_FILE="bench/aien_crucible/HISTORY.tsv"
@@ -316,14 +334,16 @@ else
   fi
   CRUC_BASE_SRC="HISTORY.tsv:$HIST_HOST"
 fi
-REGRESS=$(awk -v c="$CRUC_MIN" -v b="$BASE_MIN" 'BEGIN{printf "%d", (c > b * 1.05) ? 1 : 0}')
-echo "CRUCIBLE COMPARE source=${CRUC_BASE_SRC} candidate_min=${CRUC_MIN}ms base_min=${BASE_MIN}ms (wall=${CRUC_WALL}ms vs ${BASE_WALL:-n/a}ms, cap=5%)"
+if [ "$CRUC_BASE_SRC" != "BASE_OMC" ]; then
+  REGRESS=$(awk -v c="$CRUC_MIN" -v b="$BASE_MIN" 'BEGIN{printf "%d", (c > b * 1.05) ? 1 : 0}')
+fi
+echo "CRUCIBLE COMPARE source=${CRUC_BASE_SRC} candidate_min=${CRUC_MIN}ms base_min=${BASE_MIN}ms paired_delta_permille=${CRUC_DELTA} (wall=${CRUC_WALL}ms vs ${BASE_WALL:-n/a}ms, cap=5%)"
 if [ "$REGRESS" = "1" ]; then
   if [ "${CRUCIBLE_ALLOW_REGRESS:-0}" = "1" ]; then
-    echo "CRUCIBLE WARN: >5% 64 MiB min-wall regression overridden via CRUCIBLE_ALLOW_REGRESS=1 (${CRUC_MIN}ms vs base ${BASE_MIN}ms); withholding FULL_RELEASE_LINUX" >&2
+    echo "CRUCIBLE WARN: >5% 64 MiB regression overridden via CRUCIBLE_ALLOW_REGRESS=1 (${CRUC_MIN}ms vs base ${BASE_MIN}ms); withholding FULL_RELEASE_LINUX" >&2
     CRUC_STATUS="REGRESS_OVERRIDDEN"
   else
-    echo "CRUCIBLE FAIL: >5% 64 MiB min-wall regression (${CRUC_MIN}ms vs base ${BASE_MIN}ms from ${CRUC_BASE_SRC}; cap=5%)" >&2
+    echo "CRUCIBLE FAIL: >5% 64 MiB regression (${CRUC_MIN}ms vs base ${BASE_MIN}ms from ${CRUC_BASE_SRC}; cap=5%)" >&2
     exit 1
   fi
 elif [ "${CRUCIBLE_ALLOW_REGRESS:-0}" = "1" ]; then
@@ -502,6 +522,7 @@ crucible_wall_ms=$CRUC_WALL
 crucible_min_ms=$CRUC_MIN
 crucible_base_ms=$BASE_MIN
 crucible_base_source=$CRUC_BASE_SRC
+crucible_paired_delta_permille=$CRUC_DELTA
 uni_m1=$UNI_M1_STATUS
 uni_m2=$UNI_M2_STATUS
 uni_m3=$UNI_M3_STATUS

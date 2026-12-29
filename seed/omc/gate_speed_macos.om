@@ -1,0 +1,91 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/gate_speed_macos.om: child process layer of gate_speed.om for a64macos.
+note Appended after gate_speed.om. fork, execve, waitpid, dup2, kill and _exit come from libSystem
+note through dlsym(RTLD_DEFAULT), as in protocol/bazinga/om/zinga/zinga_plat_macos.om.
+global rg uchar 128
+global sym ulong 8
+global name uchar 16
+global argvp uchar 32
+text syms "fork|execve|waitpid|dup2|kill|_exit|"
+
+fn rg64 o ulong v ulong to void
+for i ulong 8
+put rg add o i uchar and shr v mul i 8 255
+end
+end
+fn argv64 o ulong v ulong to void
+for i ulong 8
+put argvp add o i uchar and shr v mul i 8 255
+end
+end
+fn call3 slot ulong a ulong b ulong c ulong to long
+for i ulong 128
+put rg i 0
+end
+rg64 0 a
+rg64 8 b
+rg64 16 c
+ret libcall get sym slot rg 0 128
+end
+fn plat_init to bool
+idx = ulong 0
+j = ulong 0
+for i ulong len syms
+ch = get syms i
+if ne ch 124
+if ge j 15
+ret false
+end
+put name j ch
+j = add j 1
+continue
+end
+put name j 0
+j = 0
+for k ulong 128
+put rg k 0
+end
+rg64 0 18446744073709551614
+rg64 8 bitcast ulong libptr name 0 16
+f = bitcast ulong libcall bitcast ulong libfn int 1 rg 0 128
+if eq f 0
+ret false
+end
+put sym idx f
+idx = add idx 1
+end
+ret eq idx 6
+end
+note start the chosen program with stdout on fd; returns the pid, negative on failure
+fn spawn fd int isbase bool to long
+for i ulong 32
+put argvp i 0
+end
+a0 = bitcast ulong libptr cpath 0 1024
+if isbase
+a0 = bitcast ulong libptr bpath 0 1024
+end
+argv64 0 a0
+argv64 8 bitcast ulong libptr arg 0 64
+argv = bitcast ulong libptr argvp 0 32
+envp = bitcast ulong libptr argvp 16 8
+pid = shr shl call3 0 0 0 0 32 32
+if eq pid 0
+if ne call3 3 ulong fd 1 0 1
+x = call3 5 126 0 0
+end
+r = call3 1 a0 argv envp
+x = call3 5 127 0 0
+end
+ret pid
+end
+note pid when reaped (status word in stb), 0 while running, negative on failure
+fn reap pid long to long
+r = call3 2 ulong pid bitcast ulong libptr stb 0 4 1
+ret shr shl r 32 32
+end
+fn abandon pid long to void
+k = call3 4 ulong pid 9 0
+r = call3 2 ulong pid bitcast ulong libptr stb 0 4 0
+end

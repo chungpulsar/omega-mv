@@ -39,7 +39,7 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 | `seed/out/omc` | Linux AArch64 ELF64 | `13,991,796` B (`13.34 MiB`) | `e972431d503df779f6e9d7d0813af2945097e2f4478b6ca5acf465c0afa0ca67` |
 | `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,285,120` B (`11.72 MiB`) | `42055299e2b59ab87a264a34f345034dde1bd99f3b59a99749bab37690d1efde` |
 | `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `9,802,365` B (`9.35 MiB`) | `b86bbffb56087864af704c0481d02a135727aa410a933359bf27ab59023e94df` |
-| `seed/omc/omc.om` | Rung-5 compiler source | `1,117,429` B (`1.06 MiB`) | `5d0bb4e32ad809dd2bcc2cd0247905e8e3464b91899e446e12c15426a7b32e3c` |
+| `seed/omc/omc.om` | Rung-5 compiler source | `1,117,429` B (`1.07 MiB`) | `5d0bb4e32ad809dd2bcc2cd0247905e8e3464b91899e446e12c15426a7b32e3c` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
 
@@ -210,6 +210,6 @@ sh seed/qualification/om2/every.sh
 
 First-party Omega code and documentation are available under the [MIT License](LICENSE), including the compiler, GPU runtimes, applications and training tools. See [NOTICE](NOTICE) for attribution, separately licensed components and prior releases.
 
-To contribute, [open a pull request in Omega MV](https://github.com/drakestapleton/omega-mv/pulls).
+The home of this code is [omegese.com](https://omegese.com) (`git clone https://omegese.com/git/omega-mv.git`). GitHub is a mirror. To contribute, [open a pull request on the mirror](https://github.com/drakestapleton/omega-mv/pulls), or email the output of `git format-patch` to the address below.
 
 Contact: [Drake@aienos.com](mailto:Drake@aienos.com) · [ORCID 0009-0002-6890-7111](https://orcid.org/0009-0002-6890-7111)

@@ -6,9 +6,9 @@
 
 Report privately. Do not open a public issue, pull request or discussion about it.
 
-Email `aien@aienos.com` privately with `[SECURITY]` in the subject line. The canonical forge is
-[GitHub](https://github.com/drakestapleton/omega-mv). (Do not file security reports on public
-issue trackers or the legacy GitHub mirror.)
+Email `aien@aienos.com` privately with `[SECURITY]` in the subject line. The code lives at
+https://omegese.com/git/omega-mv.git, with a mirror on GitHub. (Do not file security reports on public
+issue trackers, including the GitHub mirror.)
 
 Include the commit or release you tested, the component (path), steps to reproduce, and what an
 attacker gains. A reproducer (a source file, a byte string, a recorded TLS flight) is the most
@@ -24,7 +24,7 @@ once the fix is on the default branch.
 ## Scope
 
 This repository holds the Omega language, its seeded compiler and the Omega GPU engine the AIEN
-engine pins in `aien-sovereign-core-mv` `omega.lock` (`https://github.com/drakestapleton/aien-sovereign-core`).
+engine pins in `aien-sovereign-core-mv` `omega.lock`.
 
 In scope:
 
@@ -49,7 +49,7 @@ which are historical records.
 
 ## Supported versions
 
-The default branch `main` (plus published prebuilt installers on `https://omegese.com/`). Fixes land on Forge `main` first.
+The default branch `main` (plus published prebuilt installers on `https://omegese.com/downloads/`). Fixes land on the `main` that omegese.com publishes.
 
 ## Status
 

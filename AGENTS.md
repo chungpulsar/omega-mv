@@ -34,7 +34,7 @@ Native seeded compiler binaries run directly as standalone executables on:
 - **Apple Silicon macOS:** `seed/out/omc-macos` (arm64 Mach-O with embedded ad-hoc `LC_CODE_SIGNATURE`, `target a64macos`).
 - **x86-64 Linux / Windows WSL 2:** `seed/out/omc-x86_64` (static ELF64, `target x86linux`).
 
-Get a copy with its history from the project page, https://github.com/drakestapleton/omega-mv, then in that folder:
+Get a copy with its history from https://omegese.com/git/omega-mv.git (GitHub is a mirror), then in that folder:
 
 ```bash
 sh seed/omega-from-seed.sh   # or: make omega-from-seed

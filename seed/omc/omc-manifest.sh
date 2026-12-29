@@ -88,6 +88,9 @@ FIXED_PATHS=(
   "seed/omc/gate-corpus.sh"
   "seed/omc/gate_diff.om"
   "seed/omc/gate_enc.om"
+  "seed/omc/gate_speed.om"
+  "seed/omc/gate_speed_linux.om"
+  "seed/omc/gate_speed_macos.om"
   "seed/qualification/om2/gate.om"
   "seed/omc/contracts/contracts.cases"
   "seed/omc/gate-range.sh"
@@ -217,6 +220,9 @@ is_monitored_prefix() {
     seed/omc/gate-corpus.sh|\
     seed/omc/gate_diff.om|\
     seed/omc/gate_enc.om|\
+    seed/omc/gate_speed.om|\
+    seed/omc/gate_speed_linux.om|\
+    seed/omc/gate_speed_macos.om|\
     seed/qualification/om2/gate.om|\
     seed/omc/gate-range.sh|\
     seed/omc/gate-simd.sh|\

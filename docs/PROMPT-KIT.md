@@ -28,7 +28,7 @@ Copy any prompt below into Codex, Claude Code, Gemini, Cursor, or any terminal c
 | 10 | [Explore Omega Forge training](#10-explore-omega-forge-training) | All (inspect), GB10 (train) | Inspect the 22.9M-parameter Forge training stack and checkpoint receipts |
 | 11 | [Replay Evidentia OMEV02 proofs](#11-replay-evidentia-omev02-proofs) | ARM Linux | Verify formal `.evp` proofs and confirm broken controls are rejected |
 | 12 | [Audit SPIR-V, Intel Xe UXL, and Aienux](#12-audit-spir-v-intel-xe-uxl-and-aienux) | Mac, ARM Linux, x86-64 Linux | Run offline UXL checks, SPIR-V kernel lint, and Aienux L554 replay |
-| 13 | [Contribute a verified patch through GitHub](#13-contribute-a-verified-patch-through-github) | Mac, ARM Linux, x86-64 Linux | Prepare a clean branch, run checks, and submit a signed patch |
+| 13 | [Contribute a verified patch](#13-contribute-a-verified-patch) | Mac, ARM Linux, x86-64 Linux | Prepare a clean branch, run checks, and prepare a patch to send |
 | 14 | [Write compact `short` code with `argview(i)` on 3 ISAs](#14-write-compact-short-code-with-argviewi-on-3-isas) | Mac, ARM Linux, x86-64 Linux | Lower opt-in `short` blocks and zero-copy `argview(i)` with all traps active |
 | 15 | [Run the release governance gate and cut a release](#15-run-the-release-governance-gate-and-cut-a-release) | ARM Linux, x86-64 Linux | Verify `si/release/CURRENT.tsv`, prompt packs, and blocking GitLab CI release jobs |
 | 16 | [Drive DGX Spark GB10 and UNCOL front ends from one `omc` binary](#16-drive-dgx-spark-gb10-and-uncol-front-ends-from-one-omc-binary) | Mac, ARM Linux, x86-64 Linux | Use `driver spark`, `--mode c\|python\|rust\|cuda\|lean`, `--lang-spec`, `--disasm sm121`, and `--build-app` |
@@ -297,23 +297,23 @@ Run the offline subsystem check I choose (default: `./uxl-run.sh`; alternatives:
 
 ---
 
-## 13. Contribute a verified patch through GitHub
+## 13. Contribute a verified patch
 
-**What this unlocks:** Have your agent prepare a clean, well-tested branch ready for review and send it as a GitHub pull request with exact evidence attached.
+**What this unlocks:** Have your agent prepare a clean, well-tested branch ready for review and sent with exact evidence attached.
 
 **Platforms:** Apple Silicon macOS, AArch64 Linux, x86-64 Linux.
 
 ```text
-I want to contribute this change to Omega (`https://github.com/drakestapleton/omega-mv`): <DESCRIBE YOUR CHANGE HERE>.
+I want to contribute this change to Omega (`https://omegese.com/git/omega-mv.git`): <DESCRIBE YOUR CHANGE HERE>.
 
 1. Check `git status` and create a clean isolated branch from `main` without touching unrelated files.
 2. Keep all first-party implementation in Pure Seeded Omega (`.om`). Do not modify `evidence/`, `.aien/`, `tests/gates/`, or `.github/workflows/` unless I explicitly ask.
 3. Add or update focused tests, plus at least one deliberate broken control or mutant showing your test actually catches the bug.
 4. Run every affected gate (and `sh seed/omc/verify-compiler.sh` if `seed/omc/` changed), plus `git diff --check`.
-5. Credit the contribution in `CONTRIBUTORS.md` if appropriate, commit with the exact commands and outputs in the commit message, and stop before running `gh pr create --repo drakestapleton/omega-mv` so I can inspect the pull request before you send it.
+5. Credit the contribution in `CONTRIBUTORS.md` if appropriate, commit with the exact commands and outputs in the commit message, and write the patch with `git format-patch main` and stop so I can inspect it before I send it.
 ```
 
-**What your agent should show back:** Clean isolated branch, full diff summary, passing test + mutant-killed evidence, clean `git diff --check`, and ready-to-run `gh pr create --repo drakestapleton/omega-mv` command awaiting your confirmation.
+**What your agent should show back:** Clean isolated branch, full diff summary, passing test + mutant-killed evidence, clean `git diff --check`, and patch files awaiting your review.
 
 ---
 
