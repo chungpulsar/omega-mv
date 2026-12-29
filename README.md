@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# Omega 2.1 (v2.1.2)
+# Omega 2.1 (v2.1.3)
 
 **Omega MV is the full public monorepo.** Explore the stack and [open pull requests in this repository](https://github.com/drakestapleton/omega-mv/pulls), including changes to the compiler.
 
@@ -10,13 +10,13 @@ Omega is an independent, self-hosted computing stack built from a 408-byte AArch
 
 Omega is designed for quiet technical independence: a clear, self-contained foundation that anyone can verify from first byte to final binary and carry forward on their own hardware.
 
-[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.1.2)](docs/releases/v2.1.2.md) · [Compatibility](docs/COMPATIBILITY.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
+[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.1.3)](docs/releases/v2.1.3.md) · [Compatibility](docs/COMPATIBILITY.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
 
 ---
 
 ## Overview
 
-`omc` (`v2.1.2`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 132 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
+`omc` (`v2.1.3`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 132 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, and Core AienOS) and 4 full OS suite profiles (`--build-os`).
 
 - **Seeded bootstrap:** Cold-bootstraps from `seed/rung0/seed0.hex` (408 bytes on Linux AArch64) or `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes on Linux x86-64) through four minimal stages to a bit-exact self-hosted fixpoint on Linux AArch64.
 - **Direct Blackwell GB10 execution:** Compiles host CPU machine code, 128-bit SM121 SASS, compile-time address-WAR and latency checks, and GPU submission into a single static ELF binary. Mode A (`driver spark`) runs on stock DGX Spark Ubuntu through the GSP; opt-in Mode B (`--build-app spark-vfio-*`) drives the GSP over Linux VFIO and ARM SMMUv3 using an in-memory early-initrd ACPI IORT patch.
@@ -26,7 +26,7 @@ See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for tested syntax, entry poin
 
 ---
 
-## Quick Start (`v2.1.2`)
+## Quick Start (`v2.1.3`)
 
 ### 1. Monorepo reference binaries (`si/release/CURRENT.tsv`)
 
@@ -36,10 +36,10 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `13,811,784` B (`13.17 MiB`) | `d3dd86764e0f1f243e3b51fde88bee54c8c2250d5a6e1b4020f9bdd4116dcda6` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,086,976` B (`11.53 MiB`) | `001c4f768805e6bb64504167681a13124c3a23cc93d394c02a223d2a214c0c38` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `13,735,318` B (`13.10 MiB`) | `26621f92f11d5b36b92f916b10c7bee3c45c544ba3c3635118922586b3eedce8` |
-| `seed/omc/omc.om` | Rung-5 compiler source | `995,238` B (`0.95 MiB`) | `bab1d7c3ba56bae3a4dfa0a986ad247f581423ec55d923a4983a64d7cb0deb00` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `13,990,472` B (`13.34 MiB`) | `ddc06a9bde8668c54f40dcac537cc29e54c39966442a9ee83a7c6a102069be10` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,285,120` B (`11.72 MiB`) | `9616a3337cd3c1b51b55c1602c05a6ee38c32b3d6577096b998635b940c2e0ad` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `9,801,853` B (`9.35 MiB`) | `f0cbac5f904940bded4a635881d360047a424059b178c8077f15977107fa44b4` |
+| `seed/omc/omc.om` | Rung-5 compiler source | `1,116,500` B (`1.06 MiB`) | `0dfbf2455274c19a9c647bd80fc87ba992fed3674a613c8ca419b3a996116ce8` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
 
@@ -181,8 +181,8 @@ Measured with runtime bounds checks enabled on every run ([bench/aien_crucible/R
 Run the release checks below in a disposable checkout of the matching release. The cold bootstrap replaces compiler binaries.
 
 ```sh
-# 1. Verify v2.1.2 compiler binaries and release manifest
-sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.2/SHA256SUMS.txt
+# 1. Verify v2.1.3 compiler binaries and release manifest
+sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.3/SHA256SUMS.txt
 
 # 2. Cold-bootstrap the compiler from the 408-byte seed (Linux ARM64)
 sh seed/omega-from-seed.sh
@@ -202,7 +202,7 @@ sh seed/qualification/om2/every.sh
 - **Physical USB `SPARK.EFI` console boot:** `aienux/spark/` QEMU and `mk_qemu_disk.om` checks are `HOST_AND_QEMU_VERIFIED`; physical Spark USB boot remains `NOT_RUN` (zero UEFI NVRAM or SPI flash writes).
 - **Calibrated inline wattmeter sweep:** Spark GB10 wall power uses 10 W-quantized host UPS readings (`calibration=UNKNOWN`); an idle-host calibrated sweep remains `NOT_RUN`.
 - **Additional GPU hardware and native Windows host:** `H200`, `B200`, `MI325X`, `H100`, `Intel Xe`, and `sm_61` v2.0 reruns and a native Windows `.exe` host binary remain `NOT_RUN` (Windows runs `omc-x86_64` inside WSL 2).
-- **Release history and citations:** Release notes live in [v2.1.2](docs/releases/v2.1.2.md), [v2.1.1](docs/releases/v2.1.1.md), [v2.0.4](docs/releases/v2.0.4.md), [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
+- **Release history and citations:** Release notes live in [v2.1.3](docs/releases/v2.1.3.md), [v2.1.2](docs/releases/v2.1.2.md), [v2.1.1](docs/releases/v2.1.1.md), [v2.0.4](docs/releases/v2.0.4.md), [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
 
 ---
 
