@@ -19,7 +19,7 @@ Each native host starts from a clean checkout of the exact release commit and
 an empty `build/release/<target>/` directory, sharing one sovereign release run
 identity:
 
-- `OMEGA_RELEASE_REPO` (defaults to `interplane/omega-mv`)
+- `OMEGA_RELEASE_REPO` (defaults to `drakestapleton/omega-mv`)
 - `OMEGA_RELEASE_RUN` (fresh run token, e.g. `v2.1.1-20261228T1630Z` or a positive decimal attempt ID)
 - `OMEGA_RELEASE_COMMIT` (exact 40-lowercase-hex commit SHA matching `git rev-parse HEAD`)
 - `OMEGA_RELEASE_JOB` (unique per-target job token for `--capture`, e.g. `spark-arm64-1`, `macbook-arm64-1`, `cloud-x86-1`, `spark-gb10-1`)
@@ -76,7 +76,7 @@ After `--publish` passes, complete sovereign admission via AEGIS 5:
 ~/.local/bin/aegis land <clean-repo-dir> <40-hex-sha>
 ```
 
-Land on Interplane first, then publish the GitHub release mirror and sync
+Land on the forge first, then publish the GitHub release mirror and sync
 `omega-compiler` / `omegese.com`.
 
 ## Offline guide

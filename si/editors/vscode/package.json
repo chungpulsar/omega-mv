@@ -9,13 +9,13 @@
     "name": "Drake Stapleton",
     "email": "drake@aienos.com"
   },
-  "homepage": "https://interplane.io/drakestapleton/omega-mv",
+  "homepage": "https://github.com/drakestapleton/omega-mv",
   "repository": {
     "type": "git",
-    "url": "https://interplane.io/drakestapleton/omega-mv.git"
+    "url": "https://github.com/drakestapleton/omega-mv.git"
   },
   "bugs": {
-    "url": "https://interplane.io/drakestapleton/omega-mv"
+    "url": "https://github.com/drakestapleton/omega-mv"
   },
   "engines": {
     "vscode": "^1.90.0"

@@ -9,7 +9,7 @@ note   version=<semver|date>
 note   url_mac=<https://...> sha_mac=<64hex> bin_mac=<64hex>
 note   url_arm=<https://...> sha_arm=<64hex> bin_arm=<64hex>
 note   url_x86=<https://...> sha_x86=<64hex> bin_x86=<64hex>
-note   (optional) homepage=<https://...> (default https://interplane.io/drakestapleton/omega-mv)
+note   (optional) homepage=<https://...> (default https://github.com/drakestapleton/omega-mv)
 note   (optional) license=<spdx> (default MIT)
 note Rejects retired github.com/aien-dev/ URLs, HTTP URLs, path traversal, bad SHA-256, and Ruby/shell injection.
 note Exit codes: 0 = emitted valid formula, 1 = validation refusal, 2 = missing fields or I/O error.
@@ -72,9 +72,8 @@ text dsc_omc "Seeded Omega compiler (omc) for Apple Silicon macOS, Linux aarch64
 text dsc_insp "Pure seeded OM-2 causal debugger, poset bisector, static .om scanner, and OMSC01 verifier"
 text dsc_ev2 "Pure seeded OM-2 Evidentia OMEV02 zero-axiom formal proof verification kernel"
 
-text def_home "https://interplane.io/drakestapleton/omega-mv"
+text def_home "https://github.com/drakestapleton/omega-mv"
 text def_lic "MIT"
-text allow_ip "https://interplane.io/"
 text allow_gh "https://github.com/drakestapleton/"
 text sfx_tgz ".tar.gz"
 text sfx_txz ".tar.xz"
@@ -237,7 +236,7 @@ fn valid_url buf view uchar * n ulong to bool
   if or (buf_contains buf n bad_dotdot) (buf_contains buf n bad_aiendev)
     ret false
   end
-  if not (or (buf_starts buf n allow_ip) (buf_starts buf n allow_gh))
+  if not buf_starts buf n allow_gh
     ret false
   end
   if not (or (buf_ends buf n sfx_tgz) (buf_ends buf n sfx_txz))
@@ -253,7 +252,7 @@ fn valid_home buf view uchar * n ulong to bool
   if or (buf_contains buf n bad_dotdot) (buf_contains buf n bad_aiendev)
     ret false
   end
-  ret or (buf_starts buf n allow_ip) (buf_starts buf n allow_gh)
+  ret buf_starts buf n allow_gh
 end
 
 fn valid_ver to bool

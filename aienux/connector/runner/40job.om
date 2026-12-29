@@ -30,7 +30,7 @@ text rtlarr " -> "
 text rtxneg "-"
 text rtokcnt "ipcc1 ok counted\n"
 text rtokst "ipcc1 ok stored\n"
-text rtlcellp "the cell could not start on this computer (see the result above); checks pause for an hour. Run: interplane-runner selftest\n"
+text rtlcellp "the cell could not start on this computer (see the result above); checks pause for an hour. Run: forge-runner selftest\n"
 
 note r_logt: "<unix seconds> " on stdout (the log when running in the background)
 fn r_logt to void

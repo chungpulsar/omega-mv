@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-repo	interplane_bare	interplane_url	github_url	mode
-omega-mv	~/git/omega-mv.git	https://interplane.io/drakestapleton/omega-mv	https://github.com/drakestapleton/omega-mv.git	AUTO_SYNC
-omega-compiler	~/git/omega-mv.git	https://interplane.io/drakestapleton/omega-mv	https://github.com/drakestapleton/omega-compiler.git	STANDALONE_SYNC
-omega-harness	~/git/omega-harness.git	https://interplane.io/drakestapleton/omega-harness	https://github.com/drakestapleton/omega-harness.git	RETIRED_DIVERGED
+repo	source_bare	source_url	github_url	mode
+omega-mv	~/git/omega-mv.git	https://github.com/drakestapleton/omega-mv	https://github.com/drakestapleton/omega-mv.git	AUTO_SYNC
+omega-compiler	~/git/omega-mv.git	https://github.com/drakestapleton/omega-mv	https://github.com/drakestapleton/omega-compiler.git	STANDALONE_SYNC
+omega-harness	~/git/omega-harness.git	https://github.com/drakestapleton/omega-harness	https://github.com/drakestapleton/omega-harness.git	RETIRED_DIVERGED

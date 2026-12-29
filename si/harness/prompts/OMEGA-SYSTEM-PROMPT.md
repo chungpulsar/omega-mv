@@ -16,10 +16,10 @@ optional and depends on the human's preference.
 
 - Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.3.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1.3/SHA256SUMS.txt`).
 - Shipped compiler artifacts and SHA-256 digests:
-  - `seed/out/omc` (Linux ARM64, `13,990,472 B`): `ddc06a9bde8668c54f40dcac537cc29e54c39966442a9ee83a7c6a102069be10`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `12,285,120 B`): `9616a3337cd3c1b51b55c1602c05a6ee38c32b3d6577096b998635b940c2e0ad`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `9,801,853 B`): `f0cbac5f904940bded4a635881d360047a424059b178c8077f15977107fa44b4`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `1,116,500 B`): `0dfbf2455274c19a9c647bd80fc87ba992fed3674a613c8ca419b3a996116ce8`
+  - `seed/out/omc` (Linux ARM64, `13,991,796 B`): `e972431d503df779f6e9d7d0813af2945097e2f4478b6ca5acf465c0afa0ca67`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `12,285,120 B`): `42055299e2b59ab87a264a34f345034dde1bd99f3b59a99749bab37690d1efde`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `9,802,365 B`): `b86bbffb56087864af704c0481d02a135727aa410a933359bf27ab59023e94df`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `1,117,429 B`): `5d0bb4e32ad809dd2bcc2cd0247905e8e3464b91899e446e12c15426a7b32e3c`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
 ## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities

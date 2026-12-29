@@ -4,7 +4,7 @@
 
 `codec.om` ports `src/omega_codec.c`, `src/omega_canonical.c` and `src/omega_validate.c` (with
 `omega_codec.h`, `omega_canonical.h`, `omega_validate.h`, `omega_types.h`) to seeded Omega (historical
-issue `omega-mv#726`, canonical forge `interplane.io/drakestapleton/omega-mv`). It also ports the parts of `src/omega_core.c` that those files call: the
+issue `omega-mv#726`, canonical forge `https://github.com/drakestapleton/omega-mv`). It also ports the parts of `src/omega_core.c` that those files call: the
 effect payload decode (`omega_effect_read`) and the four builders that `omega_graph_parse_text`
 uses. Those handwritten C files have since been retired from `omega-mv`.
 

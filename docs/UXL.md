@@ -3,10 +3,10 @@
 # UXL checks
 
 ```sh
-git clone https://interplane.io/drakestapleton/omega-mv.git && cd omega-mv && ./uxl-run.sh
+git clone https://github.com/drakestapleton/omega-mv.git && cd omega-mv && ./uxl-run.sh
 ```
 
-On Windows: `git clone https://interplane.io/drakestapleton/omega-mv.git; cd omega-mv; .\uxl-run.ps1`
+On Windows: `git clone https://github.com/drakestapleton/omega-mv.git; cd omega-mv; .\uxl-run.ps1`
 
 `uxl-run.ps1` is a thin entry. When a WSL distro is installed it runs `./uxl-run.sh` there, including `--install-deps` if you passed it. When WSL is absent it runs the Python checks on Windows, and the omc stages are NOT_RUN with the hint `wsl --install -d Ubuntu`.
 

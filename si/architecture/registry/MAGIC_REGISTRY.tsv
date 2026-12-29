@@ -21,7 +21,7 @@ OMDT01	OMDT01-DTN-V1	variable	omega-halo	docs/WAIST_V1.md	ACTIVE	Encrypted store
 OMPC01	OMPC01-GENESIS-V1	128	p2126/omega-principia	paper/omega_genesis_v1.tex	ACTIVE	OMEGA-GENESIS proof-gated compute certificate
 OMBG01	OMBG01-MESH-V1	variable	p2126/omega-principia	paper/omega_genesis_v1.tex	ACTIVE	OMEGA-GENESIS Organ 3 post-quantum 3-node LAN mesh
 OMIN01	OMIN01-INTENT-V1	256	p2126/omega-inspector	spec/OMIN01.md	ACTIVE	Signed execution intent and cycle/fd budget capsule
-OMRC01	OMRC01-RECEIPT-V1	512	p2126/interplane-native	spec/OMRC01.md	ACTIVE	Signed proof-carrying landing receipt capsule
+OMRC01	OMRC01-RECEIPT-V1	512	p2126/forge-native	spec/OMRC01.md	ACTIVE	Signed proof-carrying landing receipt capsule
 OMFB01	OMFB01-LEASE-V1	256	p2126/synapse-claims	spec/OMFB01.md	ACTIVE	Signed capability and hardware resource lease
 OMSC01	OMSC01-CAPSULE-V1	672	p2126/omega-inspector	spec/OMSC01.md	ACTIVE	Scientific proof-carrying collider capsule
 OMCR01	OMCR01_SIG_V1	288	omega-immortal	spec/OMCR01.md	ACTIVE	Immortal Omega content-addressed proof certificate and crumb ledger
@@ -93,7 +93,7 @@ OMCH6W01	OMCH6W01-CERTHEAD-V1	variable	omega-mv	docs/spec/CANONICAL-SPINE.md	ACT
 NV41	NV41-OMNV4-CACHE-V1	variable	omega-mv	om/gpu/engine/runtime_qwen4_omnv4.om	OPTIONAL	Optional local OMNV4 pre-quantized UVM slab cache (65536-byte header, NOT canonical spine; regenerable accelerator cache for Qwen4 VFIO boot)
 OMPS01	OMPS01-BREAKER-V1	variable	omega-mv	core/physis/self/breaker.om	ACTIVE	Out-of-process Omega Physis self-optimization breaker verdict capsule (hw_writes=0 host gate)
 OMRB01	OMRB01-CUBICAL-V1	variable	omega-mv	proofs/evidentia/specs/OMRB01.md	ACTIVE	Pure-OM-2 Cartesian cubical proof capsule envelope (40-byte framing + LEB128 payload + FNV-64 tag)
-OMRV01	OMRV01-REVIEW-V1	variable	interplane-forge	review/SPEC-OMRV01.md	ACTIVE	Pure-OM-2 native code review capsule (128-byte header with SHA-256 diff and capsule digests)
+OMRV01	OMRV01-REVIEW-V1	variable	omega-forge	review/SPEC-OMRV01.md	ACTIVE	Pure-OM-2 native code review capsule (128-byte header with SHA-256 diff and capsule digests)
 OLLMSP01	OLLMSP01-STRAND-V1	variable	omega-mv	omega-helix/docs/DISTILLATION.md	DEPRECATED	Legacy specialist cartridge header superseded by OLLMSP02
 CXNEUR01	CXNEUR01-NEURON-V1	variable	omega-mv	core/cortex/om/lattice/carrier.om	ACTIVE	Cortex neuron binding record referenced by OMUM01 and OMRZ01 capsules
 OMCG01	OMCG01-SENDLOCK-V1	variable	omega-post	spec/OMPOST01.md	ACTIVE	Omega Post send-lock commitment capsule referenced by OMPOST01

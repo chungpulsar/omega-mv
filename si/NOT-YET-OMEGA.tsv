@@ -1,4 +1,4 @@
-# generated from canonical Interplane git ls-tree for layer 'si'; do not edit by hand
+# generated from canonical git ls-tree for layer 'si'; do not edit by hand
 # lists non-Omega first-party files (outside evidence/ and vendor/) that stayed upstream pending rewrite
 repo	commit	path	kind	class	reason
 sovereign-intelligence	6e44b5cfc22c	.claude/skills	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
@@ -1396,8 +1396,8 @@ aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/non-asc
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/non-ascii-space/mode	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/non-ascii/m.toml	toml	rust-legacy	Rust source or manifest; stays upstream until rewritten in Omega
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/non-ascii/mode	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/nonexistent-interplane/m.toml	toml	rust-legacy	Rust source or manifest; stays upstream until rewritten in Omega
-aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/nonexistent-interplane/mode	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/nonexistent-forge/m.toml	toml	rust-legacy	Rust source or manifest; stays upstream until rewritten in Omega
+aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/nonexistent-forge/mode	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/nonexistent-sha/m.toml	toml	rust-legacy	Rust source or manifest; stays upstream until rewritten in Omega
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/nonexistent-sha/mode	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/cases/candidate/nonexistent-spark-crumbs/m.toml	toml	rust-legacy	Rust source or manifest; stays upstream until rewritten in Omega
@@ -1934,7 +1934,7 @@ aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/non-
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/non-ascii-nbsp.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/non-ascii-space.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/non-ascii.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/nonexistent-interplane.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/nonexistent-forge.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/nonexistent-sha.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/nonexistent-spark-crumbs.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-architecture-mv	a692b38a28d4	tools/candidate/parity/expected/candidate/nul-byte.out	out	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
@@ -5630,21 +5630,21 @@ aien-receipts	53eefaaa3860	benchmarks/fad1d29ca14530a3d221a4677de86d2b5c6027ce/b
 aien-receipts	53eefaaa3860	docs/receipt-index.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 aien-receipts	53eefaaa3860	docs/verify-one-bundle.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 aien-receipts	53eefaaa3860	index/receipt_index.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/09c59a799135081814c1a71e7590526985ac2846/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/12b59dc96294b9d1a305c06d8cae461fa602fae4/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/1d62139a917e028c64596b23fcefbafb06c6ad68/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/657081c4ee52134354968eded039a23064065e99/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/6aa1eec9e91b23483d06c9da3677e88a462f54ed/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/7e6faccfcf47eac368a575d4f304f6d6f2ba01a1/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/817ed2f3bef4f4afed16d21d2596ea45cb24fefb/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/aa176aaf2503445f09cfde2cac29f53b81caf739/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/ad861a22e7015ed5a7fa0a85feed2621f770dc3b/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/b669d06e21c9debb15073289d7c0b78b1b2d362c/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/bb6e857939659a91bc0e1888a2ba494860dbb924/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/bd09ebc58a58b551b39fe462ef921597037a5af6/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/d868d9c2077052bec17bf87671e1c413b4a04955/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/e0d6863e2598a147babbf8b707b88c2aedba0872/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-aien-receipts	53eefaaa3860	interplane/f224804ad7705e3dde7c876465e592445ce9ac03/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/09c59a799135081814c1a71e7590526985ac2846/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/12b59dc96294b9d1a305c06d8cae461fa602fae4/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/1d62139a917e028c64596b23fcefbafb06c6ad68/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/657081c4ee52134354968eded039a23064065e99/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/6aa1eec9e91b23483d06c9da3677e88a462f54ed/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/7e6faccfcf47eac368a575d4f304f6d6f2ba01a1/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/817ed2f3bef4f4afed16d21d2596ea45cb24fefb/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/aa176aaf2503445f09cfde2cac29f53b81caf739/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/ad861a22e7015ed5a7fa0a85feed2621f770dc3b/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/b669d06e21c9debb15073289d7c0b78b1b2d362c/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/bb6e857939659a91bc0e1888a2ba494860dbb924/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/bd09ebc58a58b551b39fe462ef921597037a5af6/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/d868d9c2077052bec17bf87671e1c413b4a04955/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/e0d6863e2598a147babbf8b707b88c2aedba0872/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+aien-receipts	53eefaaa3860	forge/f224804ad7705e3dde7c876465e592445ce9ac03/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-receipts	53eefaaa3860	omega/03d975f7e17e915fd3a52a21c0e7b9be7bc13192/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-receipts	53eefaaa3860	omega/045a00d4b5fbd49fe85830954e771279a0831d1e/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 aien-receipts	53eefaaa3860	omega/046322120486aa7aed2ab7509f082520c9b170b2/bundle.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves

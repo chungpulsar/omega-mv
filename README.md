@@ -36,10 +36,10 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `13,990,472` B (`13.34 MiB`) | `ddc06a9bde8668c54f40dcac537cc29e54c39966442a9ee83a7c6a102069be10` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,285,120` B (`11.72 MiB`) | `9616a3337cd3c1b51b55c1602c05a6ee38c32b3d6577096b998635b940c2e0ad` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `9,801,853` B (`9.35 MiB`) | `f0cbac5f904940bded4a635881d360047a424059b178c8077f15977107fa44b4` |
-| `seed/omc/omc.om` | Rung-5 compiler source | `1,116,500` B (`1.06 MiB`) | `0dfbf2455274c19a9c647bd80fc87ba992fed3674a613c8ca419b3a996116ce8` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `13,991,796` B (`13.34 MiB`) | `e972431d503df779f6e9d7d0813af2945097e2f4478b6ca5acf465c0afa0ca67` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,285,120` B (`11.72 MiB`) | `42055299e2b59ab87a264a34f345034dde1bd99f3b59a99749bab37690d1efde` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `9,802,365` B (`9.35 MiB`) | `b86bbffb56087864af704c0481d02a135727aa410a933359bf27ab59023e94df` |
+| `seed/omc/omc.om` | Rung-5 compiler source | `1,117,429` B (`1.06 MiB`) | `5d0bb4e32ad809dd2bcc2cd0247905e8e3464b91899e446e12c15426a7b32e3c` |
 
 The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0.
 
@@ -210,10 +210,6 @@ sh seed/qualification/om2/every.sh
 
 First-party Omega code and documentation are available under the [MIT License](LICENSE), including the compiler, GPU runtimes, applications and training tools. See [NOTICE](NOTICE) for attribution, separately licensed components and prior releases.
 
-On GitHub, [open a pull request in Omega MV](https://github.com/drakestapleton/omega-mv/pulls). To submit a patch through [Interplane](https://interplane.io/drakestapleton/omega-mv), run
-
-```sh
-interplane patch drakestapleton/omega-mv
-```
+To contribute, [open a pull request in Omega MV](https://github.com/drakestapleton/omega-mv/pulls).
 
 Contact: [Drake@aienos.com](mailto:Drake@aienos.com) · [ORCID 0009-0002-6890-7111](https://orcid.org/0009-0002-6890-7111)

@@ -23,7 +23,7 @@ complexity was charged through the L(M) rider of the description-length rules. N
 competing noisy explanations or chose a measurement. Random numbers and Gaussian sampling existed in many places;
 they are simulation, not probabilistic inference and not stochastic planning.
 
-No runtime consumer: no file in omega `src/` outside `src/turing` calls the TURING scorer, and INTERPLANE main has no
+No runtime consumer: no file in omega `src/` outside `src/turing` calls the TURING scorer, and model-runtime protocol main has no
 TURING or Brownian call site (grep 2026-10-09). `src/estimation/est_types.h` only reuses a naming convention.
 
 ## 2. What was added

@@ -7,7 +7,7 @@
 Report privately. Do not open a public issue, pull request or discussion about it.
 
 Email `aien@aienos.com` privately with `[SECURITY]` in the subject line. The canonical forge is
-[Interplane](https://interplane.io/drakestapleton/omega-mv). (Do not file security reports on public
+[GitHub](https://github.com/drakestapleton/omega-mv). (Do not file security reports on public
 issue trackers or the legacy GitHub mirror.)
 
 Include the commit or release you tested, the component (path), steps to reproduce, and what an
@@ -24,7 +24,7 @@ once the fix is on the default branch.
 ## Scope
 
 This repository holds the Omega language, its seeded compiler and the Omega GPU engine the AIEN
-engine pins in `aien-sovereign-core-mv` `omega.lock` (`https://interplane.io/drakestapleton/aien-sovereign-core-mv`).
+engine pins in `aien-sovereign-core-mv` `omega.lock` (`https://github.com/drakestapleton/aien-sovereign-core`).
 
 In scope:
 
@@ -49,7 +49,7 @@ which are historical records.
 
 ## Supported versions
 
-The default branch `main` (plus published prebuilt installers on `https://interplane.io/omega/`). Fixes land on Interplane `main` first.
+The default branch `main` (plus published prebuilt installers on `https://omegese.com/`). Fixes land on Forge `main` first.
 
 ## Status
 

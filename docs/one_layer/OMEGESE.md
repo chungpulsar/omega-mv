@@ -599,7 +599,7 @@ What is left, and why:
   on the line being read, followed on stderr by an `omc-use` record with `full=1` (below), which says what
   held the arena. Until landing 2 of the run-time pools it was a static pool of 16777216 8-byte words
   (128 MiB), sized by omc's whole image under the smallest RLIMIT_AS omc runs under (`prlimit
-  --as=268435456` in the interplane-forge salvage compile) and by the 16777216-element limit of a sized
+  --as=268435456` in the omega-forge salvage compile) and by the 16777216-element limit of a sized
   pool (section 9.4); a run-time pool is bounded by neither. Measured 2026-11-11 (omc a06777de) under that
   salvage limit: omc.om compiles; cortex's 87,019,650-byte page unit (`docs/RUNTIME-POOLS.md` section 11)
   is error 14 with `full=1` at 256 MiB of address space and compiles at 512 MiB.

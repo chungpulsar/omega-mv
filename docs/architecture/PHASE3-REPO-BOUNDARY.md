@@ -10,7 +10,7 @@ Grounded in `omega-mv` (2026-11-23). Keeps `omega-mv` focused on the core seeded
 |---|---:|---|---|
 | `seed/` | `105 MB` | Seeded `omc` bootstrap ladder (`seed0 → omc`), host checks, pure-OM-2 build coordinators | **Stay in `omega-mv` core** |
 | `om/gpu/` | `2.4 MB` | Pure seeded OM-2 Blackwell/SM121 engines (`q36/`, `dsv41/`, `inkling2/`, `spec/`), `slab_plan.om`, `spark_ring.om` | **Stay in `omega-mv` core** |
-| `apps/` | `7.5 MB` | 13 standalone applications (`apps/lean-opt`, `apps/aienos-site`, `apps/interplane-site`, `apps/omtex`, `apps/translate`, etc.) | **Spin out** to dedicated repos once each app's `omc` pin is self-contained |
+| `apps/` | `7.5 MB` | 13 standalone applications (`apps/lean-opt`, `apps/aienos-site`, `apps/forge-site`, `apps/omtex`, `apps/translate`, etc.) | **Spin out** to dedicated repos once each app's `omc` pin is self-contained |
 | `src/` | `18 MB` | Legacy C compiler (`src/compiler/`), reaction runtime, Physics Zero, Turing/EXP-001 frozen pins | **Retire in-place** per `docs/migration/C-TO-OM-INVENTORY.md` as frozen receipt pins roll forward |
 
 ## Spin-Out Rules (Zero Gate Breakage)

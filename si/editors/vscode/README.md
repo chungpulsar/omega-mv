@@ -1,11 +1,11 @@
 # Omega for VS Code
 
 Syntax highlighting, snippets, and optional `omc` diagnostics and formatting for Omega (`.om`), the
-language of [drakestapleton/omega-mv](https://interplane.io/drakestapleton/omega-mv) ([GitHub mirror](https://github.com/drakestapleton/omega-mv)).
+language of [drakestapleton/omega-mv](https://github.com/drakestapleton/omega-mv).
 
 [![extension](https://github.com/drakestapleton/vscode-omega/actions/workflows/ci.yml/badge.svg)](https://github.com/drakestapleton/vscode-omega/actions/workflows/ci.yml)
 
-**Connected repos:** [drakestapleton/omega-mv](https://interplane.io/drakestapleton/omega-mv) (the language and
+**Connected repos:** [drakestapleton/omega-mv](https://github.com/drakestapleton/omega-mv) (the language and
 `omc`, pinned in [`omega.ref`](omega.ref)) ·
 Canonical GitHub Linguist TextMate grammar (`source.omega`, `syntaxes/omega.tmLanguage.json`).
 
@@ -14,7 +14,7 @@ Canonical GitHub Linguist TextMate grammar (`source.omega`, `syntaxes/omega.tmLa
 Install from a built `.vsix` or build locally:
 
 ```sh
-git clone https://interplane.io/drakestapleton/vscode-omega.git && cd vscode-omega
+git clone https://github.com/drakestapleton/vscode-omega.git && cd vscode-omega
 npm ci
 npx --no-install vsce package --no-dependencies -o omega-1.5.0.vsix
 code --install-extension omega-1.5.0.vsix
@@ -43,7 +43,7 @@ else the first `omc` on `PATH`. Without one, the extension highlights and stays 
 `omc` is a static AArch64 Linux program. On an AArch64 Linux machine:
 
 ```sh
-git clone https://interplane.io/drakestapleton/omega-mv.git && cd omega-mv
+git clone https://github.com/drakestapleton/omega-mv.git && cd omega-mv
 sh seed/omega-from-seed.sh      # writes seed/out/omc
 ```
 
@@ -77,7 +77,7 @@ All of this runs in CI on GitHub's `ubuntu-24.04-arm` runner, with `omc` born fr
   this extension loaded. It checks that `.om` opens as Omega, that a refused unit gets the diagnostic
   `omc error 16` on line 3 and an accepted one gets none, and that Format Document returns `om2 fmt`'s text.
 - `test/agree.js`: the TextMate grammar against
-  [tree-sitter-omega](https://interplane.io/drakestapleton/omega-mv)'s highlight query, token by token,
+  [tree-sitter-omega](https://github.com/drakestapleton/omega-mv)'s highlight query, token by token,
   over every `*.om` file in omega-mv and over [`test/fixtures/`](test/fixtures) (edge cases `omc`
   accepts: names that start with `note`, `note(...)`, `note` inside text, a function named `field`
   next to a `layout`). On the files `omc` accepts the two must agree on every token; CI fails otherwise.

@@ -1,6 +1,6 @@
 # apps/units.tsv: pure-Omega units for layer 'apps' compiled by apps/units-gate.om.
 # NAME followed by ordered .om parts, single spaces. Every row compiles deterministically with seed/out/omc.
-interplane_site si/directives/om2.om apps/interplane-site/native/lib/sha2.om apps/interplane-site/native/site.om apps/interplane-site/native/translate.om
+forge_site si/directives/om2.om apps/forge-site/native/lib/sha2.om apps/forge-site/native/site.om apps/forge-site/native/translate.om
 aienos_allen_panes apps/aienos-site/om/allen-panes/contract.om apps/aienos-site/om/allen-panes/panes.om
 aienos_hive_page apps/aienos-site/om/hive-page/contract.om apps/aienos-site/om/hive-page/freshness-js.om apps/aienos-site/om/hive-page/hive.om apps/aienos-site/om/hive-page/hive-js.om
 omtex_hello apps/omtex/lib/omtex.om apps/omtex/examples/hello/hello.om
@@ -91,34 +91,34 @@ hop_Omega_hopfact apps/hop/Omega/hopfact.om
 hop_Omega_hopfuse apps/hop/Omega/hopfuse.om
 hop_Omega_tests_mutant_fuse_mut apps/hop/Omega/tests/mutant-fuse/mut.om
 hop_Omega_tests_mutant_mut apps/hop/Omega/tests/mutant/mut.om
-interplane_forge_galaxy_stars apps/interplane-forge/galaxy/stars.om
-interplane_forge_infra_spark_forged_listen apps/interplane-forge/infra/spark/forged-listen.om
-interplane_forge_infra_spark_forged_seccomp apps/interplane-forge/infra/spark/forged-seccomp.om
-interplane_forge_infra_spark_public_read apps/interplane-forge/infra/spark/public-read.om
-interplane_forge_infra_test_envprobe apps/interplane-forge/infra/test/envprobe.om
-interplane_forge_infra_test_hog apps/interplane-forge/infra/test/hog.om
-interplane_forge_infra_test_netprobe apps/interplane-forge/infra/test/netprobe.om
-interplane_forge_ipl_om_landrec apps/interplane-forge/ipl/om/landrec.om
-interplane_forge_nodes_snap apps/interplane-forge/nodes/snap.om
-interplane_forge_research_agent apps/interplane-forge/research/agent.om
-interplane_forge_research_build apps/interplane-forge/research/build.om
-interplane_forge_research_lib_jflat apps/interplane-forge/research/lib/jflat.om
-interplane_forge_research_noadd apps/interplane-forge/research/noadd.om
-interplane_forge_server_chromegen apps/interplane-forge/server/chromegen.om
-interplane_forge_server_nobrowse apps/interplane-forge/server/nobrowse.om
-interplane_forge_server_nocollab apps/interplane-forge/server/nocollab.om
-interplane_forge_server_nocommunity si/directives/om2.om apps/interplane-forge/server/nocommunity.om
-interplane_forge_server_nodl apps/interplane-forge/server/nodl.om
-interplane_forge_server_nogrowth apps/interplane-forge/server/nogrowth.om
-interplane_forge_server_nopatch apps/interplane-forge/server/nopatch.om
-interplane_forge_server_noquiet apps/interplane-forge/server/noquiet.om
-interplane_forge_server_noresearch apps/interplane-forge/server/noresearch.om
-interplane_forge_tools_bring_installer apps/interplane-forge/tools/bring/installer.om
-interplane_forge_tools_bring_tests_standin apps/interplane-forge/tools/bring/tests/standin.om
-interplane_forge_tools_doi_doi apps/interplane-forge/tools/doi/doi.om
-interplane_forge_visits_visits apps/interplane-forge/visits/visits.om
-interplane_site_content_omega_examples_sum apps/interplane-site/content/omega/examples/sum.om
-interplane_site_native_lib_sha2 si/directives/om2.om apps/interplane-site/native/lib/sha2.om
+omega_forge_galaxy_stars apps/omega-forge/galaxy/stars.om
+omega_forge_infra_spark_forged_listen apps/omega-forge/infra/spark/forged-listen.om
+omega_forge_infra_spark_forged_seccomp apps/omega-forge/infra/spark/forged-seccomp.om
+omega_forge_infra_spark_public_read apps/omega-forge/infra/spark/public-read.om
+omega_forge_infra_test_envprobe apps/omega-forge/infra/test/envprobe.om
+omega_forge_infra_test_hog apps/omega-forge/infra/test/hog.om
+omega_forge_infra_test_netprobe apps/omega-forge/infra/test/netprobe.om
+omega_forge_ipl_om_landrec apps/omega-forge/ipl/om/landrec.om
+omega_forge_nodes_snap apps/omega-forge/nodes/snap.om
+omega_forge_research_agent apps/omega-forge/research/agent.om
+omega_forge_research_build apps/omega-forge/research/build.om
+omega_forge_research_lib_jflat apps/omega-forge/research/lib/jflat.om
+omega_forge_research_noadd apps/omega-forge/research/noadd.om
+omega_forge_server_chromegen apps/omega-forge/server/chromegen.om
+omega_forge_server_nobrowse apps/omega-forge/server/nobrowse.om
+omega_forge_server_nocollab apps/omega-forge/server/nocollab.om
+omega_forge_server_nocommunity si/directives/om2.om apps/omega-forge/server/nocommunity.om
+omega_forge_server_nodl apps/omega-forge/server/nodl.om
+omega_forge_server_nogrowth apps/omega-forge/server/nogrowth.om
+omega_forge_server_nopatch apps/omega-forge/server/nopatch.om
+omega_forge_server_noquiet apps/omega-forge/server/noquiet.om
+omega_forge_server_noresearch apps/omega-forge/server/noresearch.om
+omega_forge_tools_bring_installer apps/omega-forge/tools/bring/installer.om
+omega_forge_tools_bring_tests_standin apps/omega-forge/tools/bring/tests/standin.om
+omega_forge_tools_doi_doi apps/omega-forge/tools/doi/doi.om
+omega_forge_visits_visits apps/omega-forge/visits/visits.om
+forge_site_content_omega_examples_sum apps/forge-site/content/omega/examples/sum.om
+forge_site_native_lib_sha2 si/directives/om2.om apps/forge-site/native/lib/sha2.om
 # Converted pure-Omega apps-layer units (omega-projects, aien-edge, readings-window, aien-translate)
 omega_projects_main si/directives/om2.om apps/omega-projects/lib.om apps/omega-projects/main.om
 omega_projects_test si/directives/om2.om apps/omega-projects/lib.om apps/omega-projects/test.om
@@ -128,9 +128,9 @@ readings_window_main si/directives/om2.om apps/readings-window/lib.om apps/readi
 readings_window_test si/directives/om2.om apps/readings-window/lib.om apps/readings-window/test.om
 translate_main si/directives/om2.om om/tls/sha2.om apps/translate/lib.om apps/translate/main.om
 translate_test si/directives/om2.om om/tls/sha2.om apps/translate/lib.om apps/translate/test.om
-# Converted pure-Omega apps core (aienos.com site/CSP/consent, interplane-forge ref/archive, hop frames)
+# Converted pure-Omega apps core (aienos.com site/CSP/consent, omega-forge ref/archive, hop frames)
 apps_site_forge_test si/directives/om2.om om/tls/sha2.om apps/core/site_forge.om apps/core/test.om
-# Converted pure-Omega aienos.com / interplane-forge static HTML/feed generator, zero-external-script verifier & Radicle repo index parser (DRA-998)
+# Converted pure-Omega aienos.com / omega-forge static HTML/feed generator, zero-external-script verifier & Radicle repo index parser (DRA-998)
 apps_site_builder_test si/directives/om2.om om/tls/sha2.om apps/site_builder/html_feed.om apps/site_builder/script_policy.om apps/site_builder/radicle_index.om apps/site_builder/test.om
 # Pure seeded OM-2 Lean 4.36 static shadowing/collision analyzer & conflict-aware bundler
 lean_opt_main si/directives/om2.om apps/lean-opt/pool.om apps/lean-opt/lexer.om apps/lean-opt/graph.om apps/lean-opt/main.om

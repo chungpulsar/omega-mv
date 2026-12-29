@@ -3,7 +3,7 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note om/p256/tests/run.om: the p256.om known-answer and parity runner. Compiled after its units:
 note   cat om/p256/sha256.om om/p256/p256.om om/p256/tests/run.om | OMC > run.elf
 note   ./run.elf om/p256/tests/rfc6979-a25.txt om/p256/tests/parity-rust.txt om/p256/tests/edge-rust.txt
-note             om/p256/tests/interplane.txt
+note             om/p256/tests/forge.txt
 note Self tests first (G on the curve, n G = identity, (n - 1) G = -G), then every vector file named
 note on the command line. A file holds lines (# starts a comment):
 note   K key pub              p2pub(key) must equal the 65-byte uncompressed SEC1 pub

@@ -27,7 +27,7 @@ text resp_deny_pkill "{\"decision\":\"deny\",\"reason\":\"REMOTE PROCESS SAFETY 
 text resp_deny_keep "{\"decision\":\"deny\",\"reason\":\"HARNESS LOCK BLOCK: Never write directly to /srv/aien-keep without Drake approval and sudo aien-keep update.\"}\n"
 text resp_deny_py "{\"decision\":\"deny\",\"reason\":\"PURE-OMEGA GUARD (Rule #11): Blocked creating new Python/C file in first-party workspace. Use Pure Seeded Omega (.om via seed/out/omc).\"}\n"
 text resp_deny_uefi "{\"decision\":\"deny\",\"reason\":\"UEFI/FLASH GUARDDOG HARD BLOCK: Only Drake may touch UEFI/efivars/SPI/MTD flash on the console.\"}\n"
-text resp_deny_aegis "{\"decision\":\"deny\",\"reason\":\"AEGIS STATE GUARD HARD BLOCK: Destructive command on interplane-rollout, interplane-store-owner, or aegis-rejections is blocked.\"}\n"
+text resp_deny_aegis "{\"decision\":\"deny\",\"reason\":\"AEGIS STATE GUARD HARD BLOCK: Destructive command on forge-rollout, omega-store-owner, or aegis-rejections is blocked.\"}\n"
 text resp_deny_agy "{\"decision\":\"deny\",\"reason\":\"AGY 4X QUOTA GUARD BLOCK: Blocked agy --agent or custom-agent path write (#1890).\"}\n"
 text resp_ow_pre "{\"decision\":\"allow\",\"overwrite\":{\"CommandLine\":\"/opt/homebrew/bin/timeout --kill-after=10s 120s bash -c '"
 text resp_ow_suf "'\"}}"
@@ -54,15 +54,15 @@ text tok_install "install"
 text tok_ln "ln"
 text tok_dd "dd"
 
-note AEGIS/Interplane state protection tokens
+note AEGIS/Forge state protection tokens
 text tok_rmdir "rmdir"
 text tok_unlink "unlink"
 text tok_shred "shred"
 text tok_find "find"
 text tok_dash_del "-delete"
 text tok_ddash_del "--delete"
-text tok_aegis_rollout "interplane-rollout"
-text tok_aegis_store "interplane-store-owner"
+text tok_aegis_rollout "forge-rollout"
+text tok_aegis_store "omega-store-owner"
 text tok_aegis_rej "aegis-rejections"
 
 note UEFI/Flash guard tokens

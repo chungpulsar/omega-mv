@@ -1,4 +1,4 @@
-# generated from canonical Interplane git ls-tree for layer 'aienux'; do not edit by hand
+# generated from canonical git ls-tree for layer 'aienux'; do not edit by hand
 # lists non-Omega first-party files (outside evidence/ and vendor/) that stayed upstream pending rewrite
 repo	commit	path	kind	class	reason
 rtl8127-omega	f53059a181a2	.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves

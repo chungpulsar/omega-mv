@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note omega-fleet gitlab_bridge.om: Pure Seeded OM-2 AEGIS-4 <-> GitLab & GitHub PR bridge.
 note Strictly read-only status ingestion + bounded live-cwd sync trigger (every 300s).
-note Never grants GitLab or GitHub any Interplane landing authority.
+note Never grants GitLab or GitHub any Forge landing authority.
 note Standalone Pure Omega, zero sh_ identifier conflicts with seed/ng/sha256.om.
 
 const GL_BUF_CAP ulong 2048
@@ -87,7 +87,7 @@ text t_gl_v_stale "stale"
 text t_gl_alert_msg "AEGIS-4 ALERT: GitLab watchdog, DNS/TLS, mirror parity, GitHub sync, or x86 gate issue"
 text t_gl_recov_msg "AEGIS-4 RECOVERED: GitLab watchdog, GitHub PR sync, mirrors, and x86 gates green"
 text t_gl_pr_msg "AEGIS-4 NOTICE: New incoming GitHub pull request detected"
-text t_gl_rel_msg "AEGIS-4 ALERT: Unsynced GitHub release detected (missing on Interplane)"
+text t_gl_rel_msg "AEGIS-4 ALERT: Unsynced GitHub release detected (missing on the forge)"
 
 text t_gl_j0 ",\"gitlab\":{\"valid\":"
 text t_gl_j0_top "{\"valid\":"

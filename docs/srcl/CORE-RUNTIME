@@ -3,7 +3,7 @@
 # CORE-RUNTIME: Exhaustive Section 11(b) schedule for Sovereign Resource Commons License 1.3 (SRCL-1.3)
 # Base revision: 5c29a88ac2654ace75a140253dcf0a1d7bee48e4
 # Licensor: Drake Stapleton <drake@aienos.com>
-# Repository: https://interplane.io/drakestapleton/omega-mv
+# Repository: https://github.com/drakestapleton/omega-mv
 #
 # Per Section 11(b) of SRCL-1.3, this schedule is exhaustive for the pinned
 # revision. It identifies first-party source paths that directly implement
@@ -130,7 +130,7 @@ train/forge
 train/blas
 train/dnn
 protocol/zeroip
-protocol/interplane
+protocol/forge
 protocol/synapse
 protocol/omnet/cmd
 protocol/omnet/om/argon2

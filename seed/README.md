@@ -10,10 +10,10 @@ Historical result from the previous release. The sample kernel compiled to the s
 
 | Artifact | Bytes | SHA-256 |
 |---|---:|---|
-| `seed/out/omc` (AArch64 Linux) | 13,990,472 | `ddc06a9bde8668c54f40dcac537cc29e54c39966442a9ee83a7c6a102069be10` |
-| `seed/out/omc-macos` (Apple Silicon) | 12,285,120 | `9616a3337cd3c1b51b55c1602c05a6ee38c32b3d6577096b998635b940c2e0ad` |
-| `seed/out/omc-x86_64` (x86-64 Linux) | 9,801,853 | `f0cbac5f904940bded4a635881d360047a424059b178c8077f15977107fa44b4` |
-| `seed/omc/omc.om` (Rung-5 source) | 1,116,500 | `0dfbf2455274c19a9c647bd80fc87ba992fed3674a613c8ca419b3a996116ce8` |
+| `seed/out/omc` (AArch64 Linux) | 13,991,796 | `e972431d503df779f6e9d7d0813af2945097e2f4478b6ca5acf465c0afa0ca67` |
+| `seed/out/omc-macos` (Apple Silicon) | 12,285,120 | `42055299e2b59ab87a264a34f345034dde1bd99f3b59a99749bab37690d1efde` |
+| `seed/out/omc-x86_64` (x86-64 Linux) | 9,802,365 | `b86bbffb56087864af704c0481d02a135727aa410a933359bf27ab59023e94df` |
+| `seed/omc/omc.om` (Rung-5 source) | 1,117,429 | `5d0bb4e32ad809dd2bcc2cd0247905e8e3464b91899e446e12c15426a7b32e3c` |
 | `seed/rung4/om4.bin` | 16,200 | `69c30a419c7d6dc6ed34266159bdc90d27ad98a76ac88b833ac002fa00f4bb77` |
 
 Compiler verification runs all **15 stages** of `seed/omc/verify-compiler.sh` (`[1/15]` corpus, `[2/15]` differential, `[3/15]` encoding, `[4/15]` compiler suites, `[5/15]` AIEN Crucible, `[6/15]..[13/15]` `gate-uni-m1.sh`..`gate-uni-m8.sh`, `[14/15]` `test_omega_201.sh`, `[15/15]` `gate-release-strict.sh`, with shared NUL-safe `seed/omc/omc-manifest.sh`).
@@ -60,7 +60,7 @@ no-pool build from `b935ae548` with the later synchronization changes. The forme
 refusal. The latter includes the current language features and register allocator for byte comparison
 across non-pool units. A change to the reference source or image fails its digest check.
 
-To include all usage fixtures, make `omega-mcp`, `cortex` and `interplane-forge` available as siblings.
+To include all usage fixtures, make `omega-mcp`, `cortex` and `omega-forge` available as siblings.
 The MCP pin must be in local history. Forge's `run.sh units` generates its own layout and route tables.
 Set `FORGE_OMC` to its pinned compiler when it differs from the one under test. At Forge
 `728c2efcb` that compiler is `fbcf08826:seed/out/omc`.

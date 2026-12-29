@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note apps/site_builder/test.om: positive, negative & mutant control test suite
-note for aienos.com / interplane-forge deterministic static HTML/feed generator,
+note for aienos.com / omega-forge deterministic static HTML/feed generator,
 note zero-external-script policy verifier, and Radicle repo index parser.
 note Compose with:
 note   si/directives/om2.om om/tls/sha2.om apps/site_builder/html_feed.om
@@ -24,9 +24,9 @@ text ts_title "AIEN Forge & Omega"
 text ts_slug "omega-mv"
 text ts_label "Omega Compiler <seed>"
 text ts_xss_title "<script>alert('xss')</script>&\"ok\""
-text ts_fid "urn:interplane:feed:main"
+text ts_fid "urn:forge:feed:main"
 text ts_upd "2026-11-19T00:00:00Z"
-text ts_eid "urn:interplane:commit:6b452557"
+text ts_eid "urn:forge:commit:6b452557"
 text ts_sum "Pure Omega wave 4 & <verified>"
 
 text ts_pol_script "<html><body><script src=\"https://cdn.evil/x.js\"></script></body></html>"
@@ -53,7 +53,7 @@ text ts_oid_short "6c562dd1"
 text ts_vis_pub "public"
 text ts_vis_bad "unlisted"
 
-text ts_idx_ok "# interplane radicle index\nrad:z2gqcJUoA1n9HaHKufZs5FCSGazv5\taienux\t6c562dd1f7ab01fd9a2638e74a7330ec4c941ad8\tpublic\n\nrad:z3gqcJUoA1n9HaHKufZs5FCSGazv5\tomega-mv\t34d611ca0415eab1728d3234911d90e74af17ba9\tprivate\n"
+text ts_idx_ok "# forge radicle index\nrad:z2gqcJUoA1n9HaHKufZs5FCSGazv5\taienux\t6c562dd1f7ab01fd9a2638e74a7330ec4c941ad8\tpublic\n\nrad:z3gqcJUoA1n9HaHKufZs5FCSGazv5\tomega-mv\t34d611ca0415eab1728d3234911d90e74af17ba9\tprivate\n"
 text ts_idx_unsorted "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5\tomega-mv\t34d611ca0415eab1728d3234911d90e74af17ba9\tpublic\nrad:z2gqcJUoA1n9HaHKufZs5FCSGazv5\taienux\t6c562dd1f7ab01fd9a2638e74a7330ec4c941ad8\tpublic\n"
 text ts_idx_dup "rad:z2gqcJUoA1n9HaHKufZs5FCSGazv5\taienux\t6c562dd1f7ab01fd9a2638e74a7330ec4c941ad8\tpublic\nrad:z2gqcJUoA1n9HaHKufZs5FCSGazv5\tomega-mv\t34d611ca0415eab1728d3234911d90e74af17ba9\tpublic\n"
 text ts_idx_bad_cols "rad:z2gqcJUoA1n9HaHKufZs5FCSGazv5\taienux\t6c562dd1f7ab01fd9a2638e74a7330ec4c941ad8\n"

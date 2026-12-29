@@ -427,10 +427,10 @@ protocol/exit/src/proto.om
 protocol/halo/src/exit_client_linux.om
 protocol/halo/src/halo_exit_server.om
 protocol/halo/src/proto.om
-protocol/interplane-native/om/store-act.om
-protocol/interplane-native/om/store-grant.om
-protocol/interplane-native/om/store-verify.om
-protocol/interplane-native/om/zinga/zinga_plat_linux.om
+protocol/forge-native/om/store-act.om
+protocol/forge-native/om/store-grant.om
+protocol/forge-native/om/store-verify.om
+protocol/forge-native/om/zinga/zinga_plat_linux.om
 research/omega-genesis/bootstrap/omc.om
 research/omega-million/omc-epoll/omc.om
 seed/uncol/diff_pipeline/diff_fuzz.om

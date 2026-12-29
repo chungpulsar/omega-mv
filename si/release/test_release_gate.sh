@@ -38,7 +38,7 @@ valid_repo_id() {
 
 identify_run() {
   cd "$ROOT"
-  release_repo="${OMEGA_RELEASE_REPO:-interplane/omega-mv}"
+  release_repo="${OMEGA_RELEASE_REPO:-drakestapleton/omega-mv}"
   release_run="${OMEGA_RELEASE_RUN:-}"
   release_commit="${OMEGA_RELEASE_COMMIT:-}"
   if ! valid_repo_id "$release_repo"; then
@@ -929,7 +929,7 @@ if [ -n "$publish_head" ]; then
 fi
 
 # Sovereign release identity controls (zero GitLab CI dependency).
-valid_repo_id "interplane/omega-mv" || { echo "FAIL valid_repo_id rejected default" >&2; exit 1; }
+valid_repo_id "drakestapleton/omega-mv" || { echo "FAIL valid_repo_id rejected default" >&2; exit 1; }
 for bad_repo in "" "../escape" "/abs" "a..b" "a b"; do
   if valid_repo_id "$bad_repo"; then
     echo "FAIL valid_repo_id accepted [$bad_repo]" >&2; exit 1

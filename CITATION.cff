@@ -8,7 +8,7 @@ authors:
   - family-names: Stapleton
     given-names: Drake
     orcid: "https://orcid.org/0009-0002-6890-7111"
-repository-code: "https://interplane.io/drakestapleton/omega-mv"
+repository-code: "https://github.com/drakestapleton/omega-mv"
 license: "MIT"
 identifiers:
   - type: doi

@@ -34,7 +34,7 @@ Native seeded compiler binaries run directly as standalone executables on:
 - **Apple Silicon macOS:** `seed/out/omc-macos` (arm64 Mach-O with embedded ad-hoc `LC_CODE_SIGNATURE`, `target a64macos`).
 - **x86-64 Linux / Windows WSL 2:** `seed/out/omc-x86_64` (static ELF64, `target x86linux`).
 
-Get a copy with its history from the project page, https://interplane.io/drakestapleton/omega-mv, then in that folder:
+Get a copy with its history from the project page, https://github.com/drakestapleton/omega-mv, then in that folder:
 
 ```bash
 sh seed/omega-from-seed.sh   # or: make omega-from-seed
@@ -108,4 +108,4 @@ Gates whose manifest lists `gb10` under `requires:` (for example the `*-silicon`
 - `docs/A64-EFI.md`, `docs/SPIRV.md`, `docs/baremetal/SPARK-LIVE-BOOT.md`: AArch64 UEFI backend, SPIR-V OpenCL kernel emitter, and bare-metal Spark boot runbook.
 - `si/STACK.tsv`: master ledger of Sovereign Intelligence pure-Omega layers in this repository.
 - `CONTRIBUTORS.md`: who built what.
-- The kernel Omega is meant to run on, Aienux: https://interplane.io/drakestapleton/aienux
+- The kernel Omega is meant to run on, Aienux: https://github.com/drakestapleton/aienux

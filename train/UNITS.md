@@ -2,14 +2,14 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # train/: Pure-Omega units (87 verified units)
 
-This layer holds **272 pure-Omega (`.om`) files** on disk across **5 canonical Interplane repositories** (full Git history preserved under `train/import/<repo>/`), plus native Omega Forge (`train/forge/`, 52 `.om` files, M1-M6 + 6 zero-axiom Evidentia `OMEV02` proofs).
+This layer holds **272 pure-Omega (`.om`) files** on disk across **5 canonical Forge repositories** (full Git history preserved under `train/import/<repo>/`), plus native Omega Forge (`train/forge/`, 52 `.om` files, M1-M6 + 6 zero-axiom Evidentia `OMEV02` proofs).
 
 The 15 files in [`train/forge/memc/`](forge/memc/README.md) are checked
 with the compiler through `check-memory` and `check-memory-guest`. Their
 standalone builds are outside the training unit count.
 # train/: Pure-Omega units (89 units)
 
-This layer holds **259 pure-Omega (`.om`) files** on disk across **5 canonical Interplane repositories** (full Git history preserved under `train/import/<repo>/`), plus native Omega Forge (`train/forge/`, 39 `.om` files, M1-M6 + 6 zero-axiom Evidentia `OMEV02` proofs).
+This layer holds **259 pure-Omega (`.om`) files** on disk across **5 canonical Forge repositories** (full Git history preserved under `train/import/<repo>/`), plus native Omega Forge (`train/forge/`, 39 `.om` files, M1-M6 + 6 zero-axiom Evidentia `OMEV02` proofs).
 
 ## Unit table and gate
 

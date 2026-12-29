@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note apps/core/test.om: positive & negative control test suite for
-note aienos.com site/CSP/consent verifier and interplane-forge/hop core validators.
+note aienos.com site/CSP/consent verifier and omega-forge/hop core validators.
 note Compose with:
 note   si/directives/om2.om om/tls/sha2.om apps/core/site_forge.om apps/core/test.om
 

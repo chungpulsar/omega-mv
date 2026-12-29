@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Pull requests, Spark qualification and Alpha verification
 
-> **Note (2026-11-19):** Interplane (`https://interplane.io/drakestapleton/omega-mv`) is the canonical
+> **Note (2026-11-19):** Forge (`https://github.com/drakestapleton/omega-mv`) is the canonical
 > forge (standing rule, 2026-11-11). The `aien-dev` GitHub organization is frozen history; GitHub
 > workflow and `aien-receipts` links below reflect the 2026-10-26 snapshot and are retained as historical
 > context alongside the Spark operator and `tests/gates/` rules that still govern local qualification.

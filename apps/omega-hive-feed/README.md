@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega Hive Feed (`apps/omega-hive-feed`)
 
-Pure seeded-OM-2 (`om2`) **Interplane Live Hive Feed & Historical Model-Usage SVG Graph Engine** designed for `https://interplane.io/hive/` (linked from `/how-it-works/` and `/mission/`).
+Pure seeded-OM-2 (`om2`) **Forge Live Hive Feed & Historical Model-Usage SVG Graph Engine** designed for `https://github.com/drakestapleton/omega-droids` (linked from `/how-it-works/` and `/mission/`).
 
 - **standalone Pure Omega / JavaScript** on the production path.
 - **Zero-JS CSP:** `Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'`

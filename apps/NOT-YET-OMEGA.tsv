@@ -1,419 +1,419 @@
-# generated from canonical Interplane git ls-tree for layer 'apps'; do not edit by hand
+# generated from canonical git ls-tree for layer 'apps'; do not edit by hand
 # lists non-Omega first-party files (outside evidence/ and vendor/) that stayed upstream pending rewrite
 repo	commit	path	kind	class	reason
-interplane-forge	3df50b9554ac	.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	SANDBOX-NEEDS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	browse/tests/hostile.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	browse/tests/md/basic.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/basic.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/code.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/code.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-block.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-block.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-code.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-code.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-inline.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-inline.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-other.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-other.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-real-languages.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-real-languages.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-real-navigation.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-real-navigation.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-span.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-span.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-unterminated.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-unterminated.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-xss.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/comment-xss.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/hostile.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/hostile.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/links.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/links.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/lists.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/lists.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/quote.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/quote.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/table.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/table.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/xss.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/md/xss.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	browse/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	chain/Ledger.lean	lean	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	chain/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	chain/proof.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	chain/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	collab/tests/bigstore.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/cache.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/compose.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/issue-title.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/links.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/native-issues-store.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/postpath.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/receipt-mutants.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/receipt.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/sigscan.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/tbuild.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/title.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	collab/tests/verdict.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	community/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	community/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	contrib/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	dl/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	dl/evidence/check.log	log	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	dl/evidence/driver-cap-fresh.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cap3.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-304.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-304neg.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-bare.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-clone.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-latest.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-main-tgz.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-main-zip.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-old.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-rel.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-sha-f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-cc-sha.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-ev-gen.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-ev-hit.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-asset-hidden.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-asset-pct.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-asset-v0.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-asset.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-asset304.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-asset404.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-blobf-bad.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-blobf-short.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-blobf.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-c2b.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-c2b7.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-cold-dl.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-dangling.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-dl2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-dl3.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-latest-root.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-latest.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-nohex.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-ns.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-page2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-rel-root.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-rel.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-short.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-tag-tgz.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-tag.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-tag2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-tag404.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-tagbad.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-fx-tool.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-badref.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-dash.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-dotdot.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-ext.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-notlisted.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-other.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-owner.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-pct.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-pearl.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-post.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-trav.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/driver-neg-upstream.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-304.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-304neg.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-badref.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-cap.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-caphit.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-check.log	log	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	dl/evidence/http-dash.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-latest.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-oldsha.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-pearl.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-rar.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-rel.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-sha.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-tgz.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-trav.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-z3g.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/evidence/http-zip.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	dl/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	dl/tests/http-check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	docs/AGENT-DOOR.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/ANNOYANCES.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/API.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/BRING.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/COMMUNITY.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/CONTRACT.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/FEATURES.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/GROWTH.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/NODES.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/OPEN-BUILDS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/PERF.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/SALVAGE.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/collab-write.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/salvage/EVIDENCE.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	docs/salvage/Visibility.lean	lean	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	docs/salvage/example.tar	tar	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	docs/social.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	door/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	galaxy/OutputBound.lean	lean	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	galaxy/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	galaxy/tests/feed.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	galaxy/tests/live-expect.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	galaxy/tests/live.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	galaxy/tests/route.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	galaxy/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	galaxy/tests/stars.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	galaxy/tests/stars.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	galaxy/tests/stream.sse	sse	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	galaxy/tokens.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	growth/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	growth/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	growth/tests/fake/rad	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	growth/tests/oracle.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/DEPLOY.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	infra/RUNBOOK.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	infra/apache/omega-source.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/bazinga/omega-read	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/bazinga/post-update	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/bazinga/sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/hub/forge-edge-apply.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/hub/forge-edge-checks.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/hub/forge-edge-rollback.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/hub/forge-edge-update.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/hub/sshd-forward-keepalive.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/hub/sshd-keepalive-apply.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/hub/sshd-keepalive-rollback.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/nginx/conf.d/bazinga-rad-map.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/conf.d/forge.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/sites-enabled/interplane.io	io	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/snippets/aienos-forge.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/snippets/aienos-rad-moved.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/snippets/bazinga-git.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/snippets/forge-archive.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/snippets/forge-headers.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/nginx/snippets/forge-proxy.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/ops/aien-run-forge-backup.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/ops/aien-run-ipl-uptime-page.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/ops/aien-run-ipl-uptime.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/ops/forge-backup.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/ops/ipl-uptime-probe.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/ops/ipl-uptime-render.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/ops/mac/com.aien.forge-backup-pull.plist	plist	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/ops/mac/forge-backup-pull.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/ops/onchange-glob.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/smoke.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/README-edge.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	infra/spark/aien-nodes.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/aien-run-forgejo-backup.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/edge-certs.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/edge-certs.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/edge-certs.timer	timer	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/edge-http-apply.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/edge-http-checks.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/edge-http-nft.awk	awk	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/edge-http-rollback.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/edge-mirror-onchange.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/edge-mirror.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/edge-mirror.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/edge-mirror.timer	timer	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/edge-rad-tunnel.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/forged-counts.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/forged-public.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/forged-sandbox.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/forged-service.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/forged-tunnel.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/forgejo/EVIDENCE-20261109.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	infra/spark/forgejo/forgejo-backup	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/forgejo/forgejo-backup.patch	patch	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/forgejo/forgejo-runtime-restore.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/spark/interplane-chain.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-forged-tunnel.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-forged.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-galaxy.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-open-intake.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-owner.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-salvage.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-stars.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/interplane-visits.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/nginx/sites-aienos.com	com	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/nginx/sites-http-redirect	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/nginx/sites-interplane.io	io	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/spark/nginx/sni-router.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	infra/test/count-snapshot.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/edge-bundle-limit.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/edge-local.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/edge-patch-limit.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/forge-redirect-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/forge-redirect.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/http80-netns.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/hub-rehearsal-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/hub-rehearsal.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/leakprobe.c	c	c-native-legacy	C/C++/Swift/asm source or Makefile; stays upstream until rewritten in Omega
-interplane-forge	3df50b9554ac	infra/test/listener-poison.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/netns-refuse.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/ops-scratch.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/raw-csp-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/raw-csp.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/reach-reject.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/restart-hold.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sandbox-community.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sandbox-hardening.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sandbox-integrated.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sandbox-netns.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sandbox-patch.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sandbox-refresh.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sandbox.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/seccomp-order.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/seccomp-table.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/slow-client-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/slow-client.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sshd-keepalive-scripts.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	infra/test/sshd-keepalive.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	ipl/.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	ipl/CONTRACT.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/DESIGN.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/PIN	none	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	ipl/ipl	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	ipl/reviews/4658e80a-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/reviews/6560f9ab-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/reviews/810c802a-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/reviews/9ed74e8f-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/reviews/d56cf19a-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	ipl/tests/import-identity.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	ipl/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	ipl/tools/import-radicle.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	ipl/tools/receipt.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	nodes/evidence/after-fix.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	nodes/evidence/control-before.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	nodes/tests/ab.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	nodes/tests/measure.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	nodes/tests/snap.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	open/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	open/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	open/tests/up.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	patch/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	patch/tests/e2e-import.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	patch/tests/e2e.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	patch/tests/lib.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	patch/tests/resilience.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	patch/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	quiet/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	quiet/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	quiet/tests/mutants.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/build-tools.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/decode.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/interplane-research.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/lib/PROVENANCE	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/policy.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/publish.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/registry/.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/registry/catalog.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/registry/text/atemporal-aien-postulate.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/call-to-humanity.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/computing-machinery-and-understanding.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/crumb-doctrine.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/engineer-in-the-agentic-loop.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/hive-not-swarm.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/metal-particles-nanorods.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/omega-framework.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/omega-language.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/reverse-engineering-cuda.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/spark-secrets.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/stapleton-doctrine.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/the-turing.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/token-is-the-instruction.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/turing-discovery-gap.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/registry/text/turing-measure-from-aien.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/authors.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/binding-control.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/bundles.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/decode.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/fixtures/base-sha256.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/tests/fixtures/decode-expansion.pdf	pdf	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/tests/fixtures/decode-normal.pdf	pdf	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	research/tests/fixtures/paper.zenodo.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/tests/fixtures/zenodo-live.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/tests/fixtures/zenodo.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	research/tests/intake.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/json.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/overlap.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/passages.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/profile-round4.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/prompt.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/publication.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/refresh-transport.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/review.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	research/tests/sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	salvage/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	server/agents.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	server/tests/agentdoor.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/agentdoor.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/bigrepo.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/counts-mutants.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/counts.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/cutdata.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/fake/getent	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	server/tests/fake/rad	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	server/tests/favicon.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/jsonpages.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/jsonpages.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/overflow.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/readmefirst.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/sitechrome.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/title.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/translate.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/translate_check.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	server/tests/trial-real.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	social/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	social/signin.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	social/tests/last-run.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	social/tests/lib.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	social/tests/lockout-last-run.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	social/tests/lockout.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	social/tests/onebox.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	social/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	social/tests/units-check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	social/tests/units.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/agentdoor-store.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/capacity.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/compare-controls.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/compare.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/compare.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/crawl-store.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/expect_served.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/fixstore.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/radcrawl.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	store/tests/svlib.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	tools/bring/PLATFORMS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	tools/bring/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	tools/bring/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	tools/doi/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	tools/doi/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	tools/doi/doi.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	tools/doi/fixture-curl.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	tools/doi/tests/fixtures/create.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	tools/doi/tests/fixtures/error.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	tools/doi/tests/fixtures/metadata.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	tools/doi/tests/fixtures/publish.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	tools/doi/tests/fixtures/upload.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane-forge	3df50b9554ac	tools/doi/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	visits/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane-forge	3df50b9554ac	visits/tests/owner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	visits/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane-forge	3df50b9554ac	visits/visits.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	SANDBOX-NEEDS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	browse/tests/hostile.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	browse/tests/md/basic.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/basic.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/code.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/code.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-block.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-block.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-code.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-code.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-inline.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-inline.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-other.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-other.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-real-languages.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-real-languages.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-real-navigation.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-real-navigation.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-span.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-span.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-unterminated.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-unterminated.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-xss.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/comment-xss.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/hostile.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/hostile.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/links.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/links.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/lists.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/lists.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/quote.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/quote.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/table.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/table.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/xss.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/md/xss.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	browse/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	chain/Ledger.lean	lean	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	chain/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	chain/proof.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	chain/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	collab/tests/bigstore.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/cache.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/compose.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/issue-title.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/links.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/native-issues-store.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/postpath.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/receipt-mutants.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/receipt.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/sigscan.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/tbuild.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/title.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	collab/tests/verdict.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	community/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	community/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	contrib/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	dl/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	dl/evidence/check.log	log	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	dl/evidence/driver-cap-fresh.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cap3.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-304.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-304neg.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-bare.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-clone.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-latest.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-main-tgz.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-main-zip.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-old.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-rel.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-sha-f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-cc-sha.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-ev-gen.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-ev-hit.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-asset-hidden.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-asset-pct.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-asset-v0.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-asset.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-asset304.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-asset404.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-blobf-bad.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-blobf-short.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-blobf.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-c2b.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-c2b7.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-cold-dl.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-dangling.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-dl2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-dl3.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-latest-root.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-latest.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-nohex.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-ns.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-page2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-rel-root.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-rel.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-short.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-tag-tgz.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-tag.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-tag2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-tag404.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-tagbad.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-fx-tool.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-badref.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-dash.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-dotdot.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-ext.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-notlisted.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-other.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-owner.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-pct.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-pearl.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-post.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-trav.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/driver-neg-upstream.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-304.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-304neg.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-badref.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-cap.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-caphit.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-check.log	log	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	dl/evidence/http-dash.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-latest.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-oldsha.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-pearl.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-rar.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-rel.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-sha.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-tgz.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-trav.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-z3g.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/evidence/http-zip.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	dl/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	dl/tests/http-check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	docs/AGENT-DOOR.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/ANNOYANCES.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/API.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/BRING.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/COMMUNITY.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/CONTRACT.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/FEATURES.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/GROWTH.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/NODES.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/OPEN-BUILDS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/PERF.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/SALVAGE.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/collab-write.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/salvage/EVIDENCE.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	docs/salvage/Visibility.lean	lean	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	docs/salvage/example.tar	tar	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	docs/social.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	door/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	galaxy/OutputBound.lean	lean	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	galaxy/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	galaxy/tests/feed.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	galaxy/tests/live-expect.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	galaxy/tests/live.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	galaxy/tests/route.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	galaxy/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	galaxy/tests/stars.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	galaxy/tests/stars.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	galaxy/tests/stream.sse	sse	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	galaxy/tokens.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	growth/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	growth/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	growth/tests/fake/rad	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	growth/tests/oracle.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/DEPLOY.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	infra/RUNBOOK.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	infra/apache/omega-source.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/bazinga/omega-read	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/bazinga/post-update	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/bazinga/sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/hub/forge-edge-apply.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/hub/forge-edge-checks.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/hub/forge-edge-rollback.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/hub/forge-edge-update.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/hub/sshd-forward-keepalive.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/hub/sshd-keepalive-apply.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/hub/sshd-keepalive-rollback.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/nginx/conf.d/bazinga-rad-map.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/conf.d/forge.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/sites-enabled/forge-site	io	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/snippets/aienos-forge.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/snippets/aienos-rad-moved.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/snippets/bazinga-git.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/snippets/forge-archive.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/snippets/forge-headers.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/nginx/snippets/forge-proxy.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/ops/aien-run-forge-backup.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/ops/aien-run-ipl-uptime-page.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/ops/aien-run-ipl-uptime.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/ops/forge-backup.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/ops/ipl-uptime-probe.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/ops/ipl-uptime-render.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/ops/mac/com.aien.forge-backup-pull.plist	plist	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/ops/mac/forge-backup-pull.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/ops/onchange-glob.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/smoke.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/README-edge.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	infra/spark/aien-nodes.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/aien-run-forgejo-backup.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/edge-certs.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/edge-certs.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/edge-certs.timer	timer	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/edge-http-apply.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/edge-http-checks.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/edge-http-nft.awk	awk	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/edge-http-rollback.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/edge-mirror-onchange.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/edge-mirror.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/edge-mirror.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/edge-mirror.timer	timer	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/edge-rad-tunnel.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forged-counts.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/forged-public.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/forged-sandbox.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/forged-service.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/forged-tunnel.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/forgejo/EVIDENCE-20261109.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	infra/spark/forgejo/forgejo-backup	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forgejo/forgejo-backup.patch	patch	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forgejo/forgejo-runtime-restore.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/spark/forge-chain.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/omega-forged-tunnel.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/omega-forged.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forge-galaxy.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forge-open-intake.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forge-owner.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forge-salvage.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forge-stars.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/forge-visits.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/nginx/sites-aienos.com	com	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/nginx/sites-http-redirect	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/nginx/sites-forge-site	io	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/spark/nginx/sni-router.conf	conf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	infra/test/count-snapshot.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/edge-bundle-limit.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/edge-local.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/edge-patch-limit.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/forge-redirect-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/forge-redirect.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/http80-netns.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/hub-rehearsal-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/hub-rehearsal.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/leakprobe.c	c	c-native-legacy	C/C++/Swift/asm source or Makefile; stays upstream until rewritten in Omega
+omega-forge	3df50b9554ac	infra/test/listener-poison.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/netns-refuse.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/ops-scratch.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/raw-csp-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/raw-csp.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/reach-reject.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/restart-hold.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sandbox-community.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sandbox-hardening.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sandbox-integrated.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sandbox-netns.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sandbox-patch.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sandbox-refresh.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sandbox.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/seccomp-order.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/seccomp-table.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/slow-client-inner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/slow-client.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sshd-keepalive-scripts.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	infra/test/sshd-keepalive.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	ipl/.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	ipl/CONTRACT.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/DESIGN.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/PIN	none	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	ipl/ipl	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	ipl/reviews/4658e80a-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/reviews/6560f9ab-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/reviews/810c802a-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/reviews/9ed74e8f-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/reviews/d56cf19a-codex.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	ipl/tests/import-identity.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	ipl/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	ipl/tools/import-radicle.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	ipl/tools/receipt.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	nodes/evidence/after-fix.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	nodes/evidence/control-before.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	nodes/tests/ab.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	nodes/tests/measure.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	nodes/tests/snap.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	open/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	open/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	open/tests/up.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	patch/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	patch/tests/e2e-import.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	patch/tests/e2e.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	patch/tests/lib.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	patch/tests/resilience.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	patch/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	quiet/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	quiet/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	quiet/tests/mutants.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/build-tools.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/decode.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/forge-research.service	service	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/lib/PROVENANCE	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/policy.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/publish.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/registry/.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/registry/catalog.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/registry/text/atemporal-aien-postulate.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/call-to-humanity.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/computing-machinery-and-understanding.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/crumb-doctrine.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/engineer-in-the-agentic-loop.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/hive-not-swarm.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/metal-particles-nanorods.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/omega-framework.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/omega-language.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/reverse-engineering-cuda.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/spark-secrets.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/stapleton-doctrine.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/the-turing.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/token-is-the-instruction.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/turing-discovery-gap.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/registry/text/turing-measure-from-aien.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/authors.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/binding-control.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/bundles.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/decode.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/fixtures/base-sha256.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/tests/fixtures/decode-expansion.pdf	pdf	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/tests/fixtures/decode-normal.pdf	pdf	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	research/tests/fixtures/paper.zenodo.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/tests/fixtures/zenodo-live.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/tests/fixtures/zenodo.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	research/tests/intake.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/json.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/overlap.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/passages.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/profile-round4.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/prompt.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/publication.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/refresh-transport.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/review.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	research/tests/sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	salvage/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	server/agents.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	server/tests/agentdoor.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/agentdoor.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/bigrepo.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/counts-mutants.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/counts.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/cutdata.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/fake/getent	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	server/tests/fake/rad	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	server/tests/favicon.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/jsonpages.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/jsonpages.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/overflow.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/readmefirst.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/sitechrome.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/title.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/translate.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/translate_check.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	server/tests/trial-real.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	social/READY	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	social/signin.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	social/tests/last-run.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	social/tests/lib.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	social/tests/lockout-last-run.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	social/tests/lockout.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	social/tests/onebox.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	social/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	social/tests/units-check.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	social/tests/units.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/agentdoor-store.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/capacity.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/compare-controls.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/compare.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/compare.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/crawl-store.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/expect_served.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/fixstore.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/radcrawl.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	store/tests/svlib.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	tools/bring/PLATFORMS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	tools/bring/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	tools/bring/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	tools/doi/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	tools/doi/build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	tools/doi/doi.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	tools/doi/fixture-curl.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	tools/doi/tests/fixtures/create.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	tools/doi/tests/fixtures/error.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	tools/doi/tests/fixtures/metadata.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	tools/doi/tests/fixtures/publish.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	tools/doi/tests/fixtures/upload.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+omega-forge	3df50b9554ac	tools/doi/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	visits/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+omega-forge	3df50b9554ac	visits/tests/owner.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	visits/tests/run.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+omega-forge	3df50b9554ac	visits/visits.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 aienos.com	fd9dd20cde24	.crumb	none	retired	retired crumb metadata (DRA-97); history only
 aienos.com	fd9dd20cde24	.github/.crumb	none	retired	retired crumb metadata (DRA-97); history only
 aienos.com	fd9dd20cde24	.github/dependabot.yml	yml	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
@@ -1691,146 +1691,146 @@ aienos.com	fd9dd20cde24	scripts/test-quickstart.sh	sh	script-harness	shell/Pytho
 aienos.com	fd9dd20cde24	scripts/test-site-browser.mjs	mjs	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
 aienos.com	fd9dd20cde24	scripts/test-site-routes.py	py	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
 aienos.com	fd9dd20cde24	tests/nc-rd.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	.crumb	none	retired	retired crumb metadata (DRA-97); history only
-interplane.io	4573e1d996e0	.github/dependabot.yml	yml	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	.github/workflows/ci.yml	yml	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	AGENTS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	AUDIT_SCOPE.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	LICENSE	none	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	SECURITY.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/_layout-hopbot.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/_layout.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/ada/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/adapter/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/prompts.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/prompts/clone-project.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/prompts/find-project.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/prompts/prepare-contribution.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/prompts/try-omega.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/prompts/verify-evidence.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/agents/prompts/write-omega.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/concepts/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/conformance/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/contribute/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/download/bootstrap-v1-8be4c26c3b89.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	content/download/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/evidence/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/facts.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	content/forge/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/hop.copy.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/hop.install.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	content/hop.release.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/hop/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/hopbot-robots.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/how-it-works/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/live.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/llms.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/mission/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/omega/bootstrap/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/omega/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/omega/tools.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/omega/write/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/papers.snapshot	snapshot	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	content/papers.sources	sources	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	content/papers/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/papers/papers.bib	bib	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	content/papers/papers.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	content/privacy/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/protocol/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/quick-start/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts-page/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts-page/verify.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	content/receipts/head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/ledger.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	content/receipts/payload/01a25b47a35816e13410b6cb7ca1c5435d4a07e869a42d2cf5828639fab640f2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/0565caf5ce180068bc81af6683281413b078b55cab5860bd51c0d2e4998daed5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/16c86aeb31c661a5f1b34ab954f362fa238f2af9ec1e9473ea7c39250ff9840c.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/19352b01c0d905ae4bb19132c051c24f5b69f70bcc1ee0f3eabdd6bbba886eba.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/1bb3f228713d9e6f72e1e18d5d9d06c0cc4933d1abc113f23b459fc2ce7e37e5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/2b6ffdf02388c26ae8edf1d534b645c4642b649b01a728d71a892d8e624056c4.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/33f9ca26991410dd9e9a0ac597c0a9fbaaf9378dd597f3f40b8db427b79f141c.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/4434e1fae3d9f3aa90bcb2c624131cefe3328807ff63584f1ce9257424af54d5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/4e1149fae6ed9584c1d2b1261035001b412cd6794ea8772e0d3b6c5c0f0ad126.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/515e30629c2fa61b82cfb61df80a4a23fe9c1c2f163be03c4e149328a69590cc.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/576943b22f1b12b934dae67d49392ced8634d1b775a19266eaa60a3cfbbc1c4d.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/67336f0e6795d4212e42b964ac4b4027a854f472baecc0a2066715421a26c3e6.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/6f54b4d346b9f1ea4f9510ae32391e6022473351cfdd94b33f6d14d4a560f75a.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/78d7087bc806615659b4947af32588822e81ee6705a318f3fcda08ddfd07307d.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/7a065bf5418487b14dc1743a8a81fcef3aede6924fd752b6b0f40a72761b27f6.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/8d1e7bef03e18f7b43cec2ef21dae9688981734668594855ee6f309ab847fc9a.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/9031176ad2da67f311bd33397cb1596cad0d540fed95e16f2a6c3c4797d81c7c.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/9aff679e68a638fff1f2837d1f4120dde5342c5fe819d86ea303299e37ca8a2b.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/9d3063b944446137126c08143fbcd281bdb7ab050afd1e1fd2a7d5ebca26bcb1.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/9dfc8dbb8e4a9ff757c463e17a429317da5614571ae98857293305fe12739d5e.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/a51fba9cd33a1e7483ea3526e68f28c346428b479d47d1b90647090c763f934d.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/b4d5e3a7b32d8d30241ad86cf87bb3650000af4c487b3b55770837a464ad8228.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/bca03fee4303ded334ab61e2c9c340f0c97e13aaf0c70366f685190105d26a3f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/e45c59d50f2d99607ed330c5f62d4c6607e15a4f93ba71cfb4d1dbfe5e2651b3.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/ea73fb24042c86d3134d7b36d529fabafbb02fc28dc62d92e9dc8f3041f68624.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/f129592842297927b4b4abff82cccad80b357d5ac64040a408fb1f4d8a50f72e.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/f43cc2100d58a96e1244c1dfea47cc87003e5e15f3424ff1ccf300c07df9a3a8.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/receipts/payload/fa1be5cd79555bb4194ce87d98f6346afd679b201dff4d1cf0fe0f0ed36608c5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/robots.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/routes.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/sovereign-intelligence/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/status/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/terms/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/translate/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	content/yard.snapshot.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	content/yard/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	docs/CLAIMS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	docs/OMEGA-DOWNLOADS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	docs/REVIEW-LESSONS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	docs/hop-card.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	docs/superpowers/plans/2026-10-23-discoverability.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	docs/superpowers/plans/2026-10-23-onboarding.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	native/omc.sha256	sha256	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	public/favicon-hop.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/favicon.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/fonts/GUST-FONT-LICENSE.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/fonts/lmroman10-bold.otf	otf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	public/fonts/lmroman10-italic.otf	otf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	public/fonts/lmroman10-regular.otf	otf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	public/forge.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/hop-background-render.swift	swift	c-native-legacy	C/C++/Swift/asm source or Makefile; stays upstream until rewritten in Omega
-interplane.io	4573e1d996e0	public/hop-background.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/hop-card.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/hop-screen.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/omega-downloads/install-omega-3086ed3ca106.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	public/omega-downloads/omega-3086ed3ca106.sha256	sha256	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	public/omega-downloads/omega-compiler-3086ed3ca106-linux-aarch64.tar.gz	gz	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	public/omega-seed.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/omega-writing.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/orbit-small.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/orbit.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/si.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	public/style.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	public/verified.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	scripts/build-native.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/fetch-papers.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/pin-omc.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/sync-to-hub.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/tests/check-claims.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/tests/check-render.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/tests/check-site.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/tests/check-sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	scripts/tests/fixture-build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	tests/fixtures/hop.install.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
-interplane.io	4573e1d996e0	tests/fixtures/hop.release.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/receipts/head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/receipts/ledger.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
-interplane.io	4573e1d996e0	tests/fixtures/receipts/payload/2c3bb007e3712a429522339256789b3d8aea8c69742a8c614191b499c34df162.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/receipts/payload/d724e87bd4ccd03ff5d266c5027d5b4c67b86f570417ebecb2ad1c8c9992b43f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/receipts/payload/d9feb321a2f2cf98de8c722b6bbc30a40c85bd9749865e7da9516d52e814dd6f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/translate/bare-hash.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/translate/csp-ok.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/translate/csp-self.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/translate/protected-hash.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-interplane.io	4573e1d996e0	tests/fixtures/zenodo/response-1.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	.crumb	none	retired	retired crumb metadata (DRA-97); history only
+forge-site	4573e1d996e0	.github/dependabot.yml	yml	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	.github/workflows/ci.yml	yml	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	AGENTS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	AUDIT_SCOPE.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	LICENSE	none	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	SECURITY.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/_layout-hopbot.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/_layout.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/ada/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/adapter/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/prompts.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/prompts/clone-project.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/prompts/find-project.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/prompts/prepare-contribution.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/prompts/try-omega.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/prompts/verify-evidence.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/agents/prompts/write-omega.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/concepts/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/conformance/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/contribute/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/download/bootstrap-v1-8be4c26c3b89.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	content/download/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/evidence/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/facts.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	content/forge/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/hop.copy.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/hop.install.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	content/hop.release.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/hop/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/hopbot-robots.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/how-it-works/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/live.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/llms.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/mission/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/omega/bootstrap/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/omega/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/omega/tools.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/omega/write/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/papers.snapshot	snapshot	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	content/papers.sources	sources	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	content/papers/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/papers/papers.bib	bib	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	content/papers/papers.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	content/privacy/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/protocol/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/quick-start/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts-page/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts-page/verify.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	content/receipts/head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/ledger.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	content/receipts/payload/01a25b47a35816e13410b6cb7ca1c5435d4a07e869a42d2cf5828639fab640f2.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/0565caf5ce180068bc81af6683281413b078b55cab5860bd51c0d2e4998daed5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/16c86aeb31c661a5f1b34ab954f362fa238f2af9ec1e9473ea7c39250ff9840c.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/19352b01c0d905ae4bb19132c051c24f5b69f70bcc1ee0f3eabdd6bbba886eba.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/1bb3f228713d9e6f72e1e18d5d9d06c0cc4933d1abc113f23b459fc2ce7e37e5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/2b6ffdf02388c26ae8edf1d534b645c4642b649b01a728d71a892d8e624056c4.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/33f9ca26991410dd9e9a0ac597c0a9fbaaf9378dd597f3f40b8db427b79f141c.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/4434e1fae3d9f3aa90bcb2c624131cefe3328807ff63584f1ce9257424af54d5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/4e1149fae6ed9584c1d2b1261035001b412cd6794ea8772e0d3b6c5c0f0ad126.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/515e30629c2fa61b82cfb61df80a4a23fe9c1c2f163be03c4e149328a69590cc.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/576943b22f1b12b934dae67d49392ced8634d1b775a19266eaa60a3cfbbc1c4d.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/67336f0e6795d4212e42b964ac4b4027a854f472baecc0a2066715421a26c3e6.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/6f54b4d346b9f1ea4f9510ae32391e6022473351cfdd94b33f6d14d4a560f75a.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/78d7087bc806615659b4947af32588822e81ee6705a318f3fcda08ddfd07307d.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/7a065bf5418487b14dc1743a8a81fcef3aede6924fd752b6b0f40a72761b27f6.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/8d1e7bef03e18f7b43cec2ef21dae9688981734668594855ee6f309ab847fc9a.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/9031176ad2da67f311bd33397cb1596cad0d540fed95e16f2a6c3c4797d81c7c.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/9aff679e68a638fff1f2837d1f4120dde5342c5fe819d86ea303299e37ca8a2b.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/9d3063b944446137126c08143fbcd281bdb7ab050afd1e1fd2a7d5ebca26bcb1.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/9dfc8dbb8e4a9ff757c463e17a429317da5614571ae98857293305fe12739d5e.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/a51fba9cd33a1e7483ea3526e68f28c346428b479d47d1b90647090c763f934d.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/b4d5e3a7b32d8d30241ad86cf87bb3650000af4c487b3b55770837a464ad8228.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/bca03fee4303ded334ab61e2c9c340f0c97e13aaf0c70366f685190105d26a3f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/e45c59d50f2d99607ed330c5f62d4c6607e15a4f93ba71cfb4d1dbfe5e2651b3.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/ea73fb24042c86d3134d7b36d529fabafbb02fc28dc62d92e9dc8f3041f68624.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/f129592842297927b4b4abff82cccad80b357d5ac64040a408fb1f4d8a50f72e.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/f43cc2100d58a96e1244c1dfea47cc87003e5e15f3424ff1ccf300c07df9a3a8.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/receipts/payload/fa1be5cd79555bb4194ce87d98f6346afd679b201dff4d1cf0fe0f0ed36608c5.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/robots.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/routes.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/sovereign-intelligence/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/status/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/terms/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/translate/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	content/yard.snapshot.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	content/yard/index.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	docs/CLAIMS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	docs/OMEGA-DOWNLOADS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	docs/REVIEW-LESSONS.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	docs/hop-card.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	docs/superpowers/plans/2026-10-23-discoverability.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	docs/superpowers/plans/2026-10-23-onboarding.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	native/omc.sha256	sha256	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	public/favicon-hop.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/favicon.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/fonts/GUST-FONT-LICENSE.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/fonts/lmroman10-bold.otf	otf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	public/fonts/lmroman10-italic.otf	otf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	public/fonts/lmroman10-regular.otf	otf	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	public/forge.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/hop-background-render.swift	swift	c-native-legacy	C/C++/Swift/asm source or Makefile; stays upstream until rewritten in Omega
+forge-site	4573e1d996e0	public/hop-background.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/hop-card.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/hop-screen.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/omega-downloads/install-omega-3086ed3ca106.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	public/omega-downloads/omega-3086ed3ca106.sha256	sha256	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	public/omega-downloads/omega-compiler-3086ed3ca106-linux-aarch64.tar.gz	gz	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	public/omega-seed.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/omega-writing.png	png	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/orbit-small.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/orbit.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/si.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	public/style.css	css	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	public/verified.svg	svg	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	scripts/build-native.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/fetch-papers.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/pin-omc.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/sync-to-hub.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/tests/check-claims.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/tests/check-render.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/tests/check-site.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/tests/check-sync.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	scripts/tests/fixture-build.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	tests/fixtures/hop.install.sh	sh	script-harness	shell/Python/JS/awk harness or tool; stays upstream until replaced by Omega
+forge-site	4573e1d996e0	tests/fixtures/hop.release.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/receipts/head.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/receipts/ledger.tsv	tsv	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
+forge-site	4573e1d996e0	tests/fixtures/receipts/payload/2c3bb007e3712a429522339256789b3d8aea8c69742a8c614191b499c34df162.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/receipts/payload/d724e87bd4ccd03ff5d266c5027d5b4c67b86f570417ebecb2ad1c8c9992b43f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/receipts/payload/d9feb321a2f2cf98de8c722b6bbc30a40c85bd9749865e7da9516d52e814dd6f.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/translate/bare-hash.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/translate/csp-ok.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/translate/csp-self.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/translate/protected-hash.html	html	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+forge-site	4573e1d996e0	tests/fixtures/zenodo/response-1.json	json	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 hop	59208f4d3b4a	.gitignore	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 hop	59208f4d3b4a	Generated/CORE-SHA256SUMS	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
 hop	59208f4d3b4a	Generated/SHA256SUMS	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves

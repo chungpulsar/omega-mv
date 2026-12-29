@@ -41,7 +41,7 @@ flowchart TD
         GPU["gpu/ (459 units)<br/>NVIDIA · AMD · Intel · SPIR-V · Tile · Drivers"]
         AIENUX["aienux/ (112 units)<br/>OS Kernel · SPARK.EFI · Atlas · Supervisor"]
         CORE["core/ (64 units)<br/>Sovereign Core · Cortex · RSI · Physis · Hive"]
-        PROTO["protocol/ (34 units)<br/>omnet · Synapse · Interplane · uor-gpu"]
+        PROTO["protocol/ (34 units)<br/>omnet · Synapse · Forge · uor-gpu"]
         TRAIN["train/ (87 units)<br/>Omega LLM (ollm) · Forge M1-M6 · RLVR · BLAS"]
         BRIDGE["bridge/ (176 units)<br/>omega-bridge · ELF shlib · TensorFold · Compat"]
         APPS["apps/ (140 units)<br/>Forge · Sites · FHE · ZK · SAT · VSA · MindMesh"]
@@ -94,10 +94,10 @@ All public Sovereign Intelligence repositories are indexed in [`si/STACK.tsv`](.
 | `gpu/` | Multi-vendor GPU stack | `405` + `54` extra | NVIDIA SM121/SM90 (`gpu/nvidia/`), physics-synthesizing tile compiler (`gpu/tile/`), VFIO/GSP driver (`gpu/driver/`), AMD gfx942/KFD (`gpu/amd/`), Intel Xe2/Xe3 (`gpu/intel/`), pure-Omega SPIR-V (`gpu/spirv/`), hardware manifest (`gpu/hw/`), FORGE (`gpu/forge/`). |
 | `aienux/` | Operating system layer | `112` | Pure-Omega kernel modules, bare-metal UEFI `SPARK.EFI`, `atlas` stage-0 boot verifier, `rtl8127` 10GbE driver, `supervisor`, `connector`, `debugger`. |
 | `core/` | Runtime & agent core | `64` | Sovereign Core runtime, Cortex memory, Omega Physis (`core/physis/`), Recursive Self-Improvement (`rsi/`), Aegis runtime, Hive geometry/routing, Dream consolidation, OpenClaw. |
-| `protocol/` | Networking & coordination | `34` | `omnet` networking, Interplane, Synapse coordination (`map`, `board`, `claims`, `pulse`, `mcp`, `core`), `open-humanity`, `uor-gpu` bundle verifier. |
+| `protocol/` | Networking & coordination | `34` | `omnet` networking, Forge, Synapse coordination (`map`, `board`, `claims`, `pulse`, `mcp`, `core`), `open-humanity`, `uor-gpu` bundle verifier. |
 | `train/` | Neural training & Omega LLM | `87` | `train/omega-llm/` (`ollm` training/inference + frozen 165-task coding benchmark), `train/forge/` (M1-M6 + live GB10/H100/RLVR receipts), `dnn/`, `blas/`, `openaccel-lab/`. |
 | `bridge/` | Foreign interoperability | `176` | `omega-bridge` (ABI v2 bindings), `bridge/shlib/` (pure-Omega ELF shared library builder without `gcc`/`ld`), `tensorfold-omega/`, `bridge/cuda/`, `bridge/nvml/`, `ggml/`, `babel/`. |
-| `apps/` | User-facing & frontier apps | `140` | Interplane Forge, `aienos.com`/`interplane.io` static generators, `hop`, `omtex`, `om-mod`, plus frontier apps: `omega-fhe` (BFV), `omega-zk` (Goldilocks STARK), `omega-sat` (CDCL+DRAT), `omega-vsa`, `omega-ca`, `omega-chrono`, `omega-mindmesh`, `omega-morph`. |
+| `apps/` | User-facing & frontier apps | `140` | Forge, `aienos.com`/`the forge site` static generators, `hop`, `omtex`, `om-mod`, plus frontier apps: `omega-fhe` (BFV), `omega-zk` (Goldilocks STARK), `omega-sat` (CDCL+DRAT), `omega-vsa`, `omega-ca`, `omega-chrono`, `omega-mindmesh`, `omega-morph`. |
 | `si/` | Front door & tooling | `503` | Master ledger (`STACK.tsv`), `omega-mcp`, `omega-harness`, `omega-rosetta`, `benchmarks/`, `architecture/`, `inquisitor/`, Tree-sitter/VS Code fixtures, Homebrew packaging. |
 
 ---

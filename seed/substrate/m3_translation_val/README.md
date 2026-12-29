@@ -34,5 +34,5 @@ chmod +x /tmp/gate_m3_tv
 ```
 
 Public repository links:
-- https://interplane.io/drakestapleton/omega-mv
+- https://github.com/drakestapleton/omega-mv
 - https://github.com/drakestapleton/omega-mv

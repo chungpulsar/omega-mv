@@ -1,2 +1,0 @@
-regex:^(?!evidence/).*\.om$
-regex:^((?!evidence/).*\.om)$==>apps/interplane-forge/\1

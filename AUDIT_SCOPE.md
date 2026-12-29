@@ -97,7 +97,7 @@ AArch64 Linux with `sh` (and `make` for host Make targets). Some gates need sibl
 `../omega-bridge` at `om/omega-bridge.lock` `9a0669d3a2e3f90535149c1838a01911f31d6c56`); a missing sibling exits 3.
 
 ```sh
-git clone https://interplane.io/drakestapleton/omega-mv.git omega
+git clone https://github.com/drakestapleton/omega-mv.git omega
 cd omega
 git checkout 97891cb36
 sh seed/omega-from-seed.sh
@@ -131,7 +131,7 @@ make PHYSICS_DIR=/nonexistent PHYSICS_LOCK_CHECK=0 test-realize
 - First-party legacy C and archived Rust were retired 2026-12-17 (`docs/migration/C-TO-OM-INVENTORY.md`); only generated `om-units` C-caller shims, `omega_blake3`/header shims (`src/`), external FFI bindings (`bridge/`), benchmark competitors (`bench/`), and pinned oracles/fixtures remain.
 - R15 and R16 recorded FAIL at historical requalification; the R16 receipt `22d7a79a` is invalid as a
   current claim.
-- Historical workflow note: `aien-verification.yml` previously referenced `aien-dev/omega` while the canonical forge is `interplane.io/drakestapleton/omega-mv`.
+- Historical workflow note: `aien-verification.yml` previously referenced `aien-dev/omega` while the canonical forge is `https://github.com/drakestapleton/omega-mv`.
 - Hardware results are tied to the exact commit in each receipt.
 
 ## Dependencies and provenance
@@ -146,5 +146,5 @@ make PHYSICS_DIR=/nonexistent PHYSICS_LOCK_CHECK=0 test-realize
 - `evidence/`: 378 entries (339 content-addressed receipt directories, `<name>.<sha256>.json`), additions
   only, enforced by `evidence-immutable.yml` and the `evidence-immutable` gate.
 - `docs/evidence/`: dated qualification receipts (including `omc-uni-m1..m6-20261218` and `forge-*`).
-- Signed Spark bundles: `aien-receipts` (`https://interplane.io/drakestapleton/aien-receipts`) at `omega/<sha>/bundle.json` (`docs/PIPELINE.md`).
+- Signed Spark bundles: `aien-receipts` (`https://github.com/drakestapleton/aien-receipts`) at `omega/<sha>/bundle.json` (`docs/PIPELINE.md`).
   Receipts are append-only and never edited.

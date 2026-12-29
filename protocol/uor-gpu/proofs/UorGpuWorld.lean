@@ -15,7 +15,7 @@
 --
 -- Theorem family alignment:
 --   * Recent AIEN Lean 4 proofs (AienGpuGb20b, AienReceipt, AienCap, NgA64Vec, CodebookProof,
---     TicketLock, interplane-forge Ledger, BtWaveProofs): wire-layout contiguity/disjointness,
+--     TicketLock, omega-forge Ledger, BtWaveProofs): wire-layout contiguity/disjointness,
 --     BitVec round-trip/injectivity/opcode-disjointness, multi-thread loop + canary preservation,
 --     collision-resistant hash tamper evidence, trust separation + check-order equivalence +
 --     monotonicity, inductive lifecycle reachability, and load-bearing negative controls.

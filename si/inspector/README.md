@@ -60,10 +60,10 @@ install -m 755 build/omega-inspector ~/.local/bin/omega-inspector
 codesign -s - -f ~/.local/bin/omega-inspector
 ```
 
-Or via the Interplane Homebrew tap (`drakestapleton/omega`):
+Or via the Forge Homebrew tap (`drakestapleton/omega`):
 
 ```sh
-brew tap drakestapleton/omega https://interplane.io/drakestapleton/homebrew-omega.git
+brew tap drakestapleton/omega https://github.com/drakestapleton/omega-compiler.git
 brew install omega-inspector
 ```
 

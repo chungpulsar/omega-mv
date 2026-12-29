@@ -44,7 +44,7 @@ OMC_GOT="$(sha256sum "$REPO_ROOT/seed/out/omc" | awk '{print $1}')"
   && pass "seed/out/omc matches seed/out/omc.sha256 ($OMC_GOT)" \
   || fail "seed/out/omc digest mismatch"
 
-grep -q '^bazinga	interplane:bazinga	b826fc7bf69a	' "$REPO_ROOT/si/STACK.tsv" \
+grep -q '^bazinga	forge:bazinga	b826fc7bf69a	' "$REPO_ROOT/si/STACK.tsv" \
   && grep -q '^omega-tc	local:omega-tc	398929940	si	si/harness/om/contracts/	4	0	LOCAL_PROTOTYPE_PURE_OM	' "$REPO_ROOT/si/STACK.tsv" \
   && pass "si/STACK.tsv registers both bazinga (b826fc7bf69a) and omega-tc (4 units, si/harness/om/contracts/)" \
   || fail "si/STACK.tsv missing expected bazinga/omega-tc rows"

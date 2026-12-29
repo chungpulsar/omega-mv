@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note src/forge_mirror.om
-note Pure seeded OM-2 Zero-Cap Multi-Worker Non-Blocking Event-Loop Interplane Forge & Strand Mirror (x86linux & a64linux).
+note Pure seeded OM-2 Zero-Cap Multi-Worker Non-Blocking Event-Loop Git & Strand Mirror (x86linux & a64linux).
 note Standalone Pure Omega, zero nginx, zero 32-child cap, zero fork-per-request.
 note Uses SO_REUSEPORT workers + dynamic runtime pools (enlarge) + chunked pollfds + pread streaming.
 note Strictly read-only (GET/HEAD), refuses '..' traversal (403), closes 0-byte preconnects silently.
@@ -29,7 +29,7 @@ text fm_ct_bin "application/octet-stream"
 text fm_p_health "/healthz"
 text fm_p_fav "/favicon.ico"
 text fm_p_idx "/index.html"
-text fm_hz1 "{\"ok\":true,\"engine\":\"pure-omega-om2\",\"role\":\"interplane-forge-mirror\",\"region\":\""
+text fm_hz1 "{\"ok\":true,\"engine\":\"pure-omega-om2\",\"role\":\"omega-forge-mirror\",\"region\":\""
 text fm_hz2 "\"}\n"
 text fm_l1 "OMEGA-FORGE-MIRROR LISTEN ip="
 text fm_l2 " port="

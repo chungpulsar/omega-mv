@@ -96,7 +96,7 @@ if [ "$UPDATE" -eq 1 ]; then
   sed -n '2,3p' "$0" > "$UPDATE_TSV"
   cat >> "$UPDATE_TSV" <<'EOF'
 # Pure-text pin manifest for the 18 chained zero-axiom Evidentia OMEV02 proof slabs.
-# Binary .omev2 slabs (~250 MiB total) are NOT committed to git (Interplane patch intake
+# Binary .omev2 slabs (~250 MiB total) are NOT committed to git (Forge patch intake
 # rejects binary patches); sh seed/verified/proofs/verify_proofs.sh builds them
 # deterministically into build/verified/proofs/ and verifies exact SHA-256 + Merkle root.
 # Columns: module	base_module	omev2_sha256	slab_merkle_root

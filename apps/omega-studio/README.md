@@ -67,7 +67,7 @@ shasum -a 256 -c docs/evidence/SHA256SUMS.txt
 
 ## Mirrors & Provenance
 
-- **Interplane Git Store:** https://interplane.io/drakestapleton/omega-verdant.git/info/refs
+- **Source:** https://github.com/drakestapleton/omega-verdant.git
 - **GitHub Mirror:** https://github.com/drakestapleton/omega-verdant
 
 Licensed under the [MIT License](../../LICENSE).
