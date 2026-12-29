@@ -25716,6 +25716,18 @@ ret 1
 end
 ret 0
 end
+note A measured straight-line leaf with no result (table 89 holds its peak,
+note parameters included) is a whole statement: no expression temporary is
+note held around it, so it takes the limit a source inline mark takes. ail_full
+note looks again once the arguments are bound.
+if eq m 2
+if eq uchar get a_ar add get a_rb 23 f 12
+if lt add add get npar 0 get nslot 0 pk a_rmax
+ret 1
+end
+ret 0
+end
+end
 if lt add add get npar 0 get nslot 0 pk sub a_rmax 4
 ret 1
 end

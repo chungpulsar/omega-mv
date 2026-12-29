@@ -2847,4 +2847,82 @@ fn main to int
 end'
 
 
+
+# A void leaf that writes memory is auto-inlined when its measured peak fits
+# (the prime sieve's cpu_mark_comp shape). $1 live caller locals, $2 mark.
+aw_src() {
+  printf 'om2\nglobal g ulong 64\nfn mark i ulong to void%s\n  k = shr i 1\n  w = shr k 6\n  b = and k 63\n  put g w or get g w shl ulong 1 b\nend\nfn main to int\n' "$2"
+  j=0; while [ "$j" -lt "$1" ]; do echo "  a$j = ulong $((j+1))"; j=$((j+1)); done
+  printf '  n = ulong 1\n  while lt n 2000 bound 4000\n    mark n\n    n = add n 6\n  end\n  s = ulong n\n'
+  j=0; while [ "$j" -lt "$1" ]; do echo "  s = add s a$j"; j=$((j+1)); done
+  printf '  for t ulong 16 bound 17\n    s = add mul s 31 get g t\n  end\n  ret int rem s 251\nend\n'
+}
+run_case "pos_aw_void_leaf_pressure" 174 "$(aw_src 6 '')"
+run_case "pos_aw_void_leaf_pressure_full" 80 "$(aw_src 12 '')"
+bl_words() { od -An -v -tx4 -w4 "$1" 2>/dev/null | grep -c '^ *9[47]'; }
+if od -An -v -tx4 -w4 /dev/null >/dev/null 2>&1; then
+  aw_src 6 '' | "$OMC" > "$T/aw_auto.a64"
+  aw_src 6 ' inline' | "$OMC" > "$T/aw_mark.a64"
+  if [ "$(bl_words "$T/aw_auto.a64")" -ne "$(bl_words "$T/aw_mark.a64")" ]; then
+    echo "FAIL pos_aw_void_leaf_inlined: unmarked void leaf kept its call" >&2
+    exit 1
+  fi
+  echo "PASS pos_aw_void_leaf_inlined"
+fi
+
+# Traps must survive the automatic expansion under the same pressure.
+aw_trap() { # $1 index, $2 contract line
+  printf 'om2\nglobal g ulong 64\nfn mark i ulong to void\n%s  k = shr i 1\n  w = shr k 6\n  b = and k 63\n  put g w or get g w shl ulong 1 b\nend\nfn main to int\n' "$2"
+  j=0; while [ "$j" -lt 6 ]; do echo "  a$j = ulong $((j+1))"; j=$((j+1)); done
+  printf '  n = ulong %s\n  for q ulong 3 bound 4\n    mark n\n    n = add n q\n  end\n  s = ulong n\n' "$1"
+  j=0; while [ "$j" -lt 6 ]; do echo "  s = add s a$j"; j=$((j+1)); done
+  printf '  ret int rem s 251\nend\n'
+}
+run_case "neg_aw_void_leaf_oob" 103 "$(aw_trap 8192 '')"
+run_case "neg_aw_void_leaf_req" 109 "$(aw_trap 5000 '  requires lt i 5000
+')"
+
+
+# A wide leaf whose body cannot fit beside the caller stays a call: refusing
+# the program with error 12 would be the failure here.
+run_case "pos_aw_void_leaf_capacity" 94 'om2
+global g0 ulong 64
+global g1 ulong 64
+global g2 ulong 64
+global g3 ulong 64
+global g4 ulong 64
+global g5 ulong 64
+fn leaf0 p0 ulong p1 ulong p2 ulong p3 ulong p4 ulong to void
+v0 = p1
+v1 = shl p1 and p2 7
+v2 = get g3 and v0 63
+put g2 and mul add p0 p1 ulong 49 63 mul shl ulong 2 and xor ulong 28 v1 7 rem add ulong 1 v2 add 1 and v0 15
+end
+fn main to int
+n = ulong 0
+for q ulong 40 bound 100
+leaf0 q q n q q
+end
+s = ulong n
+for i0 ulong 64 bound 100
+s = add mul s 31 get g0 i0
+end
+for i1 ulong 64 bound 100
+s = add mul s 31 get g1 i1
+end
+for i2 ulong 64 bound 100
+s = add mul s 31 get g2 i2
+end
+for i3 ulong 64 bound 100
+s = add mul s 31 get g3 i3
+end
+for i4 ulong 64 bound 100
+s = add mul s 31 get g4 i4
+end
+for i5 ulong 64 bound 100
+s = add mul s 31 get g5 i5
+end
+ret int rem s 251
+end'
+
 echo "GATE-RANGE PASS"
