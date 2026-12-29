@@ -42,3 +42,9 @@ exit 1 plus the runner's completed failing-assertion summary. Full logs and raw
 runner exits are retained. A supplied existing mutation work directory is refused
 without deleting it. `sh tools/codebook/test-mutate.sh` checks these driver
 refusals with external test-runner stand-ins.
+
+## v2: instruction ids 041-099
+
+`codebook-v2.tsv` is every byte of `codebook.tsv` followed by 50 `inst` rows. `codebook ext tools/codebook/codebook.tsv
+tools/codebook/codebook-v2.tsv` checks that. `tools/inst/` reads and writes messages in those words. v1 stays the
+codebook `trit` uses; a v2 file has a different id, so a line signed under one is refused under the other.

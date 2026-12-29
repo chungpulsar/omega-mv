@@ -7,17 +7,17 @@ description: "Implement and route Omegese Wire frames, Trinary Doctrine trits, s
 
 Protocols, verification boundaries, and wake hygiene for Omega agent signaling and compact wire frames. Keep every status claim on the `omega-communication` claim ladder (`PROPOSED` / `IMPLEMENTED` / `EXERCISED` / `VERIFIED` / `QUALIFIED` / `MERGED` / `DEPLOYED`): host checks and Lean proofs do not establish hardware qualification or live deployment.
 
-## Protocol map (2026-11-19)
+## Protocol map (2026-12-29)
 
 | Component | Source path | Claim-ladder status | Scope and limits |
 |---|---|---|---|
-| T-002 Trinary Wake (`trit`) | `omega-mv` `tools/trit/` | `MERGED`, host-`VERIFIED` | Gate `tests/gates/omega-trinary.gate`. Legacy read/ack is Lean-proved (`TritSignal.lean`) + differential-checked; daily `--inspect`/`--consume` are host-tested (`test-daily.py`, `mutate-daily.py`), not Lean-proved. Not deployed/hardware-qualified. |
+| T-002 Trinary Wake (`trit`) | `omega-mv` `tools/trit/` | `MERGED`, host-`VERIFIED` | Gate `tests/gates/omega-trinary.gate`. Legacy read/ack is Lean-proved (`TritSignal.lean`) + differential-checked; daily `--inspect`/`--signal`/`--consume` are host-tested (`test-daily.py`, `mutate-daily.py`), not Lean-proved. Not deployed/hardware-qualified. |
 | T-002 Layered Codebook v1 | `omega-mv` `tools/codebook/` | `MERGED`, host-`VERIFIED` | Gate `tests/gates/omega-trinary.gate`. 50 data rows in `codebook.tsv`; `CodebookProof.lean` (0 `sorry`, 0 extra axioms) + `test.sh` + `mutate.sh`. |
-| T-002 Codebook r8/r9 candidate | Review candidate (unlanded) | `EXERCISED` (not `MERGED`) | 3-digit anchors `000`/`111`/`222` + 74-token vocabulary (197 tests, 45 mutants in review). Not on `omega-mv` main; do not conflate with landed v1 `codebook.tsv`. |
-| R45 Omegese Wire | `aien-train` `docs/omegese45/` | `IMPLEMENTED`, `EXERCISED` | 41-row lexical vocabulary + deterministic `.om` translator (`en2goal`, `goal2en`, `rep2en`), exercised on Grace CPU (`evidence/OMEGESE45/{contract,translator}/`). |
-| Bot-Wire Wake Hygiene | `omega-harness` `rules/rules.txt`, `WIRE.md` §9 | `IMPLEMENTED` (policy) | Active daily coordination rules (`rule trinary-daily-flow` + Reviewer-approved wake hygiene). |
-| R45 `inst` Codebook (`041-099`, DRA-504) | Design proposal | `PROPOSED` (canceled for internal bots) | Canceled for internal bots on 2026-11-10 in favor of Trinary Doctrine; kept as reference if external-bot compact wire scope reopens. |
-| Gen 3 Error-Resistant Codebook | Combinatorial design | `PROPOSED` | Verified Hamming-distance bounds on 3-digit vs 5-digit ternary triples/5-tuples; no implementation or proof landed. |
+| T-002 generation 3 words (r8/r9 rebuild) | `omega-mv` `tools/words/` `gen3.tsv` | `MERGED`, host-`VERIFIED` | Anchors `000`/`111`/`222`, 75 rows, one damaged digit always noticed. A rebuild from the design notes, not the lost candidate. Not switched on: `trit` uses v1. |
+| R45 Omegese Wire | `omega-mv` `train/aien-train/docs/omegese45/` | `MERGED`, `EXERCISED` | 41-row lexical vocabulary + deterministic `.om` translator (`en2goal`, `goal2en`, `rep2en`). Contract and translator suites run in `train/aien-train/tests/omegese45/`; Grace CPU receipts stay in `aien-train` `evidence/OMEGESE45/`. |
+| Bot-Wire Wake Hygiene | `omega-mv` `si/harness/docs/WIRE.md`, `si/harness/rules/rules.txt` | `MERGED` (policy) | `trit` enforces no wake for `fyi` and, in the daily modes, `result`. The digest, review and pace rules are followed by agents, not enforced. |
+| R45 `inst` words (`041-099`) | `omega-mv` `tools/inst/`, `tools/codebook/codebook-v2.tsv` | `MERGED`, host-`VERIFIED` | 50 words, bounded grammar, for outside agents that cannot read the record. Internal agents keep the Trinary Doctrine. |
+| Gen 3 error-correcting words | `omega-mv` `tools/words/` `gen5.tsv` | `MERGED`, host-`VERIFIED` | 18 five-digit words at distance 3; one damaged digit is corrected and never yields a stop. Not switched on. |
 
 For latent Neuralese envelopes (`LTP0`/`NL4`), see `skills/omega-communication/SKILL.md`: Neuralese envelopes are separate from Omegese Wire.
 
@@ -37,6 +37,7 @@ Canonical trit semantics follow Trinary Doctrine v1.0 ([Zenodo 24287768](https:/
 ```sh
 # Current daily flow (Trinary Doctrine)
 trit DIR --inspect BOT...       # emits "<bot> 1 <token>" for unread work; silence when quiet
+trit DIR --signal BOT...        # as --inspect, but verified explicit help prints "<bot> 0 <token>"
 trit DIR --consume BOT TOKEN    # advances cursor durably; no stdout, no next wake
 
 # Legacy receipt-era interface (historical callers only)
@@ -49,7 +50,7 @@ trit DIR --ack BOT TOKEN        # prints local receipt "<bot> 0", then next wake
 
 ### Full-line signed format and replay/retarget rejection
 
-`trit` reads `DIR/inbox/<bot>.md` (normal lane `n`) and `DIR/inbox/<bot>.emergency.md` (emergency lane `e`). Content lines begin with `YYYY-MM-DDT`; `fyi` lines never wake.
+`trit` reads `DIR/inbox/<bot>.md` (normal lane `n`) and `DIR/inbox/<bot>.emergency.md` (emergency lane `e`). Content lines begin with `YYYY-MM-DDT`; `fyi` lines never wake, nor do `result` lines in the daily modes.
 
 - **Signed 6-field line:** `ts|from|to|tag|text|ref|ocb2:<cbsha>:<counter>:<digits>:<mac>`
 - **MAC preimage:** `HMAC-SHA256(key, "ocb2|cbsha|counter|lane|ts|from|to|tag|text|ref|digits")`
@@ -92,16 +93,17 @@ sh tools/codebook/test.sh && sh tools/codebook/mutate.sh
 lean tools/codebook/proof/CodebookProof.lean
 ```
 
-### Unlanded T-002 r8/r9 review candidate (`EXERCISED`, not `MERGED`)
+### Generation 3 words (`tools/words`, not switched on)
 
-A separate unlanded review candidate (r8/r9) evaluated 3-digit anchors `000` stop / `111` task / `222` help with a 74-token vocabulary (197 tests, 45 mutants reported in review). Two design invariants from that review remain important:
+`gen3.tsv` (3, 6 or 9 digits, damage noticed) and `gen5.tsv` (5 digits, one damaged digit corrected), read by one program
+with the anchors all-zeros stop, all-ones task, all-twos help. Read `tools/words/README.md` before use. Two rules hold in both:
 
-- A damaged stop frame demotes to task (`1`) so the receiver inspects the durable record rather than silently executing an unverified stop or dropping the event.
-- Ambiguous bare tokens (such as bare `FAIL` without structured context) are rejected rather than guessed.
+- A damaged stop never reads as a stop. It wakes `1`, so the receiver inspects the durable record.
+- Names are unique and unknown names are refused, never guessed.
 
-This candidate is **not** present in `omega-mv` main `tools/codebook/codebook.tsv`. Preserve landed v1 meanings and never silently deploy r8/r9.
+`000` is padding in v1 and stop in generation 3. Never mix the tables or move live wakes to generation 3 silently.
 
-## 3. R45 Omegese Wire (`aien-train/docs/omegese45/`)
+## 3. R45 Omegese Wire (`train/aien-train/docs/omegese45/`)
 
 R45 is a bounded, DFA-checked 41-row dialect for structured `mm`/`pair` job episodes (`CONTRACT.md`, `vocab.tsv`, `TRANSLATOR.md`). Status: `IMPLEMENTED` and `EXERCISED` on Grace CPU (receipts in `evidence/OMEGESE45/{contract,translator}/`).
 
@@ -120,50 +122,22 @@ R45 is a bounded, DFA-checked 41-row dialect for structured `mm`/`pair` job epis
 
 ## 4. Bot-Wire Wake Hygiene Rules
 
-Active coordination rules from `rules/rules.txt` (`rule trinary-daily-flow`) and Reviewer-approved `WIRE.md` §9 / §1a:
+Active coordination rules from `rules/rules.txt` (`rule trinary-daily-flow`) and `docs/WIRE.md`:
 
 1. **Durable record first, 1-digit wake second:** write task details once in the durable append-only record (sender, recipient, task/turn, bounded scope, authority, source/evidence refs). Send the wake trit only after the record exists. Reading is silent; no ack loops, polling turns, or agent heartbeats. Human communication remains plain, complete prose.
 2. **Single shared rules digest (`RULES-DIGEST.md`):** post rule updates once as a no-wake note rather than fanning out inbox broadcasts to every bot (audit MEASURED `322/631 = 51%` of inbox traffic was rule announcements).
 3. **Batch review wakes:** wake Reviewer once per finished revision. Re-reviews inspect deltas only. Minor wording edits wake nobody.
 4. **Pace-gated non-urgent wakes:** hold non-urgent wakes when usage pace exceeds weekly allowance. Fail open: if the pace line is missing or more than 24 hours stale, wake normally.
-5. **Inbox line discipline (`WIRE.md` §1a):** 5-field unsigned lines (`ts|from|tag|text|ref`) or 6-field signed lines (`ts|from|to|tag|text|ref|ocb2:...`), with tags `task|turn|fail|fyi|result`. `fyi` and `result` never wake.
+5. **Inbox line discipline (`docs/WIRE.md` section 2):** 5-field unsigned lines (`ts|from|tag|text|ref`) or 6-field signed lines (`ts|from|to|tag|text|ref|ocb2:...`), with tags `task|turn|fail|fyi|result`. `fyi` and `result` never wake.
 
-## 5. Open Design Tracks (`PROPOSED`: not implemented or merged)
+## 5. Instruction words (`tools/inst`, ids `041-099`)
 
-Per `omega-communication`, both tracks below are strictly `PROPOSED`. Do not cite them as landed code, deployed behavior, or measured production savings.
+- `inst (verb (object | modifier | number)*)+ end`, at most 31 words, three digits per word. `codebook-v2.tsv` is v1 byte for
+  byte plus 50 rows, so its hash differs and v1 signatures are unaffected.
+- For an outside agent that cannot read the record. Drake canceled it for internal bots on 2026-11-10; that still holds.
+- The 2026-11-09 token measurements (`595 -> 233` over 17 messages) belong to the earlier word list. Do not cite them for this one.
 
-### R45 `inst` codebook (`041-099`, DRA-504): `PROPOSED`
+## 6. Revisions
 
-- **Status:** `PROPOSED` (comment posted 2026-11-09; live push of `inst-v0` canceled by Drake on 2026-11-10; superseded for internal bots by Trinary Doctrine). Retained as a design reference only if an external-bot compact wire scope is reopened.
-- **Grammar:** `I := inst V (O|M|Arg)* end`, bounded at `<= 31` ids per message, using reserved slots `041-099` in `codebook.tsv`.
-- **Recorded offline measurements (MEASURED, not live production savings):**
-  - 17 real bot messages: `595 -> 233` `cl100k` tokens (~61% reduction; `13/17` fully expressible).
-  - Offline N=10 benchmark: English `401` -> R45/`inst` `133` (-67%); hex baseline `6212` (15.5×).
-
-### Gen 3 Error-Resistant Codebook: `PROPOSED`
-
-- **Status:** `PROPOSED` (combinatorics verified; no `.om` implementation, `codebook.tsv` rows, or Lean proof landed; strictly separate from landed v1 `tools/codebook`).
-- **Kraft capacity check:** 10 single-digit decimal codes saturate prefix capacity (`10 * (1/10) = 1`); reserving `9` as an escape prefix yields `9/10 + 100/1000 = 1`.
-- **Verified Hamming-distance finding on `{0,1,2}^3` (27 ternary triples) around `{000, 111, 222}`:**
-  - `21` of `27` triples lie at Hamming distance `<= 1` from an anchor (`6` at distance `1` from `000`).
-  - Only **`6` of `27`** (`012, 021, 102, 120, 201, 210`) have distance `>= 2` from all three anchors (minimum pairwise distance `2`).
-  - **`0` of `27`** have distance `>= 3` from all three anchors.
-- **5-digit ternary design direction on `{0,1,2}^5` (243 ternary 5-tuples) around `{00000, 11111, 22222}`:**
-  - **`90` of `243`** have Hamming distance `>= 3` from all three anchors (`210` at `>= 2`, `0` at `>= 4`), enabling single-trit error detection/correction without colliding with the stop anchor.
-
-## 6. Pinned revisions and hashes (2026-11-19)
-
-| Repo / branch | Commit | Path | SHA-256 (`shasum -a 256`) |
-|---|---|---|---|
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/trit/README.md` | `a5eaccc9c699c11816e5aff60c7ad60f299123321e0ad4999ed89c5cf028baa1` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/trit/trit.om` | `a2c3a61ff1b5b8107e39236cb28c3fb2d13018bf88a006e1cbcb05a38a951969` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/trit/proof/TritSignal.lean` | `ec72ca856608e1469f223ad58cd4e40fb29adee8a9ebd158de12cf34c47b8c9a` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/trit/test.sh` | `e669a94308113e04e8109430af5a223d64da312b1b048f6cbf1fd8817e591127` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/codebook/README.md` | `d4f66b967712264b261ffa2381a650cf0a6b342707e48dc8f0a08ab91a559315` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/codebook/codebook.tsv` | `d2942e9f3c014781f38bc33054e117fef70c52941ad11beeb6f68c89cdac21fb` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/codebook/codebook.om` | `cde2b935b0b7389a49ba788b07d93daa58b77082009e1ad7775a2c4fc7959574` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/codebook/proof/CodebookProof.lean` | `cabe08efa0867f05f620cd4d3517941e34ce5ee5b524cc58dfca5ce2a59a6ea1` |
-| `omega-mv` (`main`) | `e703c1b78d85034931904b657bece99e4bc2935e` | `tools/codebook/test.sh` | `5e47cf4d52568c7370faee49c74bfddb5fcddc52d7baa13c08e3b7d187061ec2` |
-| `aien-train` (`feat/darwin-ollm-specialists`) | `e993f179651b8dd5e99a040b6ec7284fff8cb12e` | `docs/omegese45/CONTRACT.md` | `df47d5d2e0630f03289142a9a1b178e2ccd5c10a3928f38f0dbac381461b9a06` |
-| `aien-train` (`feat/darwin-ollm-specialists`) | `e993f179651b8dd5e99a040b6ec7284fff8cb12e` | `docs/omegese45/vocab.tsv` | `c1d7e15466e6585a776314c5c05f35466b2697d9631ad2e11c7918a434a4c18d` |
-| `aien-train` (`feat/darwin-ollm-specialists`) | `e993f179651b8dd5e99a040b6ec7284fff8cb12e` | `docs/omegese45/TRANSLATOR.md` | `8417919d76901d4a111bbd9031343430caca3fa3ff5fd27c1337944f233729dc` |
+Hashes are not copied here. Read the files on canonical `omega-mv` `main`; `codebook sha FILE`, `words GEN check TAB` and
+`inst check CB` print each table's id.

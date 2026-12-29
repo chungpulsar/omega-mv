@@ -550,7 +550,7 @@ law-id 12
 | - Batch review wakes: wake a reviewer once per finished revision, inspect deltas only on re-review, and wake nobody for minor wording edits.
 | - Gate non-urgent wakes on usage pace: hold non-urgent wakes when usage pace exceeds the weekly allowance, failing open if the pace record is missing or more than 24h stale.
 | - Keep inbox tags to `task`, `turn`, `fail`, `fyi` and `result`; `fyi` and `result` never wake.
-| - Separate landed v1 wire tools (`tools/trit` and `tools/codebook` in `omega-mv`, R45 Omegese in `aien-train`) from PROPOSED extensions (R45 instruction-id slots `041-099`, unlanded codebook revisions, and Gen 3 error-resistant ternary codebooks).
+| - Live wakes use `tools/trit` with codebook v1 in `omega-mv`. The generation 3 words (`tools/words`) and instruction words `041-099` (`tools/inst`) are merged but not switched on: their digits mean other things, so never mix the tables.
 end
 
 rule fresh-verification

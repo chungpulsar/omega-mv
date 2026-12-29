@@ -1,0 +1,64 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+; Broken control for sum.evp: "next" sends 2 to 1, so the claim is false and must be refused.
+; So a word of the wanted sum never becomes another word of that sum. Zero axioms.
+; Scope: the arithmetic of one word. That words.om reads frames by this rule is tested by test.sh.
+
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+inductive Switch 0 0 2 Type
+ctor Switch.off 0 Switch
+ctor Switch.on 0 Switch
+rec Switch.rec@u
+  (forall P (forall b Switch Sort@u) (forall no (P Switch.off)
+    (forall yes (P Switch.on) (forall b Switch (P b)))))
+
+inductive Trit 0 0 3 Type
+ctor Trit.t0 0 Trit
+ctor Trit.t1 0 Trit
+ctor Trit.t2 0 Trit
+rec Trit.rec@u
+  (forall P (forall t Trit Sort@u)
+    (forall p0 (P Trit.t0)
+      (forall p1 (P Trit.t1)
+        (forall p2 (P Trit.t2)
+          (forall t Trit (P t))))))
+
+def Trit.next (forall a Trit Trit)
+  (fun a Trit (Trit.rec@1 (fun x Trit Trit) Trit.t1 Trit.t2 Trit.t1 a))
+
+def Trit.add (forall a Trit (forall b Trit Trit))
+  (fun a Trit (fun b Trit (Trit.rec@1 (fun x Trit Trit) b (Trit.next b) (Trit.next (Trit.next b)) a)))
+
+def Trit.same (forall a Trit (forall b Trit Switch))
+  (fun a Trit (fun b Trit (Trit.rec@1 (fun x Trit Switch)
+    (Trit.rec@1 (fun x Trit Switch) Switch.on Switch.off Switch.off b)
+    (Trit.rec@1 (fun x Trit Switch) Switch.off Switch.on Switch.off b)
+    (Trit.rec@1 (fun x Trit Switch) Switch.off Switch.off Switch.on b) a)))
+
+def Word.sum (forall a Trit (forall b Trit (forall c Trit Trit)))
+  (fun a Trit (fun b Trit (fun c Trit (Trit.add a (Trit.add b c)))))
+
+; The sums agree exactly when the changed trit did not change.
+theorem Word.firstTrit
+  (forall a Trit (forall d Trit (forall b Trit (forall c Trit
+    (Eq@1 Switch (Trit.same (Word.sum a b c) (Word.sum d b c)) (Trit.same a d))))))
+  by cases
+
+theorem Word.middleTrit
+  (forall b Trit (forall d Trit (forall a Trit (forall c Trit
+    (Eq@1 Switch (Trit.same (Word.sum a b c) (Word.sum a d c)) (Trit.same b d))))))
+  by cases
+
+theorem Word.lastTrit
+  (forall c Trit (forall d Trit (forall a Trit (forall b Trit
+    (Eq@1 Switch (Trit.same (Word.sum a b c) (Word.sum a b d)) (Trit.same c d))))))
+  by cases

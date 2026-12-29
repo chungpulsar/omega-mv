@@ -1,0 +1,140 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note gen5: writes the generation 3 five-trit code. Every two words differ in at least 3 of 5 places and
+note the anchors 00000 11111 22222 are in it. The search is depth first in ascending word order, so the
+note output is the first largest code in that order. No code of this shape has more than 18 words
+note (A_3(5,3) = 18), so reaching 18 ends the search. stdout: one word per line, ascending; exit 0.
+note Usage: gen5            the 18 words
+note        gen5 count      "candidates N" and "best M": free words at distance 3 from all anchors, size
+const CAP ulong 18
+global ch ulong 18
+global cn ulong 1
+global ca ulong 243
+global can ulong 1
+global wb uchar 32
+text tcand "candidates "
+text tbest "best "
+
+fn dist a ulong b ulong to ulong
+x = a
+y = b
+d = ulong 0
+for i ulong 5
+if ne rem x 3 rem y 3
+d = add d 1
+end
+x = div x 3
+y = div y 3
+end
+ret d
+end
+
+note True when v is at distance 3 or more from every chosen word.
+fn fits v ulong to bool
+for i ulong get cn 0 bound 18
+if lt dist v get ch i 3
+ret false
+end
+end
+ret true
+end
+
+fn push v ulong to void
+n = get cn 0
+put ch n v
+put cn 0 add n 1
+end
+
+note Extend the code from candidate k on; true when it reaches CAP words.
+fn grow k ulong to bool
+if eq get cn 0 CAP
+ret true
+end
+i = k
+while lt i get can 0 bound 243
+if lt add get cn 0 sub get can 0 i CAP
+ret false
+end
+v = get ca i
+if fits v
+push v
+if grow add i 1
+ret true
+end
+put cn 0 sub get cn 0 1
+end
+i = add i 1
+end
+ret false
+end
+
+fn wrall n ulong to void
+k = write 1 wb 0 n
+if ne k long n
+exit 75
+end
+end
+
+fn word v ulong to void
+x = v
+for i ulong 5
+put wb sub 4 i add uchar rem x 3 48
+x = div x 3
+end
+put wb 5 10
+wrall 6
+end
+
+note Write wb[0..n), then v (below 100) in two digits and a newline.
+fn num n ulong v ulong to void
+put wb n add uchar div v 10 48
+put wb add n 1 add uchar rem v 10 48
+put wb add n 2 10
+wrall add n 3
+end
+
+note Ascending output without a sort: the smallest chosen word not yet written, CAP times.
+fn emit to void
+lo = ulong 0
+for i ulong get cn 0 bound 18
+b = ulong 243
+for j ulong get cn 0 bound 18
+v = get ch j
+if and ge v lo lt v b
+b = v
+end
+end
+word b
+lo = add b 1
+end
+end
+
+fn main to int
+push 0
+push 121
+push 242
+n = ulong 0
+for v ulong 243
+if fits v
+put ca n v
+n = add n 1
+end
+end
+put can 0 n
+if eq grow 0 false
+ret 1
+end
+if gt argcnt 1
+for i ulong len tcand
+put wb i get tcand i
+end
+num len tcand n
+for j ulong len tbest
+put wb j get tbest j
+end
+num len tbest get cn 0
+ret 0
+end
+emit
+ret 0
+end

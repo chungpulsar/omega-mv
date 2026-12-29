@@ -1,0 +1,26 @@
+layer-one-sum|/^fn rdw /,/^$/s/^if ne tsum v 0$/if false/
+second-word-sum|/^fn rdw /,/^$/s/^if eq q 0$/if false/
+item-sum|/^fn rdfam /,/^$/s/^if ne tsum x 1$/if false/
+one-trit-not-corrected|/^fn rdw5 /,/^$/s/^if eq wdist s v 1$/if false/
+two-trits-corrected|/^fn rdw5 /,/^$/s/^if eq wdist s v 1$/if le wdist s v 2/
+damage-not-marked|/^fn rdw5 /,/^$/s/^put wdm 0 1$/put wdm 0 0/
+damaged-stop-halts|s/^if and eq o 2 eq get wdm 0 0$/if eq o 2/
+damaged-stop-named-stop|/^fn wname /,/^$/s/^if and eq get wdm 0 1 eq get ro s 2$/if false/
+help-before-stop|/^fn frame /,/^$/s/^if halt$/if and halt eq help false/
+damaged-frame-halts|/^fn wwake /,/^$/s/^v = uchar 49$/v = uchar 50/
+help-is-plain|/^fn frame /,/^$/s/^if ge o 3$/if ge o 9/
+call-not-alone-read|/^fn frame /,/^$/s/^if and eq call 1 gt n 1$/if false/
+call-not-alone-written|/^fn wenc /,/^$/s/^if and call gt n 1$/if false/
+unassigned-read|/^fn frame /,/^$/s/^ret 4$/ret 0/
+stop-can-move|/^fn role /,/^$/s/^if ne feq fstop eq s 0$/if false/
+task-can-move|/^fn role /,/^$/s/^if ne feq ftask eq s div an 2$/if false/
+help-can-move|/^fn role /,/^$/s/^if ne feq fhelp eq s an$/if false/
+emergency-anywhere|/^fn role /,/^$/s/^if ne feq femerg and lt s HOT0 and ne s 0 and ne s 13 ne s 26$/if false/
+hot-anywhere|/^fn role /,/^$/s/^if ne feq fhot and ge s HOT0 lt s FAM0$/if false/
+duplicate-code|/^fn row /,/^$/s/^if ne get ro s 0$/if false/
+duplicate-name|/^fn row /,/^$/s/^if ne find a b BIG$/if false/
+close-words|/^fn row /,/^$/s/^if eq far s false$/if false/
+anchors-optional|/^fn ldtab /,/^$/s/^if or eq get ro 0 0 or eq get ro div an 2 0 eq get ro an 0$/if false/
+bad-row-ignored|/^fn ldtab /,/^$/s/^if eq row p e false$/if and eq row p e false false/
+sweep-counts-nothing|/^fn flip /,/^$/s/^put sw a add get sw a 1$/put sw a get sw a/
+hot-wire-form|/^fn wcode /,/^$/s/^trits sub s HOT0$/trits sub s 26/
