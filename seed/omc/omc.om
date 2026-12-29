@@ -21456,7 +21456,7 @@ end
 if eq c 166
 note Same bounded ioctl contract as L605 src/device/omc.om at 0dee699.
 note Compose with native host words instead of maintaining a second compiler.
-note Only literal FIONREAD, encoded read/write NVRM F, or five exact aien-gpu ABI1 A requests.
+note Only literal FIONREAD, fixed Linux tty requests, encoded read/write NVRM F or five exact aien-gpu ABI1 A requests.
 rvc_push3 85 x dst add shl c 8 1
 rvc_harg_push x 4 8
 ret
@@ -42069,6 +42069,19 @@ q = get a_ar add get a_rb 77 add x 13
 n = ulong 4
 if eq c 166
 if ne q 21531
+note Linux uapi asm-generic/ioctls.h and termbits.h. The kernel termios is
+note four flags, line discipline and NCCS bytes. Do not pass a libc termios.
+if or eq q 21505 eq q 21506
+ret 36
+end
+note TIOCGWINSZ and TIOCSWINSZ each take four unsigned shorts.
+if or eq q 21523 eq q 21524
+ret 8
+end
+note TIOCGPTN and TIOCSPTLCK take a single 32-bit word.
+if or eq q 2147767344 eq q 1074025521
+ret 4
+end
 if ne and q 3221290752 3221243392
 ok = eq q 2154840336
 ok = or ok eq q 3224387873
