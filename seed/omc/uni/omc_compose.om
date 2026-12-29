@@ -77,14 +77,22 @@ text t_mode_linuxonly "raw-linux"
 text t_mode_nonlinux "raw-nonlinux"
 text t_mode_a64only "raw-a64linux"
 text t_mode_elsehost "raw-other"
-text t_fn_val "fn ir_valb "
+text t_fn_val "fn ir_val_step "
 text t_fn_val_new "fn omc_ir_valb_orig "
+text t_fn_val_stub "fn ir_valb "
+text t_fn_val_stub_new "fn omc_ir_valb_unused "
+text t_call_val_step "ir_val_step d e"
+text t_call_val_step_new "ir_valb d e\n"
 text t_fn_stmtcall "fn ir_stmtcall "
 text t_fn_stmtcall_new "fn omc_ir_stmtcall_orig "
 text t_fn_stmt "fn ir_stmt to ulong"
 text t_fn_stmt_new "fn omc_ir_stmt_orig to ulong\n"
 text t_og_param "ty = ulong get irf_pt add mul j 6 i"
 text t_og_expect "ogv_expect j i\n"
+text t_og_param0 "ty = ulong get irf_pt mul j 6"
+text t_og_expect0 "ogv_expect j 0\n"
+text t_og_paramn "nty = ulong get irf_pt add mul j 6 ni"
+text t_og_expectn "ogv_expect j ni\n"
 text t_og_note_op "put ir_obl n get ir_cur 0"
 text t_og_track "ogv_note_op n\n"
 text t_og_emit_op "op = ulong get ir_ok i"
@@ -1157,6 +1165,16 @@ fn emit_omgc_line ls ulong lend ulong to void
     out_push 10
     ret
   end
+  if src_starts ls lend t_fn_val_stub
+    out_push_txt t_fn_val_stub_new
+    emit_omc_tokens add ls len t_fn_val_stub lend
+    out_push 10
+    ret
+  end
+  if src_eq ls n t_call_val_step
+    out_push_txt t_call_val_step_new
+    ret
+  end
   if src_starts ls lend t_fn_stmtcall
     put g_og_hooks 9 add get g_og_hooks 9 1
     out_push_txt t_fn_stmtcall_new
@@ -1181,6 +1199,17 @@ fn emit_omgc_line ls ulong lend ulong to void
     put g_og_hooks 10 add get g_og_hooks 10 1
     emit_omc_line ls lend
     out_push_txt t_og_expect
+    ret
+  end
+  if src_eq ls n t_og_param0
+    put g_og_hooks 10 add get g_og_hooks 10 1
+    emit_omc_line ls lend
+    out_push_txt t_og_expect0
+    ret
+  end
+  if src_eq ls n t_og_paramn
+    emit_omc_line ls lend
+    out_push_txt t_og_expectn
     ret
   end
   if src_eq ls n t_og_line_disp

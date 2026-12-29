@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-release_version	2.1.1
+release_version	2.1.2
 release_series	2.1
-release_tag	v2.1.1
-release_date	2026-12-28
-release_notes	docs/releases/v2.1.1.md
-release_sums	si/release-2.1.1/SHA256SUMS.txt
+release_tag	v2.1.2
+release_date	2026-12-29
+release_notes	docs/releases/v2.1.2.md
+release_sums	si/release-2.1.2/SHA256SUMS.txt
 hero_image	docs/img/launch/32-Omega-2-0-Hero.jpg
 hero_image_sha256	5b217bd51dc0937604d498a897325d068c46666187cd35692388b7e0058ee3af
 hero_image_bytes	256993
@@ -18,14 +18,14 @@ release_img_1_bytes	744173
 release_img_2	docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg
 release_img_2_sha256	883f4e122873d2c9ff9e9795caa364ef64a9051e28294ee5ec14bd2cff94fc16
 release_img_2_bytes	482781
-omc_a64_sha256	935cc1c658fc578477ee082032b87f40af0606ca23ddbdde9d654350fea53647
-omc_a64_bytes	13812244
-omc_macos_sha256	514e3f2549a13d1ea53c96bd55ae2d76b3713516765670b5c272f26c7ab8f9bb
+omc_a64_sha256	0b97de6fe353265bdde458eb0a85fd05cd8fc1961e2a8ab3e2003aaa739432c9
+omc_a64_bytes	13813872
+omc_macos_sha256	feda0d524afdff5a24c0dcda5c94f71c676050d97c42c421d4103bf4d701d6fc
 omc_macos_bytes	12086976
-omc_x86_sha256	93b02a15e74591fa5ee3a9b880114b6f107d2cc8c3697d9b4da9baee9d007149
-omc_x86_bytes	13735526
-omc_src_sha256	48d9459e130c333bad0a977d8410026b8963f7befcccdd2abfbe61b2278bc78c
-omc_src_bytes	993965
+omc_x86_sha256	28b5fc298c79911a03a361ddfa6b2f10ae40b2d00e184e4fe0858011eec61367
+omc_x86_bytes	13737414
+omc_src_sha256	bab1d7c3ba56bae3a4dfa0a986ad247f581423ec55d923a4983a64d7cb0deb00
+omc_src_bytes	995238
 proof_evp	seed/omc/proofs/for_clamp_sound.evp
 proof_omev2	seed/omc/proofs/for_clamp_sound.omev2
 license_sha256	610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb
