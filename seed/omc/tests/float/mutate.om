@@ -1,6 +1,6 @@
 note Qualification-only exact-once source substitutions; argv1: 0 FMSUB, 1 unfused,
 note 2 lost decimal remainder, 3 ties down. Refuse absent/duplicate sites. Never a production compiler.
-global src uchar 1048576
+global src uchar 2097152
 global needle uchar 256
 global repl uchar 256
 global used ulong 1
@@ -101,7 +101,7 @@ end
 end
 found = ulong 0
 at = ulong 0
-for i ulong n
+for i ulong n bound 2097152
 if le get used 0 sub n i
 if matches i
 found = add found 1
