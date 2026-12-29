@@ -143,6 +143,9 @@ text ekeybad "the API key holds bytes outside 0x21..0x7e; refusing it"
 text ework "cannot enter --workdir"
 text esess "cannot open or read --session file"
 text esline "session file line is not a valid message object; refusing to continue"
+text ebusy "the --session file is in use by another omagent"
+text storn "dropped an unfinished last line from the session file (a write was cut short)"
+text cpfx "{\"role\":\""
 text emem "cannot read --memory file"
 text econn "cannot connect to the model server"
 text ewrite "sending the request failed"
@@ -960,8 +963,9 @@ end
 ret 0
 end
 
-note agsread: open --session FILE (O_RDWR|O_CREAT|O_APPEND|O_CLOEXEC, mode 0600) and read its
-note last 768 KiB into hb, starting at a line boundary; returns the byte count or -1
+note agsread: open --session FILE (O_RDWR|O_CREAT|O_APPEND|O_CLOEXEC, mode 0600), take an
+note exclusive lock on it for the life of the process and read its last 768 KiB into hb, starting
+note at a line boundary; returns the byte count, -1, or -2 when another process holds the lock
 fn agsread hb edit uchar 1048576 to long
 pb = new uchar 4096 0
 st = new uchar 128 0
@@ -972,6 +976,10 @@ ret -1
 end
 put gnum QSFD ulong fd
 put gnum QSESS 1
+locked = flock int fd 6
+if lt locked 0
+ret -2
+end
 r = fstat int fd st 0 128
 if lt r 0
 ret -1
@@ -1034,17 +1042,129 @@ end
 ret ro
 end
 
-note agsload: rebuild hb, gmb and gmr from the session file; every line must be a message object
+note agtorn: the length of hb[0, n) without a last line that a crash cut short. Such a line has no
+note newline, is not JSON, and is either a prefix of a message object as this program writes it or
+note all zero bytes (a file grown but never filled). Anything else is kept and checked like any line
+fn agtorn hb edit uchar 1048576 n ulong to ulong
+if eq n 0
+ret n
+end
+if eq get hb sub n 1 10
+ret n
+end
+t = n
+while gt t 0 bound 999999
+if eq get hb sub t 1 10
+break
+end
+t = sub t 1
+end
+ln = sub n t
+if gt ln 262144
+ret n
+end
+lb = new uchar 262144 0
+tp = new uint 65536 0
+ri = js_init tp 262144 64
+zeros = ulong 1
+for i ulong ln
+c = get hb add t i
+put lb i c
+if ne c 0
+zeros = ulong 0
+end
+end
+pr = js_parse lb tp ln
+if ge pr 0
+ret n
+end
+if eq zeros 1
+ret t
+end
+for i ulong len cpfx
+if lt i ln
+if ne get hb add t i get cpfx i
+ret n
+end
+end
+end
+ret t
+end
+
+note agwhole: keep only whole turns, those that run from a user message to a plain assistant reply.
+note A turn cut short by a crash or an error is left out wherever it is, so a request never carries
+note tool calls without their results. The session file itself is not changed
+fn agwhole hb edit uchar 1048576 to void
+n = get gnum QNREC
+h = get gnum QHBL
+w = ulong 0
+m = ulong 0
+s = ulong 0
+while lt s n bound 999999
+if eq get gmr s 1
+break
+end
+s = add s 1
+end
+while lt s n bound 999999
+e = add s 1
+while lt e n bound 999999
+if eq get gmr e 1
+break
+end
+e = add e 1
+end
+if eq get gmr sub e 1 2
+a = get gmb s
+b = h
+if lt e n
+b = sub get gmb e 1
+end
+if gt m 0
+put hb w 44
+w = add w 1
+end
+shift = sub a w
+hmove hb w a sub b a
+j = s
+while lt j e bound 999999
+put gmb m sub get gmb j shift
+put gmr m get gmr j
+m = add m 1
+j = add j 1
+end
+w = add w sub b a
+end
+s = e
+end
+put gnum QNREC m
+put gnum QHBL w
+end
+
+note agsload: rebuild hb, gmb and gmr from the session file; every line must be a message object,
+note except that a last line cut short by a crash is dropped. The file is changed only after every
+note other line has been accepted
 fn agsload hb edit uchar 1048576 to int
 if eq get gsln ISESS 0
 ret 0
 end
 got = agsread hb
+if eq got -2
+agerr ebusy
+ret 8
+end
 if lt got 0
 agerr esess
 ret 8
 end
-n = ulong got
+full = ulong got
+n = agtorn hb full
+unended = ulong 0
+if gt n 0
+if ne get hb sub n 1 10
+unended = ulong 1
+end
+end
 p = ulong 0
 w = ulong 0
 k = ulong 0
@@ -1078,15 +1198,23 @@ p = add e 1
 end
 put gnum QNREC k
 put gnum QHBL w
-agtrim
-u = get gnum QNREC
-for i ulong u
-if eq get gmr i 1
-u = i
-break
+agwhole hb
+fd = int get gnum QSFD
+if lt n full
+sz = fseek fd 0 2
+cut = ftrunc fd long sub ulong sz sub full n
+if or lt sz 0 lt cut 0
+agerr esave
+ret 8
+end
+agerr storn
+end
+if eq unended 1
+if not agwr fd cnl 0 1
+agerr esave
+ret 8
 end
 end
-agfront hb u
 ret 0
 end
 

@@ -85,7 +85,16 @@ repaired to valid UTF-8 before it enters the history.
 - Session memory: `--session FILE` is an append-only JSONL file (opened `O_APPEND|O_CREAT`,
   mode 0600). Each line is one message object. At start-up, the last 768 KiB is loaded. Any
   line that is not a valid message object stops omagent with exit 8 before contacting the
-  model. This includes a final line cut short by a crash; the operator then deletes that line.
+  model, and the file is left as it was.
+- Crash recovery: a last line with no newline that is not JSON, and that starts as a message
+  object (`{"role":"`, or a shorter piece of it) or is all zero bytes, is removed from the file
+  with a note on stderr. A complete last message that lacks only its newline is kept and the
+  newline is written. A turn that never reached a plain assistant reply stays in the file but is
+  left out of later requests, so no request carries tool calls without their results. Tools are
+  not run again. Recovery is against a killed process; omagent does not `fsync`, so a power loss
+  can lose recent lines.
+- One writer: omagent holds an exclusive `flock` on the session file while it runs. A second
+  omagent on the same file stops with exit 8.
 - History limits: each message is at most 256 KiB. Older messages are dropped from the request,
   at a user-message boundary, when the history passes 512 KiB or 4096 messages. The session file
   keeps everything.
@@ -176,7 +185,7 @@ nice -n 19 ionice -c3 python3 seed/agent/tests/check.py
 ```
 
 The test builds omagent with `seed/out/omc` and starts a scripted mock model server on a
-kernel-chosen 127.0.0.1 port. It then runs 32 conversations:
+kernel-chosen 127.0.0.1 port. It then runs 45 conversations:
 
 - plain SSE and JSON replies
 - every tool, plus two calls in one reply
@@ -192,12 +201,17 @@ kernel-chosen 127.0.0.1 port. It then runs 32 conversations:
   end of file is not exit (`/bin/echo` closes stdout before it exits), so the group's SIGKILL
   must not overtake a child that is still finishing
 - session reload, a corrupt session line, no key, two stdin lines, connection refused
+- crash recovery: a cut-short last line (long, very short, zero bytes), a last line missing only
+  its newline, a file that is not a session, a bad line before a cut-short one, an interrupted
+  turn in mid-history, and a session already locked by another process
 
-Negative controls follow. Two wrong expectations must fail. Nine source mutants must each be
+Negative controls follow. Two wrong expectations must fail. Sixteen source mutants must each be
 caught: allowlist bypass, `..` allowed, symlink followed, fetch allowlist bypass, write flag
 ignored, end of stream without `[DONE]` accepted, SIGKILL to the direct child only (not its
-group) after it exits or at the deadline, and end of file taken as the child's exit. Output:
-`AGENT-CHECK PASS cases=35 mutants=9`.
+group) after it exits or at the deadline, end of file taken as the child's exit, the greeting
+prompt removed, a cut-short line kept, any unfinished text cut, a zero-filled tail kept, a
+missing newline not written, a broken turn sent again, and the session left unlocked. Output:
+`AGENT-CHECK PASS cases=45 mutants=16`.
 Exit 0 means PASS, 1 FAIL, and 3 NOT_RUN (no compiler).
 
 ## Host dependencies

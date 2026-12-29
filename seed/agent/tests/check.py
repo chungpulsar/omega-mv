@@ -14,6 +14,7 @@ fail; source mutants of agent.om must each be caught by the cases).
 Exit 0 = PASS, 1 = FAIL, 3 = NOT_RUN (the compiler is missing).
 Never touches port 18091; never reaches outside 127.0.0.1.
 """
+import fcntl
 import http.server
 import json
 import os
@@ -305,6 +306,37 @@ def resent_history(o):
             and ms[3] == {"role": "user", "content": "hi"})
 
 
+GOOD = ('{"role":"user","content":"earlier question"}\n'
+        '{"role":"assistant","content":"earlier answer"}\n')
+TORN_NOTE = "dropped an unfinished last line"
+HELD = []
+
+
+def prep_locked_session(work):
+    prep_good_session(work)
+    fh = open(os.path.join(work, "s.jsonl"), "rb")
+    fcntl.flock(fh, fcntl.LOCK_EX)
+    HELD.append(fh)
+
+
+def session_is(text):
+    return file_is("s.jsonl", text)
+
+
+def resent_contents(*want):
+    def f(o):
+        b = [r for r in o["reqs"] if r["method"] == "POST"][0]["body"]
+        return [m.get("content") for m in b["messages"][1:]] == list(want)
+    return f
+
+
+# a turn that stopped after its tool call, then a whole one: only whole turns are sent again
+INTERRUPTED = (GOOD + '{"role":"user","content":"lost"}\n'
+               '{"role":"assistant","content":null,"tool_calls":[{"id":"c0","type":"function",'
+               '"function":{"name":"read_file","arguments":"{}"}}]}\n'
+               '{"role":"user","content":"later"}\n{"role":"assistant","content":"later answer"}\n')
+
+
 def cases(port):
     fetch = "127.0.0.1:%d" % port
     S = ["-p", "hi", "--session", "s.jsonl"]
@@ -382,7 +414,25 @@ def cases(port):
         # sessions and configuration
         C("session-reload", [sse_text("again")], S, 0, [resent_history, session_lines(4)], prep=prep_good_session),
         C("session-bad-line", [sse_text("never")], S, 8, [nposts(0), err_has("session file line")], prep=prep_bad_session),
-        C("https-model-refused", [], ["-p", "hi", "--url", "https://127.0.0.1:1/x"], 2, [nposts(0)]),
+        # crash recovery: only a cut-short last line is removed, and only from a usable session
+        C("session-torn-tail", [sse_text("again")], S, 0,
+          [resent_history, session_lines(4), err_has(TORN_NOTE)],
+          prep=prep_file("s.jsonl", GOOD + '{"role":"user","content":"cut of')),
+        C("session-torn-short", [sse_text("again")], S, 0, [resent_history, session_lines(4)],
+          prep=prep_file("s.jsonl", GOOD + '{"ro')),
+        C("session-torn-zeros", [sse_text("again")], S, 0, [resent_history, session_lines(4)],
+          prep=prep_file("s.jsonl", GOOD + "\0" * 40)),
+        C("session-unended-line", [sse_text("again")], S, 0, [resent_history, session_lines(4)],
+          prep=prep_file("s.jsonl", GOOD[:-1])),
+        C("session-not-ours", [], S, 8, [nposts(0), session_is("shopping list: eggs")],
+          prep=prep_file("s.jsonl", "shopping list: eggs")),
+        C("session-bad-then-torn", [], S, 8, [nposts(0), session_is('not json\n{"role":"us')],
+          prep=prep_file("s.jsonl", 'not json\n{"role":"us')),
+        C("session-interrupted-turn", [sse_text("again")], S, 0,
+          [resent_contents("earlier question", "earlier answer", "later", "later answer", "hi"), session_lines(8)],
+          prep=prep_file("s.jsonl", INTERRUPTED)),
+        C("session-locked", [], S, 8, [nposts(0), err_has("in use"), session_is(GOOD)], prep=prep_locked_session),
+        C("https-model-refused",[], ["-p", "hi", "--url", "https://127.0.0.1:1/x"], 2, [nposts(0)]),
         C("remote-model-refused", [], ["-p", "hi", "--url", "http://10.1.2.3:1/x"], 2, [nposts(0)]),
         C("localhost-model", [sse_text("local")],
           ["-p", "hi", "--url", "http://localhost:%d/v1/chat/completions" % port], 0,
@@ -441,6 +491,12 @@ MUTANTS = [
     ("timeout-kills-child-only", "r = killpid neg int pid 9\nif eq get gnum 23 0", "r = killpid int pid 9\nif eq get gnum 23 0"),
     ("eof-taken-as-exit", "if eq n 0\nret agwaitc dl\nend", "if eq n 0\nret false\nend"),
     ("greeting-prompt-removed", "In your first response to a new user's greeting, say Hello Humanity. ", ""),
+    ("torn-line-kept", "full = ulong got\nn = agtorn hb full", "full = ulong got\nn = full"),
+    ("torn-any-text-cut", "if ne get hb add t i get cpfx i\nret n", "if ne get hb add t i get cpfx i\nret t"),
+    ("torn-zeros-kept", "if eq zeros 1\nret t", "if eq zeros 7\nret t"),
+    ("unended-line-not-closed", "if eq unended 1", "if eq unended 7"),
+    ("broken-turn-resent", "if eq get gmr sub e 1 2\n", "if ne get gmr sub e 1 9\n"),
+    ("session-not-locked", "if lt locked 0", "if lt locked -999"),
 ]
 
 
