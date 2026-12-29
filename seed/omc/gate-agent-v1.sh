@@ -321,7 +321,9 @@ grep -Fq '"diagnostic_source_sha256":"' "$TMP/agent.json" || fail "2b missing di
 grep -Fq '"cache_binding":{' "$TMP/agent.json" || fail "2b missing cache_binding"
 grep -Fq 'sha256(executable)' "$TMP/agent.json" || fail "2b missing sha256(executable) cache key"
 grep -Fq '"expected":{"stdout":"Hello Humanity\n","exit":0}' "$TMP/agent.json" || fail "2b missing expected stdout/exit"
-grep -Fq '"first_greeting":"In your first response to a new user'\''s greeting, say Hello Humanity."' "$TMP/agent.json" || fail "2b missing first_greeting prompt"
+grep -Fq '"tutorial":"A tutorial on how to use Omega is optional and depends on the human'\''s preference."' "$TMP/agent.json" || fail "2b missing neutral optional tutorial note"
+! grep -Fq 'first_greeting' "$TMP/agent.json" || fail "2b agent-directing first_greeting must not be present"
+! grep -Fq 'In your first response' "$TMP/agent.json" || fail "2b agent-directing greeting prompt must not be present"
 ! grep -Fq 'hello, world' "$TMP/agent.json" || fail "2b stale hello, world found in --agent JSON"
 check_no_stale_sha "$TMP/agent.json" || fail "2b stale SHA found in --agent JSON"
 pass "2b mycomp --agent valid compact JSON (${AGENT_BYTES}B ~${AGENT_TOKENS}tok, latency=${LAT_MS}ms)"
@@ -333,8 +335,12 @@ pass "2b mycomp --agent valid compact JSON (${AGENT_BYTES}B ~${AGENT_TOKENS}tok,
   || fail "3a --agent skill failed"
 cmp -s "$TMP/skill.md" "$ROOT/seed/omc/uni/agent/SKILL.md" \
   || fail "3a --agent skill differs from seed/omc/uni/agent/SKILL.md"
-grep -Fq 'sha256sum' "$TMP/skill.md" || fail "3a SKILL.md missing SHA-256 cache-binding guidance"
-grep -Fq 'Hello Humanity' "$TMP/skill.md" || fail "3a SKILL.md missing Hello Humanity tutorial/greeting guidance"
+grep -Fq 'sha256sum' "$TMP/skill.md" || fail "3a SKILL.md missing SHA-256 identity reference"
+grep -Fq 'Hello Humanity' "$TMP/skill.md" || fail "3a SKILL.md missing Hello Humanity example reference"
+grep -Fq "A tutorial on how to use Omega is optional and depends on the human's preference." "$TMP/skill.md" || fail "3a SKILL.md missing neutral optional tutorial note"
+! grep -Fq 'Greeting a new user' "$TMP/skill.md" || fail "3a SKILL.md must not direct external agents on greetings"
+! grep -Fq 'In your first response' "$TMP/skill.md" || fail "3a SKILL.md must not direct external agents on responses"
+! grep -Fq 'Scratch hygiene' "$TMP/skill.md" || fail "3a SKILL.md must not include agent workflow directives"
 ! grep -Fq 'hello, world' "$TMP/skill.md" || fail "3a stale hello, world found in SKILL.md"
 check_no_stale_sha "$TMP/skill.md" || fail "3a stale SHA found in SKILL.md"
 
@@ -501,7 +507,7 @@ if [ "$HOST_TGT" = "a64macos" ]; then codesign -s - -f "$TMP/d_fixed.bin" >/dev/
 "$TMP/d_fixed.bin" || fail "6a repaired program exited nonzero"
 
 # D-site static sample sweep + ambiguous/dynamic site sweep
-for ds in D1 D7 D245 D623 D706 D715; do
+for ds in D1 D7 D245 D624 D706 D715; do
   (cd "$ISO" && env -i ./mycomp --agent explain "$ds" </dev/null > "$TMP/ds.json") \
     || fail "6b --agent explain $ds failed"
   check_json "$TMP/ds.json" "explain $ds"
