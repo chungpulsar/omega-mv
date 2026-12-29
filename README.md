@@ -210,10 +210,6 @@ sh seed/qualification/om2/every.sh
 
 First-party Omega code and documentation are available under the [MIT License](LICENSE), including the compiler, GPU runtimes, applications and training tools. See [NOTICE](NOTICE) for attribution, separately licensed components and prior releases.
 
-On GitHub, [open a pull request in Omega MV](https://github.com/drakestapleton/omega-mv/pulls). To submit a patch through [Interplane](https://interplane.io/drakestapleton/omega-mv), run
-
-```sh
-interplane patch drakestapleton/omega-mv
-```
+The home of this code is [omegese.com](https://omegese.com) (`git clone https://omegese.com/git/omega-mv.git`). GitHub is a mirror. To contribute, [open a pull request on the mirror](https://github.com/drakestapleton/omega-mv/pulls), or email the output of `git format-patch` to the address below.
 
 Contact: [Drake@aienos.com](mailto:Drake@aienos.com) · [ORCID 0009-0002-6890-7111](https://orcid.org/0009-0002-6890-7111)
