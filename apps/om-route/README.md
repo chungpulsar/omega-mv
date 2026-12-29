@@ -47,6 +47,8 @@ Zero hardcoded user directories or baked-in model names. Each non-comment line h
 
 - **`GET /health`**: Live JSON health status including real Spark `tgpu_mc` (`/sys/class/thermal/thermal_zone5/temp`), `tsoc_mc` (`/sys/class/thermal/thermal_zone0/temp`), active poll slots, request counters, and thermal rejection count.
 - **`GET /v1/models`**: Dynamic OpenAI-compatible model catalog emitted directly from `models.tsv`.
+- **Ollama API** (`GET /api/tags`, `/api/ps`, `/api/version`, `POST /api/generate`, `/api/chat`, NDJSON streaming, `keep_alive`): see [`apps/omkeep`](../omkeep/README.md).
+- **On-demand backends**: with a `launch_cmd`, a request waits while the backend loads; one spawned GPU backend is kept at a time.
 - **`POST /v1/chat/completions`** (OpenAI): Supports both string `"content"` and Open WebUI array-of-parts `"content": [{"type":"text","text":"..."}]` (automatically normalized), plus non-blocking live SSE `"stream": true`.
 - **`POST /v1/messages`** (Anthropic): Translates Anthropic `system`, `messages` (string or content-block arrays), `max_tokens`, and `stream` into backend requests, and translates responses back into authentic Anthropic JSON (`"type":"message"`, `"stop_reason":"end_turn"`) or live Anthropic SSE (`message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop`).
 - **Fail-closed safety**:
