@@ -25728,6 +25728,13 @@ end
 ret 0
 end
 end
+note With a result, one register more for it, as ail_full counts.
+if eq m 2
+if lt add add add get npar 0 get nslot 0 pk 1 a_rmax
+ret 1
+end
+ret 0
+end
 if lt add add get npar 0 get nslot 0 pk sub a_rmax 4
 ret 1
 end

@@ -2925,4 +2925,83 @@ end
 ret int rem s 251
 end'
 
+
+# A value leaf takes the measured peak plus its result register.
+av_src() { # $1 live caller locals, $2 mark
+  printf 'om2\nglobal g ulong 64\nfn peek i ulong to ulong%s\n  k = shr i 1\n  w = and shr k 6 63\n  b = and k 63\n  ret and shr get g w b 1\nend\nfn main to int\n  for f ulong 64 bound 65\n    put g f mul f 2654435761\n  end\n' "$2"
+  j=0; while [ "$j" -lt "$1" ]; do echo "  a$j = ulong $((j+1))"; j=$((j+1)); done
+  printf '  s = ulong 0\n  n = ulong 1\n  while lt n 3000 bound 3001\n    s = add s peek n\n    n = add n 3\n  end\n'
+  j=0; while [ "$j" -lt "$1" ]; do echo "  s = add s a$j"; j=$((j+1)); done
+  printf '  ret int rem s 251\nend\n'
+}
+run_case "pos_av_value_leaf_pressure" 39 "$(av_src 3 '')"
+if od -An -v -tx4 -w4 /dev/null >/dev/null 2>&1; then
+  av_src 3 '' | "$OMC" > "$T/av_auto.a64"
+  av_src 3 ' inline' | "$OMC" > "$T/av_mark.a64"
+  if [ "$(bl_words "$T/av_auto.a64")" -ne "$(bl_words "$T/av_mark.a64")" ]; then
+    echo "FAIL pos_av_value_leaf_inlined: unmarked value leaf kept its call" >&2
+    exit 1
+  fi
+  echo "PASS pos_av_value_leaf_inlined"
+fi
+av_trap() { # $1 start index, $2 contract lines
+  printf 'om2\nglobal g ulong 64\nfn peek i ulong to ulong\n%s  k = shr i 1\n  w = shr k 6\n  ret get g w\nend\nfn main to int\n  a = ulong 1\n  b = ulong 2\n  s = ulong 0\n  n = ulong %s\n  for q ulong 3 bound 4\n    s = add s peek n\n    n = add n q\n  end\n  s = add s add a b\n  ret int rem s 251\nend\n' "$2" "$1"
+}
+run_case "neg_av_value_leaf_oob" 103 "$(av_trap 8192 '')"
+run_case "neg_av_value_leaf_req" 109 "$(av_trap 5000 '  requires lt i 5000
+')"
+run_case "neg_av_value_leaf_ens" 110 "$(av_trap 0 '  ensures gt result 0
+')"
+
+
+# A value leaf that cannot fit inside its expression stays a call.
+run_case "pos_av_value_leaf_capacity" 24 'om2
+global g0 ulong 64
+global g1 ulong 64
+global g2 ulong 64
+global g3 ulong 64
+global g4 ulong 64
+global g5 ulong 64
+fn leaf0 p0 ulong p1 ulong p2 ulong to void
+put g2 and xor add p0 p0 get g4 and p0 63 63 mul add shl p0 and ulong 41 7 shl ulong 37 and p1 7 shl ulong 49 and mul p2 p1 7
+end
+fn vleaf0 p0 ulong p1 ulong p2 ulong to ulong
+v0 = mul ulong 36 shl p0 and p1 7
+v1 = add mul rem p0 add 1 and p1 15 rem p1 add 1 and ulong 41 15 get g1 and get g0 and v0 63 63
+if lt p1 p1
+put g0 and p0 63 p2
+end
+ret shl p0 and xor shl p1 and p2 7 v0 7
+end
+fn main to int
+a0 = ulong 3
+n = ulong 0
+for q ulong 40 bound 100
+a0 = add a0 1
+leaf0 q q a0
+a0 = add mul a0 a0 vleaf0 a0 n n
+end
+s = ulong n
+s = add mul s 31 a0
+for i0 ulong 64 bound 100
+s = add mul s 31 get g0 i0
+end
+for i1 ulong 64 bound 100
+s = add mul s 31 get g1 i1
+end
+for i2 ulong 64 bound 100
+s = add mul s 31 get g2 i2
+end
+for i3 ulong 64 bound 100
+s = add mul s 31 get g3 i3
+end
+for i4 ulong 64 bound 100
+s = add mul s 31 get g4 i4
+end
+for i5 ulong 64 bound 100
+s = add mul s 31 get g5 i5
+end
+ret int rem s 251
+end'
+
 echo "GATE-RANGE PASS"
