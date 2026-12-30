@@ -54,9 +54,9 @@ fingerprint, never from the receipt (same rule as aienos `osc_unit_admit` step 1
 ### Keys
 
 - **OWNER** (class 2): Drake's owner root from the aienos#380 ceremony,
-  `578ada3cb0c2d154623ac089191023c8ad4bc5e63b8ccd1a38db2d679b8c9e76`, generated on a YubiKey
-  (PIV slot 9c). Compiled in as `c2r_owner_root_pk`. Omega never holds the private key:
-  `checker2 receipt tbs` writes the 65-byte message, the YubiKey signs it, and
+  `578ada3cb0c2d154623ac089191023c8ad4bc5e63b8ccd1a38db2d679b8c9e76`, generated on a hardware
+  signing key. Compiled in as `c2r_owner_root_pk`. Omega never holds the private key:
+  `checker2 receipt tbs` writes the 65-byte message, the hardware key signs it, and
   `checker2 receipt attach` verifies and attaches the signature. The test suite proves the
   constant is the ceremony key by verifying the real ceremony signature
   (`tests/checker2/fixtures/owner/`, public data).
@@ -148,7 +148,7 @@ compares the producer and dependency digests: no `--producer` means an all-zero 
 
 Owner signing, without Omega ever holding the private key: `issue --owner-draft PATH` writes an
 OWNER-class receipt with the owner root fingerprint and an all-zero signature; `tbs` writes the
-65-byte message of section 3; Drake signs it on the YubiKey (PIV slot 9c); `attach` verifies the
+65-byte message of section 3; Drake signs it on the hardware signing key; `attach` verifies the
 signature against the compiled-in owner root and stores the signed receipt by id (section 7).
 
 ## 9. What checker2 accepts, and what it was written from
@@ -208,7 +208,7 @@ class 1 receipt). Proofs are deterministic: the solver writes byte-identical pro
 - Translation validation of the executable against the program (plan section 3) is not done;
   evidence classes 1 and 2 say so in their definitions.
 - Production acceptance of an OWNER receipt: VERIFIED for one positive case. Receipt a01 was signed
-  on Drake's YubiKey (serial 39017074, PIV slot 9c, owner root 578ada3c...9e76) on 2026-10-15T00:02:50Z;
+  on Drake's hardware signing key (owner root 578ada3c...9e76) on 2026-10-15T00:02:50Z;
   `checker2 receipt verify --production` accepts it, openssl verifies the Ed25519 signature against the
   ceremony public key, and six tampered controls are refused (`make test-checker2-owner-receipt`,
   fixtures in tests/checker2/fixtures/owner-receipt). The aienos kernel verifier accepts it under an owner
@@ -261,7 +261,7 @@ class 1 receipt). Proofs are deterministic: the solver writes byte-identical pro
   (the CNF of one operation against the code of another) must disagree;
 - `owner_receipt.sh`: the positive production case of section 11. The committed OWNER draft and its
   65-byte message (`tests/checker2/fixtures/owner-receipt`, PROVENANCE.txt) are rebuilt and must be
-  byte-identical; the receipt signed once on Drake's YubiKey must verify `--production`, and a changed
+  byte-identical; the receipt signed once on Drake's hardware signing key must verify `--production`, and a changed
   signature byte, a changed program hash, a wrong target, an expired epoch, a revoked owner key and a
   wrong executable must each be refused. It fails `OWNER-RECEIPT PENDING` until that signature is committed;
 - `mutants.sh`: each line tagged `GUARD:<name>` in the receipt code, decoder, acceptance rules,

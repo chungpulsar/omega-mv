@@ -35,4 +35,4 @@ Every constant in [`specs/hailo_regs.tsv`](specs/hailo_regs.tsv) (49 register/ma
 | :--- | :--- | :--- |
 | `HOST_VERIFIED` (Spark ARM64 + x86-64 cross-build + 49/49 spec audit + 6/6 mutants killed + live Spark `:14318` join) | `HOST_VERIFIED` (`Verified on 2026-12-26`) | `test_hailo_sovereign.sh` |
 | `EMULATOR_VERIFIED` (QEMU AArch64 Cortex-A76 EDK2/AAVMF UEFI boot of `HAILO_SOVEREIGN.EFI`, `dit=0 svc0=0 icc=0 ich=0`) | `EMULATOR_VERIFIED` (`Verified on 2026-12-26`) | `test_hailo_sovereign.sh` |
-| `PI5_SILICON` (Physical Raspberry Pi 5 + Hailo-8/8L or Hailo-10H PCIe MMIO) | `NOT_RUN` | Pi 5 (`192.168.1.192`) is currently running bare-metal AienOS without remote SSH/SD flashing in this session |
+| `PI5_SILICON` (Physical Raspberry Pi 5 + Hailo-8/8L or Hailo-10H PCIe MMIO) | `NOT_RUN` | Pi 5 is currently running bare-metal AienOS without remote SSH/SD flashing in this session |

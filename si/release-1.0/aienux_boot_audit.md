@@ -90,6 +90,6 @@ Per `docs/baremetal/SPARK-LIVE-BOOT.md` and standing UEFI/SPI safety rules (only
    - Observe sequential markers `[SPARK 1/6]` through `[SPARK 6/6]` on UART `0x16A00000`.
    - Immediately after `[SPARK 4/6]` (`GSP_INIT_DONE`), confirm audible/tachometer **EC fan spin** and active GSP thermal/DPM telemetry before any inference (Spark hard-cuts power at ~88–92 W).
 7. **Drive `OMTK v1` inference from Raspberry Pi 5 (`pi_drive_omtk`):**
-   - Run `./pi_drive_omtk 192.168.1.108 18100 ping`, `reset 0`, and 1-token -> 32-token `infer`, verifying bit-exact Qwen3.8-27B token parity against Linux reference.
+   - Run `./pi_drive_omtk <spark-address> 18100 ping`, `reset 0`, and 1-token -> 32-token `infer`, verifying bit-exact Qwen3.8-27B token parity against Linux reference.
 8. **Capture content-addressed receipt & flip `aienux`/`omega-gpu-driver`/`rtl8127-omega` in `MANIFEST-1.0.tsv`:**
    - Power-cycle to return cleanly to Ubuntu (`Boot0001`), archive UART log + `pi_drive_omtk` output + exact commit/image SHA-256 into `evidence/`, update `si/release-1.0/MANIFEST-1.0.tsv` to `EXERCISED_SILICON` / `QUALIFIED_SILICON` + `PASS`, and re-run `si_release_gate` to obtain the `STAMP 1.0-READY` seal.
