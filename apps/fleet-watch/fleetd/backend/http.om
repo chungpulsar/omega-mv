@@ -767,6 +767,10 @@ poff = ulong 4
 if is_post
 poff = ulong 5
 end
+if not au_allows poff is_post
+send_json_resp fd t_http401 t_au_no
+ret
+end
 if not is_post
 if handle_get_mesh poff fd
 ret

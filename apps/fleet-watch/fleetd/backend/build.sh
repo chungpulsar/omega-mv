@@ -14,7 +14,7 @@ echo "[omega-fleet] compiling bin/fleetd (v2 Sovereign Droid Mesh) with $OMC"
       backend/worktree.om backend/llm_client.om backend/layout.om \
       backend/store.om backend/cron.om backend/droid.om backend/rsi_cycle.om backend/mrmoe_cascade.om backend/droid_ops.om backend/landing.om \
       backend/mesh_crypto.om backend/mesh_core.om backend/mesh_http.om \
-      backend/http.om backend/main.om
+      backend/fleet_token.om backend/auth.om backend/http.om backend/main.om
 } | "$OMC" > bin/fleetd.tmp
 chmod +x bin/fleetd.tmp
 mv -f bin/fleetd.tmp bin/fleetd
@@ -120,7 +120,7 @@ mv -f bin/manager-gate.tmp bin/manager-gate
 echo "[omega-fleet] compiling bin/studio-tools-server (Pure OM-2 Studio Tools Server) with $OMC"
 {
   printf 'om2\n'
-  cat backend/studio_tools_core.om backend/studio_tools_main.om
+  cat backend/fleet_token.om backend/studio_tools_core.om backend/studio_tools_main.om
 } | "$OMC" > bin/studio-tools-server.tmp
 chmod +x bin/studio-tools-server.tmp
 mv -f bin/studio-tools-server.tmp bin/studio-tools-server
@@ -128,7 +128,7 @@ mv -f bin/studio-tools-server.tmp bin/studio-tools-server
 echo "[omega-fleet] compiling bin/studio-tools-gate (Studio Tools Server gate) with $OMC"
 {
   printf 'om2\n'
-  cat backend/studio_tools_core.om tests/studio-tools-gate.om
+  cat backend/fleet_token.om backend/studio_tools_core.om tests/studio-tools-gate.om
 } | "$OMC" > bin/studio-tools-gate.tmp
 chmod +x bin/studio-tools-gate.tmp
 mv -f bin/studio-tools-gate.tmp bin/studio-tools-gate

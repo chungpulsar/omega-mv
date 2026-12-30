@@ -780,9 +780,40 @@ function applySnapshot(next: FleetSnapshot): void {
   syncHud();
 }
 
+// The owner's token, kept in this page's own storage and sent only to the server that served the page.
+const TOKEN_KEY = 'omega-fleet-token';
+
+function askForToken(): void {
+  if (document.getElementById('login-box')) return;
+  const box = document.createElement('form');
+  box.id = 'login-box';
+  box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(2,6,18,.92);color:#cfe8ff;font:16px system-ui';
+  box.innerHTML = '<label for="login-token">Paste your fleet token (in ~/.config/omega-fleet/token)</label>'
+    + '<input id="login-token" type="password" autocomplete="off" style="width:min(80vw,520px);padding:10px;font:inherit">'
+    + '<button type="submit" style="padding:8px 20px;font:inherit">Open the fleet</button>';
+  box.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const token = (document.getElementById('login-token') as HTMLInputElement).value.trim();
+    if (!/^[0-9a-f]{64}$/.test(token)) return;
+    localStorage.setItem(TOKEN_KEY, token);
+    box.remove();
+    void fetchGraph();
+    void connectEvents();
+  });
+  document.body.appendChild(box);
+  document.getElementById('login-token')!.focus();
+}
+
+async function api(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = localStorage.getItem(TOKEN_KEY) ?? '';
+  const res = await fetch(path, { ...init, headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 401) askForToken();
+  return res;
+}
+
 async function fetchGraph(): Promise<void> {
   try {
-    const res = await fetch('/api/v1/graph');
+    const res = await api('/api/v1/graph');
     if (!res.ok) return;
     applySnapshot((await res.json()) as FleetSnapshot);
   } catch {
@@ -790,27 +821,44 @@ async function fetchGraph(): Promise<void> {
   }
 }
 
-function connectSSE(): void {
+// Reads the event stream with fetch, because EventSource can't send the token.
+let eventsRun = 0;
+
+async function connectEvents(): Promise<void> {
+  const run = ++eventsRun;
   const badge = document.getElementById('sse-badge')!;
-  const es = new EventSource('/api/v1/events');
-  es.onopen = () => { badge.textContent = 'SSE LIVE'; };
-  es.onmessage = (ev) => {
-    try {
-      applySnapshot(JSON.parse(ev.data) as FleetSnapshot);
-      badge.textContent = 'SSE LIVE';
-    } catch {
-      // ignore malformed frame
+  try {
+    const res = await api('/api/v1/events');
+    if (res.status === 401) { badge.textContent = 'LOGIN'; return; }
+    if (!res.ok || !res.body) throw new Error('no stream');
+    badge.textContent = 'SSE LIVE';
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (run !== eventsRun) { void reader.cancel(); return; }
+      if (done) break;
+      const frames = (pending + value).split('\n\n');
+      pending = frames.pop()!;
+      for (const frame of frames) {
+        if (!frame.trimStart().startsWith('data: ')) continue;
+        try {
+          applySnapshot(JSON.parse(frame.trimStart().slice(6)) as FleetSnapshot);
+        } catch {
+          // ignore malformed frame
+        }
+      }
     }
-  };
-  es.onerror = () => {
-    badge.textContent = 'SSE RETRY';
-    es.close();
-    window.setTimeout(connectSSE, 3000);
-  };
+  } catch {
+    // retry below
+  }
+  if (run !== eventsRun) return;
+  badge.textContent = 'SSE RETRY';
+  window.setTimeout(() => { void connectEvents(); }, 3000);
 }
 
 async function postText(path: string, body: string): Promise<boolean> {
-  const res = await fetch(path, { method: 'POST', body });
+  const res = await api(path, { method: 'POST', body });
   if (res.status === 403) {
     triggerRedAlert();
     showToast('GUARDRAIL BLOCKED — forbidden path, secret, force-push, or unauthorized GPU op', true);
@@ -1019,7 +1067,7 @@ document.getElementById('btn-trace-audit')?.addEventListener('click', async () =
 });
 
 document.getElementById('pill-forge-sync')?.addEventListener('click', async () => {
-  const res = await fetch('/api/v1/gitlab/status');
+  const res = await api('/api/v1/gitlab/status');
   if (!res.ok) return;
   const g = await res.json();
   showToast(`PID ${g.pipeline_id} | TLS min ${g.tls_min_days}d | x86=${g.x86_ok} aegis=${g.aegis_x86_ok} | PR action=${g.gh_out_action} | Zenodo lag=${g.zenodo_delta}`);
@@ -1109,5 +1157,5 @@ document.getElementById('mission-form')!.addEventListener('submit', async (e) =>
 window.addEventListener('resize', resize);
 resize();
 fetchGraph();
-connectSSE();
+void connectEvents();
 requestAnimationFrame(render);

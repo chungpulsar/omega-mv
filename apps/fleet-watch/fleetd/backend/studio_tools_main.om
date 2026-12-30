@@ -68,6 +68,7 @@ end
 
 fn main to int
   st_init
+  ft_init
   st_read_cli
   lfd = socknew 2 1 0
   if lt lfd 0
