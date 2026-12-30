@@ -9,8 +9,8 @@ resolves each entry through a file of symbols, and learns from the mistakes
 of a frozen reader. Both paths use the same ranking language and the native
 Turing description length functions.
 
-Codex wrote the language, edit operations, validation rules, replay code,
-hardware interface and display. Omega generates the programs, group
+The language, edit operations, validation rules, replay code, hardware
+interface and display are fixed. Omega generates the programs, group
 boundaries and edit sequences. It tests them and stores the ones that pass.
 This is a bounded search over memory policies. It has no model client,
 source patcher or permission to modify the evaluator.

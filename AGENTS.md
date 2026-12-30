@@ -82,7 +82,7 @@ Gates whose manifest lists `gb10` under `requires:` (for example the `*-silicon`
 - Some older milestone gate scripts rewrite their receipts in place. Do not run them on a clean checkout you mean to keep; prefer the `make test-*` targets and `tests/gates/run.sh`.
 - No systemd. Offline, in-house builds.
 - Crumbs are gone (removed 2026-11-08, Drake: "get rid of crumbs"), except two files already under `evidence/`, which stay because that tree is additions-only. `FOLDERS.md` keeps each folder's written purpose and rules as plain notes; if your change makes one wrong, fix it in the same change.
-- Credit work in `CONTRIBUTORS.md` in the same commit as the work.
+- Do not credit AI models, agents or their makers in files, commits or pull requests. Where work carries a sign-off, use exactly: `Atlas, at the direction of Drake Stapleton`.
 
 ## Safety and approvals
 
@@ -107,5 +107,5 @@ Gates whose manifest lists `gb10` under `requires:` (for example the `*-silicon`
 - `docs/UXL.md`: one-command UXL verification (`./uxl-run.sh`, `.\uxl-run.ps1`).
 - `docs/A64-EFI.md`, `docs/SPIRV.md`, `docs/baremetal/SPARK-LIVE-BOOT.md`: AArch64 UEFI backend, SPIR-V OpenCL kernel emitter, and bare-metal Spark boot runbook.
 - `si/STACK.tsv`: master ledger of Sovereign Intelligence pure-Omega layers in this repository.
-- `CONTRIBUTORS.md`: who built what.
+- `CONTRIBUTORS.md`: who designed Omega, and how work is signed.
 - The kernel Omega is meant to run on, Aienux: https://github.com/drakestapleton/aienux

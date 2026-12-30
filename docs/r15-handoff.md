@@ -141,7 +141,7 @@ Drake is not a programmer, so talk to him in plain English (see ~/AGENTS.md).
 Drake chose option 1: enroll a machine-owner key and load a small signed,
 read-only telemetry driver.
 
-- Key made by Claude: `/var/lib/aien-mok/MOK.der` (public) and `MOK.priv`
+- Key: `/var/lib/aien-mok/MOK.der` (public) and `MOK.priv`
   (root-only, mode 600). CN "AIEN Spark owner key (telemetry)", SHA-256
   fingerprint `19:0C:18:68:...:DF:D7:AE`.
 - Enrollment is **pending Drake**. He runs

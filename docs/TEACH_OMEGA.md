@@ -22,9 +22,9 @@ Those are development-branch documents, not files already integrated on `main`.
 
 Published Arm instruction and ELF formats are upstream specifications, not
 Omega inventions. The seed notes attribute them. Existing Linux, the shell and
-host utilities remain dependencies. [CONTRIBUTORS](../CONTRIBUTORS.md) attributes
-project implementation to AI models orchestrated by Drake Stapleton; this lesson
-does not invent a personal account of who typed the compiler.
+host utilities remain dependencies. [CONTRIBUTORS](../CONTRIBUTORS.md) names who
+designed the project; this lesson does not invent a personal account of who typed
+the compiler.
 
 ## Pin and prerequisites
 

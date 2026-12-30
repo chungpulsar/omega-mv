@@ -22,5 +22,4 @@ mathematicians, compiler writers, hardware engineers, and open-source
 maintainers. Thank you to everyone who publishes reproducible work, shares
 honest negative controls, and inspects systems down to the machine level.
 
-For repository-specific engineering contributions, release records, and
-historical AI-assisted engineering disclosures, see [CONTRIBUTORS.md](CONTRIBUTORS.md).
+For who designed the project and how work is signed, see [CONTRIBUTORS.md](CONTRIBUTORS.md).
