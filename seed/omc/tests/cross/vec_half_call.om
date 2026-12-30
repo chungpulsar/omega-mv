@@ -1,0 +1,41 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note only half of a 256-bit vector was kept over a call, in a function that got all its vector words by inlining
+global a uint 64
+fn deep n ulong to ulong
+if eq n 0
+x = vload v8u32 a 0
+ret vaddv vadd x x
+end
+ret add n deep sub n 1
+end
+fn g i ulong to ulong inline
+x = vload v8u32 a i
+r = deep 3
+y = vadd x vload v8u32 a add i 8
+ret add r vaddv y
+end
+fn h i ulong to ulong
+if gt i 1000000
+ret 5
+end
+ret g i
+end
+fn main to int
+for i ulong 64
+put a i uint add mul i 3 1
+end
+r = h 0
+s = ulong 6
+for i ulong 8
+s = add s mul 2 ulong get a i
+end
+for i ulong 16
+s = add s ulong get a i
+end
+if ne r s
+ret 1
+end
+ret 0
+end

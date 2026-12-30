@@ -447,7 +447,7 @@ end
 if eq c 244
 ret 64
 end
-if or eq c 178 ge c 251
+if or eq c 178 ge c 250
 ret 128
 end
 if or and ge c 121 le c 122 and ge c 136 le c 137

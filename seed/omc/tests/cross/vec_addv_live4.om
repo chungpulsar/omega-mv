@@ -1,0 +1,67 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note vaddv of a v4f64 overwrote two other vectors when many were alive
+global a f64 256
+fn f to ulong
+v0 = vload v4f64 a 0
+v1 = vload v4f64 a 4
+v2 = vload v4f64 a 8
+v3 = vload v4f64 a 12
+v4 = vload v4f64 a 16
+v5 = vload v4f64 a 20
+v6 = vload v4f64 a 24
+v7 = vload v4f64 a 28
+v8 = vload v4f64 a 32
+v9 = vload v4f64 a 36
+v10 = vload v4f64 a 40
+v11 = vload v4f64 a 44
+r = vaddv v0
+if eq r f64 0
+ret 1
+end
+t = vsplat v4f64 f64 0
+if ne vext v0 3 get a 3
+ret 100
+end
+if ne vext v1 3 get a 7
+ret 101
+end
+if ne vext v2 3 get a 11
+ret 102
+end
+if ne vext v3 3 get a 15
+ret 103
+end
+if ne vext v4 3 get a 19
+ret 104
+end
+if ne vext v5 3 get a 23
+ret 105
+end
+if ne vext v6 3 get a 27
+ret 106
+end
+if ne vext v7 3 get a 31
+ret 107
+end
+if ne vext v8 3 get a 35
+ret 108
+end
+if ne vext v9 3 get a 39
+ret 109
+end
+if ne vext v10 3 get a 43
+ret 110
+end
+if ne vext v11 3 get a 47
+ret 111
+end
+ret 0
+end
+fn main to int
+for i ulong 256
+put a i f64 add i 1
+end
+ret int f
+end

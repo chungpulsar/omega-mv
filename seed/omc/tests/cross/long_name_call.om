@@ -1,0 +1,25 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a call of a void function with a name over 8 letters keeps the 9 live values
+fn longfunctionname to void
+b = new ulong 64 0
+end
+fn mid x ulong to ulong
+v0 = xor x 17293822569102704640
+v1 = xor x 17293822569102704641
+v2 = xor x 17293822569102704642
+v3 = xor x 17293822569102704643
+v4 = xor x 17293822569102704644
+v5 = xor x 17293822569102704645
+v6 = xor x 17293822569102704646
+v7 = xor x 17293822569102704647
+v8 = xor x 17293822569102704648
+longfunctionname
+longfunctionname
+ret xor xor xor xor xor xor xor xor v0 v1 v2 v3 v4 v5 v6 v7 v8
+end
+fn main to int
+r = mid 5
+ret 42
+end

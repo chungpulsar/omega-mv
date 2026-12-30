@@ -1,0 +1,17 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a pure function that changes a global array, in a loop that x86-64 runs as vectors
+global A ulong 8
+@pure
+fn f to ulong
+for i ulong 8
+put A i 0
+end
+ret 1
+end
+fn main to int
+put A 0 5
+x = f
+ret int get A 0
+end

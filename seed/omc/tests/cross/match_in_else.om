@@ -1,0 +1,28 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the statement after a loop body that ends in else and match still runs
+fn f n ulong to ulong
+k = ulong 0
+x = ulong 0
+y = ulong 0
+go = true
+while go
+k = add k 1
+if ge k n
+go = false
+else
+match k
+case 0
+y = 1
+case 1
+y = 2
+end
+end
+x = add x 1
+end
+ret x
+end
+fn main to int
+ret int f 6
+end

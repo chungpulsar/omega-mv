@@ -1,0 +1,8 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the text escape for a carriage return, byte 13
+text t "a\r\n"
+fn main to int
+ret int add get t 1 get t 2
+end

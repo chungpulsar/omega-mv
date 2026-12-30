@@ -1,0 +1,13 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note every target: after an open-ended array (two registers) what the compiler knows of a parameter went to its neighbour,
+note so i passed for a uchar, the bounds check on g was dropped, and the program read outside g
+global g uchar 256
+fn f v view uchar * i ulong k uchar to int
+ret add int get g i int k
+end
+fn main to int
+a = new uchar 200 3
+ret f a ulong 100000 uchar 7
+end

@@ -1,0 +1,18 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the control for bitcast_index: the same shape, and right
+global t uchar 16
+fn f x long to uchar
+if lt x 9
+v = bitcast ulong x
+if gt v 3
+ret get t v
+end
+end
+ret 1
+end
+fn main to int
+put t 8 9
+ret int f 8
+end

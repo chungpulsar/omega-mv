@@ -1,0 +1,17 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note an array read after a match read another variable's register
+fn fn16 p17 bool to int
+a19 = new int 5 -3
+k20 = ulong 0
+match k20
+case 0
+case 1
+end
+ret get a19 4
+end
+fn main to int
+v44 = sub fn16 false and bitcast int uint 3426813834 536870911
+ret 0
+end

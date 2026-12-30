@@ -1,0 +1,3 @@
+no_om2_ensures 5
+no_om2_invariant 7
+no_om2_requires 5
