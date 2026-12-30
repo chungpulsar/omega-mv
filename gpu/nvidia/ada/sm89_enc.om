@@ -1,0 +1,1156 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 chungpulsar (OmegaPulsar) & Drake Stapleton <drake@aienos.com>
+note gpu/nvidia/ada/sm89_enc.om: Pure seeded-OM-2 SM_89 (Ada Lovelace) 128-bit SASS encoder,
+note 6-barrier hardware scoreboard with consumer AD102 2-cycle HMMA issue queue, and 3 parametric
+note kernels (vecadd <= 512 B FP32 FADD, vram_copy LDG.E.128/STG.E.128, 8-warp 64x64 bf16_gemm
+note software-pipelined LDSM.16.M88.4 + HMMA.16816.F32.BF16).
+
+const SM89_MAX_BYTES ulong 16384
+const SM89_RZ uint 255
+const SM89_PT uint 7
+const SM89_P0 uint 0
+const SM89_NP0 uint 8
+
+const SM89_CMP_LT uint 1
+const SM89_CMP_EQ uint 2
+const SM89_CMP_LE uint 3
+const SM89_CMP_GT uint 4
+const SM89_CMP_NE uint 5
+const SM89_CMP_GE uint 6
+
+const SM89_SR_TID_X uint 0x21
+const SM89_SR_TID_Y uint 0x22
+const SM89_SR_CTA_X uint 0x25
+const SM89_SR_CTA_Y uint 0x26
+
+global sm89_code uchar 16384
+global sm89_ip ulong 1
+global sm89_len ulong 1
+global sm89_cyc uint 1
+global sm89_pred_rdy uint 1
+global sm89_tc_rdy uint 1
+global sm89_has_prev uchar 1
+global sm89_has_hmma uchar 1
+global sm89_wr_rot uint 1
+global sm89_rd_rot uint 1
+global sm89_ldsm_rot uint 1
+global sm89_bar_mask uint 1
+global sm89_bar_wr uchar 256
+global sm89_bar_rd uchar 256
+global sm89_reg_rdy uint 256
+global sm89_hmma_own uchar 256
+global sm89_lbl_ip ulong 64
+global sm89_fix_ip ulong 128
+global sm89_fix_lbl uint 128
+global sm89_fix_kind uchar 128
+global sm89_fix_cnt ulong 1
+
+fn sm89_sched delay uint wr uint rd uint wt uint to uint
+ret or or or shl delay 9 shl wr 14 shl rd 17 shl wt 20
+end
+
+fn sm89_reset use_hmma bool to void
+put sm89_ip 0 0
+put sm89_len 0 0
+put sm89_cyc 0 0
+put sm89_pred_rdy 0 0
+put sm89_tc_rdy 0 0
+put sm89_has_prev 0 0
+if use_hmma
+put sm89_has_hmma 0 1
+else
+put sm89_has_hmma 0 0
+end
+put sm89_wr_rot 0 0
+put sm89_rd_rot 0 0
+put sm89_ldsm_rot 0 0
+put sm89_bar_mask 0 0
+put sm89_fix_cnt 0 0
+for i ulong 256
+put sm89_bar_wr i 0
+put sm89_bar_rd i 0
+put sm89_reg_rdy i 0
+put sm89_hmma_own i 0
+end
+for i ulong 64
+put sm89_lbl_ip i 0
+end
+end
+
+fn sm89_emit w0 uint w1 uint w2 uint w3 uint to void
+ip = get sm89_ip 0
+pos = mul ip 16
+if gt add pos 16 SM89_MAX_BYTES
+ret
+end
+for i ulong 4
+put sm89_code add pos i uchar and shr w0 mul i 8 255
+put sm89_code add add pos 4 i uchar and shr w1 mul i 8 255
+put sm89_code add add pos 8 i uchar and shr w2 mul i 8 255
+put sm89_code add add pos 12 i uchar and shr w3 mul i 8 255
+end
+put sm89_ip 0 add ip 1
+put sm89_len 0 add pos 16
+end
+
+fn sm89_next_wr_bar to uint
+b = get sm89_wr_rot 0
+if ne get sm89_has_hmma 0 0
+put sm89_wr_rot 0 xor and b 1 1
+ret and b 1
+end
+put sm89_wr_rot 0 and add b 1 3
+ret b
+end
+
+fn sm89_next_aux_bar to uint
+if ne get sm89_has_hmma 0 0
+b = add uint 2 get sm89_ldsm_rot 0
+put sm89_ldsm_rot 0 xor get sm89_ldsm_rot 0 1
+ret b
+end
+ret sm89_next_wr_bar
+end
+
+fn sm89_next_rd_bar to uint
+b = get sm89_rd_rot 0
+put sm89_rd_rot 0 xor b 1
+ret add b 4
+end
+
+fn sm89_set_wr_bar r uint b uint to void
+if lt r 255
+m = shl uint 1 b
+put sm89_bar_wr ulong r uchar or uint get sm89_bar_wr ulong r m
+put sm89_bar_mask 0 or get sm89_bar_mask 0 m
+end
+end
+
+fn sm89_set_rd_bar r uint b uint to void
+if lt r 255
+m = shl uint 1 b
+put sm89_bar_rd ulong r uchar or uint get sm89_bar_rd ulong r m
+put sm89_bar_mask 0 or get sm89_bar_mask 0 m
+end
+end
+
+fn sm89_clear_bars to uint
+wt = get sm89_bar_mask 0
+if ne wt 0
+for r ulong 256
+put sm89_bar_wr r 0
+put sm89_bar_rd r 0
+end
+put sm89_bar_mask 0 0
+end
+ret wt
+end
+
+fn sm89_need_wt r0 uint r1 uint r2 uint dst uint to uint
+if eq get sm89_bar_mask 0 0
+ret 0
+end
+wt = uint 0
+if lt r0 255
+wt = or wt uint get sm89_bar_wr ulong r0
+end
+if lt r1 255
+wt = or wt uint get sm89_bar_wr ulong r1
+end
+if lt r2 255
+wt = or wt uint get sm89_bar_wr ulong r2
+end
+if lt dst 255
+wt = or wt uint get sm89_bar_wr ulong dst
+wt = or wt uint get sm89_bar_rd ulong dst
+end
+if ne wt 0
+nwt = and not wt 63
+for i ulong 256
+if ne get sm89_bar_wr i 0
+put sm89_bar_wr i uchar and uint get sm89_bar_wr i nwt
+end
+if ne get sm89_bar_rd i 0
+put sm89_bar_rd i uchar and uint get sm89_bar_rd i nwt
+end
+end
+put sm89_bar_mask 0 and get sm89_bar_mask 0 nwt
+end
+ret wt
+end
+
+fn sm89_patch_prev_delay need uint to void
+if or eq need 0 eq get sm89_has_prev 0 0
+ret
+end
+ip = get sm89_ip 0
+if eq ip 0
+ret
+end
+pos = add mul sub ip 1 16 12
+w3 = uint 0
+for i ulong 4
+w3 = or w3 shl uint get sm89_code add pos i mul i 8
+end
+cur_d = and shr w3 9 15
+tot = add cur_d need
+if le tot 15
+w3 = or and w3 0xffffe1ff shl tot 9
+for i ulong 4
+put sm89_code add pos i uchar and shr w3 mul i 8 255
+end
+else
+add1 = sub 15 cur_d
+w3 = or and w3 0xffffe1ff shl uint 15 9
+for i ulong 4
+put sm89_code add pos i uchar and shr w3 mul i 8 255
+end
+rem_d = sub need add1
+if gt rem_d 15
+rem_d = uint 15
+end
+sm89_emit 0x7918 0 0 sm89_sched rem_d 7 7 0
+end
+put sm89_cyc 0 add get sm89_cyc 0 need
+end
+
+fn sm89_wait_dep r0 uint r1 uint r2 uint dst uint rd_pred uint to void
+if eq get sm89_has_prev 0 0
+ret
+end
+cyc = get sm89_cyc 0
+need = uint 0
+if lt r0 255
+rr = get sm89_reg_rdy ulong r0
+if gt rr cyc
+d = sub rr cyc
+if gt d need
+need = d
+end
+end
+end
+if lt r1 255
+rr = get sm89_reg_rdy ulong r1
+if gt rr cyc
+d = sub rr cyc
+if gt d need
+need = d
+end
+end
+end
+if lt r2 255
+rr = get sm89_reg_rdy ulong r2
+if gt rr cyc
+d = sub rr cyc
+if gt d need
+need = d
+end
+end
+end
+if lt dst 255
+rr = get sm89_reg_rdy ulong dst
+if gt rr cyc
+d = sub rr cyc
+if gt d need
+need = d
+end
+end
+end
+if ne rd_pred 0
+pr = get sm89_pred_rdy 0
+if gt pr cyc
+d = sub pr cyc
+if gt d need
+need = d
+end
+end
+end
+if gt need 0
+sm89_patch_prev_delay need
+end
+end
+
+fn sm89_mark_write dst uint lat uint to void
+cyc = get sm89_cyc 0
+if lt dst 255
+put sm89_reg_rdy ulong dst add cyc lat
+put sm89_hmma_own ulong dst 0
+end
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+end
+
+fn sm89_flush_deps wait_pred uint to void
+if ne get sm89_has_prev 0 0
+cyc = get sm89_cyc 0
+need = uint 0
+for r ulong 255
+rr = get sm89_reg_rdy r
+if gt rr cyc
+d = sub rr cyc
+if gt d need
+need = d
+end
+end
+end
+if ne wait_pred 0
+pr = get sm89_pred_rdy 0
+if gt pr cyc
+d = sub pr cyc
+if gt d need
+need = d
+end
+end
+end
+if gt need 0
+sm89_patch_prev_delay need
+end
+end
+for r ulong 256
+put sm89_reg_rdy r 0
+put sm89_hmma_own r 0
+end
+put sm89_pred_rdy 0 0
+put sm89_tc_rdy 0 0
+put sm89_cyc 0 0
+put sm89_has_prev 0 0
+end
+
+fn sm89_drain_bars to void
+sm89_flush_deps 0
+wt = sm89_clear_bars
+if ne wt 0
+sm89_emit 0x7918 0 0 sm89_sched 1 7 7 wt
+end
+end
+
+fn sm89_mark_lbl lbl uint to void
+sm89_drain_bars
+if lt lbl 64
+put sm89_lbl_ip ulong lbl get sm89_ip 0
+end
+end
+
+fn sm89_nop to void
+sm89_emit 0x7918 0 0 sm89_sched 1 7 7 0
+end
+
+fn sm89_pad128 to void
+for k ulong 4
+sm89_nop
+end
+while ne rem get sm89_len 0 128 0 bound 8
+sm89_nop
+end
+end
+
+fn sm89_finalize to ulong
+sm89_flush_deps 0
+fc = get sm89_fix_cnt 0
+for k ulong fc bound 128
+ip = get sm89_fix_ip k
+lbl = ulong get sm89_fix_lbl k
+tip = get sm89_lbl_ip lbl
+db = mul sub sub long tip long ip 1 16
+udb = bitcast ulong db
+w1 = uint and udb 4294967295
+pos = mul ip 16
+for b ulong 4
+put sm89_code add add pos 4 b uchar and shr w1 mul b 8 255
+end
+if eq get sm89_fix_kind k 0
+w2 = or and uint shr udb 32 0x3ffff 0x03800000
+for b ulong 4
+put sm89_code add add pos 8 b uchar and shr w2 mul b 8 255
+end
+end
+end
+sm89_pad128
+ret get sm89_len 0
+end
+
+note ---- Silicon-Verified SM_89 128-bit SASS Opcodes ----
+
+fn sm89_s2r dst uint sr uint to void
+sm89_wait_dep 255 255 255 dst 0
+wt = sm89_need_wt 255 255 255 dst
+wb = sm89_next_wr_bar
+sm89_emit or 0x7919 shl dst 16 0 shl sr 8 sm89_sched 1 wb 7 wt
+sm89_mark_write dst 1
+sm89_set_wr_bar dst wb
+end
+
+fn sm89_mov_imm dst uint imm uint to void
+sm89_wait_dep 255 255 255 dst 0
+wt = sm89_need_wt 255 255 255 dst
+sm89_emit or 0x7802 shl dst 16 imm 0x00000f00 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_mov_reg dst uint src uint to void
+if eq dst src
+ret
+end
+sm89_wait_dep src 255 255 dst 0
+wt = sm89_need_wt src 255 255 dst
+sm89_emit or 0x7202 shl dst 16 src 0x00000f00 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_ldc32 dst uint cb_off uint to void
+sm89_wait_dep 255 255 255 dst 0
+wt = sm89_need_wt 255 255 255 dst
+sm89_emit or 0x7a02 shl dst 16 shl cb_off 6 0x00000f00 sm89_sched 1 7 7 wt
+sm89_mark_write dst 6
+end
+
+fn sm89_ldc64 dst uint cb_off uint to void
+sm89_ldc32 dst cb_off
+sm89_ldc32 add dst 1 add cb_off 4
+end
+
+fn sm89_iadd3 dst uint s0 uint s1 uint neg1 uint to void
+sm89_wait_dep s0 s1 255 dst 0
+wt = sm89_need_wt s0 s1 255 dst
+sm89_emit or or 0x7210 shl dst 16 shl s0 24 or s1 shl neg1 31 0x07ffe0ff sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_iadd3_imm dst uint s0 uint imm uint to void
+sm89_wait_dep s0 255 255 dst 0
+wt = sm89_need_wt s0 255 255 dst
+sm89_emit or or 0x7810 shl dst 16 shl s0 24 imm 0x07ffe0ff sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_imad dst uint s0 uint s1 uint s2 uint to void
+sm89_wait_dep s0 s1 s2 dst 0
+wt = sm89_need_wt s0 s1 s2 dst
+sm89_emit or or 0x7224 shl dst 16 shl s0 24 s1 or and s2 255 shl uint 7 17 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_imad_imm dst uint s0 uint imm uint s2 uint to void
+sm89_wait_dep s0 s2 255 dst 0
+wt = sm89_need_wt s0 s2 255 dst
+sm89_emit or or 0x7824 shl dst 16 shl s0 24 imm or and s2 255 shl uint 7 17 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_imad_wide dst uint s0 uint s1 uint s2 uint to void
+sm89_wait_dep s0 s1 s2 dst 0
+sm89_wait_dep add s2 1 255 255 add dst 1 0
+wt = sm89_need_wt s0 s1 s2 dst
+wt2 = sm89_need_wt add s2 1 255 255 add dst 1
+sm89_emit or or 0x7225 shl dst 16 shl s0 24 s1 or and s2 255 shl uint 7 17 sm89_sched 1 7 7 or wt wt2
+cyc = get sm89_cyc 0
+if lt dst 255
+put sm89_reg_rdy ulong dst add cyc 8
+put sm89_hmma_own ulong dst 0
+end
+if lt add dst 1 255
+put sm89_reg_rdy ulong add dst 1 add cyc 8
+put sm89_hmma_own ulong add dst 1 0
+end
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+end
+
+fn sm89_imad_wide_imm dst uint s0 uint imm uint s2 uint to void
+sm89_wait_dep s0 s2 add s2 1 dst 0
+sm89_wait_dep 255 255 255 add dst 1 0
+wt = sm89_need_wt s0 s2 add s2 1 dst
+wt2 = sm89_need_wt 255 255 255 add dst 1
+sm89_emit or or 0x7825 shl dst 16 shl s0 24 imm or and s2 255 shl uint 7 17 sm89_sched 1 7 7 or wt wt2
+cyc = get sm89_cyc 0
+if lt dst 255
+put sm89_reg_rdy ulong dst add cyc 8
+put sm89_hmma_own ulong dst 0
+end
+if lt add dst 1 255
+put sm89_reg_rdy ulong add dst 1 add cyc 8
+put sm89_hmma_own ulong add dst 1 0
+end
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+end
+
+fn sm89_lop3 dst uint s0 uint s1 uint lut uint to void
+sm89_wait_dep s0 s1 255 dst 0
+wt = sm89_need_wt s0 s1 255 dst
+sm89_emit or or 0x7212 shl dst 16 shl s0 24 s1 or 0x078e00ff shl lut 8 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_lop3_imm dst uint s0 uint imm uint lut uint to void
+sm89_wait_dep s0 255 255 dst 0
+wt = sm89_need_wt s0 255 255 dst
+sm89_emit or or 0x7812 shl dst 16 shl s0 24 imm or 0x078e00ff shl lut 8 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_shf_l dst uint s0 uint sh uint to void
+sm89_wait_dep s0 sh 255 dst 0
+wt = sm89_need_wt s0 sh 255 dst
+sm89_emit or or 0x7219 shl dst 16 shl s0 24 sh 0x000006ff sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_shf_l_imm dst uint s0 uint imm uint to void
+sm89_wait_dep s0 255 255 dst 0
+wt = sm89_need_wt s0 255 255 dst
+sm89_emit or or 0x7819 shl dst 16 shl s0 24 imm 0x000006ff sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_shf_r dst uint s0 uint sh uint is_s uint to void
+sm89_wait_dep s0 sh 255 dst 0
+wt = sm89_need_wt s0 sh 255 dst
+dt = uint 3
+if ne is_s 0
+dt = uint 2
+end
+w2 = or or or and s0 255 shl dt 9 shl uint 1 12 shl uint 1 16
+sm89_emit or or 0x7219 shl dst 16 shl uint 255 24 sh w2 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_shf_r_imm dst uint s0 uint imm uint is_s uint to void
+sm89_wait_dep s0 255 255 dst 0
+wt = sm89_need_wt s0 255 255 dst
+dt = uint 3
+if ne is_s 0
+dt = uint 2
+end
+w2 = or or or and s0 255 shl dt 9 shl uint 1 12 shl uint 1 16
+sm89_emit or or 0x7819 shl dst 16 shl uint 255 24 imm w2 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_isetp s0 uint s1 uint cmp_op uint is_s uint to void
+sm89_wait_dep s0 s1 255 255 0
+wt = sm89_need_wt s0 s1 255 255
+w2 = or or 0x03f000f0 shl is_s 9 shl cmp_op 12
+sm89_emit or 0x720c shl s0 24 s1 w2 sm89_sched 1 7 7 wt
+cyc = get sm89_cyc 0
+put sm89_pred_rdy 0 add cyc 13
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+end
+
+fn sm89_sel dst uint s0 uint s1 uint to void
+sm89_wait_dep s0 s1 255 dst 1
+wt = sm89_need_wt s0 s1 255 dst
+sm89_emit or or 0x7207 shl dst 16 shl s0 24 s1 0 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_fadd dst uint s0 uint s1 uint neg1 uint to void
+sm89_wait_dep s0 s1 255 dst 0
+wt = sm89_need_wt s0 s1 255 dst
+sm89_emit or or 0x7221 shl dst 16 shl s0 24 or s1 shl neg1 31 0 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_ffma dst uint s0 uint s1 uint s2 uint neg0 uint to void
+sm89_wait_dep s0 s1 s2 dst 0
+wt = sm89_need_wt s0 s1 s2 dst
+sm89_emit or or 0x7223 shl dst 16 shl s0 24 s1 or and s2 255 shl neg0 8 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_prmt_imm dst uint ra uint sel uint rc uint to void
+sm89_wait_dep ra rc 255 dst 0
+wt = sm89_need_wt ra rc 255 dst
+sm89_emit or or 0x7816 shl dst 16 shl ra 24 sel and rc 255 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_prmt_reg dst uint ra uint rb uint rc uint to void
+sm89_wait_dep ra rb rc dst 0
+wt = sm89_need_wt ra rb rc dst
+sm89_emit or or 0x7216 shl dst 16 shl ra 24 rb and rc 255 sm89_sched 1 7 7 wt
+sm89_mark_write dst 5
+end
+
+fn sm89_ldg dst uint addr uint off uint to void
+sm89_wait_dep addr add addr 1 255 dst 0
+wt = sm89_need_wt addr add addr 1 255 dst
+wb = sm89_next_wr_bar
+rb = sm89_next_rd_bar
+sm89_emit or or 0x7381 shl dst 16 shl addr 24 shl and off 16777215 8 0x001e0900 sm89_sched 1 wb rb wt
+sm89_mark_write dst 1
+sm89_set_wr_bar dst wb
+sm89_set_rd_bar addr rb
+sm89_set_rd_bar add addr 1 rb
+end
+
+fn sm89_ldg128 dst uint addr uint off uint to void
+sm89_wait_dep addr add addr 1 255 dst 0
+sm89_wait_dep 255 255 255 add dst 1 0
+sm89_wait_dep 255 255 255 add dst 2 0
+sm89_wait_dep 255 255 255 add dst 3 0
+wt = sm89_need_wt addr add addr 1 255 dst
+wt = or wt sm89_need_wt 255 255 255 add dst 1
+wt = or wt sm89_need_wt 255 255 255 add dst 2
+wt = or wt sm89_need_wt 255 255 255 add dst 3
+wb = sm89_next_wr_bar
+rb = sm89_next_rd_bar
+sm89_emit or or 0x7381 shl dst 16 shl addr 24 shl and off 16777215 8 0x001e0d00 sm89_sched 1 wb rb wt
+cyc = get sm89_cyc 0
+for k uint 4
+rk = add dst k
+if lt rk 255
+put sm89_reg_rdy ulong rk add cyc 1
+put sm89_hmma_own ulong rk 0
+end
+sm89_set_wr_bar rk wb
+end
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+sm89_set_rd_bar addr rb
+sm89_set_rd_bar add addr 1 rb
+end
+
+fn sm89_stg addr uint data uint to void
+sm89_wait_dep addr add addr 1 data 255 0
+wt = sm89_need_wt addr add addr 1 data 255
+rb = sm89_next_rd_bar
+sm89_emit or 0x7386 shl addr 24 data 0x00100900 sm89_sched 1 7 rb wt
+sm89_mark_write 255 1
+sm89_set_rd_bar addr rb
+sm89_set_rd_bar add addr 1 rb
+sm89_set_rd_bar data rb
+end
+
+fn sm89_stg128 addr uint sq uint to void
+sm89_wait_dep addr add addr 1 sq 255 0
+sm89_wait_dep add sq 1 add sq 2 add sq 3 255 0
+wt = sm89_need_wt addr add addr 1 sq 255
+wt = or wt sm89_need_wt add sq 1 add sq 2 add sq 3 255
+rb = sm89_next_rd_bar
+sm89_emit or 0x7386 shl addr 24 sq 0x00100d00 sm89_sched 1 7 rb wt
+sm89_mark_write 255 1
+sm89_set_rd_bar addr rb
+sm89_set_rd_bar add addr 1 rb
+for k uint 4
+sm89_set_rd_bar add sq k rb
+end
+end
+
+fn sm89_lds dst uint addr uint off uint to void
+sm89_wait_dep addr 255 255 dst 0
+wt = sm89_need_wt addr 255 255 dst
+wb = sm89_next_aux_bar
+rb = sm89_next_rd_bar
+sm89_emit or or 0x7984 shl dst 16 shl addr 24 shl and off 16777215 8 0x00000800 sm89_sched 1 wb rb wt
+sm89_mark_write dst 1
+sm89_set_wr_bar dst wb
+sm89_set_rd_bar addr rb
+end
+
+fn sm89_lds128 dst uint addr uint off uint to void
+sm89_wait_dep addr 255 255 dst 0
+sm89_wait_dep 255 255 255 add dst 1 0
+sm89_wait_dep 255 255 255 add dst 2 0
+sm89_wait_dep 255 255 255 add dst 3 0
+wt = sm89_need_wt addr 255 255 dst
+wt = or wt sm89_need_wt 255 255 255 add dst 1
+wt = or wt sm89_need_wt 255 255 255 add dst 2
+wt = or wt sm89_need_wt 255 255 255 add dst 3
+wb = sm89_next_aux_bar
+rb = sm89_next_rd_bar
+sm89_emit or or 0x7984 shl dst 16 shl addr 24 shl and off 16777215 8 0x00000c00 sm89_sched 1 wb rb wt
+cyc = get sm89_cyc 0
+for k uint 4
+rk = add dst k
+if lt rk 255
+put sm89_reg_rdy ulong rk add cyc 1
+put sm89_hmma_own ulong rk 0
+end
+sm89_set_wr_bar rk wb
+end
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+sm89_set_rd_bar addr rb
+end
+
+fn sm89_sts addr uint data uint off uint to void
+sm89_wait_dep addr data 255 255 0
+wt = sm89_need_wt addr data 255 255
+rb = sm89_next_rd_bar
+sm89_emit or 0x7388 shl addr 24 or data shl and off 16777215 8 0x00000800 sm89_sched 1 7 rb wt
+sm89_mark_write 255 1
+sm89_set_rd_bar addr rb
+sm89_set_rd_bar data rb
+end
+
+fn sm89_sts128 addr uint sq uint off uint to void
+sm89_wait_dep addr sq add sq 1 255 0
+sm89_wait_dep add sq 2 add sq 3 255 255 0
+wt = sm89_need_wt addr sq add sq 1 255
+wt = or wt sm89_need_wt add sq 2 add sq 3 255 255
+rb = sm89_next_rd_bar
+sm89_emit or 0x7388 shl addr 24 or sq shl and off 16777215 8 0x00000c00 sm89_sched 1 7 rb wt
+sm89_mark_write 255 1
+sm89_set_rd_bar addr rb
+for k uint 4
+sm89_set_rd_bar add sq k rb
+end
+end
+
+fn sm89_shfl_bfly_imm dst uint src uint b_imm uint c_imm uint to void
+sm89_wait_dep src 255 255 dst 0
+wt = sm89_need_wt src 255 255 dst
+wb = sm89_next_aux_bar
+rb = sm89_next_rd_bar
+w0 = or or 0x7f89 shl dst 16 shl src 24
+w1 = or or shl and c_imm 8191 8 shl and b_imm 31 21 shl uint 3 26
+sm89_emit w0 w1 0x000e0000 sm89_sched 1 wb rb wt
+sm89_mark_write dst 1
+sm89_set_wr_bar dst wb
+sm89_set_rd_bar src rb
+end
+
+fn sm89_shfl_bfly_reg dst uint src uint r_b uint r_c uint to void
+sm89_wait_dep src r_b r_c dst 0
+wt = sm89_need_wt src r_b r_c dst
+wb = sm89_next_aux_bar
+rb = sm89_next_rd_bar
+w0 = or or 0x7389 shl dst 16 shl src 24
+w1 = or and r_b 255 shl uint 3 26
+w2 = or and r_c 255 uint 0x000e0000
+sm89_emit w0 w1 w2 sm89_sched 1 wb rb wt
+sm89_mark_write dst 1
+sm89_set_wr_bar dst wb
+sm89_set_rd_bar src rb
+sm89_set_rd_bar r_b rb
+sm89_set_rd_bar r_c rb
+end
+
+fn sm89_ldsm dst uint addr uint off uint cnt uint trans uint to void
+sm89_wait_dep addr 255 255 dst 0
+if ge cnt 2
+sm89_wait_dep 255 255 255 add dst 1 0
+end
+if eq cnt 4
+sm89_wait_dep 255 255 255 add dst 2 0
+sm89_wait_dep 255 255 255 add dst 3 0
+end
+wt = sm89_need_wt addr 255 255 dst
+if ge cnt 2
+wt = or wt sm89_need_wt 255 255 255 add dst 1
+end
+if eq cnt 4
+wt = or wt sm89_need_wt 255 255 255 add dst 2
+wt = or wt sm89_need_wt 255 255 255 add dst 3
+end
+wb = sm89_next_aux_bar
+rb = sm89_next_rd_bar
+lg2 = uint 0
+if eq cnt 2
+lg2 = uint 1
+end
+if eq cnt 4
+lg2 = uint 2
+end
+w2 = or shl lg2 8 shl trans 14
+sm89_emit or or 0x783b shl dst 16 shl addr 24 shl and off 16777215 8 w2 sm89_sched 1 wb rb wt
+cyc = get sm89_cyc 0
+for k uint cnt bound 4
+rk = add dst k
+if lt rk 255
+put sm89_reg_rdy ulong rk add cyc 1
+put sm89_hmma_own ulong rk 0
+end
+sm89_set_wr_bar rk wb
+end
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+sm89_set_rd_bar addr rb
+end
+
+fn sm89_ldsm_m88_4 dst uint addr uint off uint to void
+sm89_ldsm dst addr off 4 0
+end
+
+fn sm89_ldsm_mt88_4 dst uint addr uint off uint to void
+sm89_ldsm dst addr off 4 1
+end
+
+note Consumer AD102 HMMA.16816.F32.BF16 (2-cycle Tensor Core issue queue + 15-cycle register latency).
+fn sm89_hmma_16816 rd uint ra uint rb uint reuse_a uint to void
+for k uint 4
+rk = add rd k
+sm89_wait_dep add ra k 255 255 255 0
+if eq get sm89_hmma_own ulong rk 0
+sm89_wait_dep rk 255 255 rk 0
+end
+end
+sm89_wait_dep rb add rb 1 255 255 0
+wt = sm89_need_wt rb add rb 1 255 255
+for k uint 4
+wt = or wt sm89_need_wt add ra k 255 255 add rd k
+end
+w0 = or or 0x723c shl rd 16 shl ra 24
+w1 = and rb 255
+w2 = or 0x00041800 and rd 255
+w3 = or sm89_sched 1 7 7 wt shl reuse_a 26
+sm89_emit w0 w1 w2 w3
+cyc = get sm89_cyc 0
+tc_st = get sm89_tc_rdy 0
+if gt cyc tc_st
+tc_st = cyc
+end
+put sm89_tc_rdy 0 add tc_st 2
+for k uint 4
+rk = add rd k
+if lt rk 255
+put sm89_reg_rdy ulong rk add tc_st 15
+put sm89_hmma_own ulong rk 1
+end
+end
+put sm89_cyc 0 add cyc 1
+put sm89_has_prev 0 1
+end
+
+fn sm89_bar_sync to void
+sm89_flush_deps 0
+wt = sm89_clear_bars
+sm89_emit 0x7b1d 0 0 or sm89_sched 6 7 7 wt 0x2000
+end
+
+fn sm89_bra lbl uint pred_bits uint to void
+if ne pred_bits 7
+sm89_flush_deps 1
+else
+sm89_flush_deps 0
+end
+wt = sm89_clear_bars
+fc = get sm89_fix_cnt 0
+if lt fc 128
+put sm89_fix_ip fc get sm89_ip 0
+put sm89_fix_lbl fc lbl
+put sm89_fix_kind fc 0
+put sm89_fix_cnt 0 add fc 1
+end
+sm89_emit or 0x0947 shl pred_bits 12 0 0x03800000 sm89_sched 1 7 7 wt
+end
+
+fn sm89_bssy b uint lbl uint to void
+fc = get sm89_fix_cnt 0
+if lt fc 128
+put sm89_fix_ip fc get sm89_ip 0
+put sm89_fix_lbl fc lbl
+put sm89_fix_kind fc 1
+put sm89_fix_cnt 0 add fc 1
+end
+sm89_emit or 0x7945 shl and b 15 16 0 0x03800000 or sm89_sched 1 7 7 0 0x2000
+sm89_mark_write 255 1
+end
+
+fn sm89_bsync b uint to void
+sm89_flush_deps 0
+wt = sm89_clear_bars
+sm89_emit or 0x7941 shl and b 15 16 0 0x03800000 or sm89_sched 1 7 7 wt 0x2000
+end
+
+fn sm89_exit to void
+sm89_flush_deps 0
+wt = sm89_clear_bars
+sm89_emit 0x794d 0 0x03800000 sm89_sched 5 7 7 wt
+end
+
+note ---- Kernel 1: vecadd(f32* a, f32* b, f32* c, u32 n) - <= 512 B, FP32 FADD 0 ULP, regs=24 ----
+note CB0 params: 0x160=a(u64), 0x168=b(u64), 0x170=c(u64), 0x178=n(u32)
+fn sm89_emit_vecadd to ulong
+sm89_reset false
+sm89_s2r 0 SM89_SR_CTA_X
+sm89_s2r 1 SM89_SR_TID_X
+sm89_ldc32 2 0x00
+sm89_ldc32 4 0x178
+sm89_imad 3 0 2 1
+sm89_isetp 3 4 SM89_CMP_GE 0
+sm89_bra 1 SM89_P0
+sm89_ldc64 6 0x160
+sm89_ldc64 8 0x168
+sm89_ldc64 10 0x170
+sm89_imad_wide_imm 6 3 4 6
+sm89_imad_wide_imm 8 3 4 8
+sm89_imad_wide_imm 10 3 4 10
+sm89_ldg 12 6 0
+sm89_ldg 13 8 0
+sm89_fadd 14 12 13 0
+sm89_stg 10 14
+sm89_mark_lbl 1
+sm89_exit
+ret sm89_finalize
+end
+
+note ---- Kernel 2: vram_copy(u64 src, u64 dst, u32 nvec4) - LDG.E.128 / STG.E.128, regs=24 ----
+note CB0 params: 0x160=src(u64), 0x168=dst(u64), 0x170=nvec4(u32, up to 64 GiB)
+fn sm89_emit_vram_copy to ulong
+sm89_reset false
+sm89_s2r 0 SM89_SR_CTA_X
+sm89_s2r 1 SM89_SR_TID_X
+sm89_ldc32 2 0x00
+sm89_ldc32 3 0x0c
+sm89_ldc32 6 0x170
+sm89_imad 4 0 2 1
+sm89_imad 5 2 3 SM89_RZ
+sm89_isetp 4 6 SM89_CMP_GE 0
+sm89_bra 2 SM89_P0
+sm89_ldc64 8 0x160
+sm89_ldc64 10 0x168
+sm89_mark_lbl 1
+sm89_imad_wide_imm 12 4 16 8
+sm89_imad_wide_imm 14 4 16 10
+sm89_ldg128 16 12 0
+sm89_stg128 14 16
+sm89_iadd3 4 4 5 0
+sm89_isetp 4 6 SM89_CMP_LT 0
+sm89_bra 1 SM89_P0
+sm89_mark_lbl 2
+sm89_exit
+ret sm89_finalize
+end
+
+note ---- Kernel 3: bf16_gemm(u64 a, u64 b, u64 c, u32 m, u32 n, u32 k) ----
+note 8-warp (256-thread, 4x2 warp grid) 64x64 tile, double-buffered 16 KiB XOR-swizzled SMEM,
+note software-pipelined LDG.E.128 (bar0..1) + 6x LDSM.16.M88.4 (bar2..3) + 8x HMMA.16816.F32.BF16,
+note max_reg=59 -> REGISTER_COUNT_V=64 (4 CTAs/SM = 100% RF), smem=16384 B (sm_cfg=26).
+note CB0 params: 0x160=a(u64), 0x168=b(u64), 0x170=c(u64), 0x178=m(u32), 0x17c=n(u32), 0x180=k(u32)
+
+fn sm89_gemm_prolog to void
+sm89_ldc32 2 0x178
+sm89_ldc32 3 0x17c
+sm89_ldc32 7 0x180
+sm89_isetp 2 SM89_RZ SM89_CMP_EQ 0
+sm89_bra 1 SM89_P0
+sm89_isetp 3 SM89_RZ SM89_CMP_EQ 0
+sm89_bra 1 SM89_P0
+sm89_isetp 7 SM89_RZ SM89_CMP_EQ 0
+sm89_bra 1 SM89_P0
+
+note GROUP_M=8 L2 CTA swizzle -> wgX=R4, wgY=R5
+sm89_s2r 0 SM89_SR_CTA_X
+sm89_s2r 1 SM89_SR_CTA_Y
+sm89_iadd3_imm 20 3 63
+sm89_shf_r_imm 20 20 6 0
+sm89_iadd3_imm 21 2 63
+sm89_shf_r_imm 21 21 6 0
+sm89_lop3_imm 22 1 0xfffffff8 0xc0
+sm89_iadd3_imm 23 22 8
+sm89_isetp 23 21 SM89_CMP_LE 0
+sm89_lop3_imm 24 1 7 0xc0
+sm89_imad 24 24 20 0
+sm89_shf_r_imm 25 24 3 0
+sm89_lop3_imm 26 24 7 0xc0
+sm89_iadd3 26 22 26 0
+sm89_sel 4 25 0
+sm89_sel 5 26 1
+
+sm89_s2r 17 SM89_SR_TID_X
+note Writer base addresses R8:R9 (&A), R10:R11 (&B), and XOR-swizzled shW_bytes R12
+sm89_shf_r_imm 20 17 2 0
+sm89_lop3_imm 21 17 3 0xc0
+sm89_shf_l_imm 22 5 6
+sm89_iadd3 22 22 20 0
+sm89_isetp 22 2 SM89_CMP_LT 0
+sm89_sel 22 22 SM89_RZ
+sm89_shf_l_imm 23 4 6
+sm89_iadd3 23 23 20 0
+sm89_isetp 23 3 SM89_CMP_LT 0
+sm89_sel 23 23 SM89_RZ
+sm89_shf_l_imm 24 21 3
+sm89_imad 25 22 7 24
+sm89_imad 26 23 7 24
+sm89_ldc64 8 0x160
+sm89_ldc64 10 0x168
+sm89_imad_wide_imm 8 25 2 8
+sm89_imad_wide_imm 10 26 2 10
+
+sm89_shf_r_imm 25 20 1 0
+sm89_lop3_imm 25 25 3 0xc0
+sm89_lop3 25 21 25 0x3c
+sm89_shf_l_imm 25 25 4
+sm89_shf_l_imm 26 20 6
+sm89_iadd3 12 26 25 0
+
+note LDSM reader XOR-swizzled offsets: shA_k0=R13, shA_k16=R14, shB_k0=R15, shB_k16=R16
+sm89_shf_r_imm 20 17 5 0
+sm89_lop3_imm 21 17 31 0xc0
+sm89_shf_r_imm 22 20 1 0
+sm89_lop3_imm 23 20 1 0xc0
+sm89_shf_r_imm 24 21 4 0
+sm89_lop3_imm 25 21 15 0xc0
+sm89_shf_l_imm 26 22 4
+sm89_iadd3 26 26 25 0
+sm89_shf_r_imm 27 26 1 0
+sm89_lop3_imm 27 27 3 0xc0
+sm89_lop3 27 24 27 0x3c
+sm89_shf_l_imm 26 26 6
+sm89_shf_l_imm 27 27 4
+sm89_iadd3 13 26 27 0
+sm89_lop3_imm 14 13 32 0x3c
+
+sm89_lop3_imm 25 21 7 0xc0
+sm89_shf_l_imm 26 23 5
+sm89_shf_l_imm 27 24 3
+sm89_iadd3 26 26 27 0
+sm89_iadd3 26 26 25 0
+sm89_shf_r_imm 27 21 3 0
+sm89_lop3_imm 27 27 1 0xc0
+sm89_shf_r_imm 25 25 1 0
+sm89_lop3 27 27 25 0x3c
+sm89_shf_l_imm 26 26 6
+sm89_shf_l_imm 27 27 4
+sm89_iadd3 15 26 27 0
+sm89_lop3_imm 16 15 32 0x3c
+
+for z uint 16
+sm89_mov_imm add uint 44 z 0
+end
+
+note Prefetch tile 0 (k=0) into buffer 0 (+0x0000 / +0x2000)
+sm89_ldg128 20 8 0
+sm89_ldg128 24 10 0
+sm89_mov_imm 6 32
+sm89_sts128 12 20 0x0000
+sm89_sts128 12 24 0x2000
+sm89_bar_sync
+end
+
+fn sm89_gemm_hmma_tile rd_buf1 uint to void
+a_off = mul rd_buf1 0x1000
+b_off = add uint 0x2000 mul rd_buf1 0x1000
+sm89_ldsm_m88_4 28 13 a_off
+sm89_ldsm_m88_4 36 15 b_off
+sm89_ldsm_m88_4 40 15 add b_off 0x400
+sm89_hmma_16816 44 28 36 1
+sm89_hmma_16816 48 28 38 1
+sm89_ldsm_m88_4 32 14 a_off
+sm89_hmma_16816 52 28 40 1
+sm89_hmma_16816 56 28 42 0
+sm89_ldsm_m88_4 36 16 b_off
+sm89_ldsm_m88_4 40 16 add b_off 0x400
+sm89_hmma_16816 44 32 36 1
+sm89_hmma_16816 48 32 38 1
+sm89_hmma_16816 52 32 40 1
+sm89_hmma_16816 56 32 42 0
+end
+
+fn sm89_gemm_pipe_step rd_buf1 uint to void
+a_off = mul rd_buf1 0x1000
+b_off = add uint 0x2000 mul rd_buf1 0x1000
+wr_buf = sub uint 1 rd_buf1
+wa_off = mul wr_buf 0x1000
+wb_off = add uint 0x2000 mul wr_buf 0x1000
+
+sm89_ldsm_m88_4 28 13 a_off
+sm89_ldsm_m88_4 36 15 b_off
+sm89_ldsm_m88_4 40 15 add b_off 0x400
+
+sm89_imad_wide_imm 0 6 2 8
+sm89_imad_wide_imm 2 6 2 10
+sm89_ldg128 20 0 0
+sm89_ldg128 24 2 0
+sm89_iadd3_imm 6 6 32
+
+sm89_hmma_16816 44 28 36 1
+sm89_hmma_16816 48 28 38 1
+sm89_ldsm_m88_4 32 14 a_off
+sm89_hmma_16816 52 28 40 1
+sm89_hmma_16816 56 28 42 0
+sm89_ldsm_m88_4 36 16 b_off
+sm89_ldsm_m88_4 40 16 add b_off 0x400
+sm89_hmma_16816 44 32 36 1
+sm89_hmma_16816 48 32 38 1
+sm89_hmma_16816 52 32 40 1
+sm89_hmma_16816 56 32 42 0
+
+sm89_sts128 12 20 wa_off
+sm89_sts128 12 24 wb_off
+sm89_bar_sync
+end
+
+fn sm89_gemm_epilog to void
+sm89_ldc32 35 0x178
+sm89_ldc32 29 0x17c
+sm89_ldc64 30 0x170
+
+sm89_shf_r_imm 20 17 5 0
+sm89_lop3_imm 21 17 31 0xc0
+sm89_shf_r_imm 22 20 1 0
+sm89_lop3_imm 23 20 1 0xc0
+sm89_shf_r_imm 24 21 2 0
+sm89_lop3_imm 25 21 3 0xc0
+sm89_shf_l_imm 25 25 1
+
+sm89_shf_l_imm 26 5 6
+sm89_shf_l_imm 27 22 4
+sm89_iadd3 26 26 27 0
+sm89_iadd3 26 26 24 0
+sm89_isetp 26 35 SM89_CMP_GE 0
+sm89_bra 1 SM89_P0
+sm89_iadd3_imm 27 26 8
+
+sm89_shf_l_imm 28 4 6
+sm89_shf_l_imm 32 23 5
+sm89_iadd3 28 28 32 0
+sm89_iadd3 28 28 25 0
+
+for q uint 4
+r_acc = add uint 44 mul q 4
+lbl_next = add uint 10 q
+sm89_iadd3_imm 34 28 add mul q 8 1
+sm89_isetp 34 29 SM89_CMP_GE 0
+sm89_bra lbl_next SM89_P0
+sm89_iadd3_imm 34 28 mul q 8
+sm89_imad 32 26 29 34
+sm89_iadd3_imm 33 32 1
+sm89_imad_wide_imm 0 32 4 30
+sm89_imad_wide_imm 2 33 4 30
+sm89_stg 0 r_acc
+sm89_stg 2 add r_acc 1
+
+sm89_isetp 27 35 SM89_CMP_GE 0
+sm89_bra lbl_next SM89_P0
+sm89_imad 32 27 29 34
+sm89_iadd3_imm 33 32 1
+sm89_imad_wide_imm 0 32 4 30
+sm89_imad_wide_imm 2 33 4 30
+sm89_stg 0 add r_acc 2
+sm89_stg 2 add r_acc 3
+sm89_mark_lbl lbl_next
+end
+end
+
+fn sm89_emit_bf16_gemm to ulong
+sm89_reset true
+sm89_gemm_prolog
+
+sm89_mark_lbl 2
+sm89_iadd3_imm 18 6 32
+sm89_isetp 18 7 SM89_CMP_GE 0
+sm89_bra 3 SM89_P0
+sm89_gemm_pipe_step 0
+sm89_gemm_pipe_step 1
+sm89_bra 2 SM89_PT
+
+sm89_mark_lbl 3
+sm89_isetp 6 7 SM89_CMP_GE 0
+sm89_bra 4 SM89_P0
+sm89_gemm_pipe_step 0
+sm89_gemm_hmma_tile 1
+sm89_bra 5 SM89_PT
+
+sm89_mark_lbl 4
+sm89_gemm_hmma_tile 0
+
+sm89_mark_lbl 5
+sm89_gemm_epilog
+sm89_mark_lbl 1
+sm89_exit
+ret sm89_finalize
+end

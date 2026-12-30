@@ -1,0 +1,357 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 chungpulsar (OmegaPulsar) & Drake Stapleton <drake@aienos.com>
+note gpu/nvidia/ada/qmd.om: Pure seeded-OM-2 NVC9C0_QMDV03_00 (256B / 64-dword) packer and
+note ADA_COMPUTE_A (0xC9C0) + AMPERE_CHANNEL_GPFIFO_A (0xC56F) pushbuffer builder.
+note Vendor sources: NVIDIA open-gpu-doc classes/compute/clc9c0qmd.h, clc9c0.h, clc56f.h.
+
+const ADA_QMD_WORDS ulong 64
+const ADA_PB_MAX ulong 32768
+const ADA_SHMEM_WIN ulong 0x729400000000
+const ADA_LMEM_WIN ulong 0x729300000000
+const ADA_MAX_USER_SMEM ulong 101376
+
+global adapb uint 32768
+global adapb_len ulong 1
+
+fn ada_qlo32 v ulong to ulong
+ret and v 4294967295
+end
+
+fn ada_qhi32 v ulong to ulong
+ret shr v 32
+end
+
+note Ada SM_89 reserves 2 hidden GPRs per thread for hardware PC: round_up(max_reg + 3, 8).
+fn ada_reg_alloc max_reg ulong to ulong
+r = add max_reg 3
+if lt r 16
+r = ulong 16
+end
+r = mul div add r 7 8 8
+if gt r 255
+r = ulong 255
+end
+ret r
+end
+
+fn ada_field q edit ulong 64 lo ulong hi ulong val ulong to void
+for bit ulong 64
+if gt add lo bit hi
+break
+end
+idx = div add lo bit 32
+pos = rem add lo bit 32
+v = shl and shr val bit 1 pos
+put q idx or get q idx v
+end
+end
+
+note Fail-closed NVC9C0_QMDV03_00 validator (6 negative controls: null/misaligned code,
+note null/misaligned cb, misaligned/out-of-range sem, CTA dims 1..1024, regs 16..255,
+note and SMEM <= 101376 B accounting for Ada SM_89's 1 KiB system SMEM reservation).
+fn ada_check_qmd m view ulong 16 to bool
+code = get m 0
+cb = get m 1
+sem = get m 2
+tx = get m 3
+ty = get m 4
+gx = get m 5
+gy = get m 6
+regs = get m 7
+smem = get m 8
+tz = get m 10
+gz = get m 11
+if eq tz 0
+tz = ulong 1
+end
+if eq gz 0
+gz = ulong 1
+end
+if or eq code 0 ne rem code 256 0
+ret false
+end
+if or eq cb 0 ne rem cb 256 0
+ret false
+end
+if ge code 562949869535232
+ret false
+end
+if ge cb 562949869535232
+ret false
+end
+if ne sem 0
+if or ne rem sem 16 0 ge sem 1099511627776
+ret false
+end
+end
+if or or eq tx 0 gt tx 1024 or eq ty 0 gt ty 1024
+ret false
+end
+if gt tz 64
+ret false
+end
+if gt mul mul tx ty tz 1024
+ret false
+end
+if or or eq gx 0 gt gx 2147483647 or eq gy 0 gt gy 65535
+ret false
+end
+if gt gz 65535
+ret false
+end
+if or lt regs 16 gt regs 255
+ret false
+end
+ret le smem ADA_MAX_USER_SMEM
+end
+
+note Dynamic Ada SM_89 SMEM carveout config (9 = 32 KiB / 31 KiB user, 17 = 64 KiB / 63 KiB user,
+note 26 = 100 KiB / 99 KiB user), accounting for multi-CTA occupancy and 1 KiB system SMEM reservation.
+fn ada_pack_smem_cfg smem_al ulong nthr ulong regs_al ulong to ulong
+ctas_t = ulong 1
+if gt nthr 0
+ctas_t = div 1536 nthr
+ctas_r = div 65536 mul nthr regs_al
+if lt ctas_r ctas_t
+ctas_t = ctas_r
+end
+if eq ctas_t 0
+ctas_t = ulong 1
+end
+end
+need_sm = mul smem_al ctas_t
+if le need_sm 31744
+ret 9
+end
+if le need_sm 64512
+ret 17
+end
+ret 26
+end
+
+note Chain current QMD to next_qmd_va in hardware via DEPENDENT_QMD0 (L1_SYSMEMBAR + data-cache invalidate).
+fn ada_qmd_chain q edit ulong 64 next_qmd_va ulong to bool
+if or eq next_qmd_va 0 or ne rem next_qmd_va 256 0 ge next_qmd_va 1099511627776
+ret false
+end
+ada_field q 480 511 ada_qlo32 shr next_qmd_va 8
+ada_field q 512 516 0x13
+ret true
+end
+
+note Attach RELEASE0 (FE_SYSMEMBAR + 1-word semaphore write) to QMD.
+fn ada_qmd_release0 q edit ulong 64 sem_va ulong sem_val ulong to void
+ada_field q 768 799 ada_qlo32 sem_va
+ada_field q 800 807 and ada_qhi32 sem_va 255
+ada_field q 819 819 1
+ada_field q 823 823 1
+ada_field q 830 830 1
+ada_field q 832 863 ada_qlo32 sem_val
+end
+
+fn ada_pack_qmd m view ulong 16 q edit ulong 64 to bool
+if not ada_check_qmd m
+ret false
+end
+for i ulong 64
+put q i 0
+end
+tz = get m 10
+if eq tz 0
+tz = ulong 1
+end
+gz = get m 11
+if eq gz 0
+gz = ulong 1
+end
+regs_al = mul div add get m 7 7 8 8
+if gt regs_al 255
+regs_al = ulong 255
+end
+hw_sm = mul div add get m 8 127 128 128
+sm_cfg = ada_pack_smem_cfg hw_sm mul mul get m 3 get m 4 tz regs_al
+if lt hw_sm 1024
+hw_sm = ulong 1024
+end
+ada_field q 128 133 0x3f
+ada_field q 134 134 1
+ada_field q 186 191 0x3f
+code = get m 0
+ada_field q 256 287 ada_qlo32 shr code 8
+ada_field q 368 369 1
+ada_field q 378 378 1
+ada_field q 382 382 1
+ada_field q 384 415 get m 5
+ada_field q 416 431 get m 6
+ada_field q 448 463 gz
+if ne get m 13 0
+if not ada_qmd_chain q get m 13
+ret false
+end
+end
+ada_field q 544 561 hw_sm
+ada_field q 562 567 sm_cfg
+ada_field q 569 574 26
+ada_field q 576 579 0
+ada_field q 580 583 3
+ada_field q 592 607 get m 3
+ada_field q 608 623 get m 4
+ada_field q 624 639 tz
+ada_field q 640 640 1
+ada_field q 648 656 regs_al
+ada_field q 657 662 sm_cfg
+ada_field q 763 767 1
+if ne get m 2 0
+pf = get m 9
+if eq pf 0
+pf = ulong 1
+end
+ada_qmd_release0 q get m 2 pf
+end
+cb = get m 1
+ada_field q 1024 1055 ada_qlo32 cb
+ada_field q 1056 1072 and ada_qhi32 cb 131071
+ada_field q 1074 1074 1
+ada_field q 1075 1087 64
+ada_field q 1536 1567 ada_qlo32 code
+ada_field q 1568 1584 and ada_qhi32 code 131071
+ada_field q 1632 1640 and ada_qhi32 shr code 8 511
+pf = get m 12
+if eq pf 0
+pf = ulong 4096
+end
+pf = div add pf 255 256
+if gt pf 511
+pf = ulong 511
+end
+if eq pf 0
+pf = ulong 1
+end
+ada_field q 1656 1663 0x89
+ada_field q 1641 1649 pf
+ret true
+end
+
+fn ada_write_qmd map_h long off ulong q view ulong 64 to void
+for i ulong 64
+r = mapset map_h add off mul i 4 4 and get q i 4294967295
+end
+end
+
+fn ada_pb_reset to void
+put adapb_len 0 0
+end
+
+fn ada_pb_emit w uint to bool
+n = get adapb_len 0
+if ge n ADA_PB_MAX
+ret false
+end
+put adapb n w
+put adapb_len 0 add n 1
+ret true
+end
+
+fn ada_pb_mth subc uint method uint count uint to bool
+h = or or or uint 0x20000000 shl count 16 shl subc 13 shr method 2
+ret ada_pb_emit h
+end
+
+fn ada_pb_pair subc uint method uint val uint to bool
+if not ada_pb_mth subc method 1
+ret false
+end
+ret ada_pb_emit val
+end
+
+fn ada_emit_setup to bool
+if not ada_pb_pair 1 0x0000 51648
+ret false
+end
+if not ada_pb_mth 1 0x07b0 2
+ret false
+end
+if not ada_pb_emit uint ada_qhi32 ADA_LMEM_WIN
+ret false
+end
+if not ada_pb_emit uint ada_qlo32 ADA_LMEM_WIN
+ret false
+end
+if not ada_pb_mth 1 0x02a0 2
+ret false
+end
+if not ada_pb_emit uint ada_qhi32 ADA_SHMEM_WIN
+ret false
+end
+if not ada_pb_emit uint ada_qlo32 ADA_SHMEM_WIN
+ret false
+end
+ret ada_pb_pair 1 0x1698 0x1011
+end
+
+fn ada_emit_icache to bool
+ret ada_pb_pair 1 0x021c 0x1015
+end
+
+fn ada_emit_pcas qmd_va ulong to bool
+if or eq qmd_va 0 or ne rem qmd_va 256 0 ge qmd_va 1099511627776
+ret false
+end
+if not ada_pb_pair 1 0x02b4 uint ada_qlo32 shr qmd_va 8
+ret false
+end
+ret ada_pb_pair 1 0x02c0 9
+end
+
+fn ada_emit_l2_flush to bool
+if not ada_pb_mth 0 0x0028 4
+ret false
+end
+if not ada_pb_emit 0
+ret false
+end
+if not ada_pb_emit 0
+ret false
+end
+if not ada_pb_emit 0
+ret false
+end
+ret ada_pb_emit 0x80000000
+end
+
+fn ada_emit_sem_rel va ulong val uint to bool
+if not ada_pb_mth 0 0x005c 5
+ret false
+end
+if not ada_pb_emit uint ada_qlo32 va
+ret false
+end
+if not ada_pb_emit uint and ada_qhi32 va 33554431
+ret false
+end
+if not ada_pb_emit val
+ret false
+end
+if not ada_pb_emit 0
+ret false
+end
+ret ada_pb_emit 0x00100001
+end
+
+fn ada_emit_tail mark_va ulong val1 uint val2 uint to bool
+if not ada_emit_sem_rel mark_va val1
+ret false
+end
+if not ada_emit_l2_flush
+ret false
+end
+ret ada_emit_sem_rel add mark_va 16 val2
+end
+
+fn ada_write_pb map_h long off ulong to ulong
+n = get adapb_len 0
+for i ulong n bound 32768
+r = mapset map_h add off mul i 4 4 ulong get adapb i
+end
+ret n
+end
