@@ -1,0 +1,64 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/omega-gpu-stack/ada_cli.om: verdict of `omega-gpu-stack check --ada` (RTX 4090, sm_89).
+note Compose after common.om and after one supplier of rb_live: gpu/nvidia/ada/rtx4090_bringup.om (x86-64 build)
+note or ada_stub.om (Arm build). rb_live runs checked kernels and returns 0 only when every stage matched.
+note The engine's own stage lines go to stderr in this build, so stdout holds the verdict alone.
+note Exit: 0 PASS, 1 a stage failed, 30 no RTX 4090 or the driver refused, 95 not in this build.
+
+text ac_hdr "OMEGA GPU STACK: RTX 4090 (sm_89), gpu/nvidia/ada\n"
+text ac_t1 "ADA_SM89_LIVE: "
+text ac_t2 " (stage rc="
+text ac_t3 ")\n"
+text ac_j1 "{\"schema\":\"omega-gpu-stack/v1\",\"mode\":\"ADA_SM89_LIVE\",\"arch\":89,\"rc\":"
+text ac_j2 ",\"status\":\""
+text ac_j3 "\"}\n"
+text ac_pass "PASS"
+text ac_fail "FAIL"
+text ac_none "BLOCKED_HARDWARE"
+text ac_miss "MISSING_IMPLEMENTATION"
+
+fn adacli_status rc int to void
+  if eq rc 0
+    og_write_all 1 ac_pass
+    ret
+  end
+  if eq rc 1
+    og_write_all 1 ac_none
+    ret
+  end
+  if eq rc 95
+    og_write_all 1 ac_miss
+    ret
+  end
+  og_write_all 1 ac_fail
+end
+
+fn adacli_exit rc int to int
+  if eq rc 1
+    ret 30
+  end
+  if or eq rc 0 eq rc 95
+    ret rc
+  end
+  ret 1
+end
+
+fn adacli_run json ulong to int
+  rc = rb_live
+  if ne json 0
+    og_write_all 1 ac_j1
+    og_write_u64 1 ulong rc
+    og_write_all 1 ac_j2
+    adacli_status rc
+    og_write_all 1 ac_j3
+  else
+    og_write_all 1 ac_hdr
+    og_write_all 1 ac_t1
+    adacli_status rc
+    og_write_all 1 ac_t2
+    og_write_u64 1 ulong rc
+    og_write_all 1 ac_t3
+  end
+  ret adacli_exit rc
+end

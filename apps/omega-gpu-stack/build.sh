@@ -112,6 +112,8 @@ build_and_verify galaxy_gate \
 build_and_verify omega-gpu-stack $BASE_GPU \
   "$APP/stack_cells_core.om" \
   "$APP/stack_cells_libs.om" \
+  "$APP/ada_stub.om" \
+  "$APP/ada_cli.om" \
   "$APP/stack_cli.om"
 
 # 6. Unified Pure-OM-2 web showcase server (Linux AArch64 ELF64)
