@@ -146,7 +146,7 @@ text t_tac_css "/tactical.css"
 text t_notfound "{\"error\":\"not_found\"}\n"
 text t_okjson "{\"ok\":true}\n"
 text t_blocked "{\"ok\":false,\"blocked\":true,\"reason\":\"guardrail\"}\n"
-text t_banner "omega-fleet fleetd (pure seeded OM-2) listening on 0.0.0.0:"
+text t_banner "omega-fleet fleetd (pure seeded OM-2) listening on 127.0.0.1:"
 text t_nl "\n"
 text t_listen_err "fleetd: bind/listen failed\n"
 
