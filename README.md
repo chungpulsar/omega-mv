@@ -10,7 +10,7 @@ Omega is an independent, self-hosted computing stack built from a 408-byte AArch
 
 Omega is designed for quiet technical independence: a clear, self-contained foundation that anyone can verify from first byte to final binary and carry forward on their own hardware.
 
-[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.1.4.2)](docs/releases/v2.1.4.2.md) · [Compatibility](docs/COMPATIBILITY.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
+[Releases](https://github.com/drakestapleton/omega-mv/releases) · [Release notes (v2.1.4.2)](docs/releases/v2.1.4.2.md) · [Compatibility](docs/COMPATIBILITY.md) · [Help test on your hardware](docs/HELP-TEST.md) · [Spark GPU Driver](docs/SPARK-GPU-DRIVER.md) · [Handbook](docs/handbook/README.md) · [Prompt Kit](docs/PROMPT-KIT.md) · [Release Metadata](si/release/CURRENT.tsv)
 
 ---
 
