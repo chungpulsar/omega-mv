@@ -12,7 +12,7 @@
 # the words it holds; last, ceiling=C, the OMC_MEMORY_MAX in force (0: none), which must parse.
 # Units: the largest real units of the stack, composed exactly as their builds compose them: seed/omc/omc.om
 # itself, and from sibling checkouts ../omega-mcp (src/UNITS), ../cortex (build.sh SERVER), and
-# ../interplane-forge (forged: run.sh units); then the scale units of seed/omc/tests/nocaps/gen.sh.
+# ../omega-forge (forged: run.sh units); then the scale units of seed/omc/tests/nocaps/gen.sh.
 # Thresholds, for noticing, not for stopping anyone's compile (a real unit never sees them). Since the arena
 # grows to fit, T / A is near 50 to 100% by construction, so the words are absolute (the old fractions of the
 # 16777216-word static arena, design s7 gate 14):
@@ -72,19 +72,19 @@ if [ -f "$P/cortex/build.sh" ]; then
   [ -n "$mods" ] || bad "cortex: no SERVER= line in $P/cortex/build.sh"
   { echo om2; for m in $mods; do cat "$P/cortex/om/$m.om"; done; } > $B/real/cortex.om
 else say "NOT_RUN cortex: no sibling checkout $P/cortex"; skip=$((skip + 1)); fi
-if [ -f "$P/interplane-forge/run.sh" ]; then
+if [ -f "$P/omega-forge/run.sh" ]; then
   # The public composition command also generates chrome and the route table.
   # Forge verifies its own compiler pin. The measured build still uses $S.
-  ( cd "$P/interplane-forge" && OMV="$R" OMC="${FORGE_OMC:-$R/seed/out/omc}" sh ./run.sh units ) > "$B/forge.list"
+  ( cd "$P/omega-forge" && OMV="$R" OMC="${FORGE_OMC:-$R/seed/out/omc}" sh ./run.sh units ) > "$B/forge.list"
   [ -s "$B/forge.list" ] || bad "forged: empty source list"
-  ( cd "$P/interplane-forge" && {
+  ( cd "$P/omega-forge" && {
     printf 'om2\n'
     while IFS= read -r src; do
       [ -n "$src" ] || continue
       cat -- "$src" || exit 1
     done < "$B/forge.list"
   } ) > "$B/real/forged.om"
-else say "NOT_RUN forged: no sibling checkout $P/interplane-forge"; skip=$((skip + 1)); fi
+else say "NOT_RUN forged: no sibling checkout $P/omega-forge"; skip=$((skip + 1)); fi
 sh seed/omc/tests/nocaps/gen.sh $B/gen
 for u in texts100k globals100k fns50k calls100k view100k traps100k longnames20k in64m; do
   mv $B/gen/$u.om $B/scale/$u.om

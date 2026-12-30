@@ -6,7 +6,7 @@ Updated: 2026-12-27 | Space: cortex:core-beliefs | Everything comes from this co
 3. Start GPU kernels in `omega-mv/gpu/tile/`. Use the target emitter and oracle. Host emission cannot qualify hardware.
 4. Use Omega Immortal (`omega-immortal`) for capability contracts and lineage. Keep parents immutable and preserve refusals. Promote only after protected cases pass and rollback is verified.
 5. Principia papers need an external literature novelty check before Discovery Board intake, claim-specific OM-3/OM-4/Evidentia OMEV02 evidence, and release authorization. Hold if a tool requires Lean, triggers an unintended deposit, or hits a Zenodo WAF block. See [the stack guide](../docs/OMEGA-STACK.md).
-6. Interplane (`interplane.io`) canonical first with verified merge evidence + `SHA256SUMS.txt`, then sync GitHub `main` where configured.
+6. Forge (`the forge site`) canonical first with verified merge evidence + `SHA256SUMS.txt`, then sync GitHub `main` where configured.
 7. First-party code uses [MIT](../../../LICENSE) with [component notices](../../../NOTICE). Preserve the [listed exceptions](../LICENSE_EXCLUSIONS.tsv) and prior grants. Keep audio on-device and omit telemetry, trackers and signing fees.
 8. Treat the GPU just like the CPU: available VRAM/memory is the only limit (zero reservations, leases, `BOARD.md` GPU claims/releases, or waiting turns); blunt honesty (`NOT_RUN` vs verified, `Effect: N%`), plain English, zero em/en dashes.
 9. Multi-milestone: approve full plan across ALL milestones before editing; land one milestone before pivoting.

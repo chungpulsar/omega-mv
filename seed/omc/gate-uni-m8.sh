@@ -247,21 +247,21 @@ aegis-core 0 0
 ipl 0 25
 ipl-landrec 0 0
 release-gate 0 0
-omega-router 0 25
+omega-router 0 0
 zinga 0 0
 evidentia-v2 0 0
 atlas 0 2
 fleet-watch-server 0 25
 fleet-watch-agent 0 0
-fleet-watch-keygen 0 25
-fleet-watch-mirror 0 25
+fleet-watch-keygen 0 0
+fleet-watch-mirror 0 0
 droid-node 0 25
-droid-relay 0 25
+droid-relay 0 0
 droid-funnel 0 25
 droid-bazinga-bridge 0 25
-telepathy-udp 0 25
-telepathy-l2 0 25
-droid-hub 0 25
+telepathy-udp 0 0
+telepathy-l2 0 0
+droid-hub 0 0
 droid-compiler-fresh 0 25
 droid-harness-fresh 0 25
 droid-mcp-fresh 0 25
@@ -273,7 +273,7 @@ ip-shield 0 0
 we-the-users 0 0
 omega-commons 0 0
 omega-fhe 0 0
-omega-fhe-check 0 25
+omega-fhe-check 0 0
 omega-zk 0 0
 aien-provenance 0 0
 halo-zk-blind 0 25
@@ -326,6 +326,7 @@ aienos-edge 2 2
 aienos-omega-field 0 2
 aienos-telepathy-mac 2 0 2
 sym 2 2
+omega-cg 2 0
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '
@@ -360,6 +361,7 @@ check_app() {
     if [ "$want" -eq 2 ]; then
       case "$name" in
         sym) app_diag="omc: Symphony requires a64linux" ;;
+        omega-cg) app_diag="omc: omega-cg requires a64linux or a64macos" ;;
         atlas) app_diag="omc: atlas requires a64linux or x86linux" ;;
         amd-rdna) app_diag="omc: amd-rdna requires a64linux or x86linux" ;;
         gpu-omtrace|gpu-tilelab) app_diag="omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos" ;;

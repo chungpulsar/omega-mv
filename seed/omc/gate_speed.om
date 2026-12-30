@@ -1,0 +1,260 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/gate_speed.om: alternating candidate/baseline wall-time comparison for verify-compiler.sh stage 5.
+note usage: gate_speed CAND BASE ARG EXPECT_FILE SCRATCH_FILE PAIRS LIMIT_PERMILLE
+note CAND and BASE are built benchmark programs. Each is run as `prog ARG`; stdout must equal EXPECT_FILE.
+note One untimed warmup each, then PAIRS timed pairs in the order CB BC CB BC ... so drift in host load
+note falls on both sides. The verdict is the median over pairs of candidate time / baseline time:
+note each ratio compares two runs made back to back. Measured A/A (one program against itself, Apple M
+note series, 240 pairs): 21 pairs were off by at most 1.1% at load 5 to 8, and 9.5% at load above 40.
+note Three candidate runs followed by three baseline runs were off by up to 24% and 90% on the same data.
+note exit 0 within limit, 1 slower than limit, 2 a run failed or the output was wrong, 3 bad usage.
+global cpath uchar 1024
+global cplen ulong 1
+global bpath uchar 1024
+global bplen ulong 1
+global arg uchar 64
+global arglen ulong 1
+global path uchar 1024
+global av uchar 2048
+global want uchar 4096
+global wantn ulong 1
+global got uchar 4096
+global sout uchar 1024
+global soutn ulong 1
+global stb uchar 4
+global dig uchar 32
+global ratio long 64
+text s_usage "USAGE gate_speed CAND BASE ARG EXPECT_FILE SCRATCH_FILE PAIRS LIMIT_PERMILLE\n"
+text s_runfail "SPEED RUN_FAIL "
+text s_cand "candidate"
+text s_base "baseline"
+text s_pair "SPEED PAIR cand_us="
+text s_bus " base_us="
+text s_mbus " min_base_us="
+text s_min "SPEED RESULT min_cand_us="
+text s_lim " limit_permille="
+text s_delta " median_delta_permille="
+text s_pass " verdict=PASS\n"
+text s_slow " verdict=SLOWER\n"
+text s_nl "\n"
+fn say s view uchar * to void
+r = write 1 s 0 len s
+end
+fn num v long to void
+x = v
+if lt x 0
+put dig 0 45
+r = write 1 dig 0 1
+x = sub long 0 x
+end
+n = ulong 0
+while ge x 10 bound 20
+put dig n uchar add long 48 rem x 10
+x = div x 10
+n = add n 1
+end
+put dig n uchar add long 48 x
+for i ulong add n 1
+r = write 1 dig sub n i 1
+end
+end
+note decimal argument idx; exit 3 unless it is 1..max
+fn argnum idx ulong max ulong to ulong
+n = argread idx path 0 16
+if or lt n 1 gt n 9
+exit 3
+end
+v = ulong 0
+for i ulong ulong n
+c = get path i
+if or lt c 48 gt c 57
+exit 3
+end
+v = add mul v 10 ulong sub c 48
+end
+if or eq v 0 gt v max
+exit 3
+end
+ret v
+end
+note append one [u16 len][bytes] entry to av at p; returns the new end
+fn pack p ulong isbase bool to ulong
+n = get cplen 0
+if isbase
+n = get bplen 0
+end
+put av p uchar and n 255
+put av add p 1 uchar shr n 8
+for i ulong n
+c = get cpath i
+if isbase
+c = get bpath i
+end
+put av add add p 2 i c
+end
+ret add add p 2 n
+end
+fn pack_arg p ulong to ulong
+n = get arglen 0
+put av p uchar and n 255
+put av add p 1 uchar shr n 8
+for i ulong n
+put av add add p 2 i get arg i
+end
+ret add add p 2 n
+end
+fn fail isbase bool to void
+say s_runfail
+if isbase
+say s_base
+else
+say s_cand
+end
+say s_nl
+exit 2
+end
+note run one program once; returns wall nanoseconds from fork to reap. Any failure exits 2.
+fn run isbase bool to long
+fd = fopen sout 0 get soutn 0 577 384
+if lt fd 0
+fail isbase
+end
+t0 = monons
+pid = spawn int fd isbase
+if le pid 0
+fail isbase
+end
+r = fclose int fd
+while true bound 1000000
+q = reap pid
+if eq q pid
+break
+end
+if lt q 0
+fail isbase
+end
+if gt sub monons t0 60000000000
+abandon pid
+fail isbase
+end
+z = sleepns 100000
+end
+t1 = monons
+if or ne get stb 0 0 ne get stb 1 0
+fail isbase
+end
+rd = fopen sout 0 get soutn 0 0 0
+if lt rd 0
+fail isbase
+end
+n = read int rd got 0 len got
+r = fclose int rd
+if ne n long get wantn 0
+fail isbase
+end
+for i ulong get wantn 0
+if ne get got i get want i
+fail isbase
+end
+end
+ret sub t1 t0
+end
+fn main to int
+if ne argcnt 8
+say s_usage
+ret 3
+end
+if not plat_init
+say s_usage
+ret 3
+end
+a = argread 1 cpath 0 1023
+b = argread 2 bpath 0 1023
+c = argread 3 arg 0 63
+if or or lt a 1 lt b 1 lt c 1
+say s_usage
+ret 3
+end
+put cplen 0 ulong a
+put bplen 0 ulong b
+put arglen 0 ulong c
+e = argread 4 path 0 1023
+if lt e 1
+say s_usage
+ret 3
+end
+fd = fopen path 0 ulong e 0 0
+if lt fd 0
+say s_usage
+ret 3
+end
+w = read int fd want 0 len want
+r = fclose int fd
+if lt w 1
+say s_usage
+ret 3
+end
+put wantn 0 ulong w
+o = argread 5 sout 0 1023
+if lt o 1
+say s_usage
+ret 3
+end
+put soutn 0 ulong o
+pairs = argnum 6 64
+limit = long argnum 7 1000000
+x = run false
+x = run true
+minc = long 0
+minb = long 0
+for i ulong pairs
+ct = long 0
+bt = long 0
+if eq rem i 2 0
+ct = run false
+bt = run true
+else
+bt = run true
+ct = run false
+end
+say s_pair
+num div ct 1000
+say s_bus
+num div bt 1000
+say s_nl
+if or eq i 0 lt ct minc
+minc = ct
+end
+if or eq i 0 lt bt minb
+minb = bt
+end
+note insert this pair's ratio (parts per million) into the sorted list
+v = div mul ct 1000000 bt
+k = i
+while gt k 0 bound 64
+if le get ratio sub k 1 v
+break
+end
+put ratio k get ratio sub k 1
+k = sub k 1
+end
+put ratio k v
+end
+delta = div sub get ratio div pairs 2 1000000 1000
+say s_min
+num div minc 1000
+say s_mbus
+num div minb 1000
+say s_delta
+num delta
+say s_lim
+num limit
+if gt delta limit
+say s_slow
+ret 1
+end
+say s_pass
+ret 0
+end

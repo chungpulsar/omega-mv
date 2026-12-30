@@ -94,5 +94,5 @@ and is recorded, not re-run, here.
 | intents other than GOAL_LATENCY | FUTURE |
 | production path (kernel commits the object; organism boot reads it) | PLANNED; v0 proves the contract on the host rig |
 
-INTERPLANE IMPACT: NONE (no wire change; ALLEN is Store state and World
+model-runtime protocol IMPACT: NONE (no wire change; ALLEN is Store state and World
 publication, not a protocol).

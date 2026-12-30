@@ -10,7 +10,7 @@ grant and adds no license conditions.
 
 Omega Systems Core (`omega-mv`) is part of the AIEN Sovereign Ecosystem
 (<https://www.aienos.com>). The Omega language (`omega-mv`), Aienux kernel,
-INTERPLANE protocol, and FORGE realization layer (`physics-mv`) were designed
+and FORGE realization layer (`physics-mv`) were designed
 and architected by Drake Stapleton. The legacy CUDA++ GPU toolchain (`CUDApp`)
 is retired as a historical archive; active GPU execution lives in pure seeded
 Omega under `gpu/` and `om/gpu/`.
@@ -22,5 +22,4 @@ mathematicians, compiler writers, hardware engineers, and open-source
 maintainers. Thank you to everyone who publishes reproducible work, shares
 honest negative controls, and inspects systems down to the machine level.
 
-For repository-specific engineering contributions, release records, and
-historical AI-assisted engineering disclosures, see [CONTRIBUTORS.md](CONTRIBUTORS.md).
+For who designed the project and how work is signed, see [CONTRIBUTORS.md](CONTRIBUTORS.md).

@@ -3,7 +3,7 @@
 # Audit scope: om/tls and seed/net
 
 For an outside, independent security audit of the Omega TLS 1.3 client and the HTTP/1.1 unit it
-transports. Historical revision: branch `audit/tls-outside-review` on `interplane.io/drakestapleton/omega-mv` (formerly `aien-dev/omega-mv`, base main `0b77e6ea` after the merge
+transports. Historical revision: branch `audit/tls-outside-review` on `https://github.com/drakestapleton/omega-mv` (formerly `aien-dev/omega-mv`, base main `0b77e6ea` after the merge
 of `705c0f01` work; historical compiler `seed/out/omc` sha256
 `2c82480596bbdc50cda9626866209ef662d5834f278f839ff4ce0250c495029f`, also run on `189ada82`; current `seed/out/omc` is `7b9a7240...`).
 
@@ -48,7 +48,7 @@ Every implementation byte is `.om` compiled by the pinned `omc`. Python (`fakesr
 ## How to reproduce
 
 ```
-git clone https://interplane.io/drakestapleton/omega-mv.git && cd omega-mv && git checkout audit/tls-outside-review
+git clone https://github.com/drakestapleton/omega-mv.git && cd omega-mv && git checkout audit/tls-outside-review
 sha256sum seed/out/omc                      # historical snapshot used 2c824805...029f
 sh om/tls/test/tls/run.sh "$PWD/seed/out/omc"              # add TLS_NET=1 for the live rows
 python3 seed/net/tests/check.py --keep /tmp/netcheck       # add TLS_NET=1 for the live HTTPS GETs
@@ -59,6 +59,6 @@ Prior inside reviews and their raw logs: `evidence/om-tls-review-2026-10-26/` (S
 
 ## Reporting
 
-Findings go to the `interplane.io/drakestapleton/omega-mv` issue tracker (formerly `aien-dev/omega-mv`) with the label `security`; embargoed findings to
+Findings go to the `https://github.com/drakestapleton/omega-mv` issue tracker (formerly `aien-dev/omega-mv`) with the label `security`; embargoed findings to
 drake@aienos.com. Each finding should name the unit, the line, the input that triggers it and, where
 possible, a `fakesrv.py` mode or a vector file so the fix can carry a failing-before test.

@@ -3,12 +3,12 @@
 # om/gpumath: host math, FP8 packing and message formatting in seeded Omega
 
 The original parity tables, mutant counts, timings, binary size and binding checks below
-are historical [#751](https://interplane.io/drakestapleton/omega-mv) host evidence
+are historical [#751](https://github.com/drakestapleton/omega-mv) host evidence
 under historical compiler `734f0a39…6b61`, not measurements under the current compiler pin (`7b9a7240...`).
 The later #848/#994 compile reports and #857 host parity report are recorded separately below.
 
 `gpumath.om` ports three historical C files of `libomega_gpu.a` to seeded Omega (historical `omega-mv#726`,
-`aien-architecture-mv#300/#316`; canonical forge `interplane.io/drakestapleton/omega-mv`):
+`aien-architecture-mv#300/#316`; canonical forge `https://github.com/drakestapleton/omega-mv`):
 
 | C | what it does | Omega functions |
 |---|---|---|

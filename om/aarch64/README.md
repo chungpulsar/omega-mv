@@ -3,7 +3,7 @@
 # om/aarch64: the legacy AArch64 writer, decoder and validator in seeded Omega
 
 `aarch64.om` ports two C files of the product to seeded Omega (historical `omega-mv#726`,
-`aien-architecture-mv#300/#316`; canonical forge `interplane.io/drakestapleton/omega-mv`):
+`aien-architecture-mv#300/#316`; canonical forge `https://github.com/drakestapleton/omega-mv`):
 
 | C | what it does | Omega functions |
 |---|---|---|

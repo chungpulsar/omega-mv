@@ -2,13 +2,13 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "Omega Systems Core"
-version: "2.1.0"
-date-released: "2026-12-27"
+version: "2.1.4"
+date-released: "2026-12-30"
 authors:
   - family-names: Stapleton
     given-names: Drake
     orcid: "https://orcid.org/0009-0002-6890-7111"
-repository-code: "https://interplane.io/drakestapleton/omega-mv"
+repository-code: "https://github.com/drakestapleton/omega-mv"
 license: "MIT"
 identifiers:
   - type: doi

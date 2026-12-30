@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Omega Studio</string>
   <key>CFBundleDisplayName</key><string>Omega Studio Forge</string>
-  <key>CFBundleIdentifier</key><string>io.interplane.omega.studio.forge.preview</string>
+  <key>CFBundleIdentifier</key><string>com.aienos.omega.studio.forge.preview</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>OmegaStudio</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>

@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note runner/00base.om -- interplane-runner: state cells, texts and helpers (seeded Omega, OM-2).
+note runner/00base.om -- forge-runner: state cells, texts and helpers (seeded Omega, OM-2).
 note Composed after the om/tls units, seed/net/http.om and seed/net/https.om (see build.sh).
 note Every name here starts with r: http.om reserves h*, H*; om/tls reserves its module prefixes.
 note A global is never passed as an argument (omc error 19), so helpers that fill a global copy
@@ -66,14 +66,14 @@ const rfoapp int 558145
 const rfodir int 573440
 
 note the compiler every job must name and every check uses: omc of omega-mv f4df8239, the pin
-note of the interplane-forge salvage collector (run.sh PIN)
+note of the omega-forge salvage collector (run.sh PIN)
 text rtpin "3ad9f10f64309e7acf8a725082b28e23a2a4aeb07e98322fb4dc0fcd8fc93194"
 text rhex "0123456789abcdef"
 text rtnl "\n"
 text rtsp " "
 text renvh "HOME="
-text renvr "INTERPLANE_RUNNER_HOME="
-text rdotd "/.interplane-runner"
+text renvr "FORGE_RUNNER_HOME="
+text rdotd "/.forge-runner"
 
 fn r_say t view uchar * to void
 w = write 1 t 0 len t
@@ -225,7 +225,7 @@ end
 ret true
 end
 
-note r_home: the state directory, $INTERPLANE_RUNNER_HOME when set, else $HOME/.interplane-runner;
+note r_home: the state directory, $FORGE_RUNNER_HOME when set, else $HOME/.forge-runner;
 note it must be absolute and free of control bytes
 fn r_home to bool
 b = new uchar 4096 0
@@ -249,7 +249,7 @@ end
 if ne get b 0 47
 ret false
 end
-note the folder's own name must be .interplane-runner (also for INTERPLANE_RUNNER_HOME, which tests
+note the folder's own name must be .forge-runner (also for FORGE_RUNNER_HOME, which tests
 note use): everything the runner removes is inside a folder of that name
 if lt ulong n len rdotd
 ret false

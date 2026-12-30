@@ -33,7 +33,7 @@ text gp_s_wasm "/app.wasm"
 text gp_s_css "/style.css"
 text gp_s_mir "/PAGES-MIRROR.manifest"
 
-text gp_idx_html "<!doctype html><html><head><title>Interplane Sovereign Page</title></head><body><h1>Interplane Sovereign Page</h1><p>OMEGA_ZEROIP_SECRET_SENTINEL_9F3A7C2E</p></body></html>\n"
+text gp_idx_html "<!doctype html><html><head><title>Forge Sovereign Page</title></head><body><h1>Forge Sovereign Page</h1><p>OMEGA_ZEROIP_SECRET_SENTINEL_9F3A7C2E</p></body></html>\n"
 text gp_hos_html "<!doctype html><html><head><title>Hostile Page</title></head><body><h1>Safety Check</h1><script>evil_xss_payload()</script><img src=\"https://google-analytics.com/pixel\" width=\"1\" height=\"1\"><a href=\"javascript:steal_cookie()\" onclick=\"pwn_box()\">Clean Prose Remains</a></body></html>\n"
 text gp_css_txt "body { background: #0a1020; color: #e6eef8; }\n"
 text gp_nat_title "Native OMNET1 App"

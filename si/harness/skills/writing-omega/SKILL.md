@@ -6,8 +6,8 @@ description: "Version-independent quick guide to valid .om syntax, common mistak
 # Writing Omega programs
 
 This guide is for any agent or person writing **Omega** (`.om`), the language of intelligence, on any machine. It needs only a clone of
-omega-mv (`git clone https://interplane.io/projects/omega-mv/repo.git`; browse it at
-https://interplane.io/drakestapleton/omega-mv) and of this repository. The worked
+omega-mv (`git clone https://github.com/drakestapleton/omega-mv`; browse it at
+https://github.com/drakestapleton/omega-mv) and of this repository. The worked
 examples are rerun by [`examples/gate.sh`](../../examples/gate.sh), which accepts only the pinned
 compiler described by the release lock. For compiler internals, register rules, wire formats and the reasons behind each rule,
 read [`skills/omega-encoding/SKILL.md`](../omega-encoding/SKILL.md).
@@ -53,7 +53,7 @@ At `e5b32567`, write `while C bound N` with N at most 999999 and no `for ... bou
 ## 1. Compile and run
 
 ```sh
-git clone https://interplane.io/projects/omega-mv/repo.git omega-mv && cd omega-mv
+git clone https://github.com/drakestapleton/omega-mv omega-mv && cd omega-mv
 cat si/release/CURRENT.tsv              # live canonical release_version + omc_*_sha256
 sha256sum -c seed/out/omc.sha256        # verify seed/out/omc matches live main
 sh seed/omega-from-seed.sh              # optional: rebuild omc from the 408-byte loader
@@ -181,7 +181,7 @@ The keyword table at the pin has 224 entries; the 82 host words are in the host-
 | statement | `global NAME T N \| global NAME T *`, `r = enlarge NAME n`, `text NAME "bytes"`, `put A i v \| put P field [i] v`, `free  (refused)`, `own  (refused)`, `exit v`, `note ...`, `NAME = new T N v \| NAME = new STRUCT v1 .. vn`, `break`, `trap N`, `continue`, `const NAME TYPE LITERAL` |
 | struct | `struct Name field type [len] ... end`, `sizeof T \| sizeof STRUCT`, `offsetof STRUCT field` |
 | float | `f32 VALUE \| 1.5f32`, `f64 VALUE \| 1.5f64`, `bitcast T VALUE`, `fsqrt X`, `fabs X`, `fmin A B`, `fmax A B`, `fma A B C` |
-| OM-2 | `rotr X N`, `rotl X N`, `for i T K unroll`, `fn NAME ... to T inline`, `NAME edit T N fresh`, `abstract NAME T [ops W ...]`, `seal NAME v`, `open v`, `holds NAME dup32`, `abstract NAME T ops W ...`, `layout NAME SIZE / field ... / end`, `field F T [COUNT] at OFF little\|big`, `field F T at OFF ...`, `field ... at OFF little`, `field ... at OFF big`, `part A o k`, `NAME out T N`, `export fn NAME ...`, `clz X`, `ctz X`, `v16u8`, `v8u16`, `v4u32`, `v4f32`, `v2f64`, `vload V A I`, `vstore A I X`, `vsplat V S`, `vext X K`, `vadd X Y`, `vsub X Y`, `vmul X Y`, `vfma X Y Z`, `vaddlp X`, `vadalp W X`, `vaddwl W X`, `vaddwh W X`, `vdot8 W X Y`, `vaddv X` |
+| OM-2 | `rotr X N`, `rotl X N`, `for i T K unroll`, `fn NAME ... to T inline`, `NAME edit T N fresh`, `abstract NAME T [ops W ...]`, `seal NAME v`, `open v`, `holds NAME dup32`, `abstract NAME T ops W ...`, `layout NAME SIZE / field ... / end`, `field F T [COUNT] at OFF little\|big`, `field F T at OFF ...`, `field ... at OFF little`, `field ... at OFF big`, `part A o k`, `NAME out T N`, `export fn NAME ...`, `clz X`, `ctz X`, `v16u8`, `v8u16`, `v4u32`, `v4f32`, `v2f64`, `vload V A I`, `vstore A I X`, `vsplat V S`, `vext X K`, `vadd X Y`, `vsub X Y`, `vmul X Y`, `vfma X Y Z`, `vfmalo X Y Z`, `vfmahi X Y Z`, `vaddp X Y`, `vaddlp X`, `vadalp W X`, `vaddwl W X`, `vaddwh W X`, `vdot8 W X Y`, `vaddv X` |
 <!-- /gen:words -->
 
 Bit words `rotr rotl` and hex literals are OM-2 only (section 9); the host words are in section 10.

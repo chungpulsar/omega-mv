@@ -1,30 +1,32 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# Omega 2.1.0 System Prompt Pack
+# Omega 2.1.4 Compiler & Language Reference
 
-Drop this prompt into any coding agent session working on Pure Seeded Omega (`.om`) or using Omega 2.1 (`omc`). It matches `si/release/CURRENT.tsv` and is checked on matching branches (`main`, `feat/*`, `ci/submit-*`), merge requests, and `v*.*.*` tags (non-scheduled) by the blocking `release-governance-gate` GitLab CI job.
+This document summarizes the Omega 2.1.4 (`omc`) language, targets, and release
+artifacts matching `si/release/CURRENT.tsv` (checked by `release-governance-gate`).
+It provides factual reference information only; a tutorial on how to use Omega is
+optional and depends on the human's preference.
 
-## Self-Describing Compiler Discovery (`omega.agent.v1`)
+## Self-Describing Compiler Queries (`omega.agent.v1`)
 
-- **First user greeting:** In your first response to a new user's greeting, say `Hello Humanity`.
-- Start every agent session by running `omc --agent` on the exact compiler binary you will invoke (`--agent`, `--agent skill`, `--agent lookup WORD`, `--agent explain CODE|101..114|trap:N|irwasm:CODE|D<site>`, `--agent errors`, `--agent topics`, `--agent topic ID`, `--agent examples`, `--agent example [FILE]`, `--agent spec`).
-- **Executable SHA-256 cache binding:** Compute `sha256sum /path/to/omc` on the active compiler executable before caching any `--agent` output; invalidate and re-query immediately whenever that executable SHA-256 changes. Never trust hardcoded release SHAs copied from prose or older sessions.
+- Offline queries on the active compiler binary: `omc --agent`, `omc --agent skill`, `omc --agent lookup WORD`, `omc --agent explain CODE|101..114|trap:N|irwasm:CODE|D<site>`, `omc --agent errors`, `omc --agent topics`, `omc --agent topic ID`, `omc --agent examples`, `omc --agent example [FILE]`, and `omc --agent spec`.
+- **Executable SHA-256 identity:** The SHA-256 of the executable (`sha256sum /path/to/omc` on Linux or `shasum -a 256 /path/to/omc` on macOS) identifies its `--agent` output. The `diagnostic_source_sha256` field identifies only the diagnostic core, not the whole executable.
 
-## Compiler Identity (Omega 2.1.0, `v2.1.0`)
+## Compiler Identity (Omega 2.1.4, `v2.1.4`)
 
-- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.0.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1/SHA256SUMS.txt`).
-- Verify hashes before building:
-  - `seed/out/omc` (Linux ARM64, `13,634,856 B`): `6e485286486bbe48fcb6b763c78feb9349d073bdef0f47f303e10ff120f152c6`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `11,905,344 B`): `8b13549b8e3af46a1b19f1ed85ad216d88414e8938b6f5be1a554276c61eb463`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `13,528,196 B`): `4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `925,150 B`): `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470`
+- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.4.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1.4/SHA256SUMS.txt`).
+- Shipped compiler artifacts and SHA-256 digests:
+  - `seed/out/omc` (Linux ARM64, `14,000,328 B`): `952ca536b931865fafb84cb7b38933331daeb1fdb5bf8cafb974f9715a1f621d`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `12,285,120 B`): `208cf56cb944294dccf4c901723fe13e2a54205a29ed314c304823205a0a4390`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `9,806,717 B`): `8920a077fe444ae0212c4a32b6e7468daf83d53d6fd39c42ae873fd3cc63721b`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `1,122,433 B`): `46847894a976f0f52438a53dbf315a08c4ad8dbf6edec38525aca347bf0b111c`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
 ## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities
 
 - **23 built-in front ends + runtime `--lang-spec <tsv>`:** `--mode <c|python|rust|go|zig|js|cuda|lean|fsharp|csharp|dew|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|auto>`, positional `<file.dew>`, `--print-langs`, `--emit-om2`, `--emit-ir`, `--emit-evp`, `--sem-id` (11-way identical `OSC1IR` and SHA-256 `SEMANTIC_ID`; parsed-AST CUDA `__global__` to SM121 SASS/cubin, WGSL, SPIR-V, and WASM; Lean 4 `theorem` to zero-axiom Evidentia `.evp`).
 - **19 compiler targets + embedded `chips.tsv`:** `--target <a64linux|x86linux|a64macos|a64efi|x86efi|rv64|wasm|wgsl|spirv|stablehlo|nki|sm90|sm103|sm121|gfx942|gfx1201|intel-xe|tile-a64|cil>`, `--print-chips`, `--chips <tsv>`.
-- **10 single-file drivers & built-in GPU/OS toolkit:** `driver spark[-nvrm|-blas|-dnn|-math|-all]`, `driver amd-kfd`, `driver intel-xe`, `driver memlend`, `driver hailo`, `kernel <name> target sm121 chip sm121 ... end`, `--disasm sm121 [--pairs]`, `--cubin [--fn NAME]`, `--inspect-cubin`, `--gpu-doctor`, 136 empty-directory `--build-app <name|list>` native apps (including Symphony `sym` / `omc sym`, Atlas, Core Aienux, and Core AienOS), and 4 `--build-os <spark-baremetal|spark-qemu|x86-efi|host|list> [--disk-img] --out <dir>` suite builders. See `docs/SPARK-GPU-DRIVER.md`.
+- **10 single-file drivers & built-in GPU/OS toolkit:** `driver spark[-nvrm|-blas|-dnn|-math|-all]`, `driver amd-kfd`, `driver intel-xe`, `driver memlend`, `driver hailo`, `kernel <name> target sm121 chip sm121 ... end`, `--disasm sm121 [--pairs]`, `--cubin [--fn NAME]`, `--inspect-cubin`, `--gpu-doctor`, 132 empty-directory `--build-app <name|list>` native apps (including Symphony `sym` / `omc sym`, Atlas, Core Aienux, and Core AienOS), and 4 `--build-os <spark-baremetal|spark-qemu|x86-efi|host|list> [--disk-img] --out <dir>` suite builders. See `docs/SPARK-GPU-DRIVER.md`.
 
 ## Three Native Targets
 
@@ -42,7 +44,7 @@ seed/out/omc < prog.om > prog && chmod +x prog
 ## Core `.om` Prefix Syntax & Omega 1.6 Extensions
 
 - **Core prefix OM-2:** `fn name arg type to ret_type ... end`, `ret expr`, `if cond ... else ... end`, `while cond [bound N] ... end`, `for i type lim [bound N] ... end`, `global`, `const`, `text`, `get`, `put`, `len`, `add`, `sub`, `mul`, `div`, `rem`, `and`, `or`, `xor`, `shl`, `shr`.
-- **Compact `short` blocks (`seed/ng/infix/infix_front.om`):** Opt-in `short { ... }` and dense `short s, t[257] { ... }` lower cleanly to bounds-checked standalone Pure Omega.
+- **Compact `short` blocks (`seed/ng/infix/infix_front.om`):** Opt-in `short { ... }` and dense `short s, t[257] { ... }` lower to bounds-checked standalone Pure Omega.
   - Word operators: `and`, `or`, `to`, `in`, `min`, `max`, `abs`, compound `min=` / `max=`.
   - Direct slice byte iteration: `for x in s`, `for i, x in s`, dense `#s` length.
   - Checked reductions: `sum`, `count`, `max`, `all`, `any`.
@@ -51,7 +53,7 @@ seed/out/omc < prog.om > prog && chmod +x prog
 
 ## Always-On Runtime Trap Codes
 
-Never claim safety checks are turned off. Keep all traps intact:
+Runtime safety checks remain active in compiled binaries and exit `100 + N`:
 
 | Exit code | Condition |
 | ---: | --- |
@@ -67,26 +69,16 @@ Never claim safety checks are turned off. Keep all traps intact:
 
 ## Formal Proofs (Evidentia `OMEV02`)
 
-- Write new proofs in `.evp` source and independently replay `.omev2` bytes with `evidentia_kernel_v2`, checking dependencies, `axiom_mask=0`, and broken negative controls.
+- Native proofs are authored in `.evp` source and replayed as `.omev2` bytes with `evidentia_kernel_v2` (`axiom_mask=0`, paired with broken negative controls).
 - Omega 1.6 range-bound interval proof: `seed/omc/proofs/rg_ubnd_sound.evp` / `seed/omc/proofs/rg_ubnd_sound.omev2` (`decls=20`, `axiom_mask=0`) with weakened-premise negative control `seed/omc/proofs/rg_ubnd_bad.evp` (`rc=76`). Scope: Peano interval lemmas; compiler-to-machine-code correspondence is not yet formalized.
 
-## Scratch Hygiene & Encrypted Trace Vault
-
-- **Single temp directory:** Keep build scratch, test fixtures, and intermediate outputs inside one per-task directory under `$TMPDIR` and delete it on exit. Never scatter stray scratch directories, raw `.jsonl` dumps, or unindexed corpora across home folders or repository trees.
-- **Local encrypted archive (default):** At session end (or after producing verified `.om` training examples), run `omega-trace-vault queue --session-end --topic <name>` so `aien-supervise` (or manual `omega-trace-vault flush`) compiles dual-track redacted training JSONL plus lossless raw traces, seals a `0600` Pure-OM-2 ChaCha20-Poly1305 `.omtv` slab keyed via the host key backend (TPM `atlas-vault` on Spark, macOS Keychain, Linux keyring, Pure-OM-2 `OMKV01` passphrase envelope, strict `0600` keyfile, or `env`; initialize via `omega-trace-vault init-key`), indexes metadata in Cortex (`trace-vault`) or standalone `0600` `catalog.jsonl` (`--cortex-mode local`), and removes plaintext archives and closed cold traces (>14 days). Run `omega-trace-guard check` before committing.
-- **Explicit opt-in only for external offload:** Never upload traces or training corpora to Hugging Face or any external cloud by default. External offload requires explicit opt-in consent and user-configured destination (`tools/trace-vault/README.md`).
-
-## Release Governance & Verification
-
-Always run the Pure-OM-2 release governance gate before submitting a release or prompt-pack change:
+## Release Verification Commands
 
 ```sh
 sh si/release/test_release_gate.sh
-sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt
+sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.4/SHA256SUMS.txt
 ```
 
-On Linux ARM64, use a clean checkout and run `sh si/release/test_release_gate.sh --guide` and `sh si/release/test_release_gate.sh --rust-scale`. Open `GALLERY.md` inside `build/omega-guide.tar.gz`. Compare `REVISION` with the checkout and run `sha256sum -c SHA256SUMS.txt` inside the extracted folder. Historical illustrations describe their original releases. The Rust checks cover typed bindings, large function tables and source boundaries. They do not qualify arbitrary input sizes.
-
-The GitLab CI job `release-governance-gate` checks the release metadata. Before publication require `sh si/release/test_release_gate.sh --publish` with fresh passes on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU. See `si/release/README.md`.
-
-For large scalar Rust inputs on Linux ARM64, try `seed/out/omc --mode rust --stream --out app < input.rs`. This experimental mode reads standard input once and writes a Linux ARM64 executable. Define helpers before calling them. The compiler packs small constants and reuses a checked layout only when the next helper matches it. Wider constants retain their full value. It supports a limited subset of Rust. Run `sh si/release/test_release_gate.sh --rust-scale` to check both normal and streaming modes.
+- `sh si/release/test_release_gate.sh --guide` builds `build/omega-guide.tar.gz` with `REVISION`, `GALLERY.md`, and `SHA256SUMS.txt`.
+- `sh si/release/test_release_gate.sh --rust-scale` checks typed bindings, large function tables, source boundaries, and streaming scalar Rust mode (`seed/out/omc --mode rust --stream --out app < input.rs`).
+- See `si/release/README.md` for native qualification and hardware verification commands.

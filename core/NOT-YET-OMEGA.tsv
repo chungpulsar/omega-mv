@@ -1,4 +1,4 @@
-# generated from canonical Interplane git ls-tree for layer 'core'; do not edit by hand
+# generated from canonical git ls-tree for layer 'core'; do not edit by hand
 # lists non-Omega first-party files (outside evidence/ and vendor/) that stayed upstream pending rewrite
 repo	commit	path	kind	class	reason
 aien-sovereign-core-mv	c030d3646133	.aien/always	none	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves
@@ -6846,7 +6846,7 @@ spark-rsi-mv	2edaf6704304	fixtures/canary-target/workload.json	json	data-or-fixt
 spark-rsi-mv	2edaf6704304	llms.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 spark-rsi-mv	2edaf6704304	om/p256/README.md	md	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 spark-rsi-mv	2edaf6704304	om/p256/tests/edge-rust.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
-spark-rsi-mv	2edaf6704304	om/p256/tests/interplane.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
+spark-rsi-mv	2edaf6704304	om/p256/tests/forge.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 spark-rsi-mv	2edaf6704304	om/p256/tests/parity-rust.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 spark-rsi-mv	2edaf6704304	om/p256/tests/rfc6979-a25.txt	txt	doc-or-asset	documentation, static web asset, license or pin; stays upstream
 spark-rsi-mv	2edaf6704304	om/reuse-eval/sha256.pin	pin	data-or-fixture	fixture, test vector, config or receipt; stays upstream until its Omega consumer moves

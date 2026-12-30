@@ -62,7 +62,7 @@ check_omega_sources() {
 }
 
 if [ "${1:-}" = "--spark-catalog" ]; then
-  CATALOG="${2:-$HOME/interplane-store-owner/catalog.tsv}"
+  CATALOG="${2:-$HOME/omega-store-owner/catalog.tsv}"
   GIT_ROOT="${3:-$HOME/git}"
   pass=0
   fail=0

@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note apps/site_builder/script_policy.om: pure-Omega zero-external-script policy verifier
-note Enforces strict static HTML safety for aienos.com and interplane-forge:
+note Enforces strict static HTML safety for aienos.com and omega-forge:
 note forbids <script>, inline event handlers, javascript:/data:text/html URIs,
 note active embeds (<iframe>/<object>/<embed>/<applet>), external <link> stylesheets,
 note and unsafe control bytes.

@@ -630,7 +630,7 @@ EXPECTED_STRICT_APPS=(
   aienos-vram aienos-aqm aienos-cortex aienos-cortex-import aienos-mind4d aienos-mind4d-cli
   aienos-evidentia-store aienos-proc aienos-ollm aienos-ollm-gb10 aienos-loom aienos-immortal
   aienos-halo aienos-halo-omsd aienos-edge aienos-omega-field aienos-telepathy-mac
-  sym
+  sym omega-cg
 )
 
 verify_app_catalog_file() {

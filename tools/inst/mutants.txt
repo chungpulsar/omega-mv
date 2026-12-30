@@ -1,0 +1,21 @@
+first-word-any|/^fn step /,/^$/s/^ret eq cls 4$/ret true/
+clause-without-verb|/^fn step /,/^$/s/^ret eq cls 1$/ret and ge cls 1 le cls 3/
+hex-without-0x|/^fn step /,/^$/s/^ret eq cls 8$/ret true/
+arg-any-word|/^fn step /,/^$/s/^ret eq cls 9$/ret true/
+arg-one-short|/^fn step /,/^$/s/^put left 0 sub cls 3$/put left 0 sub cls 4/
+words-after-end|/^fn step /,/^$/s/^put st 0 5$/put st 0 2/
+missing-end|/^fn fin /,/^$/s/^if eq get st 0 5$/if true/
+limit-32|s/^const MAXW ulong 31$/const MAXW ulong 32/
+limit-30|s/^const MAXW ulong 31$/const MAXW ulong 30/
+position-zero-based|s/^errn wgram add n 1$/errn wgram n/
+unknown-word-guessed|/^fn ftok /,/^$/s/^same = false$/same = eq j 3/
+unassigned-id|/^fn idec /,/^$/s/^if eq get kl v 0$/if false/
+duplicate-word|/^fn irow /,/^$/s/^if ne ctok a sub b a BIG$/if false/
+class-optional|/^fn irow /,/^$/s/^if or eq cls 0 ge s b$/if ge s b/
+type-range|/^fn irow /,/^$/s/^if ne isi ge v 41$/if false/
+spaces-in-word|/^fn irow /,/^$/s/^if le get cbk add a i 32$/if false/
+r45-rows-optional|/^fn lditab /,/^$/s/^if eq get kl j 0$/if false/
+v1-accepted|/^fn lditab /,/^$/s/^if eq get irows 0 0$/if false/
+length-not-checked|/^fn idec /,/^$/s/^if or eq n 0 ne rem n 3 0$/if eq n 0/
+digits-not-checked|/^fn idec /,/^$/s/^if eq isdig get fb add p i false$/if false/
+state-not-reset|/^fn start /,/^$/s/^put st 0 0$//

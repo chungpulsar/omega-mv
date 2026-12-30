@@ -1,0 +1,20 @@
+# Generation 3 error-correcting words. code<TAB>family<TAB>name. Append-only: never edit or reorder a line.
+# The 18 codes are the output of gen5.om (test.sh compares them). Families: stop task help emerg call tag.
+00000	stop	stop
+11111	task	task
+22222	help	help
+00112	emerg	security
+01021	emerg	data-loss
+01202	emerg	disk-full
+02120	emerg	build-broken
+02211	emerg	power
+10022	call	hr-call
+10201	tag	fyi
+11220	tag	turn
+12010	tag	result
+12102	tag	fail
+20121	tag	done
+20210	tag	verdict
+21012	tag	status
+21100	tag	question
+22001	tag	hold

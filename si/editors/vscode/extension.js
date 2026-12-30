@@ -44,7 +44,7 @@ function activate(context) {
         s.omcPath
           ? `omega.omcPath "${s.omcPath}" is not an executable file; diagnostics and formatting are off.`
           : 'No omc on PATH; diagnostics and formatting are off. omc runs natively on macOS arm64, Linux aarch64, and Linux x86_64/WSL 2; build it with ' +
-              '`sh seed/omega-from-seed.sh` in drakestapleton/omega-mv (Interplane) and set omega.omcPath to seed/out/omc.',
+              '`sh seed/omega-from-seed.sh` in drakestapleton/omega-mv (Forge) and set omega.omcPath to seed/out/omc.',
       );
     }
     return { path: found, ...s };

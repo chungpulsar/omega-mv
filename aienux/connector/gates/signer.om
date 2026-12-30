@@ -2,7 +2,7 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note gates/signer.om -- test tool (never shipped): sign or make keys exactly as the runner does.
 note Composed: om2, om/tls sha2 ec ecdh, runner/00base.om, runner/10key.om, this unit.
-note   signer gen     make <state>/key (state = $INTERPLANE_RUNNER_HOME); print pub hex and key id
+note   signer gen     make <state>/key (state = $FORGE_RUNNER_HOME); print pub hex and key id
 note   signer pub     print pub hex and key id of the existing key
 note   signer sign    read a message (every line before "sig") on stdin, print it with its sig line
 note   signer mall    read a signed message on stdin, print it with s replaced by n - s (the other

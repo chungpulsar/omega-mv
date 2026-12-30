@@ -2,7 +2,7 @@
 
 **Status:** AUTHORITATIVE (v1.5 Monorepo Consolidation)
 **Updated:** 2026-12-23
-**Canonical Repository:** `omega-mv` (https://interplane.io/drakestapleton/omega-mv)
+**Canonical Repository:** `omega-mv` (https://github.com/drakestapleton/omega-mv)
 **Canonical Compiler:** Single `seed/out/omc` (Unified Rung-6, 3-host Linux AArch64 / macOS ARM64 / Linux x86-64)
 First-party code uses [MIT](../../LICENSE). The [license gate](../harness/docs/NATIVE-LANDING.md#6-canonical-license) checks the exact text and notice. Keep the [third-party and Creative Commons exclusions](../harness/LICENSE_EXCLUSIONS.tsv).
 
@@ -15,8 +15,8 @@ First-party code uses [MIT](../../LICENSE). The [license gate](../harness/docs/N
 | Native GPU Runtime | `gpu/`, `om/gpu/` | `gpu/tile/` portable IR & SM121/SPV/WGSL/Xe/AMD emitters, `q36-serve`, `qwen4-35b-nvrm`, `om/gpu/engine/qwen38/` |
 | Core Intelligence & Memory | `core/`, `omega-helix/`, `realizer/` | `core/immortal/`, `core/physis/`, `core/loom/`, `core/droids/`, `core/cortex/`, `omega-helix/` |
 | Operating Substrate | `aienux/` | Pure-OM-2 `SPARK.EFI`, `aienux/aienos/`, immune/debugger/supervisor |
-| Protocols & Mesh | `protocol/` | `protocol/interplane/`, `protocol/synapse/`, `protocol/omnet/`, `protocol/halo/`, `protocol/bazinga/`, `protocol/droid-net/`, `protocol/telepathy/`, `protocol/exit/` |
-| Applications & Sites | `apps/` | `apps/omega-refinery/`, `apps/mind4d/`, `apps/omega-studio/`, `apps/principia/`, `apps/fleet-watch/`, `apps/omega-noca/`, `apps/aienos-site/`, `apps/interplane-site/` |
+| Protocols & Mesh | `protocol/` | `protocol/forge/`, `protocol/synapse/`, `protocol/omnet/`, `protocol/halo/`, `protocol/bazinga/`, `protocol/droid-net/`, `protocol/telepathy/`, `protocol/exit/` |
+| Applications & Sites | `apps/` | `apps/omega-refinery/`, `apps/mind4d/`, `apps/omega-studio/`, `apps/principia/`, `apps/fleet-watch/`, `apps/omega-noca/`, `apps/aienos-site/`, `apps/forge-site/` |
 | Sovereign Intelligence & Harness | `si/` | `si/inspector/`, `si/harness/`, `si/architecture/`, `si/front-door/`, `si/packages/homebrew/`, `si/editors/vscode/`, `si/STACK.tsv` |
 
 ## 2. Release Cadence & Verification Contract

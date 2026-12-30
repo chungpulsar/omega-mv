@@ -1,4 +1,4 @@
-# generated from canonical Interplane git ls-tree for layer 'gpu'; do not edit by hand
+# generated from canonical git ls-tree for layer 'gpu'; do not edit by hand
 # lists non-Omega first-party files (outside evidence/ and vendor/) that stayed upstream pending rewrite
 repo	commit	path	kind	class	reason
 omega-gpu-driver	81b579e4c371	.crumb	none	retired	retired crumb metadata (DRA-97); history only

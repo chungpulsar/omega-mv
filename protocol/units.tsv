@@ -5,9 +5,9 @@ synapse_pulse si/directives/om2.om seed/json/json.om protocol/synapse/pulse/src/
 synapse_mcp si/directives/om2.om seed/json/json.om protocol/synapse/mcp/src/00base.om protocol/synapse/mcp/src/10mcp.om
 synapse_board_build si/directives/om2.om om/tls/sha2.om protocol/synapse/board/tools/build.om
 synapse_map si/directives/om2.om seed/json/json.om seed/json/jsonw.om seed/net/http.om seed/net/notls.om protocol/synapse/map/src/00-base.om protocol/synapse/map/src/10-json.om protocol/synapse/map/src/20-infer.om protocol/synapse/map/src/30-tok.om protocol/synapse/map/src/40-xerj.om protocol/synapse/map/src/50-cmds.om protocol/synapse/map/src/60-route.om protocol/synapse/map/src/70-new.om protocol/synapse/map/src/75-publish.om protocol/synapse/map/src/99-main.om
-interplane_forge_forge protocol/interplane/forge/forge.om
-interplane_forge_tests_joinpg protocol/interplane/forge/tests/joinpg.om
-interplane_omega_hardware_map protocol/interplane/omega/hardware/map.om
+omega_forge_forge protocol/forge/forge/forge.om
+omega_forge_tests_joinpg protocol/forge/forge/tests/joinpg.om
+forge_omega_hardware_map protocol/forge/omega/hardware/map.om
 omnet_om_blake2b_blake2b protocol/omnet/om/blake2b/blake2b.om
 omnet_om_blake2s_blake2s protocol/omnet/om/blake2s/blake2s.om
 omnet_om_cbor_cbor protocol/omnet/om/cbor/cbor.om
@@ -27,13 +27,13 @@ synapse_core_test si/directives/om2.om om/tls/sha2.om protocol/synapse/core/chan
 # Converted pure-Omega aien-protocols core (types, provenance, action/event, agent-state-abi)
 aien_protocols_core_main si/directives/om2.om om/tls/sha2.om protocol/aien-protocols/core/types.om protocol/aien-protocols/core/provenance.om protocol/aien-protocols/core/action_event.om protocol/aien-protocols/core/main.om
 aien_protocols_core_test si/directives/om2.om om/tls/sha2.om protocol/aien-protocols/core/types.om protocol/aien-protocols/core/provenance.om protocol/aien-protocols/core/action_event.om protocol/aien-protocols/core/test.om
-# Converted pure-Omega interplane core (envelope parser, trust-boundary policy, conformance lifecycle, ledger)
-interplane_core_main si/directives/om2.om om/tls/sha2.om protocol/interplane/core/envelope.om protocol/interplane/core/policy.om protocol/interplane/core/main.om
-interplane_core_test si/directives/om2.om om/tls/sha2.om protocol/interplane/core/envelope.om protocol/interplane/core/policy.om protocol/interplane/core/test.om
+# Converted pure-Omega forge core (envelope parser, trust-boundary policy, conformance lifecycle, ledger)
+forge_core_main si/directives/om2.om om/tls/sha2.om protocol/forge/core/envelope.om protocol/forge/core/policy.om protocol/forge/core/main.om
+forge_core_test si/directives/om2.om om/tls/sha2.om protocol/forge/core/envelope.om protocol/forge/core/policy.om protocol/forge/core/test.om
 # Converted pure-Omega aien-protocols extended crates (microjob, probe, evaluation-protocol, discovery-capsule) (DRA-998)
 aien_protocols_ext_test si/directives/om2.om om/tls/sha2.om protocol/aien-protocols/core/types.om protocol/aien-protocols/ext/microjob.om protocol/aien-protocols/ext/probe.om protocol/aien-protocols/ext/evaluation.om protocol/aien-protocols/ext/discovery_capsule.om protocol/aien-protocols/ext/test.om
-# Pure-Omega interplane-mv v0.3.0 conformance (crossaxis, crossveil, conformance) and AIEN adapter
-interplane_v03_test si/directives/om2.om om/tls/sha2.om protocol/interplane/v03/crossaxis.om protocol/interplane/v03/crossveil.om protocol/interplane/v03/conformance.om protocol/interplane/v03/aien_adapter.om protocol/interplane/v03/test.om
+# Pure-Omega forge-mv v0.3.0 conformance (crossaxis, crossveil, conformance) and AIEN adapter
+forge_v03_test si/directives/om2.om om/tls/sha2.om protocol/forge/v03/crossaxis.om protocol/forge/v03/crossveil.om protocol/forge/v03/conformance.om protocol/forge/v03/aien_adapter.om protocol/forge/v03/test.om
 # Pure-Omega crumb-spec BLAKE3 hash-chained ledger schema verifier (active workflow .crumb files remain retired per DRA-97)
 crumb_spec_test si/directives/om2.om om/blake3/b3unit.om protocol/crumb-spec/ledger.om protocol/crumb-spec/test.om
 # Pure-Omega UOR/Prism GPU extension (hologram:gpu/omega-om2@1, mandatory Lean 4 P2 proof, SM121+QMD + SPIR-V, Ed25519)
@@ -63,4 +63,4 @@ protocol_edge_om_omega_http80 protocol/edge/om/omega_http80.om
 protocol_edge_om_omega_sni protocol/edge/om/omega_sni.om
 protocol_edge_om_omega_sni_opt protocol/edge/om/omega_sni_opt.om
 protocol_edge_om_revtun_sha512 protocol/edge/om/revtun/sha512.om
-protocol_interplane_native_om_crypto_sha512 protocol/interplane-native/om/crypto/sha512.om
+protocol_forge_native_om_crypto_sha512 protocol/forge-native/om/crypto/sha512.om

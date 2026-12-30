@@ -35,12 +35,12 @@ port is in use, set `OMEGA_PORT` to a free port when starting the listener.
 
 ## Send a patch from your workstation
 
-1. Install Git and the Interplane CLI. Check `interplane --version`.
+1. Install Git and the GitHub CLI. Check `gh --version`.
 2. Choose a project. Use the clone and branch commands in the **Patch** view.
    If you already have a checkout, check its remote and use a clean branch there.
 3. Edit, test and commit your work. Run the displayed inspection commands
    and check that the commits and file changes are the ones you want to send.
-4. Run the final `interplane patch` command in that checkout with your own
+4. Run the final `gh pr create` command in that checkout with your own
    contributor identity. Signing and submission happen in the CLI. Keep keys
    and credentials out of browser fields.
 

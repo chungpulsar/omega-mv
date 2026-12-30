@@ -29,7 +29,7 @@ text p_ws_trav "/workspace/../etc/passwd"
 text p_rel "workspace/file.om"
 text p_root "/"
 text p_etc "/etc/passwd"
-text p_host_ok "interplane.io"
+text p_host_ok "forge.example"
 text p_host_bad "evil.example"
 text p_host_star "*"
 text p_op_drake "operator-drake"
@@ -249,7 +249,7 @@ aegis_cap_set_strings ulong sf p_host_ok part p_empty 0 0
 fs = aegis_cap_issue 10 AEGIS_SCOPE_FS 1 0 0
 aegis_cap_set_strings ulong fs p_ws part p_empty 0 0
 aegis_dispatch_ctx 0 0 100 0
-note StandingFetch to interplane.io approved autonomously without grant
+note StandingFetch to forge.example approved autonomously without grant
 if ne aegis_broker_dispatch 10 ulong sf aegis_act_net_fetch p_host_ok AEGIS_OK
 ret false
 end

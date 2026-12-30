@@ -2,7 +2,7 @@ om2
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note si/packages/homebrew/test.om: Standalone OM-2 behavioral test suite for homebrew-omega formula generator & validator.
-note Tests positive formula generation/validation (semver, date version, interplane/github URLs)
+note Tests positive formula generation/validation (semver, date version, github URLs)
 note and negative/refusal controls (bad version, disallowed URL prefix, path traversal, bad SHA-256,
 note Ruby/shell injection chars, and tampered emitted formula).
 
@@ -24,7 +24,6 @@ const k_olen ulong 5
 const k_hlen ulong 6
 const k_llen ulong 7
 
-text allow_p1 "https://interplane.io/"
 text allow_p2 "https://github.com/aien-dev/"
 text allow_p3 "https://github.com/drakestapleton/"
 text sfx_tgz ".tar.gz"
@@ -55,17 +54,17 @@ text v_inj_interp "1.0.0#{id}"
 text v_inj_quote "1.0.0\"+"
 text v_inj_semi "1.0.0;id"
 
-text u_ok_gh "https://interplane.io/drakestapleton/omega-mv/archive/e5b32567a7aff3ce594e3254a622a846a6cd190b.tar.gz"
-text u_ok_ip "https://interplane.io/drakestapleton/omega-mv/archive/v1.0.0.tar.xz"
+text u_ok_gh "https://github.com/drakestapleton/omega-mv/archive/e5b32567a7aff3ce594e3254a622a846a6cd190b.tar.gz"
+text u_ok_ip "https://github.com/drakestapleton/omega-mv/archive/v1.0.0.tar.xz"
 text u_bad_http "http://github.com/drakestapleton/omega-mv/archive/e5b32567.tar.gz"
 text u_bad_host "https://evil.example/drakestapleton/omega-mv/archive/x.tar.gz"
-text u_bad_ext "https://interplane.io/drakestapleton/omega-mv/install.sh"
-text u_bad_trav "https://interplane.io/drakestapleton/../etc/passwd.tar.gz"
-text u_bad_inj "https://interplane.io/drakestapleton/x\"#{id}.tar.gz"
+text u_bad_ext "https://github.com/drakestapleton/omega-mv/install.sh"
+text u_bad_trav "https://github.com/drakestapleton/../etc/passwd.tar.gz"
+text u_bad_inj "https://github.com/drakestapleton/omega-mv\"#{id}.tar.gz"
 
-text h_ok_gh "https://interplane.io/drakestapleton/omega-mv"
-text h_ok_ip "https://interplane.io/drakestapleton/omega-mv"
-text h_bad_inj "https://interplane.io/drakestapleton/omega-mv\"#{"
+text h_ok_gh "https://github.com/drakestapleton/omega-mv"
+text h_ok_ip "https://github.com/drakestapleton/omega-mv"
+text h_bad_inj "https://github.com/drakestapleton/omega-mv\"#{"
 
 text l_ok "MIT"
 text l_bad_inj "MIT\";system('id')"
@@ -79,7 +78,7 @@ text s_bad_char "z621b6cefe728d67a1a253a9d8991495406460d365dd91ea356451eb2254a95
 text bad_rb "class Omc < Formula\n  depends_on arch: :arm64\nend\n"
 
 text p_1 "PASS valid_upstream_formula_emitted_and_validated\n"
-text p_2 "PASS valid_interplane_semver_and_date_versions\n"
+text p_2 "PASS valid_source_semver_and_date_versions\n"
 text p_3 "PASS neg_bad_versions_refused\n"
 text p_4 "PASS neg_bad_urls_and_traversal_refused\n"
 text p_5 "PASS neg_bad_sha256_digests_refused\n"
@@ -454,9 +453,6 @@ if or lt ul 16 gt ul 320
 ret false
 end
 ok_pfx = false
-if url_starts_with allow_p1 false
-ok_pfx = true
-end
 if url_starts_with allow_p2 false
 ok_pfx = true
 end
@@ -496,9 +492,6 @@ if or lt hl 16 gt hl 320
 ret false
 end
 ok_pfx = false
-if url_starts_with allow_p1 true
-ok_pfx = true
-end
 if url_starts_with allow_p2 true
 ok_pfx = true
 end
@@ -706,7 +699,7 @@ fail_case 1
 end
 wstr 1 p_1
 
-note Test 2: valid Interplane URL, semver-prerelease, and date version
+note Test 2: valid source URL, semver-prerelease, and date version
 set_field 0 h_ok_ip
 set_field 1 u_ok_ip
 set_field 2 v_ok_sem

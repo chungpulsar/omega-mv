@@ -123,8 +123,7 @@ put h 6 ulong 528734635
 put h 7 ulong 1541459225
 end
 
-fn compress to void
-kinit
+fn sched to void
 for i ulong 16
 v = ulong 0
 for j ulong 4
@@ -137,6 +136,11 @@ j = add i 16
 v = add ss1 get w sub j 2 add ss0 get w sub j 15 add get w sub j 7 get w sub j 16
 put w j mask v
 end
+end
+
+fn compress to void
+kinit
+sched
 a = ulong get h 0
 b = ulong get h 1
 c = ulong get h 2
@@ -198,19 +202,12 @@ end
 end
 bits = mul n 8
 for i ulong 8
-sh = mul sub 7 i 8
-v = shr bits sh
-v = and v 255
-put blk add 56 i uchar v
+put blk add 56 i uchar and shr bits mul sub 7 i 8 255
 end
 compress
 for i ulong 8
-v = ulong get h i
 for j ulong 4
-sh = mul sub 3 j 8
-x = shr v sh
-x = and x 255
-put out add mul i 4 j uchar x
+put out add mul i 4 j uchar and shr ulong get h i mul sub 3 j 8 255
 end
 end
 end

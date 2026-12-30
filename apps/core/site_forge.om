@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note apps/core/site_forge.om: pure-Omega port of aienos.com static site/consent/CSP
-note verifier and interplane-forge/hop ref, archive allowlist, and frame-bound validators.
+note verifier and omega-forge/hop ref, archive allowlist, and frame-bound validators.
 note Compose after si/directives/om2.om and om/tls/sha2.om.
 
 const APP_OK ulong 0
@@ -218,7 +218,7 @@ end
 ret APP_OK
 end
 
-note --- interplane-forge Git Ref & Archive Extension Validators ---
+note --- omega-forge Git Ref & Archive Extension Validators ---
 note Rejects leading '-' (option injection), "..", "@{", "~", "^", ":", spaces, control chars, trailing ".lock".
 
 fn forge_validate_ref r view uchar * to ulong

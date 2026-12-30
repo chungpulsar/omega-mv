@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # How `protocol/synapse/claims/` came from `synapse-claims` (2026-11-18)
 
-Source: `synapse-claims` (`rad:z49HbHSymTiZKMLfpMKRHJcuq2NQv`) main `27b8023f1fe5fb11871926c07edc3fcc5b573151`, from a fresh clone of `https://interplane.io/projects/synapse-claims/repo.git`.
+Source: `synapse-claims` (`rad:z49HbHSymTiZKMLfpMKRHJcuq2NQv`) main `27b8023f1fe5fb11871926c07edc3fcc5b573151`, from a fresh clone of `https://github.com/drakestapleton`.
 
 Tool: `git filter-repo` (`a40bce548d2c`), a host tool used once for this import. It is not part of any build or gate. One pass, `filter-repo-command.txt`, with the selections and renames in `paths.txt`.
 The rewritten branch (5 commits, 7 pure `.om` files) was merged with `git merge --allow-unrelated-histories`. Every file in that history is pure Omega source (`.om`) outside `evidence/`.

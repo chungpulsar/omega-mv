@@ -2,7 +2,7 @@ note SPDX-License-Identifier: MIT
 note Local controller check. Raw launch transcript is a distinct controller input.
 note Inputs are the expected revision, fresh numeric launch ID and controller log.
 note Workers supply only build/release/<target>/ files. No release authority.
-text vc_project "interplane/omega-mv\n"
+text vc_project "drakestapleton/omega-mv\n"
 text vc_current "si/release/CURRENT.tsv"
 text vc_arm "linux-arm64"
 text vc_mac "macos-arm64"

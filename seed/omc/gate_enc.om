@@ -139,13 +139,15 @@ fn parse_emit_dec off ulong ln_end ulong to ulong
   while and lt p ln_end or eq get fbuf p 32 eq get fbuf p 9 bound 256
     p = add p 1
   end
-  note Allow optional `or ` prefix before the 10-digit decimal opcode
-  if lt add p 3 ln_end
+  note Allow one or more `or ` prefixes before the 10-digit decimal opcode
+  while lt add p 3 ln_end bound 16
     if and eq get fbuf p 111 and eq get fbuf add p 1 114 eq get fbuf add p 2 32
       p = add p 3
       while and lt p ln_end eq get fbuf p 32 bound 64
         p = add p 1
       end
+    else
+      break
     end
   end
   v = ulong 0

@@ -939,6 +939,10 @@ fn ud_run_omi u_body_start ulong to int
     u_wc0 = write 2 ud_e_cubin_tgt 0 len ud_e_cubin_tgt
     ret 2
   end
+  u_xrc0 = osf_select_x86_chip
+  if ne u_xrc0 0
+    ret u_xrc0
+  end
   u_n = get ud_st 0
   u_body_len = sub u_n u_body_start
   u_fpos = ud_first_code_pos u_body_start
@@ -985,6 +989,10 @@ fn ud_run_compile u_force_om2 bool to int
   u_he = get ud_st 4
   if umx_has_kernel u_he
     ret umx_run u_force_om2
+  end
+  u_xrc1 = osf_select_x86_chip
+  if ne u_xrc1 0
+    ret u_xrc1
   end
   u_strip_a64 = eq get ud_st 5 1
   u_inj_tgt = ud_need_cli_target_inject

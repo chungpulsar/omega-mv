@@ -95,18 +95,18 @@ text qp_gc "gclid="
 text qp_mc "mc_eid="
 
 note Test inputs
-text doc_pos_a "title: Omega Pure Stack\nlicense: Apache-2.0\n# Main Title\n## Section Two\nSee [Omega](https://interplane.io/omega/).\n```omega\n# Not a heading\n[Ignored](https://interplane.io/ignored)\n```\n"
+text doc_pos_a "title: Omega Pure Stack\nlicense: Apache-2.0\n# Main Title\n## Section Two\nSee [Omega](https://forge.example/omega/).\n```omega\n# Not a heading\n[Ignored](https://forge.example/ignored)\n```\n"
 text doc_pos_b "### Section Three\n```\ncode block two\n```\n<think>Step 1: verify O(N) extraction with deterministic zero-telemetry output.</think>\n"
 
 text doc_tel "[A](https://www.google-analytics.com/collect?v=1)\n[B](https://api.segment.io/v1/t)\n[C](https://mixpanel.com/track)\n[D](https://telemetry.example.com/ping)\n"
-text doc_strip "[Keep](https://interplane.io/docs?id=42&utm_source=x&fbclid=y)\n[Pure](https://interplane.io/clean?utm_campaign=z&gclid=w)\n"
+text doc_strip "[Keep](https://forge.example/docs?id=42&utm_source=x&fbclid=y)\n[Pure](https://forge.example/clean?utm_campaign=z&gclid=w)\n"
 text doc_unsafe "[X](javascript:alert(1))\n[Y](data:text/html,hi)\n"
-text doc_dedup "[One](https://interplane.io/Omega?utm_source=a)\n[Two](https://INTERPLANE.IO/omega?fbclid=b)\n"
+text doc_dedup "[One](https://forge.example/Omega?utm_source=a)\n[Two](https://FORGE.EXAMPLE/omega?fbclid=b)\n"
 text doc_esc "# Say \"Hi\" \\ Now\n"
 text doc_short_thought "<thought>short</thought>\n"
 
-text exp_clean1 "\"url\":\"https://interplane.io/docs?id=42\""
-text exp_clean2 "\"url\":\"https://interplane.io/clean\""
+text exp_clean1 "\"url\":\"https://forge.example/docs?id=42\""
+text exp_clean2 "\"url\":\"https://forge.example/clean\""
 text exp_esc "\"text\":\"Say \\\"Hi\\\" \\\\ Now\""
 
 text p_1 "PASS pos_markdown_headings_fences_meta_reasoning\n"

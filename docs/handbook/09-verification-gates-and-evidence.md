@@ -120,7 +120,7 @@ sh om/gpu/q36/install-spark.sh .
 
 ### Canonical Forge, Licensing & Attribution
 
-- **Canonical repository:** `https://interplane.io/drakestapleton/omega-mv` (mirrored to GitHub).
+- **Canonical repository:** `https://github.com/drakestapleton/omega-mv` (mirrored to GitHub).
 - **License:** `MIT` (see [`LICENSE`](../../LICENSE) and [`NOTICE`](../../NOTICE) for trade-name reservations).
 - **Attribution:** Record work in [`CONTRIBUTORS.md`](../../CONTRIBUTORS.md) and keep [`FOLDERS.md`](../../FOLDERS.md) accurate whenever adding or changing a directory's purpose.
 
@@ -128,7 +128,7 @@ sh om/gpu/q36/install-spark.sh .
 
 ## Release Governance Gate (`release-governance-gate`)
 
-Every non-scheduled pipeline on matching branches (`main`, `feat/*`, `ci/submit-*`), merge requests, and `v*.*.*` tags runs the blocking **`release-governance-gate`** job in `.gitlab-ci.yml`:
+Every release candidate runs the blocking **`release-governance-gate`** via `sh si/release/test_release_gate.sh` (and `--publish` with all four native captures before AEGIS 5 admission):
 
 - **Single source of truth:** `si/release/CURRENT.tsv` records `release_version`, `release_tag`, live compiler/source digests and sizes, per-image SHA-256 and byte counts (`30` keys total), proof paths, release notes, manifest path, and `max_image_bytes`.
 - **Pure-OM-2 checker:** `si/release/release_gate.om` verifies `CURRENT.tsv`, `LICENSE`, all 3 Rung-6 compilers + `omc.om`, `.sha256` files, `si/release-<series>/SHA256SUMS.txt`, release notes (designated table cells: exact 64-hex SHA-256 and primary integer byte counts), `README.md` (designated table cells: exact 64-hex SHA-256 and primary integer byte counts), PNG/JPEG image magic, exact image bytes/SHA-256, and size limits, `AGENTS.md`, `docs/PROMPT-KIT.md` (exact 64-hex adjacent sidecar-to-digest binding and strict whitespace/backtick `at tag v2.0.0` verification), `si/harness/prompts/OMEGA-SYSTEM-PROMPT.md` (exact 64-hex digests & primary byte counts), `docs/handbook/*` (exact 64-hex adjacent digests & primary byte counts), `seed/README.md` (designated table cells), and `CITATION.cff`.
@@ -139,4 +139,4 @@ Every non-scheduled pipeline on matching branches (`main`, `feat/*`, `ci/submit-
   - `bash seed/omc/test-release-strict-mutants.sh ./seed/out/omc` independently runs the `47/47` strict-gate mutant suite (`scope=strict-omega-2.0`, `positive=5`).
   - Seven-seed verification suite (`seed/challenge/expected-*-v2.0.0.txt` + `sh seed/challenge/test-seed-{a64,x86,e0,rv64,b0,c0,d0}.sh` + `sh seed/helix/{helix-from-seeds,braid4-verify,braid7-verify}.sh`): 6 full ladders (`seed0`, `seed0_x86_64`, `seedE0` with zero-axiom `OMEV02`, `seedB0` Direct + Double Helix Twist, `seedC0` Direct + Trickster-NG Twist, `seedD0` Bytecode VM) + RV64 R0..R2 partial ladder (`seed0_rv64i`: `PARTIAL_LADDER`, `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`).
   - Independent subsystem suites run directly: `sh seed/uncol/test_uncol_front.sh` (`13/13`, `51/51` mutants), `sh gpu/spark/vfio/test_vfio_host.sh` (`123` neg + `5` trace), `sh gpu/spark/vendors/test_vendors.sh` (`7/7`), and composed TSNC gate `cat si/directives/om2.om gpu/tile/sha256_dyn.om gpu/tsnc/tsnc_codec.om gpu/tsnc/tsnc_bc1.om gpu/tsnc/tsnc_mlp.om gpu/tsnc/tsnc_gate.om | ./seed/out/omc > /tmp/tsnc_gate && chmod +x /tmp/tsnc_gate && /tmp/tsnc_gate` (`10/10` neg).
-- **Automated tag release:** `gitlab-release` runs on `v*` tags only after `linux-arm64-phase1a`, `linux-x86_64-seed-verify` (checking both historical `expected-x86_64-guard16.txt`, pinned `expected-x86_64-v2.0.0.txt`, and `test-seed-x86.sh`), and `release-governance-gate` all pass.
+- **Sovereign release admission:** Publication runs `sh si/release/test_release_gate.sh --publish` over all four native target captures (`linux-arm64`, `macos-arm64`, `linux-x86_64`, `nvidia-gb10`) bound to one `OMEGA_RELEASE_RUN` + `OMEGA_RELEASE_COMMIT`, followed by AEGIS 5 `aegis arch-check` and `aegis land` (Forge primary, GitHub release mirror second).

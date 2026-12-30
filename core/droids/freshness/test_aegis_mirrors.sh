@@ -54,8 +54,8 @@ printf "p1\n" > "$PEND/item1"
 printf "p2\n" > "$PEND/item2"
 
 cat > "$TDIR/mirrors.tsv" << 'EOF'
-repo	interplane_bare	interplane_url	github_url	mode
-omega-compiler	~/git/omega-mv.git	https://interplane.io/drakestapleton/omega-mv	https://github.com/drakestapleton/omega-compiler.git	STANDALONE_SYNC
+repo	source_bare	source_url	github_url	mode
+omega-compiler	~/git/omega-mv.git	https://github.com/drakestapleton/omega-mv	https://github.com/drakestapleton/omega-compiler.git	STANDALONE_SYNC
 EOF
 
 cat > "$TDIR/aegis-ok" << 'EOF'

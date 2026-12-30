@@ -41,6 +41,8 @@ In Section 4 (`Build dynamic slim standalone manifest`) of `~/.local/bin/aegis-o
    - `docs/img/launch/33-Omega-2-0-Social.jpg`
    - `docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg`
    - `docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg`
+   - `docs/img/launch/36-Omega-2-1-4-Social.jpg`
+   - `docs/img/launch/37-Omega-2-1-4-Hero.jpg`
    - `gpu/spark/LEGAL.md`
    - `gpu/spark/bw_enc_sm121_v2.om`
    - `gpu/spark/test_units.sh`

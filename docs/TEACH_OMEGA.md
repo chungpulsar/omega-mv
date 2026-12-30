@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # One small Omega program: source, executable, and the identity boundary
 
-> **Historical Lesson Snapshot (pre-2026-12-17 C-to-OM closure):** This lesson compares the seeded `.om` fixture against the legacy C `OmegaProgram` files that have since been retired to pure seeded `.om` (see [C-TO-OM-INVENTORY.md](migration/C-TO-OM-INVENTORY.md)). Canonical forge: `https://interplane.io/drakestapleton/omega-mv` (`aien-dev` GitHub links below are historical).
+> **Historical Lesson Snapshot (pre-2026-12-17 C-to-OM closure):** This lesson compares the seeded `.om` fixture against the legacy C `OmegaProgram` files that have since been retired to pure seeded `.om` (see [C-TO-OM-INVENTORY.md](migration/C-TO-OM-INVENTORY.md)). Code home: `https://omegese.com/git/omega-mv.git` (GitHub is a mirror) (`aien-dev` GitHub links below are historical).
 
 This lesson follows the existing seeded `.om` forward-call fixture. It also
 explains where the older semantic-identity machinery lives **without pretending
@@ -22,9 +22,9 @@ Those are development-branch documents, not files already integrated on `main`.
 
 Published Arm instruction and ELF formats are upstream specifications, not
 Omega inventions. The seed notes attribute them. Existing Linux, the shell and
-host utilities remain dependencies. [CONTRIBUTORS](../CONTRIBUTORS.md) attributes
-project implementation to AI models orchestrated by Drake Stapleton; this lesson
-does not invent a personal account of who typed the compiler.
+host utilities remain dependencies. [CONTRIBUTORS](../CONTRIBUTORS.md) names who
+designed the project; this lesson does not invent a personal account of who typed
+the compiler.
 
 ## Pin and prerequisites
 
