@@ -72,8 +72,7 @@ for i ulong np bound 2048
 g5Step get n5kIds i p true
 p = add p 1
 end
-g5Logits
-nx = n5Best sub p 1
+nx = g5Pick
 made = ulong 0
 t0 = monons
 while lt made max bound 2048
@@ -142,6 +141,7 @@ n5Str 2 n5TOpen
 ret 1
 end
 t0 = monons
+put g5Lim 0 N5_LAYERS
 g5Open
 g5Load
 n5Str 2 n5TLoad

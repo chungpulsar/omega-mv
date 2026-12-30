@@ -34,7 +34,12 @@ random mixes and these docs) gave the same token numbers as spark.cu `a4fce37200
 back to the same bytes. Outside ASCII the Omega tables do not record letter case, so a case change inside
 such a word may split differently from the reference; none of the tested strings did.
 A question is sent as `<s>[INST]question[/INST]` with no reasoning setting. A conversation holds 2,048
-tokens in total.
+tokens in total. The model writes its reasoning between `[THINK]` and `[/THINK]` before the answer.
+
+Verified on 2026-12-30 (UTC) on one GB10, binary `97150159d866`: one `chat` session answered five questions
+(a capital, a product, a question about the first question, a French translation, a Python function) correctly
+at 29 to 32 tokens per second, one `ask` answer was correct, and the 40 recorded tokens of `check.sh` matched.
+The ten layer repeats of `check.sh` were `NOT_RUN` for this binary.
 
 ## Speed against spark.cu
 
