@@ -1,0 +1,1271 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 chungpulsar (OmegaPulsar) & Drake Stapleton <drake@aienos.com>
+note gpu/nvidia/ada/rtx4090_bringup.om: Pure seeded-OM-2 NVIDIA GeForce RTX 4090 (sm_89)
+note Native bring-up and Tensor Core benchmark binary (target x86linux, static ELF).
+note Supports --dry, --dump-sass <dir>, and --live.
+
+text RB_NL "\n"
+text RB_DOT "."
+text RB_ZERO "0"
+text RB_NONEX "/nonexistent/ada-dry"
+text RB_ARG_DRY "--dry"
+text RB_ARG_DUMP "--dump-sass"
+text RB_ARG_LIVE "--live"
+
+text RB_F_VEC "/vecadd.sass"
+text RB_F_CPY "/vram_copy.sass"
+text RB_F_GEMM "/bf16_gemm.sass"
+
+text RB_MSG_DRY1 "RTX4090_DRY_GATE=PASS vecadd_bytes="
+text RB_MSG_DRY2 " vram_copy_bytes="
+text RB_MSG_DRY3 " gemm_bytes="
+text RB_MSG_DRY4 " neg_controls=6\n"
+text RB_MSG_DUMP "RTX4090_DUMP_SASS=PASS\n"
+text RB_MSG_DFAIL "RTX4090_DUMP_SASS=FAIL\n"
+text RB_MSG_DFAIL_QMD "RTX4090_DRY_FAIL=QMD_CHECK\n"
+text RB_MSG_DFAIL_DRV "RTX4090_DRY_FAIL=DRV_UNWIND\n"
+text RB_MSG_DFAIL_SASS "RTX4090_DRY_FAIL=SASS_LEN\n"
+text RB_MSG_DFAIL_F32 "RTX4090_DRY_FAIL=S32_F32\n"
+
+text RB_MSG_IFAIL1 "RTX4090_INIT_FAIL stage="
+text RB_MSG_IFAIL2 " err="
+text RB_MSG_IFAIL3 " vendor=0x"
+text RB_MSG_IFAIL4 " dev=0x"
+text RB_MSG_IFAIL5 " sm=0x"
+text RB_MSG_HW1 "RTX4090_HW vendor=0x"
+text RB_MSG_HW2 " device=0x"
+text RB_MSG_HW3 " fb_mb="
+text RB_MSG_HW4 " sm=0x"
+text RB_MSG_HW5 " cls=0x"
+text RB_MSG_HW6 ",0x"
+text RB_MSG_HW7 " gpf_sz="
+
+text RB_A0P "STAGE_A0_HOST_SEM=PASS sem=77 dma_copy_0xc7b5=PASS\n"
+text RB_A0F "STAGE_A0_HOST_SEM=FAIL "
+text RB_DIAG1 "err="
+text RB_DIAG2 " gpget="
+text RB_DIAG3 " get="
+text RB_DIAG4 " sem0="
+text RB_DIAG5 " sem1="
+text RB_DIAG6 " sem2="
+text RB_DIAG7 " tok="
+
+text RB_A1A "STAGE_A1_SYSMEM=PASS scope=MICROKERNEL_SASS_PASS code_bytes="
+text RB_A1B "STAGE_A1_VRAM=PASS scope=MICROKERNEL_SASS_PASS code_bytes="
+text RB_A1C "STAGE_A1_QMD_CHAIN=PASS scope=DEPENDENT_QMD0_PASS checked=65536 mismatch=0 max_ulp=0\n"
+text RB_A1S " checked=65536 mismatch=0 max_ulp=0\n"
+text RB_A1F "STAGE_A1=FAIL stage="
+
+text RB_A2P "STAGE_A2_VRAM_COPY=PASS scope=FULL_WORKLOAD_GPU_PASS bytes="
+text RB_A2M " median_us="
+text RB_A2B " bw_mb_s="
+text RB_A2F "STAGE_A2_VRAM_COPY=FAIL stage="
+
+text RB_A3C "STAGE_A3_GEMM_256=PASS scope=FULL_WORKLOAD_GPU_PASS checked=65536 mismatch=0 max_err=0.000000 max_err_u32=0\n"
+text RB_A3T1 "STAGE_A3_GEMM_"
+text RB_A3T2 "=PASS scope=FULL_WORKLOAD_GPU_PASS median_us="
+text RB_A3T3 " gflops="
+text RB_A3T4 " tflops="
+text RB_A3T5 " spot_checked=256 mismatch=0 max_err=0.000000\n"
+text RB_A3F "STAGE_A3_GEMM=FAIL stage="
+
+text RB_MM " mismatch="
+text RB_FAIL_GEN "RTX4090_LIVE_GATE=FAIL\n"
+text RB_PASS_GEN "RTX4090_LIVE_GATE=PASS mismatch=0 max_ulp=0 max_err=0.000000\n"
+
+global rb_arg1 uchar 256
+global rb_arg2 uchar 256
+global rb_io uchar 1048576
+global rb_dig uchar 32
+global rb_qmd ulong 64
+global rb_qmd2 ulong 64
+global rb_lat ulong 32
+global rb_path uchar 512
+global rb_st ulong 16
+global rb_lut_a ulong 8
+global rb_lut_b ulong 8
+note rb_st: 0 ctrl_m, 1 code_m, 2 sem_seq, 3 code_bytes
+
+fn rb_wstr s view uchar * to void
+r = write 1 s 0 len s
+end
+
+fn rb_wu64 v ulong to void
+if eq v 0
+put rb_dig 0 48
+r = write 1 rb_dig 0 1
+ret
+end
+x = v
+p = ulong 32
+while gt x 0 bound 24
+p = sub p 1
+put rb_dig p uchar add 48 rem x 10
+x = div x 10
+end
+r = write 1 rb_dig p sub 32 p
+end
+
+fn rb_wi64 v long to void
+if lt v 0
+put rb_dig 0 45
+r = write 1 rb_dig 0 1
+rb_wu64 ulong neg v
+ret
+end
+rb_wu64 ulong v
+end
+
+fn rb_whex v ulong to void
+if eq v 0
+put rb_dig 0 48
+r = write 1 rb_dig 0 1
+ret
+end
+x = v
+p = ulong 32
+while gt x 0 bound 20
+p = sub p 1
+d = and x 15
+if lt d 10
+put rb_dig p uchar add 48 d
+else
+put rb_dig p uchar add 87 d
+end
+x = shr x 4
+end
+r = write 1 rb_dig p sub 32 p
+end
+
+fn rb_wtflops_x100 tf100 ulong to void
+rb_wu64 div tf100 100
+rb_wstr RB_DOT
+rem100 = rem tf100 100
+if lt rem100 10
+rb_wstr RB_ZERO
+end
+rb_wu64 rem100
+end
+
+fn rb_streq a view uchar * na ulong b view uchar * to bool
+if ne na len b
+ret false
+end
+for i ulong na bound 256
+if ne get a i get b i
+ret false
+end
+end
+ret true
+end
+
+fn rb_io_put32 off ulong v ulong to void
+put rb_io off uchar and v 255
+put rb_io add off 1 uchar and shr v 8 255
+put rb_io add off 2 uchar and shr v 16 255
+put rb_io add off 3 uchar and shr v 24 255
+end
+
+fn rb_io_get32 off ulong to ulong
+a = ulong get rb_io off
+b = shl ulong get rb_io add off 1 8
+c = shl ulong get rb_io add off 2 16
+d = shl ulong get rb_io add off 3 24
+ret or or a b or c d
+end
+
+fn rb_io_put16 off ulong v ulong to void
+put rb_io off uchar and v 255
+put rb_io add off 1 uchar and shr v 8 255
+end
+
+fn rb_io_put64 off ulong v ulong to void
+for i ulong 8
+put rb_io add off i uchar and shr v mul i 8 255
+end
+end
+
+fn rb_io_zero bytes ulong to void
+n = bytes
+if gt n 1048576
+n = ulong 1048576
+end
+for i ulong n bound 1048576
+put rb_io i 0
+end
+end
+
+fn rb_s32_to_f32 s long to ulong
+if eq s 0
+ret 0
+end
+sgn = ulong 0
+mag = ulong 0
+if lt s 0
+sgn = ulong 0x80000000
+mag = ulong neg s
+else
+mag = ulong s
+end
+msb = ulong 0
+tmp = mag
+for i ulong 31
+if gt tmp 1
+tmp = shr tmp 1
+msb = add msb 1
+else
+break
+end
+end
+exp = add msb 127
+frac = ulong 0
+if le msb 23
+frac = and shl mag sub 23 msb 0x7fffff
+else
+frac = and shr mag sub msb 23 0x7fffff
+end
+ret or or sgn shl exp 23 frac
+end
+
+fn rb_s32_to_bf16 s long to ulong
+ret shr rb_s32_to_f32 s 16
+end
+
+fn rb_sort_lat n ulong to void
+for i ulong n bound 32
+j = i
+while gt j 0 bound 32
+k = sub j 1
+a = get rb_lat k
+b = get rb_lat j
+if gt a b
+put rb_lat k b
+put rb_lat j a
+j = k
+else
+break
+end
+end
+end
+end
+
+fn rb_qmd_neg_case code ulong cb ulong tx ulong regs ulong smem ulong to bool
+qm = new ulong 16 0
+qd = new ulong 64 0
+put qm 0 code
+put qm 1 cb
+put qm 2 68719484928
+put qm 3 tx
+put qm 4 1
+put qm 5 1
+put qm 6 1
+put qm 7 regs
+put qm 8 smem
+put qm 9 1
+ret ada_pack_qmd qm qd
+end
+
+fn rb_qmd_v3_ok to bool
+qm = new ulong 16 0
+qd = new ulong 64 0
+put qm 0 68719476736
+put qm 1 68719480832
+put qm 2 68719484928
+put qm 3 256
+put qm 4 1
+put qm 5 1
+put qm 6 1
+put qm 7 ada_reg_alloc 59
+put qm 8 4096
+put qm 9 1
+if not ada_pack_qmd qm qd
+ret false
+end
+maj = and shr get qd 18 4 15
+gcache = and get qd 20 1
+reg_v = and shr get qd 20 8 511
+sm_cfg9 = and shr get qd 17 18 63
+sass_v = and shr get qd 51 24 255
+if or ne maj 3 ne sass_v 0x89
+ret false
+end
+if or ne gcache 1 ne reg_v 64
+ret false
+end
+if ne sm_cfg9 9
+ret false
+end
+put qm 8 8192
+if not ada_pack_qmd qm qd
+ret false
+end
+if ne and shr get qd 17 18 63 17
+ret false
+end
+put qm 8 16384
+if not ada_pack_qmd qm qd
+ret false
+end
+ret eq and shr get qd 17 18 63 26
+end
+
+fn rb_f32_checks_ok to bool
+if ne rb_s32_to_f32 0 0
+ret false
+end
+if ne rb_s32_to_f32 1 0x3f800000
+ret false
+end
+if ne rb_s32_to_f32 neg long 3 0xc0400000
+ret false
+end
+if ne rb_s32_to_bf16 neg long 3 0xc040
+ret false
+end
+if ne rb_s32_to_bf16 neg long 2 0xc000
+ret false
+end
+ret eq rb_s32_to_f32 neg long 12288 0xc6400000
+end
+
+fn rb_dry to int
+if not rb_f32_checks_ok
+rb_wstr RB_MSG_DFAIL_F32
+ret 4
+end
+if not rb_qmd_v3_ok
+rb_wstr RB_MSG_DFAIL_QMD
+ret 1
+end
+note 6 fail-closed NVC9C0_QMDV03_00 negative controls:
+if rb_qmd_neg_case 0 68719480832 128 32 0
+rb_wstr RB_MSG_DFAIL_QMD
+ret 1
+end
+if rb_qmd_neg_case 68719476800 68719480832 128 32 0
+rb_wstr RB_MSG_DFAIL_QMD
+ret 1
+end
+if rb_qmd_neg_case 68719476736 68719480960 128 32 0
+rb_wstr RB_MSG_DFAIL_QMD
+ret 1
+end
+if rb_qmd_neg_case 68719476736 68719480832 2048 32 0
+rb_wstr RB_MSG_DFAIL_QMD
+ret 1
+end
+if rb_qmd_neg_case 68719476736 68719480832 128 8 0
+rb_wstr RB_MSG_DFAIL_QMD
+ret 1
+end
+if rb_qmd_neg_case 68719476736 68719480832 128 32 102400
+rb_wstr RB_MSG_DFAIL_QMD
+ret 1
+end
+nv_p = new uchar 256 0
+for i ulong len RB_NONEX
+put nv_p i get RB_NONEX i
+end
+ad_set_root view nv_p len RB_NONEX
+if adfull
+q = adstop
+rb_wstr RB_MSG_DFAIL_DRV
+ret 2
+end
+if ge get aderr 0 0
+q = adstop
+rb_wstr RB_MSG_DFAIL_DRV
+ret 2
+end
+if not adstop
+rb_wstr RB_MSG_DFAIL_DRV
+ret 2
+end
+vlen = sm89_emit_vecadd
+clen = sm89_emit_vram_copy
+glen = sm89_emit_bf16_gemm
+if or or eq vlen 0 gt vlen 512 or lt clen 256 lt glen 1024
+rb_wstr RB_MSG_DFAIL_SASS
+ret 3
+end
+if or ne rem vlen 128 0 or ne rem clen 128 0 ne rem glen 128 0
+rb_wstr RB_MSG_DFAIL_SASS
+ret 3
+end
+rb_wstr RB_MSG_DRY1
+rb_wu64 vlen
+rb_wstr RB_MSG_DRY2
+rb_wu64 clen
+rb_wstr RB_MSG_DRY3
+rb_wu64 glen
+rb_wstr RB_MSG_DRY4
+ret 0
+end
+
+fn rb_write_file dir_len ulong suf view uchar * bytes ulong to bool
+for i ulong dir_len bound 256
+put rb_path i get rb_arg2 i
+end
+for i ulong len suf
+put rb_path add dir_len i get suf i
+end
+plen = add dir_len len suf
+fd = int fopen rb_path 0 plen 524865 420
+if lt fd 0
+ret false
+end
+r = write fd sm89_code 0 bytes
+cr = fclose fd
+if or lt r 0 ne ulong r bytes
+ret false
+end
+ret true
+end
+
+fn rb_dump_sass dir_len ulong to int
+b1 = sm89_emit_vecadd
+if not rb_write_file dir_len RB_F_VEC b1
+rb_wstr RB_MSG_DFAIL
+ret 1
+end
+b2 = sm89_emit_vram_copy
+if not rb_write_file dir_len RB_F_CPY b2
+rb_wstr RB_MSG_DFAIL
+ret 1
+end
+b3 = sm89_emit_bf16_gemm
+if not rb_write_file dir_len RB_F_GEMM b3
+rb_wstr RB_MSG_DFAIL
+ret 1
+end
+rb_wstr RB_MSG_DUMP
+ret 0
+end
+
+fn rb_upload_code bytes ulong to bool
+code_m = long get rb_st 1
+put rb_st 3 bytes
+off = ulong 0
+while lt off bytes bound 64
+n = sub bytes off
+if gt n 16384
+n = ulong 16384
+end
+r = mapwrite code_m off sm89_code off n
+if ne r long n
+ret false
+end
+off = add off n
+end
+ret true
+end
+
+fn rb_fill_cb tx ulong ty ulong gx ulong gy ulong to void
+rb_io_zero 1024
+rb_io_put32 0 tx
+rb_io_put32 4 ty
+rb_io_put32 8 1
+rb_io_put32 12 gx
+rb_io_put32 16 gy
+rb_io_put32 20 1
+rb_io_put64 24 ADA_SHMEM_WIN
+rb_io_put64 32 ADA_LMEM_WIN
+rb_io_put32 40 0x00fffdc0
+end
+
+fn rb_print_diag ctrl_m long to void
+rb_wstr RB_DIAG1
+rb_wi64 get aderr 0
+rb_wstr RB_DIAG2
+rb_wu64 mapget get adfifo 0 8328 4
+rb_wstr RB_DIAG3
+rb_wu64 mapget get adfifo 0 8260 4
+rb_wstr RB_DIAG4
+rb_wu64 mapget ctrl_m 0x2000 4
+rb_wstr RB_DIAG5
+rb_wu64 mapget ctrl_m 0x2040 4
+rb_wstr RB_DIAG6
+rb_wu64 mapget ctrl_m 0x2050 4
+rb_wstr RB_DIAG7
+rb_whex ulong get adtoken 0
+rb_wstr RB_NL
+end
+
+fn rb_dma_probe to bool
+src_m = adalloc 4096 true
+vid_m = adalloc_vram_nobar AD_PAGE_2M
+dst_m = adalloc 4096 true
+if or le src_m 0 or le vid_m 0 le dst_m 0
+ret false
+end
+for i ulong 1024
+r = mapset src_m mul i 4 4 and xor mul i 2654435761 0x5aa5c33c 4294967295
+r = mapset dst_m mul i 4 4 0
+end
+cpufence
+ok = ad_dma_copy mapaddr vid_m mapaddr src_m 4096
+if ok
+ok = ad_dma_copy mapaddr dst_m mapaddr vid_m 4096
+end
+if ok
+for i ulong 1024
+if ne mapget dst_m mul i 4 4 and xor mul i 2654435761 0x5aa5c33c 4294967295
+ok = false
+end
+end
+end
+q1 = addrop src_m
+q2 = addrop vid_m
+q3 = addrop dst_m
+ret and and ok q1 and q2 q3
+end
+
+fn rb_host_sem_and_dma_probe ctrl_m long to bool
+ctrl_va = mapaddr ctrl_m
+ada_pb_reset
+if not ada_emit_sem_rel add ctrl_va 0x2030 77
+ret false
+end
+pb_words = ada_write_pb ctrl_m 0x4000
+cpufence
+if not adsend ctrl_m 0x4000 uint pb_words
+ret false
+end
+if not adwait ctrl_m 0x2030 77 2000000000
+ret false
+end
+ret rb_dma_probe
+end
+
+fn rb_prep_qmd tx ulong ty ulong gx ulong gy ulong regs ulong smem ulong to bool
+qm = new ulong 16 0
+qd = new ulong 64 0
+ctrl_m = long get rb_st 0
+code_m = long get rb_st 1
+ctrl_va = mapaddr ctrl_m
+code_va = mapaddr code_m
+sem_seq = add get rb_st 2 1
+put rb_st 2 sem_seq
+put qm 0 code_va
+put qm 1 ctrl_va
+put qm 2 add ctrl_va 0x2000
+put qm 3 tx
+put qm 4 ty
+put qm 5 gx
+put qm 6 gy
+put qm 7 regs
+put qm 8 smem
+put qm 9 sem_seq
+put qm 12 get rb_st 3
+if not ada_pack_qmd qm qd
+ret false
+end
+for i ulong 64
+put rb_qmd i get qd i
+end
+ret true
+end
+
+fn rb_submit_pb do_setup bool to bool
+ctrl_m = long get rb_st 0
+ctrl_va = mapaddr ctrl_m
+sem_seq = get rb_st 2
+ada_write_qmd ctrl_m 0x1000 rb_qmd
+ada_pb_reset
+if do_setup
+if not ada_emit_setup
+ret false
+end
+end
+if not ada_emit_icache
+ret false
+end
+if not ada_emit_pcas add ctrl_va 0x1000
+ret false
+end
+if not ada_emit_tail add ctrl_va 0x2040 uint sem_seq uint sem_seq
+ret false
+end
+pb_words = ada_write_pb ctrl_m 0x4000
+if eq pb_words 0
+ret false
+end
+cpufence
+if not adsend ctrl_m 0x4000 uint pb_words
+ret false
+end
+if not adwait ctrl_m 0x2050 uint sem_seq 10000000000
+ret false
+end
+ret adwait_mem ctrl_m 0x2000 uint sem_seq 10000000000
+end
+
+fn rb_commit_cb tx ulong ty ulong gx ulong gy ulong regs_smem ulong to bool
+ctrl_m = long get rb_st 0
+regs = and regs_smem 0xffff
+smem = shr regs_smem 16
+if ne mapwrite ctrl_m 0 rb_io 0 1024 1024
+ret false
+end
+if not rb_prep_qmd tx ty gx gy regs smem
+ret false
+end
+ret rb_submit_pb true
+end
+
+fn rb_relaunch_fast tx ulong ty ulong gx ulong gy ulong regs_smem ulong to bool
+regs = and regs_smem 0xffff
+smem = shr regs_smem 16
+if not rb_prep_qmd tx ty gx gy regs smem
+ret false
+end
+ret rb_submit_pb false
+end
+
+fn rb_vec_a_s32 w ulong to long
+ret sub long and add mul w 3 7 2047 1024
+end
+
+fn rb_vec_b_s32 w ulong to long
+ret sub long and add mul w 5 13 2047 1024
+end
+
+fn rb_fill_vec_pat m long nwords ulong mode ulong to bool
+off = ulong 0
+while lt off nwords bound 256
+cnt = sub nwords off
+if gt cnt 262144
+cnt = ulong 262144
+end
+for i ulong cnt bound 262144
+w = add off i
+val = ulong 0xdeadbeef
+if eq mode 1
+val = rb_s32_to_f32 rb_vec_a_s32 w
+end
+if eq mode 2
+val = rb_s32_to_f32 rb_vec_b_s32 w
+end
+if eq mode 3
+val = xor w 0xa55a1234
+end
+rb_io_put32 mul i 4 val
+end
+bytes = mul cnt 4
+r = mapwrite m mul off 4 rb_io 0 bytes
+if ne r long bytes
+ret false
+end
+off = add off cnt
+end
+ret true
+end
+
+fn rb_verify_vecadd c_m long nwords ulong to ulong
+mm = ulong 0
+off = ulong 0
+while lt off nwords bound 64
+cnt = sub nwords off
+if gt cnt 262144
+cnt = ulong 262144
+end
+bytes = mul cnt 4
+r = mapread c_m mul off 4 rb_io 0 bytes
+if ne r long bytes
+ret 99999999
+end
+for i ulong cnt bound 262144
+w = add off i
+want = rb_s32_to_f32 add rb_vec_a_s32 w rb_vec_b_s32 w
+got = rb_io_get32 mul i 4
+if ne got want
+mm = add mm 1
+end
+end
+off = add off cnt
+end
+ret mm
+end
+
+fn rb_run_vecadd is_vram bool to bool
+n = ulong 65536
+sz = mul n 4
+am = neg long 1
+bm = neg long 1
+cm = neg long 1
+if is_vram
+am = adalloc_vram sz
+bm = adalloc_vram sz
+cm = adalloc_vram sz
+else
+am = adalloc sz false
+bm = adalloc sz false
+cm = adalloc sz false
+end
+if or le am 0 or le bm 0 le cm 0
+ret false
+end
+if or not rb_fill_vec_pat am n 1 or not rb_fill_vec_pat bm n 2 not rb_fill_vec_pat cm n 0
+ret false
+end
+cbytes = sm89_emit_vecadd
+if not rb_upload_code cbytes
+ret false
+end
+rb_fill_cb 128 1 div n 128 1
+rb_io_put64 0x160 mapaddr am
+rb_io_put64 0x168 mapaddr bm
+rb_io_put64 0x170 mapaddr cm
+rb_io_put32 0x178 n
+if not rb_commit_cb 128 1 div n 128 1 ada_reg_alloc 14
+ret false
+end
+mm = rb_verify_vecadd cm n
+q1 = addrop am
+q2 = addrop bm
+q3 = addrop cm
+if or ne mm 0 or not q1 or not q2 not q3
+ret false
+end
+if is_vram
+rb_wstr RB_A1B
+else
+rb_wstr RB_A1A
+end
+rb_wu64 cbytes
+rb_wstr RB_A1S
+ret true
+end
+
+note Verify hardware QMD DEPENDENT_QMD0 chaining: QMD[0] computes first 32768 elements
+note and chains in CWD hardware directly to QMD[1] (elements 32768..65535) + RELEASE0.
+fn rb_stage_qmd_chain am_va ulong bm_va ulong cm_va ulong half ulong cbytes ulong to bool
+qm = new ulong 16 0
+qd = new ulong 64 0
+ctrl_m = long get rb_st 0
+ctrl_va = mapaddr ctrl_m
+sem_seq = add get rb_st 2 1
+put rb_st 2 sem_seq
+
+rb_fill_cb 128 1 div half 128 1
+rb_io_put64 0x160 am_va
+rb_io_put64 0x168 bm_va
+rb_io_put64 0x170 cm_va
+rb_io_put32 0x178 half
+if ne mapwrite ctrl_m 0x0000 rb_io 0 1024 1024
+ret false
+end
+rb_fill_cb 128 1 div half 128 1
+rb_io_put64 0x160 add am_va mul half 4
+rb_io_put64 0x168 add bm_va mul half 4
+rb_io_put64 0x170 add cm_va mul half 4
+rb_io_put32 0x178 half
+if ne mapwrite ctrl_m 0x0400 rb_io 0 1024 1024
+ret false
+end
+
+put qm 0 mapaddr long get rb_st 1
+put qm 1 ctrl_va
+put qm 2 0
+put qm 3 128
+put qm 4 1
+put qm 5 div half 128
+put qm 6 1
+put qm 7 ada_reg_alloc 14
+put qm 8 0
+put qm 9 0
+put qm 12 cbytes
+put qm 13 add ctrl_va 0x1100
+if not ada_pack_qmd qm qd
+ret false
+end
+ada_write_qmd ctrl_m 0x1000 view qd
+put qm 1 add ctrl_va 0x0400
+put qm 2 add ctrl_va 0x2000
+put qm 9 sem_seq
+put qm 13 0
+if not ada_pack_qmd qm qd
+ret false
+end
+ada_write_qmd ctrl_m 0x1100 view qd
+ret true
+end
+
+fn rb_exec_qmd_chain to bool
+ctrl_m = long get rb_st 0
+ctrl_va = mapaddr ctrl_m
+sem_seq = get rb_st 2
+ada_pb_reset
+if not ada_emit_icache
+ret false
+end
+if not ada_emit_pcas add ctrl_va 0x1000
+ret false
+end
+if not ada_emit_tail add ctrl_va 0x2040 uint sem_seq uint sem_seq
+ret false
+end
+pb_words = ada_write_pb ctrl_m 0x4000
+cpufence
+if not adsend ctrl_m 0x4000 uint pb_words
+ret false
+end
+if not adwait ctrl_m 0x2050 uint sem_seq 10000000000
+ret false
+end
+ret adwait_mem ctrl_m 0x2000 uint sem_seq 10000000000
+end
+
+fn rb_run_qmd_chain to bool
+n = ulong 65536
+am = adalloc_vram 262144
+bm = adalloc_vram 262144
+cm = adalloc_vram 262144
+if or le am 0 or le bm 0 le cm 0
+ret false
+end
+if or not rb_fill_vec_pat am n 1 or not rb_fill_vec_pat bm n 2 not rb_fill_vec_pat cm n 0
+ret false
+end
+cbytes = sm89_emit_vecadd
+if not rb_upload_code cbytes
+ret false
+end
+ok = rb_stage_qmd_chain mapaddr am mapaddr bm mapaddr cm 32768 cbytes
+if ok
+ok = rb_exec_qmd_chain
+end
+mm = ulong 99999999
+if ok
+mm = rb_verify_vecadd cm n
+end
+q1 = addrop am
+q2 = addrop bm
+q3 = addrop cm
+if or not ok or ne mm 0 or not q1 or not q2 not q3
+ret false
+end
+rb_wstr RB_A1C
+ret true
+end
+
+fn rb_verify_vram_copy dst_m long nwords ulong to ulong
+mm = ulong 0
+off = ulong 0
+while lt off nwords bound 256
+cnt = sub nwords off
+if gt cnt 262144
+cnt = ulong 262144
+end
+bytes = mul cnt 4
+r = mapread dst_m mul off 4 rb_io 0 bytes
+if ne r long bytes
+ret 99999999
+end
+for i ulong cnt bound 262144
+w = add off i
+want = xor w 0xa55a1234
+if ne rb_io_get32 mul i 4 want
+mm = add mm 1
+end
+end
+off = add off cnt
+end
+ret mm
+end
+
+fn rb_bench_vram_copy_lat to bool
+rs = ada_reg_alloc 19
+tw0 = monons
+for w ulong 2048 bound 2048
+if not rb_relaunch_fast 256 1 1024 1 rs
+ret false
+end
+if ge sub monons tw0 550000000
+break
+end
+end
+for i ulong 20
+t0 = monons
+if not rb_relaunch_fast 256 1 1024 1 rs
+ret false
+end
+t1 = monons
+put rb_lat i ulong sub t1 t0
+end
+rb_sort_lat 20
+med_ns = get rb_lat 10
+if eq med_ns 0
+med_ns = ulong 1
+end
+rb_wstr RB_A2P
+rb_wu64 268435456
+rb_wstr RB_A2M
+rb_wu64 div med_ns 1000
+rb_wstr RB_A2B
+rb_wu64 div 268435456000 med_ns
+rb_wstr RB_MM
+rb_wu64 0
+rb_wstr RB_NL
+ret true
+end
+
+fn rb_run_vram_copy to bool
+nbytes = ulong 134217728
+nwords = div nbytes 4
+src_m = adalloc_vram nbytes
+dst_m = adalloc_vram nbytes
+if or le src_m 0 le dst_m 0
+ret false
+end
+if or not rb_fill_vec_pat src_m nwords 3 not rb_fill_vec_pat dst_m nwords 0
+ret false
+end
+if not rb_upload_code sm89_emit_vram_copy
+ret false
+end
+rb_fill_cb 256 1 1024 1
+rb_io_put64 0x160 mapaddr src_m
+rb_io_put64 0x168 mapaddr dst_m
+rb_io_put32 0x170 div nbytes 16
+if or not rb_commit_cb 256 1 1024 1 ada_reg_alloc 19 ne rb_verify_vram_copy dst_m nwords 0
+ret false
+end
+ok = rb_bench_vram_copy_lat
+if ne rb_verify_vram_copy dst_m nwords 0
+ok = false
+end
+q1 = addrop src_m
+q2 = addrop dst_m
+ret and and ok q1 q2
+end
+
+fn rb_init_gemm_luts to void
+for i ulong 7
+put rb_lut_a i rb_s32_to_bf16 sub long i 3
+end
+for i ulong 5
+put rb_lut_b i rb_s32_to_bf16 sub long i 2
+end
+end
+
+fn rb_gemm_a_val r ulong k ulong to long
+ret sub long rem add r k 7 3
+end
+
+fn rb_gemm_b_val c ulong k ulong to long
+ret sub long rem add mul c 3 k 5 2
+end
+
+fn rb_fill_gemm_mats am long bm long cm long m ulong n ulong k ulong to bool
+rb_init_gemm_luts
+row_bytes = mul k 2
+if gt row_bytes 1048576
+ret false
+end
+for r ulong m bound 4096
+for j ulong k bound 4096
+rb_io_put16 mul j 2 get rb_lut_a rem add r j 7
+end
+if ne mapwrite am mul r row_bytes rb_io 0 row_bytes long row_bytes
+ret false
+end
+end
+for c ulong n bound 4096
+for j ulong k bound 4096
+rb_io_put16 mul j 2 get rb_lut_b rem add mul c 3 j 5
+end
+if ne mapwrite bm mul c row_bytes rb_io 0 row_bytes long row_bytes
+ret false
+end
+end
+cwords = mul m n
+ret rb_fill_vec_pat cm cwords 0
+end
+
+fn rb_gemm_cpu_dot r ulong c ulong k ulong to long
+acc = long 0
+for j ulong k bound 4096
+av = rb_gemm_a_val r j
+bv = rb_gemm_b_val c j
+acc = add acc mul av bv
+end
+ret acc
+end
+
+fn rb_verify_gemm_full cm long m ulong n ulong k ulong to ulong
+mm = ulong 0
+row_bytes = mul n 4
+for r ulong m bound 4096
+if ne mapread cm mul r row_bytes rb_io 0 row_bytes long row_bytes
+ret 99999999
+end
+for c ulong n bound 4096
+got = rb_io_get32 mul c 4
+want = rb_s32_to_f32 rb_gemm_cpu_dot r c k
+if ne got want
+mm = add mm 1
+end
+end
+end
+ret mm
+end
+
+fn rb_verify_gemm_spot cm long m ulong n ulong k ulong to ulong
+mm = ulong 0
+buf = new uchar 4 0
+for s ulong 256
+r = rem mul s 97 m
+c = rem mul s 193 n
+off = mul add mul r n c 4
+if ne mapread cm off buf 0 4 4
+ret 99999999
+end
+got = or or ulong get buf 0 shl ulong get buf 1 8 or shl ulong get buf 2 16 shl ulong get buf 3 24
+want = rb_s32_to_f32 rb_gemm_cpu_dot r c k
+if ne got want
+mm = add mm 1
+end
+end
+ret mm
+end
+
+fn rb_bench_gemm_lat m ulong n ulong k ulong to bool
+gx = div add n 63 64
+gy = div add m 63 64
+rs = or ada_reg_alloc 59 shl ulong 16384 16
+tw0 = monons
+for w ulong 8192 bound 8192
+if not rb_relaunch_fast 256 1 gx gy rs
+ret false
+end
+if ge sub monons tw0 250000000
+break
+end
+end
+for i ulong 20
+t0 = monons
+if not rb_relaunch_fast 256 1 gx gy rs
+ret false
+end
+t1 = monons
+put rb_lat i ulong sub t1 t0
+end
+rb_sort_lat 20
+med_ns = get rb_lat 10
+if eq med_ns 0
+med_ns = ulong 1
+end
+flops = mul 2 mul m mul n k
+gflops = div flops med_ns
+tf100 = div flops mul med_ns 10
+rb_wstr RB_A3T1
+rb_wu64 m
+rb_wstr RB_A3T2
+rb_wu64 div med_ns 1000
+rb_wstr RB_A3T3
+rb_wu64 gflops
+rb_wstr RB_A3T4
+rb_wtflops_x100 tf100
+rb_wstr RB_A3T5
+ret true
+end
+
+fn rb_run_gemm_case m ulong n ulong k ulong full_chk bool to bool
+am = adalloc_vram mul mul m k 2
+bm = adalloc_vram mul mul n k 2
+cm = adalloc_vram mul mul m n 4
+if or le am 0 or le bm 0 le cm 0
+ret false
+end
+if not rb_fill_gemm_mats am bm cm m n k
+ret false
+end
+gx = div add n 63 64
+gy = div add m 63 64
+rs = or ada_reg_alloc 59 shl ulong 16384 16
+rb_fill_cb 256 1 gx gy
+rb_io_put64 0x160 mapaddr am
+rb_io_put64 0x168 mapaddr bm
+rb_io_put64 0x170 mapaddr cm
+rb_io_put32 0x178 m
+rb_io_put32 0x17c n
+rb_io_put32 0x180 k
+if not rb_commit_cb 256 1 gx gy rs
+ret false
+end
+mm = ulong 0
+if full_chk
+mm = rb_verify_gemm_full cm m n k
+else
+mm = rb_verify_gemm_spot cm m n k
+end
+ok = eq mm 0
+if ok
+if full_chk
+rb_wstr RB_A3C
+else
+ok = rb_bench_gemm_lat m n k
+end
+end
+q1 = addrop am
+q2 = addrop bm
+q3 = addrop cm
+ret and and ok q1 and q2 q3
+end
+
+fn rb_print_hw to void
+rb_wstr RB_MSG_HW1
+rb_whex ulong get advendor 0
+rb_wstr RB_MSG_HW2
+rb_whex ulong get addevid 0
+rb_wstr RB_MSG_HW3
+rb_wu64 div get adfbsize 0 1048576
+rb_wstr RB_MSG_HW4
+rb_whex ulong get adsm 0
+rb_wstr RB_MSG_HW5
+rb_whex ulong get adcls 0
+rb_wstr RB_MSG_HW6
+rb_whex ulong get adcls 1
+rb_wstr RB_MSG_HW6
+rb_whex ulong get adcls 3
+rb_wstr RB_MSG_HW6
+rb_whex ulong get adcls 2
+rb_wstr RB_MSG_HW7
+rb_wu64 get adgpf_sz 0
+rb_wstr RB_NL
+end
+
+fn rb_print_ifail to void
+rb_wstr RB_MSG_IFAIL1
+rb_wu64 ulong get adstage 0
+rb_wstr RB_MSG_IFAIL2
+rb_wi64 get aderr 0
+rb_wstr RB_MSG_IFAIL3
+rb_whex ulong get advendor 0
+rb_wstr RB_MSG_IFAIL4
+rb_whex ulong get addevid 0
+rb_wstr RB_MSG_IFAIL5
+rb_whex ulong get adsm 0
+rb_wstr RB_NL
+end
+
+fn rb_live to int
+if not adfull
+rb_print_ifail
+q = adstop
+ret 1
+end
+if not adchan
+rb_print_ifail
+q = adstop
+ret 1
+end
+rb_print_hw
+ctrl_m = adalloc 65536 false
+code_m = adalloc 16384 false
+if or le ctrl_m 0 le code_m 0
+rb_print_ifail
+q = adstop
+ret 2
+end
+put rb_st 0 ulong ctrl_m
+put rb_st 1 ulong code_m
+put rb_st 2 100
+if not rb_host_sem_and_dma_probe ctrl_m
+rb_wstr RB_A0F
+rb_print_diag ctrl_m
+q = adstop
+ret 11
+end
+rb_wstr RB_A0P
+if not rb_run_vecadd false
+rb_wstr RB_A1F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+rb_print_diag ctrl_m
+q = adstop
+ret 3
+end
+if not rb_run_vecadd true
+rb_wstr RB_A1F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+q = adstop
+ret 4
+end
+if not rb_run_qmd_chain
+rb_wstr RB_A1F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+q = adstop
+ret 12
+end
+if not rb_run_vram_copy
+rb_wstr RB_A2F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+q = adstop
+ret 5
+end
+gbytes = sm89_emit_bf16_gemm
+if not rb_upload_code gbytes
+q = adstop
+ret 6
+end
+if not rb_run_gemm_case 256 256 256 true
+rb_wstr RB_A3F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+q = adstop
+ret 7
+end
+if not rb_run_gemm_case 1024 1024 1024 false
+rb_wstr RB_A3F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+q = adstop
+ret 8
+end
+if not rb_run_gemm_case 2048 2048 2048 false
+rb_wstr RB_A3F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+q = adstop
+ret 9
+end
+if not rb_run_gemm_case 4096 4096 4096 false
+rb_wstr RB_A3F
+rb_wu64 ulong get adstage 0
+rb_wstr RB_NL
+q = adstop
+ret 13
+end
+q1 = addrop ctrl_m
+q2 = addrop code_m
+if not adstop
+rb_wstr RB_FAIL_GEN
+ret 10
+end
+rb_wstr RB_PASS_GEN
+ret 0
+end
+
+fn main to int
+ac = argcnt
+if lt ac 2
+ret rb_dry
+end
+n1 = argread 1 rb_arg1 0 len rb_arg1
+if rb_streq rb_arg1 ulong n1 RB_ARG_DRY
+ret rb_dry
+end
+if and eq ac 3 rb_streq rb_arg1 ulong n1 RB_ARG_DUMP
+n2 = argread 2 rb_arg2 0 len rb_arg2
+ret rb_dump_sass ulong n2
+end
+if rb_streq rb_arg1 ulong n1 RB_ARG_LIVE
+ret rb_live
+end
+ret 64
+end

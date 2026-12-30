@@ -19,6 +19,14 @@ apps/omega-gpu-stack/build/omega-gpu-stack check --host-only
 apps/omega-gpu-stack/build/omega-gpu-stack check --host-only --mutant
 ```
 
+On an x86-64 Linux machine with an RTX 4090, build the CLI with the engine from `gpu/nvidia/ada` and run its kernels on the card:
+
+```sh
+sh apps/omega-gpu-stack/rtx4090_gate.sh          # builds and checks, opens no GPU
+sh apps/omega-gpu-stack/rtx4090_gate.sh --live   # also runs the kernels
+apps/omega-gpu-stack/build/omega-gpu-stack-x86_64 check --ada --json
+```
+
 Run the offline web showcase server on Linux AArch64 (100% local HTML/CSS/JS, zero CDNs, zero external fonts, zero trackers):
 
 ```sh
@@ -42,6 +50,9 @@ Every output carries an explicit scope tag so host checks are never confused wit
 | `--host-only` | `HOST_ORACLE_ONLY` | Pure-Omega host reference oracles and SM121 SASS emission checks. Does not open `/dev/nvidia*`. |
 | `--mutant` | `MUTANT_CONTROL` | Injects intentional corruption to verify gates turn `FAIL` red as designed. |
 | `--gb10` (Linux Spark CLI) / `OMEGA_GB10=1` (macOS env) | `GB10_SILICON` | Live SM121 SASS execution through `nvrm` + `blackwell/launch.om` on Spark. On macOS or `--host-only` startup, fails closed with zero silent CPU fallback (HTTP 403 when `?gb10=1` overrides `--host-only`). |
+| `--ada` (x86-64 Linux CLI) | `ADA_SM89_LIVE` | Host semaphore, copy, vector add and BF16 matrix kernels on an RTX 4090 through `gpu/nvidia/ada`, compared with CPU results (matrix runs above 256 x 256 are sampled). It does not run the 20 stack cells. Exit 0 `PASS`, 1 `FAIL`, 30 `BLOCKED_HARDWARE` (no card, or the driver refused), 95 `MISSING_IMPLEMENTATION` (the Arm build). |
+
+The live `--ada` run is `NOT_RUN` at this commit.
 
 Verified runs (Linux GB10 verified at `49deaa72f`; native macOS `arm64` Mach-O verified at `69890b15f` with Astra 6.3 review fixes applied on `droid/omega-gpu-stack`):
 
