@@ -40,7 +40,7 @@ Use this guide when choosing an AIEN repository, verifying where a capability li
 | Architecture & Doctrine | `aien-architecture-mv` | `PLAN_AUTHORITY.md`, `ROADMAP.md`, `registry/MAGIC_REGISTRY.tsv`, ADRs |
 | Kernel & Bare Metal | `aienux` | Bare-metal Aienux kernel, `SPARK.EFI`, scheduling, IPC, capabilities |
 | Inspection | `omega-inspector` | Static `.om` hazard scanner, 672-byte `OMSC01` capsule verifier |
-| Public Sites, Front Door & Edge | `aienos.com`, `the forge site`, `sovereign-intelligence` | Public static/edge pages, forge frontend, Sovereign Intelligence front door, whole-system integration pins and releases (supersedes retired `aienix` per ADR 0045) |
+| Public Sites, Front Door & Edge | `aienos.com`, `omegese.com`, `sovereign-intelligence` | Public static/edge pages, the Omega code home and downloads (`omegese.com`), Sovereign Intelligence front door, whole-system integration pins and releases (supersedes retired `aienix` per ADR 0045) |
 
 Historical per-repository path notes are archived in [references/repo-dossier.md](references/repo-dossier.md). Treat `github.com/aien-dev/*` slugs and Radicle RIDs in older documents as historical provenance only.
 

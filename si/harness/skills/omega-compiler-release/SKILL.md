@@ -104,7 +104,7 @@ autonomously for `PATCH`, `MINOR`, and `MAJOR` without pausing for approval:
    - Verify signed store/head match and HTTP 200 on
      `https://github.com/drakestapleton/omega-mv/releases`.
    - On `MINOR` and `MAJOR` releases (or whenever installer/download links
-     change), also update `the forge site` static `/omega/downloads/` tarballs,
+     change), also update the `https://omegese.com/downloads/` tarballs,
      installers, and checksums via `forge-web-deploy`.
 2. **GitHub second:**
    - Push `main` and annotated tag `vX.Y.Z` to `drakestapleton/omega-mv`.

@@ -5,6 +5,8 @@ description: "Operate, benchmark, and harden the pure OM-2 web, TLS 1.3, and SNI
 
 # Raspberry Pi 5 100% Pure-Omega Standalone Edge (`pi5-omega-edge`)
 
+> `forge.example` stands for the address of Interplane, the forge retired on 2026-12-29 and now offline. Its rows and rules below are a record of that setup. Leave the forge service as you find it, and use a site that is still live for health checks.
+
 Standalone Pure-Omega edge (independent of Spark at runtime) for serving `www.aienos.com`, `aienos.com`, `forge.example`, `hopbot.org`, and raw TLS passthrough for `hs.aienos.com` Headscale on `hub` (`192.168.1.192`, `4× ARM Cortex-A76 @ 2.4 GHz`, `7.7 GiB` RAM, Ubuntu `7.0.0-1023-raspi` `aarch64`).
 
 ## 1. Live Production Pi 5 Topology (`omega-edge.target`)
@@ -90,7 +92,7 @@ When DGX Spark runs Linux alongside Pi 5, replace Tailscale (`100.64.*`) and SSH
 ### Safe Isolated Multi-Host Soak Procedure
 1. **Never touch live `omega-edge.target`** (`:80`, `:443`, `:4446..4449`, `/usr/local/bin/omega-edge-v3-pi`) during hardening runs. Stage binaries in `hub:~/work/omega-edge-hardening/` on isolated ports (`18643`, `18448`, `18648`, `18680`, `18681`) with `--bind-any --max-conns/--max-sess --forge-port --forge-rtmo` and a temporary LAN-only UFW rule (`192.168.1.0/24` -> `18640:18655/tcp`).
 2. **Drive multi-host traffic + telemetry:** Run `omega-edge/scripts/edge_adversarial_suite.py` (Lane 1 grammar/saturation, Lane 2 resilience + `SIGKILL` chaos, 300 s soak) from MacBook + Spark while capturing 1 s `/proc` telemetry via `omega-edge/scripts/pi5_soak_monitor.py` (verify `crashes == 0`, `vm_data_delta_kb == 0`, `fd_delta_end == 0`).
-3. **Mandatory teardown:** Stop staging PIDs, delete staging `/tmp` artifacts and the temporary UFW rule (`ufw status` confirms removal), and verify live `https://forge.example/` still returns HTTP `200`.
+3. **Mandatory teardown:** Stop staging PIDs, delete staging `/tmp` artifacts and the temporary UFW rule (`ufw status` confirms removal), and verify live `https://www.aienos.com/` still returns HTTP `200`.
 
 ### Browser-Facing Pure-OM-2 HTTP & Ring Invariants (`omega-fleet-watch`, internal dashboards)
 - **Never write `400 Bad Request` on 0-byte idle preconnect sockets (RFC 9112 §9.8):** Real browsers open spare speculative TCP sockets while the user reads a page. A sequential `accept()` loop that times out and writes `400 Bad Request` onto a 0-byte socket poisons the browser's pool so the next link click renders `bad request`. Always use a multi-slot `pollfds` waiting pool (silently `fclose` 0-byte EOF/idle sockets with zero response; send `400` only on malformed non-empty bytes), allow `>= 8 KiB` single header lines (sibling services on the same IP share `Cookie:` headers across ports), answer `/favicon.ico` with `204 No Content`, pass `MSG_NOSIGNAL` (`16384`) to `send`, and verify with a real 3s-idle preconnect + headless Chrome click test (not `curl` alone).

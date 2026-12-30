@@ -359,7 +359,7 @@ makes it untrue (Drake, 2026-11-11: nothing in the stack is maintained by hand).
 | Example counts, and the example named for each error and trap | the tracked files under `examples/` and `skills/*/examples/` | `examples`, `gateline`, `errors` and `traps` blocks |
 | The skill list and each skill's use | the frontmatter of `skills/*/SKILL.md` | `skills` blocks |
 | The agents' instruction files (the `CLAUDE.md`, `AGENTS.md` and `RULES.md` files a machine names) | `rules/rules.txt` plus the machine's unpublished overlay, same format | rendered by `tools/rules.om`, installed by `tools/install.sh` |
-| Another repository's current head | its Radicle state | never written here: read its the forge site page or `rad inspect`; the records are generated from Radicle state by the landing tools |
+| Another repository's current head | `main` in its bare repository, `~/git/<repo>.git` on Spark | never written here: read it with `git ls-remote spark:git/<repo>.git refs/heads/main` (on Spark, use the local path) |
 
 A block is the lines between `<!-- gen:NAME -->` and `<!-- /gen:NAME -->`. Never edit inside one.
 
