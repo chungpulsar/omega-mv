@@ -1,0 +1,18 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note below as ulong is not below as long: a signed rem must not be left out
+fn f a ulong b ulong n ulong to int
+if ge a n
+ret 1
+end
+if ge b n
+ret 2
+end
+d = add a b
+r = rem bitcast long d bitcast long n
+ret int rem r 50
+end
+fn main to int
+ret f 5 6 18446744073709551609
+end

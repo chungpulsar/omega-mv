@@ -16,6 +16,17 @@ Sovereign local-first droid-army command center with a **pure seeded Omega (`.om
 - **Pure-`.om` Bridges (`bridges/`)**: `omegese_wire.om` (T-002 Trinary wake & `ocb2:` safety demotion), `signal_bridge.om` (`signal-cli` JSON-RPC), and `telegram_bridge.om` (command routing & inline keyboards).
 - **Verification (`tests/fleet-gate.om`, `tests/mock_llm.om`)**: Pure seeded OM-2 gate proving guardrails, FIPS SHA-256 digests, disk-cap GC, layout/spawn, guarded `execenv`, mock-LLM E2E, and RSI drain-and-train state transitions.
 
+## Login
+
+Every `/api/` request and every POST needs the owner's token. The page itself opens without one and asks for it once.
+
+```sh
+sh scripts/make-token.sh        # makes ~/.config/omega-fleet/token (mode 600), once; --new replaces it
+curl -H "@$HOME/.config/omega-fleet/header" http://127.0.0.1:18500/api/v1/graph
+```
+
+fleetd reads the file for each request, so a new token works at once and the old one stops. With no file, the API answers 401. The programs that call fleetd (Studio's hub, `studio-tools-server`, `fleet-mac`) read the same file on their own computer, so copy it there over ssh. `sh tests/login-gate.sh bin/fleetd bin/studio-tools-server` checks all of this.
+
 ## Commands
 
 ```sh

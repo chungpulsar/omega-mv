@@ -1,0 +1,15 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note every target: the same mix-up dropped a remainder and folded a comparison
+fn f v view uchar * i long k uchar j long to int
+r = int rem and i j 1000
+if gt i long 300
+r = add r 5
+end
+ret add r int k
+end
+fn main to int
+a = new uchar 200 3
+ret f a long 2017 uchar 7 long 2047
+end

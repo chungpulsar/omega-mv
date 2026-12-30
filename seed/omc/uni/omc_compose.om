@@ -120,7 +120,9 @@ text t_og_device "if or eq c 247 eq c 248\nret 32\nend\n"
 note Keep the seed and public OSC1IR unchanged. Only source compilation can
 note enable software FMA or create private RV64 math operations.
 text t_og_fma "if eq c 227"
-text t_og_xfma "if and eq get xtarget 0 1 and eq get irmode 0 0 osf_is_hw_fma3\nosf_x86_fma3 dst\nret\nend\nif and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\n"
+text t_og_xfma "if and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\nif osf_is_hw_fma3\nput fpo 0 0\nend\n"
+text t_og_fmastep "if eq k 19"
+text t_og_xfmastep "if and ge k 19 le k 21\nif osf_step k a0 a1 a2\nret\nend\nend\n"
 text t_og_ir_math "if or and ge c 91 le c 94 eq c 227"
 text t_og_wfma "if and eq c 227 osf_is_wasm\nosf_ir dst\nret\nend\n"
 text t_og_ir_w32 "if eq op 32"
@@ -1274,6 +1276,10 @@ fn emit_omgc_line ls ulong lend ulong to void
     out_push_txt t_og_xfma
     ret
   end
+  if src_eq ls n t_og_fmastep
+    put g_og_hooks 4 add get g_og_hooks 4 1
+    out_push_txt t_og_xfmastep
+  end
   if src_eq ls n t_og_ir_math
     put g_og_hooks 5 add get g_og_hooks 5 1
     out_push_txt t_og_wfma
@@ -1560,8 +1566,8 @@ fn process_unit mode ulong to void
     emit_site_codes
     for k ulong len g_og_hooks
       expected = ulong 1
-      if or eq k 10 eq k 11
-        note Two argument parsers and two instruction writers.
+      if or eq k 4 or eq k 10 eq k 11
+        note The fma word and its steps, two argument parsers and two instruction writers.
         expected = 2
       end
       if ne get g_og_hooks k expected

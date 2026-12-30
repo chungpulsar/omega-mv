@@ -1,0 +1,36 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note on Arm, vmask and vaddv of a 256-bit value built their answer over half of the value
+global a f32 64
+global b uint 64
+fn m to ulong
+ret vmask vload v8f32 a 0
+end
+fn t to ulong
+ret vaddv vload v8u32 b 0
+end
+fn main to int
+for i ulong 64
+put b i uint add mul i 3 1
+put a i f32 2
+if lt rem mul i 7 5 2
+put a i f32 -2
+end
+end
+w = ulong 0
+s = ulong 0
+for i ulong 8
+s = add s ulong get b i
+if lt rem mul i 7 5 2
+w = or w shl 1 i
+end
+end
+if ne m w
+ret 1
+end
+if ne t s
+ret 2
+end
+ret 0
+end

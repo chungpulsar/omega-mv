@@ -1,0 +1,23 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a value an inlined body wrote was still taken for the old one after the end of the if around the call: must trap
+fn b2u b bool to ulong inline
+if b
+ret 1
+end
+ret 0
+end
+
+fn f5 p31 ulong to uint inline
+ensures eq p31 0
+if 0
+else
+p31 = b2u 1
+end
+ret 1
+end
+fn main to int
+v = f5 0
+ret int v
+end

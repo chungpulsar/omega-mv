@@ -230,7 +230,7 @@ rerun at that head.
   `~/.local/state/aien-coordinator/q36-live-down-for-tests` (mode 600) exists. That marker is the
   coordinator's to create, and a refused load is NOT_RUN, not FAIL.
 - `make test-checker2-owner-receipt` fails with UNTRUSTED_CHECKER on #885 because checker2's identity
-  changed. Drake's YubiKey re-sign is needed (BLOCKED_OPERATOR).
+  changed. A re-sign on Drake's hardware key is needed (BLOCKED_OPERATOR).
 
 ### ΩIR, Omega NG's intermediate form (`ng/ir-rand` and `ng/opt-licm` MERGED on omega-mv main)
 

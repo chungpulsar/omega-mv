@@ -1,0 +1,21 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a loop whose limit is a bitcast negative number runs past its bound and must stop
+fn f x long to int
+if gt x -2
+ret 1
+end
+b = bitcast ulong x
+i = ulong 0
+while lt i b bound 10
+i = add i 1
+if gt i 100
+ret 5
+end
+end
+ret 3
+end
+fn main to int
+ret f -500
+end

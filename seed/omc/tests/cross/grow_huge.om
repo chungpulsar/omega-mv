@@ -1,0 +1,13 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note an enlarge that failed says nothing about the length either, and its register may be in use again
+global p ulong *
+fn main to int
+y = enlarge p 1152921504606846976
+z = long 0
+if eq z 0
+ret int get p 5
+end
+ret 1
+end

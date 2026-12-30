@@ -8,7 +8,7 @@ description: "Build, verify, and deploy static and dynamic forge, galaxy, and re
 # Deploying Changes Across All of `forge.example`
 
 > [!NOTE]
-> Public `https://forge.example` is served directly from **Raspberry Pi 5 `omega-edge.target`** (`omega-sni :443` → `omega-edge-forge :4448` + Pi-local `omega-forged :18480`, `omega-playground :18490`, `omega-strand-hub :18491`, and in-process pure-OM-2 Git Dumb-HTTP backed by `/mnt/omega-sd/forge-git`, zero `nginx`/Apache; see `pi5-omega-edge` skill). Spark `edge-mirror.sh` is only needed while Spark runs Linux.
+> Public `https://forge.example` is served directly from **Raspberry Pi 5 `omega-edge.target`** (`omega-sni :443` → `omega-edge-forge :4448` + Pi-local `omega-forged :18480`, `omega-playground :18490`, `omega-strand-hub :18491`, and in-process pure-OM-2 Git Dumb-HTTP backed by a bare repository store on its data disk, zero `nginx`/Apache; see `pi5-omega-edge` skill). Spark `edge-mirror.sh` is only needed while Spark runs Linux.
 
 `https://forge.example` is served by two repositories. Any site-wide change
 (head meta tags, social cards, global assets) must cover **both**:
@@ -37,11 +37,11 @@ description: "Build, verify, and deploy static and dynamic forge, galaxy, and re
 - Keep dirty edits isolated. Compare with verified signed main, reconcile disjoint updates without overwriting parallel work and exclude untracked `.claude/` files. Inspect new self-hosted images and repeat `build-native.sh`, `site build/verify`, `check-claims.sh` and `check-site.sh` on the final candidate.
 3. Follow [native landing](../../docs/NATIVE-LANDING.md). Hold deployment until the signed head, ledger, public page and public origin main agree.
 4. Export the committed tree on Spark (`git archive`), build & verify, sync to
-   `hub:/var/www/forge.example/` (`--exclude=.well-known`, preferring `rsync -rc` checksum mode over `-rt` so edited pages with matching timestamps or sizes are never skipped), and **run the Spark
+   `edge-host:/var/www/forge.example/` (`--exclude=.well-known`, preferring `rsync -rc` checksum mode over `-rt` so edited pages with matching timestamps or sizes are never skipped), and **run the Spark
    edge mirror** (without this, live `https://forge.example` keeps serving the
    stale Spark copy):
    ```sh
-   rsync -rc --delete --chmod=D755,F644 --exclude=.well-known dist/ hub:/var/www/forge.example/
+   rsync -rc --delete --chmod=D755,F644 --exclude=.well-known dist/ edge-host:/var/www/forge.example/
    ~/.local/lib/omega-forge-ops/edge-mirror.sh
    ```
 
@@ -62,7 +62,7 @@ description: "Build, verify, and deploy static and dynamic forge, galaxy, and re
 - **Git-only vs. forge-HTML links:** Before linking `https://github.com/drakestapleton/<repo>` in an `<a href>`, confirm HTTP 200 on Spark `http://127.0.0.1:18480/drakestapleton/<repo>` (`Host: forge.example`). Newly mirrored git-only repos serve `git clone .../drakestapleton/<repo>.git` (`200`) while their HTML page stays `404` until owner-signed via `ipl`.
 - **Pinned `omc` fallback & clean worktree on Spark:** If `~/canon/omega-mv/seed/out/omc` has moved past `forge.example/native/omc.sha256`, check Spark's cache (`~/.cache/forge/omc-<sha256>`, e.g., `omc-85b84c6de85083e4d9d2368015c1ddcab3d863aada922be0e63d774dddf23134`) and pass `OMEGA_GIT=/nonexistent` to `scripts/tests/check-site.sh` if `~/git/omega-mv.git` `main` has advanced. Always check `git status --short` on `~/workspace/forge.example` first; if unrelated WIP exists, deploy from a clean temporary worktree (`git worktree add --detach /tmp/forge-deploy spark/main`) and remove it after verification.
 - **Mobile `390px` overflow, `.doc-nav` flex whitespace & flat SVG bounds:** Wrap wide tables in `.table-wrap` (`overflow-x: auto`) and keep `min-width: 0` + `overflow-wrap: anywhere` on inline `<code>` hashes so full SHA-256 digests cause `0px` horizontal overflow on `390px` phones. Avoid text inside flex `.doc-nav a` links that triggers `<span translate="no">` splits (e.g., `TLS 1.3` collapsing spaces). Register new `/public/<name>.{png,svg}` assets as flat routes in `content/routes.txt` (zero SMIL `<animate*>`) and inspect desktop + mobile screenshots for right-edge SVG text clipping.
-- **Strand Exchange (`/strands/` & `/strands/clip`):** Served by pure seeded-OM-2 `omega-strand-hub.service` (`:18491` on Pi 5, backed by `/mnt/omega-sd/om-strand-hub`).
+- **Strand Exchange (`/strands/` & `/strands/clip`):** Served by pure seeded-OM-2 `omega-strand-hub.service` (`:18491` on Pi 5, backed by its data disk).
 
 ### Portrait & Wikimedia Commons Asset Verification Gate
 - **Match site visual craft on tribute/gallery walls:** When building or expanding pioneer, tribute, or showcase sections on `forge.example`, match `/celebration/`'s standard (chronological eras with `.cel-era-nav` jump pills, balanced 3-column `.pioneer-grid` rows, self-hosted `360px`-wide PNGs in `public/`, and explicit `<p class="pioneer-credit">` attributions) rather than shipping plain text-only plaques.
@@ -115,7 +115,7 @@ Confirm `RESULT PASS` and `PUBLISH OK release=...` (all 9 gates including Omega 
 
 Check **both** `127.0.0.1:18480` on Spark and live `https://forge.example` across
 all route families:
-- Static: `/`, `/public/style.css`, `/omega/`, `/public/copy.js` (HTTP 200, plus `Content-Security-Policy` carrying `script-src 'self'` on static pages while `forged` keeps `script-src 'none'`). Always check **both** live `index.html` and live `public/style.css` (e.g. `:root` `--paper` and edited rules) after `hub` `rsync` + `edge-mirror.sh`, since a stalled or partial `hub` transfer can leave updated HTML paired with stale CSS.
+- Static: `/`, `/public/style.css`, `/omega/`, `/public/copy.js` (HTTP 200, plus `Content-Security-Policy` carrying `script-src 'self'` on static pages while `forged` keeps `script-src 'none'`). Always check **both** live `index.html` and live `public/style.css` (e.g. `:root` `--paper` and edited rules) after `edge-host` `rsync` + `edge-mirror.sh`, since a stalled or partial `edge-host` transfer can leave updated HTML paired with stale CSS.
 - Forge: `/explore`, `/drakestapleton/omega-mv`, `/drakestapleton/omega-forge`, `/search`
 - Generated: `/galaxy/`, `/research/`
 

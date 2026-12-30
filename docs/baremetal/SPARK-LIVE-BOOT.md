@@ -100,7 +100,7 @@ What it verifies:
 4. Spark ESP (`/boot/efi`): free space `>= 64 MiB` and `/boot/efi/EFI/ubuntu/shimaa64.efi` present.
 5. Spark `nvme0n1p2` ext4: `4096 B` blocks, `extent` enabled, and **none** of `ext4_ro.om`'s unsupported incompat features (`compression`, `meta_bg`, `inline_data`, `encrypt`).
 6. Spark firmware & weights: `/lib/firmware/nvidia/580.173.02/gsp_ga10x.bin` (`75,012,080 B`) and `~/models/specialist-transfer/qwen3.8-27b-fp8-*` (`~28.77 GiB`).
-7. Spark RTL8127 NIC: `0007:01:00.0` (`r8127`, e.g. `enP7s7` `UP`, IPv4 `192.168.1.108/24`).
+7. Spark RTL8127 NIC: `0007:01:00.0` (`r8127`, e.g. `enP7s7` `UP`, the Spark's static IPv4 `/24` address).
 8. Read-only `/dev/nvidia*` idle check (via `/proc/[0-9]*/fd/*` symlinks; never opens `/dev/nvidia*`).
 
 Do not proceed until `VERDICT: PASS`.
@@ -182,10 +182,10 @@ chmod +x pi_drive_omtk
 
 *(Alternatively, run `tools/spark-boot/preflight.sh --build-pi-drive` on an AArch64 host and `scp build/spark/pi_drive_omtk` to the Pi 5.)*
 
-### 2. Exercise `OMTK v1` over RTL8127 (`192.168.1.108:18100`)
+### 2. Exercise `OMTK v1` over RTL8127 (port `18100`)
 
 ```sh
-SPARK_IP=192.168.1.108
+SPARK_IP=192.0.2.10   # example only: use your Spark's address
 SPARK_PORT=18100
 
 # 1. Health & state probe (expects: PONG state=... kv=0 max_ctx=131072 gpu_err=0)

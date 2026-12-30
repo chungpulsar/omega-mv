@@ -22,7 +22,7 @@ Use the builder's final files under `build/memlend/`. Raw compiler output still 
 
 ## Configure the peers
 
-The Pi defaults to `192.168.1.192/24` and first contacts `192.168.1.108:14318` over TCP. The Spark companion defaults to `192.168.1.108/24` and starts as a lender. Start the lender first. Keep addresses unique. A Linux Spark running the existing server can take the Spark role instead. Specify `--port 14318` explicitly because its built-in default is 18860. The Linux server speaks TCP. Both EFI images accept UDP and TCP on 14318. A Mac at `192.168.1.193` can use the macOS OMML01 TCP runtime as a client.
+The Pi has a built-in static `/24` address and first contacts the Spark companion's built-in address on port 14318 over TCP. The Spark companion starts as a lender. Set your own addresses in `\OMML.CFG` (next table). Start the lender first. Keep addresses unique. A Linux Spark running the existing server can take the Spark role instead. Specify `--port 14318` explicitly because its built-in default is 18860. The Linux server speaks TCP. Both EFI images accept UDP and TCP on 14318. A Mac on the same network can use the macOS OMML01 TCP runtime as a client.
 
 The firmware reads `\OMML.CFG` from its own boot volume. A missing file or wrong size leaves networking off. Use a private, trusted test network. Traffic is unencrypted. The key is shared by all peers, stored in clear on the boot volume, and grants access to the whole lending service. Keep it out of version control. For a configured deployment, provision the same two 64-bit key words on all peers. The server accepts decimal `--key0` and `--key1` values. The stock CLI uses the codec defaults.
 
@@ -51,8 +51,8 @@ For the reverse direction, either `omc --build-app memlend-cli` or a source-buil
 cat si/directives/om2.om protocol/memlend/src/memlend_core.om protocol/memlend/src/memlend_linux_rt.om protocol/memlend/src/memlend_cli.om |
   timeout 90 ./seed/out/omc > build/memlend/client
 chmod +x build/memlend/client
-build/memlend/client stat 192.168.1.192 14318
-build/memlend/client bench 192.168.1.192 14318 1
+build/memlend/client stat 192.0.2.20 14318   # example only: use your Pi's address
+build/memlend/client bench 192.0.2.20 14318 1
 ```
 
 ## Stage an existing Pi 5 UEFI USB volume

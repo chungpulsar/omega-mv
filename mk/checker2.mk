@@ -68,7 +68,7 @@ test-checker2-pure: $(C2_DIR)/checker2 $(C2_DIR)/c2sat $(C2_DIR)/test_c2_receipt
 	$(C2_DIR)/test_c2_receipt tests/checker2/fixtures
 	$(C2_DIR)/test_c2_lrat
 
-# positive production case: the receipt signed on Drake's YubiKey (spec section 11; fails PENDING until signed)
+# positive production case: the receipt signed on Drake's hardware signing key (spec section 11; fails PENDING until signed)
 test-checker2-owner-receipt: $(C2_DIR)/checker2
 	sh tests/checker2/owner_receipt.sh $(C2_DIR)/checker2 tests/checker2/fixtures/owner-receipt $(C2_DIR)/owner-receipt
 

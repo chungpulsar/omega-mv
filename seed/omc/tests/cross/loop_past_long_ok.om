@@ -1,0 +1,19 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the control for loop_past_long: a bitcast takes the same values
+fn f x ulong to int
+r = int 0
+i = x
+while lt i 18446744073709550993 bound 5
+y = bitcast long i
+if lt y 0
+r = add r 1
+end
+i = add i 1
+end
+ret r
+end
+fn main to int
+ret f 18446744073709550990
+end

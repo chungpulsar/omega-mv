@@ -1,0 +1,17 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a ulong loop counter above 2^63 does not fit a long: the conversion must stop the program
+fn f x ulong to int
+r = int 0
+i = x
+while lt i 18446744073709550993 bound 5
+y = long i
+r = add r 1
+i = add i 1
+end
+ret r
+end
+fn main to int
+ret f 18446744073709550990
+end

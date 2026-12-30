@@ -1,0 +1,12 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note contracts on x86-64: this must trap
+fn f p ulong q bool to ulong
+requires q
+ensures ne result 9
+ret add p 1
+end
+fn main to int
+ret int f 3 false
+end

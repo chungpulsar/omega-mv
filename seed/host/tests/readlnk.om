@@ -1,0 +1,27 @@
+note readlnk puts what the link points at into the output array and leaves the path alone
+text p "/proc/self/exe"
+global path uchar 32
+global got uchar 64
+fn main to int
+for i ulong len p bound 32
+put path i get p i
+end
+r = readlnk path 0 len p got 0 64
+if le r 0
+ret 1
+end
+if ne get got 0 47
+ret 2
+end
+for i ulong len p bound 32
+if ne get path i get p i
+ret 3
+end
+end
+buf = new uchar 64 0
+r = readlnk p 0 len p buf 0 64
+if ne get buf 0 47
+ret 4
+end
+ret 0
+end

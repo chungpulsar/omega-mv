@@ -1,0 +1,15 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the same loop, and its invariant fails on the fifth pass: must trap
+fn f n ulong lim ulong to ulong
+i = ulong 0
+while lt i n bound 100
+invariant le i lim
+i = add i 1
+end
+ret i
+end
+fn main to int
+ret int f 5 3
+end

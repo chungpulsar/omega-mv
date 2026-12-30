@@ -146,10 +146,9 @@ are `seed/omc/omc.om` at `9920aab1`.
   unit with `requires gt x 0` compiles, prints `omc-check 1 kept line=6 rule=runtime kind=requires`
   and exits 4 as written; with a `note` line in front it prints `line=7`; the same header placed
   after the library is `omc: line 4: error 16`.
-- **Four global `get` terms in one `or` chain exhaust the registers.** `or or or ne get hdr 0 1 …`
-  over a global is error 12 (`examples/pitfall_or_global.om`, `omc: line 5: error 12`; also with
-  `k`-relative indices). Three terms, the same four on a local `new` array (exit 9), or
-  `a = or …` / `b = or …` / `if or a b` (exit 9) compile.
+- **Four global `get` terms in one `or` chain were refused through 2.1.4.1.** `or or or ne get hdr 0 1 …`
+  over a global gave error 12 on Arm; since 2.1.4.2 it compiles on every target
+  (`examples/pitfall_or_global.om`, exit 9).
 - **A trap names its code and function, never its line.** Each trap site records only its branch
   and code; `finish` emits one stub per code used in the function and patches every site of that
   code to it ([#L2939-L2952](https://github.com/aien-dev/omega-mv/blob/9920aab1413983c2867d02d75b2276341595adb8/seed/omc/omc.om#L2939-L2952),
