@@ -1,0 +1,2387 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/gate_cross.om: random OM-2 programs, each with its known answer, for gate-cross.sh.
+note The generator builds a program as a tree, prints it, and works the answer out itself by walking the same tree.
+note gate-cross.sh then compiles each program for x86-64 and for Arm, runs both, and compares each with that answer.
+note It mixes what broke in Dec 2026: inline calls inside conditions, and/or chains, constant conditions, bounds checks,
+note loops whose count or test changes, growing arrays, match, casts, fma, contracts, output calls and register pressure.
+note Usage: gate_cross OUT_DIR FIRST_SEED COUNT      writes c<seed>.om, c<seed>.want and list.<first> (seed exit)
+
+note ---- the program tree
+global nk uchar 65536
+global nt uchar 65536
+global na uint 65536
+global nb uint 65536
+global nc uint 65536
+global nx uint 65536
+global nv ulong 65536
+note a loop's invariant, or 0
+global inv uint 65536
+global nn ulong 1
+note ---- names: type (1..11 scalar, 32+t an array to write, 64+t to read), kind letter, length (0: any), place in hp
+global st uchar 4096
+global sk uchar 4096
+global sl ulong 4096
+global so ulong 4096
+global env ulong 4096
+global slen ulong 4096
+note 1: a global that grows; main enlarges it to its length first
+global sgrow uchar 4096
+global sn ulong 1
+global vis uint 4096
+global vn ulong 1
+global hp ulong 65536
+global hn ulong 1
+note ---- functions
+global fr uchar 64
+global fnp ulong 64
+global fps ulong 64
+global fbd uint 64
+global fin uchar 64
+global fpre uint 64
+global fpost uint 64
+global fnn ulong 1
+note ---- while generating: 0 floats, 1 wild, 2 no calls or arrays, 3 inside a loop, 4 return type (0 main), 5 inline, 6 in match
+global o ulong 16
+global rng ulong 1
+note ---- while working out the answer
+global trapc ulong 1
+global flow ulong 1
+global rv ulong 1
+global steps ulong 1
+global stk ulong 4096
+global sp ulong 1
+global ow uchar 65536
+global on ulong 1
+note ---- text out
+global ob uchar 1048576
+global ol ulong 1
+global mb uchar 65536
+global ml ulong 1
+global ab uchar 4096
+global pbuf uchar 4096
+global dg uchar 32
+
+text t_ty "bool   uchar  ushort uint   ulong  byte   short  int    long   f32    f64    "
+text t_op "add  sub  mul  div  rem  and  or   xor  shl  shr  rotr rotl fmin fmax "
+text t_un "neg   not   fabs  fsqrt "
+text t_cm "eq ne lt le gt ge "
+text t_fl "0.0  1.0  -1.0 0.5  2.0  3.25 -7.5 100.00.1  1e10 "
+text t_new " = new "
+text t_eq " = "
+text t_for "for "
+text t_unr " unroll\n"
+text t_bnd " bound 1000\n"
+text t_zero " = ulong 0\n"
+text t_wh "while "
+text t_wa "and "
+text t_lt "lt "
+text t_inc " = add "
+text t_one " 1\n"
+text t_if "if "
+text t_else "else\n"
+text t_end "end\n"
+text t_br "break\n"
+text t_co "continue\n"
+text t_ret "ret "
+text t_retv "ret\n"
+text t_put "put "
+text t_get "get "
+text t_len "len "
+text t_part "part "
+text t_b2u "b2u "
+text t_bc "bitcast "
+text t_fma "fma "
+text t_res "result"
+text t_true "true"
+text t_false "false"
+text t_match "match "
+text t_case "case "
+text t_trap "trap "
+text t_tr "tr "
+text t_trs "tr bitcast ulong long "
+text t_trl "tr bitcast ulong "
+text t_tru "tr ulong "
+text t_trf "trf "
+text t_trg "trf f64 "
+text t_fn "fn f"
+text t_view " view "
+text t_edit " edit "
+text t_star " *"
+text t_to " to "
+text t_void "void"
+text t_inl " inline"
+text t_req "requires "
+text t_ens "ensures "
+text t_inv "invariant "
+text t_note "note empty\n"
+text t_glob "global "
+text t_main "fn main to int\n"
+text t_en1 "e = enlarge "
+text t_en0 "\nif lt e 0\n"
+text t_en2 "ret 9\nend\n"
+text t_ret0 "ret 0\nend\n"
+text t_pre "global trb uchar 8\nfn b2u b bool to ulong inline\nif b\nret 1\nend\nret 0\nend\nfn tr v ulong to void\nfor i ulong 8\nput trb i uchar and shr v mul i 8 255\nend\nw = write int 1 trb 0 8\nend\nfn trf x f64 to void\nif eq x x\ntr bitcast ulong x\nelse\ntr 7\nend\nend\n"
+text t_usage "usage: gate_cross OUT_DIR FIRST_SEED COUNT\n"
+text t_c "/c"
+text t_om ".om"
+text t_om2 "om2\n"
+text t_want ".want"
+text t_list "/list."
+
+fn rnd n ulong to ulong
+  s = add get rng 0 11400714819323198485
+  put rng 0 s
+  z = mul xor s shr s 30 13787848793156543929
+  z = mul xor z shr z 27 10723151780598845931
+  z = xor z shr z 31
+  ret rem shr z 8 n
+end
+
+fn pct n ulong to bool
+  ret lt rnd 100 n
+end
+
+fn die n int to void
+  halt n
+end
+
+note ======== text
+fn pc c uchar to void
+  n = get ol 0
+  if ge n 1048000
+    die 3
+  end
+  put ob n c
+  put ol 0 add n 1
+end
+
+fn ps s view uchar * to void
+  for i ulong len s
+    pc get s i
+  end
+end
+
+note a word from a table of fixed-width words
+fn pw s view uchar * i ulong w ulong to void
+  k = ulong 0
+  while lt k w bound 16
+    c = get s add mul i w k
+    if ne c 32
+      pc c
+    end
+    k = add k 1
+  end
+end
+
+fn pu v ulong to void
+  i = ulong 32
+  x = v
+  more = true
+  while more bound 32
+    i = sub i 1
+    put dg and i 31 uchar add 48 rem x 10
+    x = div x 10
+    more = ne x 0
+  end
+  while lt i 32 bound 32
+    pc get dg and i 31
+    i = add i 1
+  end
+end
+
+fn pty t ulong to void
+  pw t_ty sub t 1 7
+end
+
+fn pslot s ulong to void
+  pc get sk s
+  pu s
+end
+
+note ======== types
+fn is_s t ulong to bool
+  ret and ge t 6 le t 9
+end
+
+fn is_f t ulong to bool
+  ret ge t 10
+end
+
+fn bits t ulong to ulong
+  if is_s t
+    ret shl 8 sub t 6
+  end
+  ret shl 8 sub t 2
+end
+
+fn hi t ulong to ulong
+  w = bits t
+  if is_s t
+    w = sub w 1
+  end
+  if eq w 64
+    ret 18446744073709551615
+  end
+  ret sub shl 1 w 1
+end
+
+note ======== building the tree
+fn node k ulong t ulong a ulong b ulong c ulong v ulong to ulong
+  n = get nn 0
+  if ge n 65000
+    die 4
+  end
+  put nk n uchar k
+  put nt n uchar t
+  put na n uint a
+  put nb n uint b
+  put nc n uint c
+  put nv n v
+  put nx n 0
+  put inv n 0
+  put nn 0 add n 1
+  ret n
+end
+
+fn slot t ulong k uchar l ulong to ulong
+  n = get sn 0
+  if ge n 4000
+    die 5
+  end
+  put st n uchar t
+  put sk n k
+  put sl n l
+  put so n 0
+  put sgrow n 0
+  put sn 0 add n 1
+  ret n
+end
+
+fn show s ulong to void
+  n = get vn 0
+  put vis n uint s
+  put vn 0 add n 1
+end
+
+note a visible name of type t whose kind letter is not `no`, or 0
+fn find t ulong no uchar to ulong
+  n = get vn 0
+  got = ulong 0
+  c = ulong 0
+  for i ulong n
+    s = ulong get vis i
+    if and eq ulong get st s t ne get sk s no
+      c = add c 1
+      if eq rnd c 0
+        got = s
+      end
+    end
+  end
+  ret got
+end
+
+fn find_arr t ulong w bool to ulong
+  got = ulong 0
+  c = ulong 0
+  for i ulong get vn 0
+    s = ulong get vis i
+    x = ulong get st s
+    if ge x 32
+      ok = or eq t 0 eq and x 31 t
+      if and w ge x 64
+        ok = false
+      end
+      if ok
+        c = add c 1
+        if eq rnd c 0
+          got = s
+        end
+      end
+    end
+  end
+  ret got
+end
+
+fn numval t ulong to ulong
+  k = rnd 100
+  h = hi t
+  if lt k 60
+    v = rnd 10
+    if and is_s t pct 30
+      ret sub 0 v
+    end
+    ret v
+  end
+  if lt k 80
+    j = rnd 6
+    if eq j 0
+      ret h
+    end
+    if eq j 1
+      ret sub h 1
+    end
+    if eq j 2
+      if is_s t
+        ret not h
+      end
+      ret 0
+    end
+    if eq j 3
+      ret shl 1 rnd sub bits t 1
+    end
+    ret 127
+  end
+  v = xor mul rnd 4294967296 4294967296 rnd 4294967296
+  v = and v h
+  if and is_s t pct 50
+    ret not v
+  end
+  ret v
+end
+
+fn fval t ulong i ulong to ulong
+  x = f64 0.0
+  if eq i 1
+    x = f64 1.0
+  end
+  if eq i 2
+    x = f64 -1.0
+  end
+  if eq i 3
+    x = f64 0.5
+  end
+  if eq i 4
+    x = f64 2.0
+  end
+  if eq i 5
+    x = f64 3.25
+  end
+  if eq i 6
+    x = f64 -7.5
+  end
+  if eq i 7
+    x = f64 100.0
+  end
+  if eq i 8
+    x = f64 0.1
+  end
+  if eq i 9
+    x = f64 1e10
+  end
+  if eq t 10
+    ret ulong bitcast uint f32 x
+  end
+  ret bitcast ulong x
+end
+
+fn lit t ulong to ulong
+  if eq t 1
+    ret node 1 1 0 0 0 rnd 2
+  end
+  if is_f t
+    i = rnd 10
+    ret node 1 t i 0 0 fval t i
+  end
+  ret node 1 t 0 0 0 numval t
+end
+
+fn num t ulong v ulong to ulong
+  ret node 1 t 0 0 0 v
+end
+
+fn bin t ulong op ulong a ulong b ulong to ulong
+  ret node 3 t a b 0 op
+end
+
+fn anyty b bool to ulong
+  if and ne get o 0 0 pct 25
+    ret add 10 rnd 2
+  end
+  if and b pct 40
+    if pct 40
+      ret 1
+    end
+    ret add 2 rnd 8
+  end
+  k = rnd 25
+  if lt k 8
+    ret 5
+  end
+  if lt k 12
+    ret 4
+  end
+  if lt k 16
+    ret 8
+  end
+  if lt k 19
+    ret 9
+  end
+  if lt k 22
+    ret 2
+  end
+  ret add 2 rnd 8
+end
+
+note an index into the array s: nearly always inside it
+fn index s ulong d ulong to ulong
+  l = get sl s
+  if and ne l 0 pct 35
+    ret num 5 rnd l
+  end
+  t = ulong 5
+  if and ne l 0 pct 50
+    t = add 2 rnd 8
+  end
+  a = ex t d
+  if and pct get o 1 ne get nk a 1
+    ret a
+  end
+  if eq l 0
+    ret bin 5 4 a node 12 5 s 0 0 0
+  end
+  if is_s t
+    a = bin t 5 a num t hi t
+  end
+  if and eq and l sub l 1 0 pct 60
+    ret bin t 5 a num t sub l 1
+  end
+  ret bin t 4 a num t l
+end
+
+fn getx t ulong d ulong to ulong
+  s = find_arr t false
+  if eq s 0
+    ret 0
+  end
+  if and eq t 5 pct 10
+    ret node 12 5 s 0 0 0
+  end
+  ret node 8 t s index s d 0 0
+end
+
+note a call of function f with random arguments, or 0 when no array fits
+fn callf f ulong d ulong to ulong
+  c = node 9 ulong get fr f f 0 0 0
+  last = ulong 0
+  i = ulong 0
+  while lt i get fnp f bound 16
+    p = add get fps f i
+    t = ulong get st p
+    a = ulong 0
+    if ge t 32
+      s = find_arr and t 31 lt t 64
+      if eq s 0
+        ret 0
+      end
+      if and ne get sl p 0 ne get sl p get sl s
+        ret 0
+      end
+      if or ne get sgrow s 0 and lt t 64 eq get sk s 103
+        ret 0
+      end
+      q = ulong get nb c
+      while ne q 0 bound 16
+        if and or eq ulong get nk q 13 eq ulong get nk q 14 eq ulong get na q s
+          ret 0
+        end
+        q = ulong get nx q
+      end
+      l = get sl s
+      if and and eq get sl p 0 ne l 0 and ne get sk s 103 pct 30
+        m = add 1 rnd l
+        a = node 14 t s rnd add sub l m 1 0 m
+      else
+        a = node 13 t s 0 0 0
+      end
+    else
+      e = ulong 0
+      if pct 50
+        e = d
+      end
+      a = ex t e
+    end
+    if eq last 0
+      put nb c uint a
+    else
+      put nx last uint a
+    end
+    last = a
+    i = add i 1
+  end
+  ret c
+end
+
+fn call t ulong d ulong to ulong
+  got = ulong 64
+  c = ulong 0
+  for i ulong get fnn 0
+    if eq ulong get fr i t
+      c = add c 1
+      if eq rnd c 0
+        got = i
+      end
+    end
+  end
+  if eq got 64
+    ret 0
+  end
+  ret callf got d
+end
+
+fn boolx d ulong to ulong
+  k = rnd 100
+  if and lt k 16 eq get o 2 0
+    q = call 1 d
+    if ne q 0
+      ret q
+    end
+  end
+  if lt k 46
+    a = ex 1 d
+    ret bin 1 add 5 rnd 2 a ex 1 d
+  end
+  if lt k 54
+    ret node 4 1 ex 1 d 0 0 1
+  end
+  t = ulong 5
+  if eq get o 2 0
+    t = anyty false
+  end
+  a = ex t d
+  b = ulong 0
+  if and lt t 10 pct 50
+    b = lit t
+  else
+    b = ex t d
+  end
+  ret node 5 1 a b 0 rnd 6
+end
+
+fn floatx t ulong d ulong to ulong
+  k = rnd 100
+  if ne get o 2 0
+    ret lit t
+  end
+  if lt k 16
+    u = ulong add 2 rnd 8
+    if pct 30
+      u = sub 21 t
+    end
+    ret node 6 t ex u d 0 0 0
+  end
+  if lt k 30
+    ret node 4 t ex t d 0 0 get_un rnd 3
+  end
+  a = ex t d
+  b = ex t d
+  if lt k 40
+    ret node 11 t a b ex t d 0
+  end
+  op = rnd 6
+  if ge op 4
+    op = add op 8
+  end
+  ret bin t op a b
+end
+
+fn get_un i ulong to ulong
+  if eq i 0
+    ret 0
+  end
+  ret add i 1
+end
+
+fn convx t ulong d ulong to ulong
+  k = rnd 100
+  if and lt k 15 eq get o 2 0
+    u = add t 4
+    if is_s t
+      u = sub t 4
+    end
+    ret node 7 t ex u d 0 0 0
+  end
+  if and lt k 35 and ne get o 0 0 eq get o 2 0
+    ret node 6 t ex add 10 rnd 2 d 0 0 0
+  end
+  if and lt k 45 eq get o 2 0
+    q = node 10 5 ex 1 d 0 0 0
+    if eq t 5
+      ret q
+    end
+    ret node 6 t q 0 0 0
+  end
+  u = add 2 rem add sub t 2 add 1 rnd 7 8
+  a = ex u d
+  if not pct get o 1
+    m = hi t
+    if lt hi u m
+      m = hi u
+    end
+    a = bin u 5 a num u m
+  end
+  ret node 6 t a 0 0 0
+end
+
+note an amount to shift or turn by, inside the width w unless wild
+fn amount t ulong w ulong d ulong wild bool to ulong
+  if pct 50
+    ret num t rnd w
+  end
+  a = ex t d
+  if wild
+    ret a
+  end
+  ret bin t 5 a num t sub w 1
+end
+
+fn intx t ulong d ulong to ulong
+  sg = is_s t
+  w = bits t
+  op = rnd 35
+  if lt op 4
+    ret node 4 t ex t d 0 0 rnd 2
+  end
+  if and lt op 6 not sg
+    a = ex t d
+    ret bin t add 10 rnd 2 a amount t w d false
+  end
+  a = ex t d
+  if lt op 11
+    u = t
+    if pct 40
+      u = add 2 rnd 4
+    end
+    if ge op 9
+      ret bin t 9 a amount u w d pct get o 1
+    end
+    if sg
+      ret bin t 8 bin t 5 a num t shr hi t 2 num u rnd 2
+    end
+    ret bin t 8 a amount u w d pct get o 1
+  end
+  wild = pct get o 1
+  b = ulong 0
+  if pct 35
+    b = lit t
+  else
+    b = ex t d
+  end
+  if lt op 15
+    k = add 3 and op 1
+    if not wild
+      b = bin t 6 bin t 5 b num t shr hi t 1 num t 1
+    end
+    ret bin t k a b
+  end
+  if lt op 24
+    ret bin t add 5 rem op 3 a b
+  end
+  k = rem op 3
+  if and sg or not wild and eq k 2 eq t 9
+    m = shr hi t 2
+    if eq k 2
+      m = shr hi t add 2 shr w 1
+    end
+    a = bin t 5 a num t m
+    b = bin t 5 b num t m
+  end
+  ret bin t k a b
+end
+
+fn ex t ulong d ulong to ulong
+  if or eq d 0 pct 12
+    s = find t 0
+    if and ne s 0 pct 80
+      ret node 2 t s 0 0 0
+    end
+    ret lit t
+  end
+  e = sub d 1
+  if eq t 1
+    ret boolx e
+  end
+  k = rnd 100
+  if eq get o 2 0
+    if lt k 12
+      q = call t e
+      if ne q 0
+        ret q
+      end
+    end
+    if and ge k 12 lt k 25
+      q = getx t e
+      if ne q 0
+        ret q
+      end
+    end
+  end
+  if is_f t
+    ret floatx t e
+  end
+  if and ge k 25 lt k 40
+    ret convx t e
+  end
+  ret intx t e
+end
+
+note ======== statements: each returns a node, 0 for none; `o 7` is set to 1 when the statement ends the path
+fn body d ulong n ulong to ulong
+  first = ulong 0
+  last = ulong 0
+  keep = get vn 0
+  put o 7 0
+  i = ulong 0
+  while and lt i n eq get o 7 0 bound 64
+    s = stmt d
+    if ne s 0
+      if eq last 0
+        first = s
+      else
+        put nx last uint s
+      end
+      last = s
+    end
+    i = add i 1
+  end
+  put vn 0 keep
+  ret first
+end
+
+fn s_loop d ulong to ulong
+  old = get o 3
+  keep = get vn 0
+  put o 3 1
+  t = ulong 5
+  if pct 40
+    t = add 2 rnd 8
+  end
+  k = rnd 100
+  r = ulong 0
+  if lt k 55
+    a = num t rnd 10
+    fl = ulong 0
+    if lt k 12
+      put o 3 0
+      a = num t add 1 rnd 4
+      fl = ulong 1
+    end
+    if ge k 30
+      a = bin t 5 ex t 1 num t 7
+      fl = ulong 2
+    end
+    s = slot t 107 0
+    show s
+    b = body d add 1 rnd 3
+    r = node 24 0 s a b fl
+  else
+    s = slot 5 107 0
+    show s
+    c = ulong 0
+    if ge k 70
+      c = ex 1 add 1 rnd 3
+    end
+    b = body d add 1 rnd 3
+    r = node 25 0 s c b or add 1 rnd 9 shl rnd 2 8
+  end
+  put o 3 old
+  if and pct 15 or ne get nv r 1 ne get nk r 24
+    put inv r uint clause
+  end
+  put vn 0 keep
+  put o 7 0
+  if eq get nc r 0
+    ret 0
+  end
+  ret r
+end
+
+fn s_match d ulong to ulong
+  k = shl 2 rnd 3
+  t = anyty false
+  if or is_f t or eq t 3 or eq t 6 eq t 7
+    t = ulong 5
+  end
+  a = bin t 5 ex t 2 num t sub k 1
+  n = k
+  if gt k 2
+    n = sub k rnd 3
+  end
+  arms = n
+  if lt n k
+    arms = add n 1
+  end
+  m = node 30 0 a 0 0 or n shl arms 8
+  put o 6 1
+  last = ulong 0
+  all = ulong 1
+  i = ulong 0
+  while lt i arms bound 16
+    b = body d add 1 rnd 2
+    all = and all get o 7
+    q = node 31 0 b 0 0 0
+    if eq last 0
+      put nb m uint q
+    else
+      put nx last uint q
+    end
+    last = q
+    i = add i 1
+  end
+  put o 6 0
+  put o 7 0
+  if lt n k
+    put o 7 all
+  end
+  ret m
+end
+
+fn s_if d ulong to ulong
+  c = ex 1 add 1 rnd 4
+  a = body d add 1 rnd 3
+  e1 = get o 7
+  put o 7 0
+  if eq a 0
+    ret 0
+  end
+  if pct 60
+    ret node 23 0 c a 0 0
+  end
+  b = body d add 1 rnd 3
+  if eq b 0
+    put o 7 0
+    ret node 23 0 c a 0 0
+  end
+  put o 7 and e1 get o 7
+  ret node 23 0 c a b 0
+end
+
+fn stmt d ulong to ulong
+  k = rnd 100
+  if lt k 22
+    t = anyty true
+    a = ex t add 1 rnd 4
+    s = slot t 118 0
+    show s
+    ret node 20 0 s a 0 0
+  end
+  if lt k 42
+    s = find anyty true 107
+    if eq s 0
+      ret 0
+    end
+    ret node 20 0 s ex ulong get st s add 1 rnd 4 0 0
+  end
+  if lt k 52
+    s = find_arr 0 true
+    if eq s 0
+      ret 0
+    end
+    i = index s 2
+    ret node 21 0 s i ex and ulong get st s 31 add 1 rnd 3 0
+  end
+  if lt k 58
+    ret node 22 0 ex anyty true 2 0 0 0
+  end
+  if lt k 63
+    c = call 0 2
+    if eq c 0
+      ret 0
+    end
+    ret node 29 0 c 0 0 0
+  end
+  if eq d 0
+    ret 0
+  end
+  if lt k 67
+    if ne add get o 5 get o 6 0
+      ret 0
+    end
+    ret s_match sub d 1
+  end
+  if lt k 82
+    ret s_if sub d 1
+  end
+  if lt k 93
+    ret s_loop sub d 1
+  end
+  if and lt k 97 ne get o 3 0
+    put o 7 1
+    ret node add 26 rnd 2 0 0 0 0 0
+  end
+  t = get o 4
+  if eq t 0
+    ret 0
+  end
+  put o 7 1
+  if eq t 12
+    ret node 28 0 0 0 0 0
+  end
+  ret node 28 0 ex t 2 0 0 0
+end
+
+note ======== printing
+fn p_ex n ulong to void
+  k = ulong get nk n
+  t = ulong get nt n
+  a = ulong get na n
+  b = ulong get nb n
+  if eq k 1
+    p_lit n true
+    ret
+  end
+  if eq k 2
+    pslot a
+    ret
+  end
+  if eq k 3
+    pw t_op get nv n 5
+    pc 32
+    if ge get nv n 12
+      p_ex a
+      pc 32
+      p_ex b
+      ret
+    end
+    p_two a b
+    ret
+  end
+  if eq k 4
+    pw t_un get nv n 6
+    pc 32
+    p_ex a
+    ret
+  end
+  if eq k 5
+    pw t_cm get nv n 3
+    pc 32
+    p_two a b
+    ret
+  end
+  if or eq k 6 eq k 7
+    if eq k 7
+      ps t_bc
+    end
+    pty t
+    pc 32
+    p_ex a
+    ret
+  end
+  if eq k 8
+    ps t_get
+    pslot a
+    pc 32
+    p_ex b
+    ret
+  end
+  if eq k 9
+    pc 102
+    pu a
+    while ne b 0 bound 16
+      pc 32
+      p_ex b
+      b = ulong get nx b
+    end
+    ret
+  end
+  if eq k 10
+    ps t_b2u
+    p_ex a
+    ret
+  end
+  if eq k 11
+    ps t_fma
+    p_ex a
+    pc 32
+    p_ex b
+    pc 32
+    p_ex ulong get nc n
+    ret
+  end
+  if eq k 12
+    ps t_len
+    pslot a
+    ret
+  end
+  if eq k 14
+    ps t_part
+    pslot a
+    pc 32
+    pu b
+    pc 32
+    pu get nv n
+    ret
+  end
+  if eq k 15
+    ps t_res
+    ret
+  end
+  pslot a
+end
+
+fn p_lit n ulong typed bool to void
+  t = ulong get nt n
+  v = get nv n
+  if eq t 1
+    if ne v 0
+      ps t_true
+    else
+      ps t_false
+    end
+    ret
+  end
+  if typed
+    pty t
+    pc 32
+  end
+  if is_f t
+    pw t_fl ulong get na n 5
+    ret
+  end
+  if and is_s t ge v 9223372036854775808
+    pc 45
+    v = sub 0 v
+  end
+  pu v
+end
+
+note two values: a plain number on the right of something that has a type is sometimes left untyped
+fn p_two a ulong b ulong to void
+  p_ex a
+  pc 32
+  if and and eq ulong get nk b 1 eq get nt a get nt b and ne ulong get nk a 1 ne and b 3 0
+    p_lit b false
+    ret
+  end
+  p_ex b
+end
+
+fn p_trace e ulong to void
+  t = ulong get nt e
+  if eq t 11
+    ps t_trf
+  else
+    if eq t 10
+      ps t_trg
+    else
+      if eq t 9
+        ps t_trl
+      else
+        if is_s t
+          ps t_trs
+        else
+          if eq t 5
+            ps t_tr
+          else
+            if eq t 1
+              ps t_tr
+              ps t_b2u
+            else
+              ps t_tru
+            end
+          end
+        end
+      end
+    end
+  end
+  p_ex e
+  pc 10
+end
+
+fn p_inv n ulong to void
+  c = ulong get inv n
+  if ne c 0
+    ps t_inv
+    p_ex c
+    pc 10
+  end
+end
+
+fn p_loop n ulong to void
+  s = ulong get na n
+  b = ulong get nb n
+  v = get nv n
+  if eq ulong get nk n 24
+    ps t_for
+    pslot s
+    pc 32
+    pty ulong get st s
+    pc 32
+    if eq v 2
+      p_ex b
+      ps t_bnd
+    else
+      p_lit b false
+      if eq v 1
+        ps t_unr
+      else
+        pc 10
+      end
+    end
+    p_inv n
+  else
+    pslot s
+    ps t_zero
+    ps t_wh
+    if ne b 0
+      ps t_wa
+      if ge v 256
+        p_ex b
+        pc 32
+      end
+    end
+    ps t_lt
+    pslot s
+    pc 32
+    pu and v 255
+    if and ne b 0 lt v 256
+      pc 32
+      p_ex b
+    end
+    ps t_bnd
+    p_inv n
+    pslot s
+    ps t_inc
+    pslot s
+    ps t_one
+  end
+  p_body ulong get nc n
+  ps t_end
+end
+
+fn p_match n ulong to void
+  ps t_match
+  p_ex ulong get na n
+  pc 10
+  v = and get nv n 255
+  q = ulong get nb n
+  i = ulong 0
+  while ne q 0 bound 16
+    if lt i v
+      ps t_case
+      pu i
+      pc 10
+    else
+      ps t_else
+    end
+    if eq get na q 0
+      ps t_note
+    end
+    p_body ulong get na q
+    q = ulong get nx q
+    i = add i 1
+  end
+  ps t_end
+end
+
+fn p_new n ulong to void
+  s = ulong get na n
+  pslot s
+  ps t_new
+  t = and ulong get st s 31
+  pty t
+  pc 32
+  pu get sl s
+  pc 32
+  p_lit ulong get nb n false
+  pc 10
+end
+
+fn p_st n ulong to void
+  k = ulong get nk n
+  a = ulong get na n
+  b = ulong get nb n
+  if eq k 20
+    pslot a
+    ps t_eq
+    p_ex b
+    pc 10
+    ret
+  end
+  if eq k 21
+    ps t_put
+    pslot a
+    pc 32
+    p_ex b
+    pc 32
+    p_ex ulong get nc n
+    pc 10
+    ret
+  end
+  if eq k 22
+    p_trace a
+    ret
+  end
+  if eq k 23
+    ps t_if
+    p_ex a
+    pc 10
+    p_body b
+    if ne get nc n 0
+      ps t_else
+      p_body ulong get nc n
+    end
+    ps t_end
+    ret
+  end
+  if or eq k 24 eq k 25
+    p_loop n
+    ret
+  end
+  if eq k 26
+    ps t_br
+    ret
+  end
+  if eq k 27
+    ps t_co
+    ret
+  end
+  if eq k 28
+    if eq a 0
+      ps t_retv
+      ret
+    end
+    ps t_ret
+    p_ex a
+    pc 10
+    ret
+  end
+  if eq k 29
+    p_ex a
+    pc 10
+    ret
+  end
+  if eq k 30
+    p_match n
+    ret
+  end
+  p_new n
+end
+
+fn p_body n ulong to void
+  q = n
+  while ne q 0 bound 4096
+    p_st q
+    q = ulong get nx q
+  end
+end
+
+note ======== working out the answer
+fn trapped c ulong to ulong
+  if eq get trapc 0 0
+    put trapc 0 c
+  end
+  ret 0
+end
+
+fn neg64 v ulong to bool
+  ret ge v 9223372036854775808
+end
+
+note v, a signed value held in 64 bits, must fit the signed type t
+fn fits t ulong v ulong to ulong
+  h = hi t
+  if neg64 v
+    if gt not v h
+      ret trapped 1
+    end
+    ret v
+  end
+  if gt v h
+    ret trapped 1
+  end
+  ret v
+end
+
+fn v_div t ulong op ulong x ulong y ulong to ulong
+  if eq y 0
+    ret trapped 2
+  end
+  if not is_s t
+    if eq op 3
+      ret div x y
+    end
+    ret rem x y
+  end
+  ax = x
+  ay = y
+  if neg64 x
+    ax = sub 0 x
+  end
+  if neg64 y
+    ay = sub 0 y
+  end
+  if eq op 4
+    r = rem ax ay
+    if neg64 x
+      r = sub 0 r
+    end
+    ret r
+  end
+  q = div ax ay
+  if ne neg64 x neg64 y
+    ret sub 0 q
+  end
+  if gt q hi t
+    ret trapped 1
+  end
+  ret q
+end
+
+fn v_shift t ulong op ulong x ulong n ulong to ulong
+  w = bits t
+  if ge n w
+    ret trapped 7
+  end
+  if eq op 8
+    r = shl x n
+    if is_s t
+      ret fits t r
+    end
+    ret and r hi t
+  end
+  if eq op 9
+    if is_s t
+      ret bitcast ulong shr bitcast long x n
+    end
+    ret shr x n
+  end
+  m = n
+  if eq op 11
+    m = rem sub w n w
+  end
+  if eq m 0
+    ret x
+  end
+  ret and or shr x m shl x sub w m hi t
+end
+
+fn v_int t ulong op ulong x ulong y ulong to ulong
+  if eq op 5
+    ret and x y
+  end
+  if eq op 6
+    ret or x y
+  end
+  if eq op 7
+    ret xor x y
+  end
+  if ge op 8
+    ret v_shift t op x y
+  end
+  if ge op 3
+    ret v_div t op x y
+  end
+  r = add x y
+  if eq op 1
+    r = sub x y
+  end
+  if eq op 2
+    r = mul x y
+  end
+  if not is_s t
+    ret and r hi t
+  end
+  if and eq t 9 ne op 2
+    z = y
+    if eq op 1
+      z = not y
+    end
+    if neg64 and xor x r xor z r
+      ret trapped 1
+    end
+    ret r
+  end
+  ret fits t r
+end
+
+fn v_f64 op ulong x f64 y f64 to f64
+  if eq op 0
+    ret add x y
+  end
+  if eq op 1
+    ret sub x y
+  end
+  if eq op 2
+    ret mul x y
+  end
+  if eq op 3
+    ret div x y
+  end
+  if eq op 12
+    ret fmin x y
+  end
+  ret fmax x y
+end
+
+fn v_f32 op ulong x f32 y f32 to f32
+  if eq op 0
+    ret add x y
+  end
+  if eq op 1
+    ret sub x y
+  end
+  if eq op 2
+    ret mul x y
+  end
+  if eq op 3
+    ret div x y
+  end
+  if eq op 12
+    ret fmin x y
+  end
+  ret fmax x y
+end
+
+fn dbl v ulong to f64
+  ret bitcast f64 v
+end
+
+fn sgl v ulong to f32
+  ret bitcast f32 uint and v 4294967295
+end
+
+fn uf x f32 to ulong
+  ret ulong bitcast uint x
+end
+
+fn v_un t ulong op ulong x ulong to ulong
+  if eq t 11
+    if eq op 0
+      ret bitcast ulong neg dbl x
+    end
+    if eq op 2
+      ret bitcast ulong fabs dbl x
+    end
+    ret bitcast ulong fsqrt dbl x
+  end
+  if eq t 10
+    if eq op 0
+      ret uf neg sgl x
+    end
+    if eq op 2
+      ret uf fabs sgl x
+    end
+    ret uf fsqrt sgl x
+  end
+  if eq t 1
+    ret xor x 1
+  end
+  if eq op 1
+    if is_s t
+      ret not x
+    end
+    ret and not x hi t
+  end
+  if is_s t
+    if eq x not hi t
+      ret trapped 1
+    end
+    ret sub 0 x
+  end
+  ret and sub 0 x hi t
+end
+
+fn b1 b bool to ulong
+  if b
+    ret 1
+  end
+  ret 0
+end
+
+fn v_cmp t ulong op ulong x ulong y ulong to ulong
+  l = lt x y
+  e = eq x y
+  if is_s t
+    l = lt bitcast long x bitcast long y
+  end
+  un = false
+  if is_f t
+    a = dbl x
+    b = dbl y
+    if eq t 10
+      a = f64 sgl x
+      b = f64 sgl y
+    end
+    l = lt a b
+    e = eq a b
+    un = or ne a a ne b b
+  end
+  if eq op 0
+    ret b1 e
+  end
+  if eq op 1
+    ret b1 not e
+  end
+  if un
+    ret 0
+  end
+  if eq op 2
+    ret b1 l
+  end
+  if eq op 3
+    ret b1 or l e
+  end
+  if eq op 4
+    ret b1 not or l e
+  end
+  ret b1 not l
+end
+
+fn sat64 t ulong x f64 to ulong
+  h = hi t
+  if is_s t
+    v = bitcast ulong long x
+    if neg64 v
+      if gt not v h
+        ret not h
+      end
+      ret v
+    end
+    if gt v h
+      ret h
+    end
+    ret v
+  end
+  v = ulong x
+  if gt v h
+    ret h
+  end
+  ret v
+end
+
+fn v_conv t ulong u ulong x ulong to ulong
+  if is_f t
+    if eq u 11
+      ret uf f32 dbl x
+    end
+    if eq u 10
+      ret bitcast ulong f64 sgl x
+    end
+    if eq t 10
+      if is_s u
+        ret uf f32 bitcast long x
+      end
+      ret uf f32 x
+    end
+    if is_s u
+      ret bitcast ulong f64 bitcast long x
+    end
+    ret bitcast ulong f64 x
+  end
+  if eq u 11
+    ret sat64 t dbl x
+  end
+  if eq u 10
+    ret sat64 t f64 sgl x
+  end
+  if and is_s u neg64 x
+    if not is_s t
+      ret trapped 5
+    end
+    if gt not x hi t
+      ret trapped 5
+    end
+    ret x
+  end
+  if gt x hi t
+    ret trapped 5
+  end
+  ret x
+end
+
+fn v_bc t ulong x ulong to ulong
+  w = bits t
+  if eq w 64
+    ret x
+  end
+  v = and x sub shl 1 w 1
+  if and is_s t ne and v shl 1 sub w 1 0
+    ret or v shl 18446744073709551615 w
+  end
+  ret v
+end
+
+note the place in hp of element i of array s, or 65535 after a trap
+fn cell s ulong i ulong to ulong
+  if ge i get slen s
+    x = trapped 3
+    ret 65535
+  end
+  ret add get so s i
+end
+
+fn v_call n ulong to ulong
+  f = ulong get na n
+  base = get sp 0
+  q = ulong get nb n
+  i = ulong 0
+  while ne q 0 bound 16
+    x = ulong 0
+    y = ulong 0
+    a = ulong get na q
+    k = ulong get nk q
+    if eq k 13
+      x = get so a
+      y = get slen a
+    else
+      if eq k 14
+        x = add get so a ulong get nb q
+        y = get nv q
+      else
+        x = v_ex q
+      end
+    end
+    p = get sp 0
+    if ge p 4000
+      die 6
+    end
+    put stk p x
+    put stk add p 1 y
+    put sp 0 add p 2
+    q = ulong get nx q
+    i = add i 1
+  end
+  j = ulong 0
+  while lt j i bound 16
+    s = add get fps f j
+    x = get stk add base mul j 2
+    if ge ulong get st s 32
+      put so s x
+      put slen s get stk add add base mul j 2 1
+    else
+      put env s x
+    end
+    j = add j 1
+  end
+  put sp 0 base
+  if ne get trapc 0 0
+    ret 0
+  end
+  pre = ulong get fpre f
+  if ne pre 0
+    if eq v_ex pre 0
+      ret trapped 9
+    end
+  end
+  put rv 0 0
+  v_body ulong get fbd f
+  put flow 0 0
+  r = get rv 0
+  if ne get trapc 0 0
+    ret 0
+  end
+  post = ulong get fpost f
+  if ne post 0
+    if eq v_ex post 0
+      ret trapped 10
+    end
+  end
+  ret r
+end
+
+fn v_ex n ulong to ulong
+  k = ulong get nk n
+  t = ulong get nt n
+  a = ulong get na n
+  b = ulong get nb n
+  if eq k 1
+    ret get nv n
+  end
+  if eq k 2
+    ret get env a
+  end
+  if eq k 3
+    x = v_ex a
+    y = v_ex b
+    op = get nv n
+    if eq t 1
+      ret v_int 5 op x y
+    end
+    if eq t 11
+      ret bitcast ulong v_f64 op dbl x dbl y
+    end
+    if eq t 10
+      ret uf v_f32 op sgl x sgl y
+    end
+    ret v_int t op x y
+  end
+  if eq k 4
+    ret v_un t get nv n v_ex a
+  end
+  if eq k 5
+    x = v_ex a
+    ret v_cmp ulong get nt a get nv n x v_ex b
+  end
+  if eq k 6
+    ret v_conv t ulong get nt a v_ex a
+  end
+  if eq k 7
+    ret v_bc t v_ex a
+  end
+  if eq k 8
+    i = v_ex b
+    ret get hp cell a i
+  end
+  if eq k 9
+    ret v_call n
+  end
+  if eq k 10
+    ret v_ex a
+  end
+  if eq k 11
+    x = v_ex a
+    y = v_ex b
+    z = v_ex ulong get nc n
+    if eq t 11
+      ret bitcast ulong fma dbl x dbl y dbl z
+    end
+    ret uf fma sgl x sgl y sgl z
+  end
+  if eq k 12
+    ret get slen a
+  end
+  ret get rv 0
+end
+
+fn tick to void
+  n = add get steps 0 1
+  put steps 0 n
+  if gt n 3000
+    x = trapped 99
+  end
+end
+
+fn v_trace e ulong to void
+  v = v_ex e
+  t = ulong get nt e
+  if is_f t
+    x = dbl v
+    if eq t 10
+      x = f64 sgl v
+    end
+    v = bitcast ulong x
+    if ne x x
+      v = ulong 7
+    end
+  end
+  if ne get trapc 0 0
+    ret
+  end
+  p = get on 0
+  if ge p 60000
+    x2 = trapped 99
+    ret
+  end
+  for i ulong 8
+    put ow add p i uchar and shr v mul i 8 255
+  end
+  put on 0 add p 8
+  tick
+end
+
+note the invariant of loop n, checked at the head of every pass and once more when the loop ends
+fn v_inv n ulong to void
+  c = ulong get inv n
+  if and ne c 0 eq get trapc 0 0
+    if eq v_ex c 0
+      x = trapped 10
+    end
+  end
+end
+
+note after a round of a loop: false when the loop is over
+fn again to bool
+  tick
+  f = get flow 0
+  if eq f 2
+    put flow 0 0
+    f = ulong 0
+  end
+  if eq f 1
+    put flow 0 0
+    ret false
+  end
+  ret and eq f 0 eq get trapc 0 0
+end
+
+fn v_loop n ulong to void
+  s = ulong get na n
+  b = ulong get nb n
+  c = ulong get nc n
+  v = get nv n
+  if eq ulong get nk n 24
+    m = v_ex b
+    i = ulong 0
+    go = eq get trapc 0 0
+    while and go le i m bound 1000
+      put env s i
+      v_inv n
+      if eq i m
+        go = false
+      else
+        v_body c
+        go = again
+      end
+      i = add i 1
+    end
+    ret
+  end
+  i = ulong 0
+  put env s 0
+  go = true
+  while go bound 1000
+    v_inv n
+    go = lt i and v 255
+    if ne b 0
+      if eq v_ex b 0
+        go = false
+      end
+    end
+    if ne get trapc 0 0
+      go = false
+    end
+    if go
+      i = add i 1
+      put env s i
+      v_body c
+      go = again
+    end
+  end
+end
+
+fn v_st n ulong to void
+  k = ulong get nk n
+  a = ulong get na n
+  b = ulong get nb n
+  if eq k 20
+    put env a v_ex b
+    ret
+  end
+  if eq k 21
+    i = v_ex b
+    x = v_ex ulong get nc n
+    p = cell a i
+    if eq get trapc 0 0
+      put hp p x
+    end
+    ret
+  end
+  if eq k 22
+    v_trace a
+    ret
+  end
+  if eq k 23
+    if ne v_ex a 0
+      v_body b
+    else
+      v_body ulong get nc n
+    end
+    ret
+  end
+  if or eq k 24 eq k 25
+    v_loop n
+    ret
+  end
+  if or eq k 26 eq k 27
+    put flow 0 sub k 25
+    ret
+  end
+  if eq k 28
+    x = ulong 0
+    if ne a 0
+      x = v_ex a
+    end
+    put rv 0 x
+    put flow 0 3
+    ret
+  end
+  if eq k 29
+    x = v_ex a
+    ret
+  end
+  if eq k 30
+    x = v_ex a
+    q = b
+    while and ne x 0 ne get nx q 0 bound 16
+      q = ulong get nx q
+      x = sub x 1
+    end
+    v_body ulong get na q
+    ret
+  end
+  x = v_ex b
+  for i ulong get sl a
+    put hp add get so a i x
+  end
+end
+
+fn v_body n ulong to void
+  tick
+  q = n
+  while ne q 0 bound 4096
+    if or ne get trapc 0 0 ne get flow 0 0
+      ret
+    end
+    v_st q
+    q = ulong get nx q
+  end
+end
+
+note ======== whole programs
+fn place_arr s ulong l ulong to void
+  h = get hn 0
+  if ge add h l 65000
+    die 7
+  end
+  put so s h
+  put slen s l
+  put hn 0 add h l
+end
+
+fn alen to ulong
+  k = rnd 4
+  if eq k 0
+    ret 5
+  end
+  ret shl 2 k
+end
+
+note `c or not c` most of the time, so that a contract nearly always holds
+fn clause to ulong
+  put o 2 1
+  c = boolx 1
+  put o 2 0
+  if pct 70
+    ret bin 1 6 c node 4 1 c 0 0 1
+  end
+  ret c
+end
+
+fn chain a ulong b ulong to ulong
+  if eq a 0
+    ret b
+  end
+  q = a
+  while ne get nx q 0 bound 4096
+    q = ulong get nx q
+  end
+  put nx q uint b
+  ret a
+end
+
+fn p_head f ulong to void
+  ps t_fn
+  pu f
+  i = ulong 0
+  while lt i get fnp f bound 16
+    s = add get fps f i
+    t = ulong get st s
+    pc 32
+    pslot s
+    if ge t 32
+      if ge t 64
+        ps t_view
+      else
+        ps t_edit
+      end
+      pty and t 31
+      if eq get sl s 0
+        ps t_star
+      else
+        pc 32
+        pu get sl s
+      end
+    else
+      pc 32
+      pty t
+    end
+    i = add i 1
+  end
+  ps t_to
+  if eq ulong get fr f 0
+    ps t_void
+  else
+    pty ulong get fr f
+  end
+  if ne get fin f 0
+    ps t_inl
+  end
+  pc 10
+  if ne get fpre f 0
+    ps t_req
+    p_ex ulong get fpre f
+    pc 10
+  end
+  if ne get fpost f 0
+    ps t_ens
+    p_ex ulong get fpost f
+    pc 10
+  end
+end
+
+note many values alive at once
+fn crowd n ulong to ulong
+  first = ulong 0
+  t = add 4 rnd 2
+  if pct 50
+    t = add t 4
+  end
+  i = ulong 0
+  while lt i n bound 16
+    a = ex t 1
+    s = slot t 113 0
+    show s
+    first = chain first node 20 0 s a 0 0
+    i = add i 1
+  end
+  put o 8 t
+  ret first
+end
+
+fn uncrowd from ulong n ulong to ulong
+  t = get o 8
+  e = node 2 t from 0 0 0
+  i = ulong 1
+  while lt i n bound 16
+    e = bin t 7 e node 2 t ulong get vis add get o 9 i 0 0 0
+    i = add i 1
+  end
+  ret node 22 0 e 0 0 0
+end
+
+fn one_fn to void
+  f = get fnn 0
+  g = get vn 0
+  put fps f get sn 0
+  np = rnd 6
+  room = ulong 6
+  i = ulong 0
+  while and lt i np gt room 1 bound 16
+    if pct 22
+      l = ulong 0
+      if pct 60
+        l = alen
+      end
+      t = add add 2 rnd 8 32
+      if pct 50
+        t = add t 32
+      end
+      show slot t 112 l
+      room = sub room 2
+    else
+      show slot anyty true 112 0
+      room = sub room 1
+    end
+    i = add i 1
+  end
+  put fnp f i
+  r = anyty true
+  if pct 12
+    r = ulong 0
+  end
+  put fr f uchar r
+  put o 4 r
+  if eq r 0
+    put o 4 12
+  end
+  inl = pct 50
+  put fin f 0
+  put fpre f 0
+  put fpost f 0
+  if pct 10
+    keep = get vn 0
+    put fpre f uint clause
+    put vn 0 keep
+  end
+  if pct 10
+    put fpost f uint clause
+  end
+  b = ulong 0
+  put o 5 0
+  if inl
+    put fin f 1
+    put o 5 1
+  else
+    if pct 30
+      t = add 2 rnd 8
+      s = slot add t 32 97 alen
+      place_arr s get sl s
+      b = node 32 0 s lit t 0 0
+      show s
+    end
+  end
+  nq = ulong 0
+  if and ne get o 10 0 pct 60
+    nq = add 4 rnd 11
+    put o 9 get vn 0
+    b = chain b crowd nq
+  end
+  put o 3 0
+  d = ulong 3
+  n = add 1 rnd 6
+  if pct 55
+    d = ulong 1
+    n = rnd 3
+  end
+  keep = get vn 0
+  b = chain b body d n
+  if eq get o 7 0
+    put vn 0 keep
+    if ne nq 0
+      b = chain b uncrowd ulong get vis get o 9 nq
+    end
+    if ne r 0
+      b = chain b node 28 0 ex r add 1 rnd 3 0 0 0
+    end
+  end
+  put fbd f uint b
+  put vn 0 g
+  p_head f
+  if eq b 0
+    ps t_note
+  end
+  p_body b
+  ps t_end
+  put fnn 0 add f 1
+end
+
+fn p_glob s ulong to void
+  ps t_glob
+  pslot s
+  pc 32
+  pty and ulong get st s 31
+  if ne get sgrow s 0
+    ps t_star
+  else
+    pc 32
+    pu get sl s
+  end
+  pc 10
+end
+
+note main: some statements, two calls of every function, then every global array
+fn make seed ulong to void
+  put rng 0 mul seed 7046029254386353131
+  put nn 0 1
+  put sn 0 1
+  put vn 0 0
+  put hn 0 0
+  put fnn 0 0
+  put ol 0 0
+  for i ulong 16
+    put o i 0
+  end
+  if pct 30
+    put o 0 1
+  end
+  put o 1 get_wild rnd 4
+  if pct 25
+    put o 10 1
+  end
+  ps t_om2
+  ng = add 1 rnd 4
+  i = ulong 0
+  while lt i ng bound 16
+    t = add 2 rnd 8
+    if and ne get o 0 0 pct 20
+      t = add 10 rnd 2
+    end
+    s = slot add t 32 103 alen
+    if pct 20
+      put sgrow s 1
+    end
+    place_arr s get sl s
+    show s
+    p_glob s
+    i = add i 1
+  end
+  ps t_pre
+  nf = add 1 rnd 7
+  i = ulong 0
+  while lt i nf bound 16
+    one_fn
+    i = add i 1
+  end
+  put o 4 0
+  put o 5 0
+  b = body 2 add 2 rnd 7
+  i = ulong 0
+  while lt i mul nf 2 bound 32
+    f = shr i 1
+    c = callf f 2
+    if ne c 0
+      if eq get fr f 0
+        b = chain b node 29 0 c 0 0 0
+      else
+        b = chain b node 22 0 c 0 0 0
+      end
+    end
+    i = add i 1
+  end
+  i = ulong 1
+  while le i ng bound 16
+    k = slot 5 107 0
+    t = and ulong get st i 31
+    q = node 22 0 node 8 t i node 2 5 k 0 0 0 0 0 0 0 0
+    b = chain b node 24 0 k num 5 get sl i q 0
+    i = add i 1
+  end
+  ps t_main
+  i = ulong 1
+  while le i ng bound 16
+    if ne get sgrow i 0
+      ps t_en1
+      pslot i
+      pc 32
+      pu get sl i
+      ps t_en0
+      ps t_en2
+    end
+    i = add i 1
+  end
+  p_body b
+  ps t_ret0
+  put trapc 0 0
+  put flow 0 0
+  put steps 0 0
+  put sp 0 0
+  put on 0 0
+  for i2 ulong get hn 0
+    put hp i2 0
+  end
+  v_body b
+end
+
+
+fn get_wild i ulong to ulong
+  if eq i 2
+    ret 2
+  end
+  if eq i 3
+    ret 10
+  end
+  ret 0
+end
+
+note ======== files
+global pn ulong 1
+fn path s view uchar * to void
+  for i ulong len s
+    p = get pn 0
+    if ge p 4000
+      die 8
+    end
+    put pbuf p get s i
+    put pn 0 add p 1
+  end
+end
+
+fn path_num v ulong to void
+  keep = get ol 0
+  pu v
+  i = keep
+  while lt i get ol 0 bound 32
+    p = get pn 0
+    put pbuf p get ob i
+    put pn 0 add p 1
+    i = add i 1
+  end
+  put ol 0 keep
+end
+
+fn save b view uchar * n ulong to void
+  fd = fopen pbuf 0 get pn 0 577 420
+  if lt fd 0
+    die 2
+  end
+  w = write int fd b 0 n
+  c = fclose int fd
+  if ne w long n
+    die 2
+  end
+end
+
+fn argnum i ulong to ulong
+  n = argread i ab 3072 64
+  v = ulong 0
+  if gt n 0
+    for j ulong ulong n bound 64
+      c = get ab add 3072 j
+      if or lt c 48 gt c 57
+        die 2
+      end
+      v = add mul v 10 ulong sub c 48
+    end
+  end
+  ret v
+end
+
+fn dirpath n ulong to void
+  put pn 0 0
+  for i ulong n bound 3000
+    put pbuf i get ab i
+  end
+  put pn 0 n
+end
+
+fn listnum v ulong end1 uchar to void
+  keep = get ol 0
+  pu v
+  pc end1
+  i = keep
+  while lt i get ol 0 bound 32
+    p = get ml 0
+    put mb p get ob i
+    put ml 0 add p 1
+    i = add i 1
+  end
+  put ol 0 keep
+end
+
+fn main to int
+  if ne argcnt 4
+    w = write 2 t_usage 0 len t_usage
+    ret 2
+  end
+  dl = argread 1 ab 0 3000
+  if le dl 0
+    ret 2
+  end
+  dn = ulong dl
+  first = argnum 2
+  count = argnum 3
+  if gt count 2000
+    ret 2
+  end
+  i = ulong 0
+  while lt i count bound 2000
+    seed = add first i
+    make seed
+    c = get trapc 0
+    if ne c 99
+      dirpath dn
+      path t_c
+      path_num seed
+      path t_om
+      save ob get ol 0
+      dirpath dn
+      path t_c
+      path_num seed
+      path t_want
+      save ow get on 0
+      listnum seed 32
+      if ne c 0
+        c = add c 100
+      end
+      listnum c 10
+    end
+    i = add i 1
+  end
+  dirpath dn
+  path t_list
+  path_num first
+  save mb get ml 0
+  ret 0
+end

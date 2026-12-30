@@ -1,0 +1,11 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a constant half of a condition: the jump landed inside an instruction (x86-64)
+fn main to int
+v16 = true
+if or true v16
+v16 = false
+end
+ret 0
+end

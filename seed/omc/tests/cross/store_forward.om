@@ -1,0 +1,15 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a store before a constant-true or was lost
+global g ulong 4
+fn f v ulong to void
+put g 3 v
+if and ge v 5 or true true
+put g 1 v
+end
+end
+fn main to int
+f 9
+ret int get g 1
+end

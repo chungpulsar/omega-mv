@@ -57,7 +57,7 @@ This engine has no smaller-weight mode and no speculation: `NOT_RUN`. spark.cu a
 - **Weights are near-exact, not exact.** The large BF16 matrices are stored in 12 bits: sign, 7 mantissa bits and a
   4-bit exponent under the largest of each 32 values. About 2 in 10,000 of those weights, all of them thousands of
   times smaller than their neighbours, are rounded to the nearest value that fits.
-- **Against the CPU reference.** We fed the text each engine wrote for two prompts to the CPU reference. Over about
+- **Against the CPU reference.** The text each engine wrote for two prompts was fed to the CPU reference. Over about
   120 generated tokens of spark.cu's text, this engine's first choice differed from the reference in 5 places
   and spark.cu's in 4. Every one was a close call: the reference's lead was under 0.42 in log probability.
 - **Against spark.cu.** The 40-token check prompt and the quicksort prompt match token for token. The steam engine
@@ -73,7 +73,7 @@ other GPU is `NOT_RUN`. The CPU reference takes about ten seconds per token.
 ## Credit
 
 - [spark.cu](https://github.com/andginja/spark.cu) by André Ginja (MIT) is the baseline in the tables above, and
-  its public source helped us understand how this model runs on this chip. No code was copied from it.
+  its public source helped explain how this model runs on this chip. No code was copied from it.
 - The maths follow Mistral's published reference (Apache-2.0). No code was copied from it.
 - The model is Mistral's, under the Mistral 5 Ecosystem Open-Weight License. It is not included here.
 
