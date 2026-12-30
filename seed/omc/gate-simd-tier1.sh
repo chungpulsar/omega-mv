@@ -929,6 +929,213 @@ fn main to int
   ret 0
 end'
 
+# 7. vaddp: pairs of X, then pairs of Y, within each 128-bit half, on all 10 types. Every lane is checked against an
+#    ordinary scalar addition. Integer inputs wrap and carry the top bit; dst aliases each operand.
+#    Row: vector type, lane type, lanes, lanes per 128-bit half, bit type, fill for X and Y.
+while read -r V S N H U FA FB; do
+  half=$((H / 2))
+  run_case "pos_t1_vaddp_$V" 0 "om2
+global a $S $N
+global b $S $N
+global r $S $N
+
+fn same v view $S * to int
+  for i ulong $N bound 64
+    base = mul div i $H $H
+    j = rem i $H
+    q = ulong 0
+    d = $S 0
+    if lt j $half
+      q = add base mul 2 j
+      d = add get a q get a add q 1
+    else
+      q = add base mul 2 sub j $half
+      d = add get b q get b add q 1
+    end
+    if ne bitcast $U get v i bitcast $U d
+      ret 1
+    end
+  end
+  ret 0
+end
+
+fn main to int
+  for i ulong $N bound 64
+    put a i $(echo "$FA" | tr _ ' ')
+    put b i $(echo "$FB" | tr _ ' ')
+  end
+  x = vload $V a 0
+  y = vload $V b 0
+  vstore r 0 vaddp x y
+  if ne same r 0
+    ret 1
+  end
+  x2 = x
+  x2 = vaddp x2 y
+  vstore r 0 x2
+  if ne same r 0
+    ret 2
+  end
+  y2 = y
+  y2 = vaddp x y2
+  vstore r 0 y2
+  if ne same r 0
+    ret 3
+  end
+  k = vaddp vadd x x vadd y y
+  if ne bitcast $U vext k 0 bitcast $U add add get a 0 get a 0 add get a 1 get a 1
+    ret 4
+  end
+  if ne bitcast $U vext k $half bitcast $U add add get b 0 get b 0 add get b 1 get b 1
+    ret 5
+  end
+  ret 0
+end"
+done <<'ROWS'
+v16u8 uchar 16 16 uchar uchar_and_add_mul_i_2654435761_4026531967_255 uchar_and_add_mul_i_3266489917_2147516415_255
+v8u16 ushort 8 8 ushort ushort_and_add_mul_i_2654435761_4026531967_65535 ushort_and_add_mul_i_3266489917_2147516415_65535
+v4u32 uint 4 4 uint uint_and_add_mul_i_2654435761_4026531967_4294967295 uint_and_add_mul_i_3266489917_2147516415_4294967295
+v32u8 uchar 32 16 uchar uchar_and_add_mul_i_2654435761_4026531967_255 uchar_and_add_mul_i_3266489917_2147516415_255
+v16u16 ushort 16 8 ushort ushort_and_add_mul_i_2654435761_4026531967_65535 ushort_and_add_mul_i_3266489917_2147516415_65535
+v8u32 uint 8 4 uint uint_and_add_mul_i_2654435761_4026531967_4294967295 uint_and_add_mul_i_3266489917_2147516415_4294967295
+v4f32 f32 4 4 uint div_f32_add_i_1_f32_3.0 sub_f32_0.7_div_f32_i_f32_7.0
+v2f64 f64 2 2 ulong div_f64_add_i_1_f64_3.0 sub_f64_0.7_div_f64_i_f64_7.0
+v8f32 f32 8 4 uint div_f32_add_i_1_f32_3.0 sub_f32_0.7_div_f32_i_f32_7.0
+v4f64 f64 4 2 ulong div_f64_add_i_1_f64_3.0 sub_f64_0.7_div_f64_i_f64_7.0
+ROWS
+
+# 8. vfmalo, vfmahi: lane 0 or 1 of X (in each 128-bit half) times Y plus Z with one rounding, dst aliasing each
+#    operand, nested. The reference is vfma with that lane written out. v2f64 needs AArch64, like vfma (error 9 on x86).
+lane_case() {
+  V=$1 N=$2 W=$3 K=$4
+  run_case "pos_t1_${W}_$V" 0 "om2
+global a f64 $N
+global b f64 $N
+global c f64 $N
+global l f64 $N
+global r f64 $N
+global s f64 $N
+
+fn same to bool
+  for i ulong $N bound 64
+    if ne bitcast ulong get r i bitcast ulong get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn main to int
+  for i ulong $N bound 64
+    put a i div f64 add i 1 f64 3.0
+    put b i sub f64 0.7 div f64 i f64 7.0
+    put c i div f64 add i 5 f64 -11.0
+    put l i div f64 add mul div i 2 2 $K f64 3.0
+  end
+  x = vload $V a 0
+  y = vload $V b 0
+  z = vload $V c 0
+  l1 = vload $V l 0
+  vstore s 0 vfma l1 y z
+  vstore r 0 $W x y z
+  if eq same false
+    ret 1
+  end
+  x2 = x
+  x2 = $W x2 y z
+  vstore r 0 x2
+  if eq same false
+    ret 2
+  end
+  y2 = y
+  y2 = $W x y2 z
+  vstore r 0 y2
+  if eq same false
+    ret 3
+  end
+  z2 = z
+  z2 = $W x y z2
+  vstore r 0 z2
+  if eq same false
+    ret 4
+  end
+  vstore s 0 vfma l1 x x
+  vstore r 0 $W x x x
+  if eq same false
+    ret 5
+  end
+  t1 = vfma l1 y z
+  t2 = vfma l1 t1 vsub y z
+  vstore s 0 vadd t2 vmul t1 t2
+  vstore r 0 vadd $W x $W x y z vsub y z vmul $W x y z $W x $W x y z vsub y z
+  if eq same false
+    ret 6
+  end
+  one = vsplat $V bitcast f64 ulong 4607182418800017409
+  two = vsplat $V bitcast f64 ulong 4607182418800017406
+  mone = vsplat $V f64 -1.0
+  if ne bitcast ulong vext $W one two mone $((N - 1)) ulong 13362180094408261632
+    ret 7
+  end
+  ret 0
+end"
+}
+lane_case v4f64 4 vfmalo 1
+lane_case v4f64 4 vfmahi 2
+if [ "$TGT" = "x86linux" ]; then
+  for w in vfmalo vfmahi; do
+    refuse_case "neg_t1_x86_${w}_v2f64" 9 "om2
+fn main to int
+  a = vsplat v2f64 f64 1.0
+  ret int vext $w a a a 0
+end"
+  done
+else
+  lane_case v2f64 2 vfmalo 1
+  lane_case v2f64 2 vfmahi 2
+fi
+
+# 9. The new words are soft: a program's own name wins. Wrong types are refused.
+run_case "pos_t1_lane_words_soft" 7 'om2
+fn vaddp a int b int to int
+  ret add a b
+end
+fn main to int
+  vfmalo = int 3
+  vfmahi = int 1
+  ret add vfmalo add vfmahi vaddp 1 2
+end'
+for w in vfmalo vfmahi; do
+  for ty in "v4f32 f32 1.0" "v8f32 f32 1.0" "v4u32 uint 1" "v32u8 uchar 1"; do
+    refuse_case "neg_t1_${w}_${ty%% *}" 7 "om2
+fn main to int
+  a = vsplat $ty
+  ret int vext $w a a a 0
+end"
+  done
+  refuse_case "neg_t1_${w}_mixed" 7 "om2
+fn main to int
+  a = vsplat v4f64 f64 1.0
+  b = vsplat v8f32 f32 1.0
+  ret int vext $w a b a 0
+end"
+done
+refuse_case "neg_t1_vaddp_mixed" 7 'om2
+fn main to int
+  a = vsplat v4u32 uint 1
+  b = vsplat v4f32 f32 1.0
+  ret int vext vaddp a b 0
+end'
+refuse_case "neg_t1_vaddp_scalar" 7 'om2
+fn main to int
+  a = uint 1
+  ret int vaddp a a
+end'
+refuse_case "neg_t1_vaddp_om1" 3 'fn main to int
+  a = ulong 1
+  ret int vaddp a a
+end'
+
 # 7-15. Negative compile-error controls
 refuse_case "neg_t1_vdiv_int" 7 'om2
 fn main to int
