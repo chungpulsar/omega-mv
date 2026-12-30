@@ -21,6 +21,10 @@ const PG_COMPILE_TMO long 4000000000
 const PG_RUN_TMO long 2000000000
 const PG_IO_TMO long 5000000000
 const PG_WATCHDOG_NS long 250000000
+note The unified omc (since 2026-12-20) maps over 900 MiB of address space before it reads its input, though it
+note touches only a few MiB. PG_OMC_AS must stay above that, or every compile is error 14 on line 0.
+note The memory a source can make omc's arena use stays capped at 256 MiB by t_omc_env (OMC_MEMORY_MAX).
+const PG_OMC_AS ulong 2147483648
 
 const ST_HAS_POST ulong 0
 const ST_MODE ulong 1
@@ -118,6 +122,7 @@ global g_carve_i ulong 512
 
 text t_def_omc "/home/drakestapleton/canon/omega-mv/seed/out/omc"
 text t_devnull "/dev/null"
+text t_omc_env "OMC_MEMORY_MAX=268435456"
 text t_tmp_pre "/tmp/omplay-"
 text t_ext_om ".om"
 text t_ext_bin ".bin"
@@ -6193,11 +6198,17 @@ end
 fn child_compile infd int outfd int ewfd int to void
   set_rlim 0 3
   set_rlim 1 4194304
-  set_rlim 9 268435456
+  set_rlim 9 PG_OMC_AS
   x = dupfd infd 0 0
   x = dupfd outfd 1 0
   x = dupfd ewfd 2 0
-  x = execprog g_pk 0 get g_pkl 0
+  ev = new uchar 64 0
+  put ev 0 1
+  put ev 2 uchar len t_omc_env
+  for i ulong len t_omc_env bound 60
+    put ev add 4 i get t_omc_env i
+  end
+  x = execenv g_pk 0 get g_pkl 0 ev 0 add 4 len t_omc_env
   exit 127
 end
 
