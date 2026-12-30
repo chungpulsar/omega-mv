@@ -1,0 +1,5 @@
+pure_loop 30
+pure_loop2 30
+float_index 7
+name_in_loop 7
+name_in_fib 7

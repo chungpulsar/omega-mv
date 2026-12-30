@@ -1,0 +1,54 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Arm: a division by a constant with 22 live values finds its scratch registers
+global g u64 64
+fn main to i32
+a0 = get g 0
+a1 = get g 1
+a2 = get g 2
+a3 = get g 3
+a4 = get g 4
+a5 = get g 5
+a6 = get g 6
+a7 = get g 7
+a8 = get g 8
+a9 = get g 9
+a10 = get g 10
+a11 = get g 11
+a12 = get g 12
+a13 = get g 13
+a14 = get g 14
+a15 = get g 15
+a16 = get g 16
+a17 = get g 17
+a18 = get g 18
+a19 = get g 19
+a20 = get g 20
+a21 = get g 21
+b = div a21 13
+put g 0 a0
+put g 1 a1
+put g 2 a2
+put g 3 a3
+put g 4 a4
+put g 5 a5
+put g 6 a6
+put g 7 a7
+put g 8 a8
+put g 9 a9
+put g 10 a10
+put g 11 a11
+put g 12 a12
+put g 13 a13
+put g 14 a14
+put g 15 a15
+put g 16 a16
+put g 17 a17
+put g 18 a18
+put g 19 a19
+put g 20 a20
+put g 21 a21
+put g 63 b
+ret 0
+end

@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note Four ne get G i v terms on a global in one or chain exhaust the register pool (error 12);
-note three terms, a local array, or two bool locals combined with one or all compile.
+note Four ne get G i v terms on a global in one or chain: through 2.1.4.1 the Arm target refused
+note this with error 12; since 2.1.4.2 it compiles there too and exits 9.
 global hdr uchar 16
 fn main to int
 if or or or ne get hdr 0 1 ne get hdr 1 2 ne get hdr 2 3 ne get hdr 3 4

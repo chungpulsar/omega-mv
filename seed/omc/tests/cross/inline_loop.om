@@ -1,0 +1,16 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a loop in an inlined body inside a while condition left with trap 4 (Arm)
+fn fn16 to bool inline
+for k18 ulong 1 bound 1000
+end
+ret true
+end
+fn main to int
+k = ulong 0
+while and fn16 lt k 8 bound 100
+k = add k 1
+end
+ret 0
+end

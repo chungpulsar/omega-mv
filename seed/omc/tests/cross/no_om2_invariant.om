@@ -1,0 +1,14 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note no om2 line, so the rule would never be checked: refused with error 30 on line 7
+fn f p ulong to ulong
+i = ulong 0
+while lt i p bound 99
+invariant lt i 5
+i = add i 1
+end
+ret i
+end
+fn main to int
+ret int f 9
+end

@@ -1,0 +1,11 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the same without an inline call: this must trap
+global g3 uchar 16
+fn main to int
+p = uint 0
+p = bitcast uint int -4
+put g3 p 6
+ret 7
+end

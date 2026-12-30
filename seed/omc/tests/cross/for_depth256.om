@@ -1,0 +1,580 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a for loop on block level 256, its counter on the stack
+fn f n ulong to ulong
+v0 = add n 0
+v1 = add n 1
+v2 = add n 2
+v3 = add n 3
+v4 = add n 4
+v5 = add n 5
+v6 = add n 6
+v7 = add n 7
+v8 = add n 8
+v9 = add n 9
+v10 = add n 10
+v11 = add n 11
+v12 = add n 12
+v13 = add n 13
+v14 = add n 14
+v15 = add n 15
+v16 = add n 16
+v17 = add n 17
+t = ulong 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+if ne n 0
+for i ulong n
+t = add t 1
+t = add t v0
+t = add t v1
+t = add t v2
+t = add t v3
+t = add t v4
+t = add t v5
+t = add t v6
+t = add t v7
+t = add t v8
+t = add t v9
+t = add t v10
+t = add t v11
+t = add t v12
+t = add t v13
+t = add t v14
+t = add t v15
+t = add t v16
+t = add t v17
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+t = add t v0
+t = add t v1
+t = add t v2
+t = add t v3
+t = add t v4
+t = add t v5
+t = add t v6
+t = add t v7
+t = add t v8
+t = add t v9
+t = add t v10
+t = add t v11
+t = add t v12
+t = add t v13
+t = add t v14
+t = add t v15
+t = add t v16
+t = add t v17
+ret t
+end
+fn main to int
+ret int rem f 3 100
+end

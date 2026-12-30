@@ -1,0 +1,23 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note vsel in an inline function read its mask from the stack frame instead of the register that held it
+global a uint 64
+fn g i ulong to ulong inline
+x = vload v4u32 a i
+y = vload v4u32 a add i 4
+m = vcmpgt x y
+z = vsel m x y
+ret vaddv z
+end
+fn main to int
+for i ulong 64
+put a i uint add mul i 3 1
+end
+r = g 0
+note lanes 13 16 19 22
+if ne r 70
+ret 1
+end
+ret 0
+end

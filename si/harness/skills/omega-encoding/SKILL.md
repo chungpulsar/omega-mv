@@ -379,8 +379,8 @@ the target's limits, and a NaN gives 0, with no trap (observed at `e5b32567`,
   helpers into smaller functions. A name first written inside a block gives its register back at the
   block's `end`: 10 names, 5 more inside `if true` ... `end`, then 5 after it compile
   (`examples/block_frees_registers.om`, exit 15), and the same 20 names without the block are error
-  12 on the 17th. One name is enough to exhaust the pool through nesting: `ret add a add a ...` with
-  16 `add`s compiles, 17 is error 12 (`mistake_deep_nest.om`); bind partial results on separate lines.
+  12 on the 17th. Nesting over one name (`ret add a add a ...`) no longer runs out since 2.1.4.2, but 15
+  live names summed in one nested line do (`mistake_deep_nest.om`); bind partial results on separate lines.
 
 ## 7. Arrays, globals, structs
 
@@ -595,7 +595,7 @@ since `bf54b19f` the target checks emit 25 (section 0, rerun at `91c83438`).
   wrap), writes 4 little-endian bytes with a partial-write loop, distinct exit codes for each failure.
 - `examples/trap_narrow.om`: a masked narrowing succeeds, an unmasked one traps 5 (exit 105).
 - `examples/pitfall_elif.om`, `pitfall_shared_name.om`, `pitfall_or_global.om`: the first three
-  traps of section 11b (exit 20, `omc: line 8: error 7`, `omc: line 5: error 12`).
+  traps of section 11b (exit 20, `omc: line 8: error 7`; the third compiles since 2.1.4.2, exit 9).
 
 Each carries `.expect` (and `fnv1a32` also `.stdin` `abc` and the 4 expected bytes in `.stdout`) and
 runs in [`examples/gate.sh`](../../examples/gate.sh) with the programs in the repository's

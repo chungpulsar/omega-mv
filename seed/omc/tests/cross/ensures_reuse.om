@@ -1,0 +1,12 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a parameter an ensures line reads was overwritten before the return
+fn f p ulong q bool to int
+ensures not q
+v = true
+ret int p
+end
+fn main to int
+ret f 6 false
+end

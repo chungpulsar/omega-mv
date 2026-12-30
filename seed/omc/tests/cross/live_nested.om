@@ -1,0 +1,11 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Arm: a nested 64-bit signed expression does not run out of registers
+fn fq x i64 y i64 z i64 to i64
+ret mul 3 shl mul rem rem y z not mul 3 x 3 3
+end
+fn main to i32
+r = fq 5 6 7
+ret 0
+end

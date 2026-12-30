@@ -1,0 +1,17 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a negative long read as ulong is a huge index: the range known for the long is not one for the ulong
+global t uchar 16
+fn f x long to uchar
+if lt x 9
+v = bitcast ulong x
+if gt v 3
+ret get t v
+end
+end
+ret 1
+end
+fn main to int
+ret int f -16
+end
