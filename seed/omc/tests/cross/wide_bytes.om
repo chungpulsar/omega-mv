@@ -1,0 +1,33 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note numbers of 2, 4 and 8 bytes read from and written to an array of bytes, at odd places too, lowest byte first
+global a uchar 64
+fn main to int
+  for i ulong 64
+    put a i uchar add i 1
+  end
+  ok = ulong 0
+  if eq get ushort a 1 770
+    ok = add ok 1
+  end
+  if eq get uint a 3 117835012
+    ok = add ok 2
+  end
+  if eq get ulong a 7 1084818905618843912
+    ok = add ok 4
+  end
+  put ushort a 21 ushort 4660
+  put uint a 33 uint 305419896
+  put ulong a 56 ulong 81985529216486895
+  if and and eq get a 21 52 eq get a 22 18 and eq get a 20 21 eq get a 23 24
+    ok = add ok 8
+  end
+  if and and eq get a 33 120 eq get a 36 18 and eq get a 32 33 eq get a 37 38
+    ok = add ok 16
+  end
+  if and eq get a 56 239 eq get a 63 1
+    ok = add ok 32
+  end
+  ret int ok
+end

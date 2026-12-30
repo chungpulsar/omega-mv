@@ -5,7 +5,7 @@
 # Keeps OMC_PIN and NATIVE_PIN at top level for legacy pin-reading scripts (seed/effects/check.sh, om/tls/test/*).
 # Regenerates or checks (--check) src/{omega_om_units.c,omega_native.h,omega_api_decl.h,omega_om_units.ident,omega_om_units_fs.c}.
 set -eu
-OMC_PIN=6ac4ba67d82a21e89529854cf14295edd233c1d0b36e8be3cb12847d3fb7b72f
+OMC_PIN=47bff60c3a0bf5e90b901e6d8fdcbf8c3270a1bf1f45fdb96cc42b969b89c4b3
 NATIVE_PIN=9788b27a92c8dd365de7052439653de62f89634189a34cb6b3f582cae65dda83
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 SB="$ROOT/seed/build"

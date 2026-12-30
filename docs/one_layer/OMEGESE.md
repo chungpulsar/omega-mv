@@ -546,6 +546,7 @@ under this target only. See [the a64efi design and evidence](../A64-EFI.md).
   references in one function are always distinct storage, and no write is ever seen through another
   name. (s.7)
 - `get A i` reads element i; `put A i v` reads i, then v, then writes. `len A` is A's length as a ulong.
+- In an OM-2 unit, `get T A i` and `put T A i v` with T `ushort`, `uint` or `ulong` and A an array of `uchar` read and write 2, 4 or 8 bytes from i on, lowest first. All of them must lie inside the array (trap 3). `vload` and `vstore` take a vector of any lane type from an array of `uchar`; the index then counts bytes.
   A number index must be inside A when om4 reads it (error 21); any other index is checked when it runs
   and traps 3 when it is not below the length (a negative signed index traps too). There is no word that
   turns an array into an address or adds to one. (s.5 fm8, s.6 t_bounds, s.7)

@@ -1,0 +1,19 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a vector of any lane type from an array of bytes: the index counts bytes
+global a uchar 96
+fn main to int
+  for i ulong 96
+    put a i uchar i
+  end
+  v = vload v32u8 a 5
+  vstore a 41 v
+  w = vload v32u8 a 41
+  ok = eq ulong vmask vcmpeq v w 4294967295
+  m = ulong vmask vcmpeq vload v32u8 a 0 vsplat v32u8 9
+  if and and ok eq get a 41 5 and eq get a 72 36 eq m 512
+    ret 21
+  end
+  ret 1
+end

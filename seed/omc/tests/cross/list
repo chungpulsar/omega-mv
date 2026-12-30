@@ -16,3 +16,7 @@ inline_facts 110
 invariant_loop 5
 invariant_trap 110
 contract_names 11
+wide_bytes 63
+wide_trap 103
+vec_bytes 21
+low_bits 48
