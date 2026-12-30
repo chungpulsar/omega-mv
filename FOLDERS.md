@@ -86,7 +86,7 @@ Q36 forced-prefix numerical diagnostics in seeded Omega. The host fixtures, scal
 
 ## `bench/prime_race/`
 
-AIEN Prime Drag Race implementation side: the shared protocol helper (command line, timed loop, report, canonical bitmap export) and the conventional CPU baseline sieve that other entries are checked and compared against
+AIEN Prime Drag Race implementation side: the shared protocol helper (command line, timed loop, report, canonical bitmap export) the conventional CPU baseline sieve that other entries are checked and compared against, our fastest sieve (`cpu_wheel30.om`, not faithful) and the one that plays by the upstream rules (`cpu_faithful.om`)
 
 Rules:
 
