@@ -72,7 +72,7 @@ SI2_MAC_MODE=selfcheck /tmp/si2_mac_peer
 
 `192.0.2.10` is an example only: use your Spark's address.
 
-- On Spark (port `14323`, inside `atlas_ingress` owner-sanctioned `14318-14323` allowlist): `/tmp/si2_live serve 192.0.2.10 14323 /tmp/si2-m /tmp/si2-w /tmp/si2.otkj 0`
+- On Spark (port `14323`, which its firewall must admit): `/tmp/si2_live serve 192.0.2.10 14323 /tmp/si2-m /tmp/si2-w /tmp/si2.otkj 0`
 - On MacBook: `SI2_SPARK_IP=192.0.2.10 SI2_SPARK_PORT=14323 /tmp/si2_mac_peer`
 - On Pi 5 Hub: `/tmp/si2_live status --hub`, `/tmp/si2_live demo ... --hub`, and `/tmp/si2_live dispatch 192.0.2.10 14323 ...` (without touching `omega-edge.target` production ports; Hub inbound arbitrary ports remain gated by Hub's firewall).
 

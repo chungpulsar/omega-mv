@@ -66,7 +66,7 @@ Every SiteHub release must pass **both** the Omega verifier (`build/verify --sou
   sudo install -m 0755 /tmp/aien-chat.new /opt/allen-chat/aien-chat.tmp
   sudo mv -f /opt/allen-chat/aien-chat.tmp /opt/allen-chat/aien-chat
   sudo systemctl restart allen-chat.service
-  systemctl is-active allen-chat.service && curl -fsS http://100.64.0.2:18110/aien/api/presence
+  systemctl is-active allen-chat.service && curl -fsS http://192.0.2.10:18110/aien/api/presence
   ```
 
 ## 4. SiteHub Publish & Live HTTPS Verification
