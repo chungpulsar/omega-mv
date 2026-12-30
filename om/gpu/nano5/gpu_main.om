@@ -1,0 +1,71 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+text n5TLoad "loaded in ms "
+text n5TStep "ms for "
+text n5TToks " tokens, tokens per second "
+text n5TUse "usage: nano5 MODEL_DIR ID,ID,... NEW_TOKENS [trace [LAYERS]]\n"
+text n5TOpen "cannot open the model\n"
+text n5TLong "at most 2048 tokens\n"
+
+note Usage: nano5 MODEL_DIR ID,ID,... NEW_TOKENS [trace [LAYERS]]
+fn main to int
+if lt argcnt 4
+n5Str 2 n5TUse
+ret 2
+end
+put g5Lim 0 N5_LAYERS
+if gt argcnt 4
+put n5Trace 0 1
+end
+if gt argcnt 5
+put g5Lim 0 n5Num1 argview 5
+end
+if not n5OpenAll argview 1
+n5Str 2 n5TOpen
+ret 1
+end
+n5IdsIn argview 2
+gen = n5Num1 argview 3
+np = get n5IdN 0
+if gt add np gen N5_MAXT
+n5Str 2 n5TLong
+ret 2
+end
+t0 = monons
+g5Open
+g5Load
+n5Str 2 n5TLoad
+n5PutU 2 div ulong sub monons t0 1000000
+n5Str 2 n5TNl
+nx = uint 0
+for t ulong np bound 2048
+g5Step get n5Ids t t true
+g5Logits
+nx = n5Best t
+end
+n5Str 1 n5TGen
+busy = ulong 0
+for t ulong gen bound 2048
+n5Str 1 n5TSp
+n5PutU 1 ulong nx
+if lt add t 1 gen
+t0 = monons
+g5Step nx add np t true
+busy = add busy ulong sub monons t0
+g5Logits
+n5Str 1 n5TNl
+nx = n5Best add np t
+end
+end
+n5Str 1 n5TNl
+if gt gen 1
+n5PutU 2 div busy 1000000
+n5Str 2 n5TStep
+n5PutU 2 sub gen 1
+n5Str 2 n5TToks
+n5PutF 2 div mul f64 sub gen 1 1.0e9f64 f64 busy
+n5Str 2 n5TNl
+end
+rc = nvmclose
+ret 0
+end

@@ -1,0 +1,1206 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note SM121 machine-code emitter for the Mistral 5 Nano GPU engine. Composes after om/encoder/bw_enc_sm121.om.
+note Register roles in every kernel: R0..R13 pointer pairs in argument order, R14 thread, R15 group x, R18 group y.
+note Quantised activations are stored times 2^100 so that 4-bit and 8-bit weights can be used as raw float bits:
+note a 4-bit E2M1 magnitude shifted onto float bits 22..24 reads as value * 2^-126, an 8-bit E4M3 one on 20..26 as value * 2^-120.
+
+const G5Z ulong 255
+const G5_KERNELS ulong 24
+global g5Pc ulong 1
+global g5Guard ulong 1
+global g5Buf ulong 16384
+global g5CodePos ulong 1
+global g5CodeFail uint 1
+global g5Entry ulong 32
+global g5Regs uint 32
+global g5Smem uint 32
+global g5Block uint 32
+global g5MCode long 1
+
+fn g5Cw st ulong wb ulong rbar ulong wt ulong yld ulong to ulong
+ret or or or shl st 9 shl yld 13 or shl wb 14 shl rbar 17 shl wt 20
+end
+
+fn g5Raw o edit ulong 16 p ulong to void
+w = new ulong 4 0
+if ne get g5Guard 0 0
+put o 9 1
+end
+if eq get g5Guard 0 2
+put o 10 1
+end
+put g5Guard 0 0
+if ne get o 2 G5Z
+put o 12 1
+end
+if ne get o 3 G5Z
+put o 13 1
+end
+if ne enc1 o w 0
+trap 12
+end
+for i ulong 4
+put g5Buf add mul p 4 i get w i
+end
+end
+
+fn g5Op op ulong d ulong a ulong b ulong c ulong imm ulong ctrl ulong to void
+o = new ulong 16 0
+put o 0 op
+put o 1 d
+put o 2 a
+put o 3 b
+put o 4 c
+put o 5 4
+put o 6 and imm 0xffffffff
+put o 7 ctrl
+p = get g5Pc 0
+g5Raw o p
+put g5Pc 0 add p 1
+end
+
+note Plain arithmetic: fixed latency, no barrier.
+fn gA op ulong d ulong a ulong b ulong c ulong imm ulong to void
+g5Op op d a b c imm g5Cw 6 7 7 0 0
+end
+note Load: write barrier 0, address registers released on barrier 1.
+fn gL op ulong d ulong a ulong imm ulong to void
+g5Op op d a G5Z G5Z imm g5Cw 2 0 1 0 1
+end
+fn gW0 to void
+g5Op 0 G5Z G5Z G5Z G5Z 0 g5Cw 6 7 7 1 0
+end
+fn gW1 to void
+g5Op 0 G5Z G5Z G5Z G5Z 0 g5Cw 6 7 7 2 0
+end
+fn gWall to void
+g5Op 0 G5Z G5Z G5Z G5Z 0 g5Cw 6 7 7 7 0
+end
+fn gLd d ulong a ulong imm ulong to void
+gL 11 d a imm
+end
+fn gLd4 d ulong a ulong imm ulong to void
+gL 57 d a imm
+end
+fn gSt a ulong imm ulong v ulong to void
+g5Op 12 G5Z a v G5Z imm g5Cw 4 7 1 0 1
+end
+note Shared memory: address register in bytes.
+fn gLs d ulong a ulong to void
+g5Op 49 d a G5Z G5Z 0 g5Cw 2 0 1 0 1
+end
+fn gSs a ulong v ulong to void
+g5Op 50 G5Z a v G5Z 0 g5Cw 4 7 1 0 1
+end
+fn gBar to void
+gWall
+g5Op 48 G5Z G5Z G5Z G5Z 0 g5Cw 6 7 7 7 0
+end
+fn gLit d ulong x ulong to void
+gA 2 d G5Z G5Z G5Z x
+end
+fn gNum d ulong x f32 to void
+gLit d ulong bitcast uint x
+end
+note d = a * imm + c (32-bit)
+fn gMad d ulong a ulong imm ulong c ulong to void
+gA 8 d a G5Z c imm
+end
+fn gShl d ulong a ulong n ulong to void
+gMad d a shl ulong 1 n G5Z
+end
+fn gShr d ulong a ulong n ulong to void
+gA 17 d a G5Z G5Z n
+end
+fn gAnd d ulong a ulong m ulong to void
+gA 18 d a G5Z G5Z m
+end
+fn gAdd d ulong a ulong b ulong to void
+gA 14 d a b G5Z 0
+end
+note 64-bit address pair d = pair c + idx * scale
+fn gPtr d ulong idx ulong scale ulong c ulong to void
+gA 9 d idx G5Z c scale
+end
+fn gFadd d ulong a ulong b ulong to void
+gA 30 d a b G5Z 0
+end
+fn gFsub d ulong a ulong b ulong to void
+gA 31 d a b G5Z 0
+end
+fn gFmul d ulong a ulong b ulong to void
+gA 32 d a b G5Z 0
+end
+fn gFma d ulong a ulong b ulong c ulong to void
+gA 33 d a b c 0
+end
+note d = value of a rounded to BF16, ties to even, still in float form
+fn gR16 d ulong a ulong to void
+gA 61 d a G5Z G5Z 0
+end
+note Special functions: 40 reciprocal, 41 reciprocal square root, 47 exp2, 59 log2
+fn gSfu op ulong d ulong a ulong to void
+g5Op op d a G5Z G5Z 0 g5Cw 4 0 7 0 1
+gW0
+end
+note P0 = a >= b, integers
+fn gGe a ulong b ulong to void
+g5Op 28 G5Z a b G5Z 0 g5Cw 14 7 7 0 0
+end
+fn gExitIf g ulong to void
+put g5Guard 0 g
+g5Op 45 G5Z G5Z G5Z G5Z 0 g5Cw 6 7 7 7 0
+end
+fn gLoopTo top ulong g ulong to void
+put g5Guard 0 g
+gA 46 G5Z G5Z G5Z G5Z sub top get g5Pc 0
+end
+note Warp sum into lane 0 (SHFL.DOWN) or into every lane (SHFL.BFLY)
+fn gRed v ulong t ulong to void
+d = ulong 16
+while ge d 1 bound 5
+g5Op 42 t v G5Z G5Z d g5Cw 4 0 7 0 1
+gW0
+gFadd v v t
+d = shr d 1
+end
+end
+fn gRedAll v ulong t ulong to void
+d = ulong 16
+while ge d 1 bound 5
+g5Op 60 t v G5Z G5Z d g5Cw 4 0 7 0 1
+gW0
+gFadd v v t
+d = shr d 1
+end
+end
+fn gMaxAll v ulong t ulong to void
+d = ulong 16
+while ge d 1 bound 5
+g5Op 60 t v G5Z G5Z d g5Cw 4 0 7 0 1
+gW0
+gA 37 v v t G5Z 0
+d = shr d 1
+end
+end
+note d = sigmoid(a); t is scratch
+fn gSig d ulong a ulong t ulong to void
+gNum t -1.44269504088896f32
+gFmul d a t
+gSfu 47 d d
+gNum t 1.0f32
+gFadd d d t
+gSfu 40 d d
+end
+
+fn gParam d ulong off ulong to void
+g5Op 4 d G5Z G5Z G5Z add 896 off g5Cw 4 0 7 0 1
+gW0
+end
+
+fn gStart ptrs ulong to void
+put g5Pc 0 0
+g5Op 7 4 G5Z G5Z G5Z 856 g5Cw 4 2 7 0 1
+for i ulong ptrs bound 7
+g5Op 5 mul i 2 G5Z G5Z G5Z add 896 mul i 8 g5Cw 4 0 7 0 1
+end
+g5Op 3 14 G5Z G5Z G5Z 33 g5Cw 4 0 7 0 1
+g5Op 3 15 G5Z G5Z G5Z 37 g5Cw 4 0 7 0 1
+g5Op 3 18 G5Z G5Z G5Z 38 g5Cw 4 0 7 0 1
+gWall
+end
+
+fn g5EmitWord w view ulong 4 to void
+p = get g5CodePos 0
+b = new uchar 16 0
+if gt get g5MCode 0 0
+for i ulong 16
+put b i uchar and shr get w div i 4 mul rem i 4 8 255
+end
+if ne mapwrite get g5MCode 0 p b 0 16 16
+put g5CodeFail 0 1
+end
+end
+put g5CodePos 0 add p 16
+end
+
+fn gDone to void
+gWall
+g5Op 45 G5Z G5Z G5Z G5Z 0 g5Cw 6 7 7 7 0
+while or lt get g5Pc 0 32 ne rem get g5Pc 0 8 0 bound 40
+g5Op 0 G5Z G5Z G5Z G5Z 0 g5Cw 1 7 7 0 0
+end
+w = new ulong 4 0
+for i ulong get g5Pc 0 bound 4096
+for j ulong 4
+put w j get g5Buf add mul i 4 j
+end
+g5EmitWord w
+end
+end
+
+note One packed weight at bit offset of register w times x, added to acc. R16, R17 scratch; R26 holds the sign mask.
+note sl: left shift putting the sign on bit 31. ml: left shift for the magnitude (negative means right).
+fn gPick w ulong x ulong acc ulong sl ulong ml long mask ulong to void
+s = ulong 16
+t = ulong 17
+ms = ulong 26
+sr = w
+if gt sl 0
+gShl s w sl
+sr = s
+end
+if ge ml 0
+if gt ml 0
+gShl t w ulong ml
+else
+gA 14 t w G5Z G5Z 0
+end
+else
+gShr t w ulong neg ml
+end
+gA 51 t sr t ms 0xe4
+gAnd t t mask
+gFma acc t x acc
+end
+
+note Block scale byte in register sc (aligned word), shift count in sh, exponent bias add: sc becomes the float.
+fn gScale sc ulong sh ulong add23 ulong to void
+gA 52 sc sc sh G5Z 0
+gShr sc sc 1
+gAnd sc sc 0x7f800000
+gMad sc sc 1 add23
+end
+
+note Packed gemv. bits 4: expert matrix picked by id; bits 8: E4M3 matrix. K columns, 4 rows per warp, 32 columns per lane.
+note bits 4 args: x', experts base, ids, y; words: 32 weight offset, 36 scale offset, 40 x stride in floats, 44 rows N. Grid (N/16, 10, 1).
+note bits 8 args: x', weights, scales, y. Grid (N/16, 1, 1). Block 128 (4 warps), 16 rows a group.
+fn gPacked bits ulong kk ulong to void
+gStart 4
+rb = div mul kk bits 8
+sb = div kk 32
+if eq bits 4
+gParam 20 40
+gParam 21 44
+gPtr 16 18 4 4
+gLd 22 16 0
+gW0
+gParam 24 32
+gParam 25 36
+gPtr 26 22 3342336 2
+gPtr 2 24 1 26
+gPtr 4 25 1 26
+gA 8 23 18 20 G5Z 0
+gPtr 0 23 4 0
+gA 8 23 18 21 G5Z 0
+gPtr 6 23 4 6
+end
+gShr 20 14 5
+gAnd 21 14 31
+gMad 22 15 16 G5Z
+gMad 22 20 4 22
+note weights at row*rb + lane*lb, scales at (row*sb + lane) & ~3
+lb = mul bits 4
+gMad 23 22 rb G5Z
+gMad 23 21 lb 23
+gPtr 2 23 1 2
+gMad 23 22 sb G5Z
+gAdd 23 23 21
+gAnd 24 23 3
+gAnd 23 23 0xfffffffc
+gPtr 4 23 1 4
+gLit 25 24
+gMad 25 24 0xfffffff8 25
+gMad 23 21 128 G5Z
+gPtr 0 23 1 0
+gPtr 6 22 4 6
+wr = div bits 4
+for r ulong 4
+gNum add 8 r 0.0f32
+end
+gLit 12 0
+gLit 13 div kk 1024
+gLit 26 0x80000000
+bias = ulong 26
+mask = ulong 0x81c00000
+if eq bits 8
+bias = 20
+mask = 0x87f00000
+end
+gLit 27 shl bias 23
+gLit 19 1
+top = get g5Pc 0
+for i ulong 8
+gLd4 add 32 mul i 4 0 mul i 16
+end
+for r ulong 4
+for i ulong wr
+gLd4 add add 64 mul r mul wr 4 mul i 4 2 add mul r rb mul i 16
+end
+gLd add 28 r 4 mul r sb
+end
+gW0
+for r ulong 4
+wb = add 64 mul r mul wr 4
+acc = ulong 20
+gNum acc 0.0f32
+for c ulong 32
+if eq bits 4
+n = rem c 8
+gPick add wb div c 8 add 32 c acc sub 28 mul n 4 sub 22 long mul n 4 mask
+else
+n = rem c 4
+gPick add wb div c 4 add 32 c acc sub 24 mul n 8 sub 20 long mul n 8 mask
+end
+end
+gScale add 28 r 25 27
+gFma add 8 r acc add 28 r add 8 r
+end
+gW1
+gPtr 0 19 4096 0
+gPtr 2 19 mul lb 32 2
+gPtr 4 19 32 4
+gAdd 12 12 19
+gGe 12 13
+gLoopTo top 2
+for r ulong 4
+gRed add 8 r 20
+end
+gGe 21 19
+gExitIf 1
+for r ulong 4
+gR16 add 8 r add 8 r
+gSt 6 mul r 4 add 8 r
+end
+gW1
+gDone
+end
+
+note BF16 gemv: 8 rows per warp, 8 columns per lane. Args x, W, y. Grid (N/32, 1, 1), block 128. raw keeps full precision.
+fn gBf16 kk ulong raw bool to void
+gStart 3
+gShr 20 14 5
+gAnd 21 14 31
+gMad 22 15 32 G5Z
+gMad 22 20 8 22
+gMad 23 21 16 G5Z
+gPtr 2 23 1 2
+gPtr 2 22 mul kk 2 2
+gMad 23 21 32 G5Z
+gPtr 0 23 1 0
+gPtr 4 22 4 4
+for r ulong 8
+gNum add 24 r 0.0f32
+end
+gLit 12 0
+gLit 13 div kk 256
+gLit 19 1
+top = get g5Pc 0
+gLd4 32 0 0
+gLd4 36 0 16
+for r ulong 8
+gLd4 add 40 mul r 4 2 mul mul r kk 2
+end
+gW0
+for r ulong 8
+for i ulong 4
+w = add add 40 mul r 4 i
+gShl 16 w 16
+gAnd 17 w 0xffff0000
+gFma add 24 r 16 add 32 mul i 2 add 24 r
+gFma add 24 r 17 add 33 mul i 2 add 24 r
+end
+end
+gW1
+gPtr 0 19 1024 0
+gPtr 2 19 512 2
+gAdd 12 12 19
+gGe 12 13
+gLoopTo top 2
+for r ulong 8
+gRed add 24 r 20
+end
+gGe 21 19
+gExitIf 1
+for r ulong 8
+if not raw
+gR16 add 24 r add 24 r
+end
+gSt 4 mul r 4 add 24 r
+end
+gW1
+gDone
+end
+
+note Fake-quantise to E4M3 with one power-of-two scale per 32 values; output times 2^100.
+note Args x, y. One value per lane, one block per warp. relu applies relu(16*tanh(x/16))^2 first.
+fn gQuant relu bool to void
+gStart 2
+gMad 20 15 256 14
+gPtr 0 20 4 0
+gPtr 2 20 4 2
+gLd 21 0 0
+gW0
+if relu
+gR16 21 21
+gNum 22 -0.18033688011112f32
+gFmul 23 21 22
+gSfu 47 23 23
+gNum 24 1.0f32
+gFadd 23 23 24
+gSfu 40 23 23
+gNum 24 2.0f32
+gNum 25 -1.0f32
+gFma 23 24 23 25
+gNum 24 16.0f32
+gFmul 23 23 24
+gA 37 23 23 G5Z G5Z 0
+gFmul 21 23 23
+gR16 21 21
+end
+gAnd 22 21 0x7fffffff
+gMaxAll 22 23
+note scale bits = (bits(amax/448) + 0x7fffff) & 0x7f800000
+gNum 23 0.002232142857142857f32
+gFmul 22 22 23
+gLit 23 0x007fffff
+gAdd 22 22 23
+gAnd 22 22 0x7f800000
+note an all-zero block keeps scale zero: force the smallest usable scale so that 0 stays 0
+gLit 24 0x20000000
+gA 37 22 22 24 G5Z 0
+gLit 23 0x7f000000
+gMad 23 22 0xffffffff 23
+gFmul 21 21 23
+gAnd 24 21 0x7f800000
+gLit 25 0x3c800000
+gA 37 24 24 25 G5Z 0
+gLit 25 0x0a400000
+gAdd 24 24 25
+gFadd 25 21 24
+gFsub 25 25 24
+gFmul 25 25 22
+gLit 24 0x71800000
+gFmul 25 25 24
+gSt 2 0 25
+gW1
+gDone
+end
+
+note Read three streams, mix, RMSNorm, BF16. Args S, norm weights, y; words 24,28,32 gains. Grid 1, block 256.
+fn gMixNorm to void
+gStart 3
+gParam 20 24
+gParam 21 28
+gParam 22 32
+gMad 23 14 4 G5Z
+gPtr 0 23 1 0
+gPtr 2 23 1 2
+gPtr 4 23 1 4
+for i ulong 12
+gLd add 32 i 0 mul i 1024
+gLd add 44 i 0 add 12288 mul i 1024
+gLd add 56 i 0 add 24576 mul i 1024
+end
+gW0
+gNum 24 0.0f32
+for i ulong 12
+gFmul add 32 i add 32 i 20
+gFma add 32 i add 44 i 21 add 32 i
+gFma add 32 i add 56 i 22 add 32 i
+gFma 24 add 32 i add 32 i 24
+end
+gRed 24 25
+gShr 26 14 5
+gAnd 27 14 31
+gLit 28 1
+gShl 26 26 2
+gGe 27 28
+put g5Guard 0 2
+gSs 26 24
+gBar
+gNum 24 0.0f32
+for i ulong 8
+gLit 26 mul i 4
+gLs 27 26
+gW0
+gFadd 24 24 27
+end
+gNum 26 0.0003255208333333333f32
+gNum 27 0.00001f32
+gFma 24 24 26 27
+gSfu 41 24 24
+for i ulong 12
+gLd add 44 i 2 mul i 1024
+end
+gW0
+for i ulong 12
+gFmul 26 add 32 i 24
+gFmul 26 26 add 44 i
+gR16 26 26
+gSt 4 mul i 1024 26
+gW1
+end
+gDone
+end
+
+note Write an update into the streams. Args S, u1, u2; words 24..44: gain0,1,2 keep0,1,2. Grid 12, block 256.
+fn gWrite to void
+gStart 3
+for i ulong 6
+gParam add 20 i add 24 mul i 4
+end
+gMad 26 15 256 14
+gPtr 0 26 4 0
+gPtr 2 26 4 2
+gPtr 4 26 4 4
+gLd 27 2 0
+gLd 28 4 0
+for s ulong 3
+gLd add 29 s 0 mul s 12288
+end
+gW0
+gFadd 27 27 28
+gR16 27 27
+for s ulong 3
+gFmul 32 add 29 s add 23 s
+gFma 32 27 add 20 s 32
+gR16 32 32
+gSt 0 mul s 12288 32
+gW1
+end
+gDone
+end
+
+note Router. Args logits, bias, ids out, weights out. One group of 256 threads, two experts each.
+note Rank of each expert = number of better keys; rank below 10 is selected; weights = sigmoid / sum * 3.16.
+fn gRouter to void
+gStart 4
+gLit 31 1
+for e ulong 2
+gMad 20 14 1 G5Z
+gLit 21 mul e 256
+gAdd 20 20 21
+gPtr 16 20 4 0
+gLd 22 16 0
+gPtr 24 20 4 2
+gLd 23 24 0
+gW0
+gSig add 28 e 22 21
+gFadd add 26 e add 28 e 23
+gShl 21 20 2
+gSs 21 add 26 e
+gW1
+end
+gBar
+gLit 32 0
+gLit 33 0
+gLit 34 0
+gLit 35 512
+note 34 = other expert index j; it is better than mine i when key j > key i, or equal with j < i
+top = get g5Pc 0
+gShl 21 34 2
+gLs 22 21
+gW0
+for e ulong 2
+gLit 36 0
+g5Op 34 0 22 add 26 e G5Z 0x03f04000 g5Cw 14 7 7 0 0
+put g5Guard 0 1
+gLit 36 1
+gLit 37 0
+g5Op 34 0 22 add 26 e G5Z 0x03f06000 g5Cw 14 7 7 0 0
+put g5Guard 0 1
+gLit 37 1
+gLit 38 mul e 256
+gAdd 38 38 14
+gGe 34 38
+put g5Guard 0 1
+gA 14 37 36 G5Z G5Z 0
+gAdd add 32 e add 32 e 37
+end
+gAdd 34 34 31
+gGe 34 35
+gLoopTo top 2
+gLit 35 10
+for e ulong 2
+gGe add 32 e 35
+gMad 37 14 1 G5Z
+gLit 38 mul e 256
+gAdd 37 37 38
+gPtr 16 add 32 e 4 4
+put g5Guard 0 2
+gSt 16 0 37
+gMad 38 add 32 e 4 G5Z
+gLit 39 2048
+gAdd 38 38 39
+gGe add 32 e 35
+put g5Guard 0 2
+gSs 38 add 28 e
+gW1
+end
+gBar
+gGe 14 35
+gExitIf 1
+gNum 20 0.0f32
+for i ulong 10
+gLit 21 add 2048 mul i 4
+gLs 22 21
+gW0
+gFadd 20 20 22
+end
+gSfu 40 20 20
+gMad 21 14 4 G5Z
+gLit 22 2048
+gAdd 21 21 22
+gLs 22 21
+gW0
+gFmul 22 22 20
+gNum 23 3.16f32
+gFmul 22 22 23
+gPtr 16 14 4 6
+gSt 16 0 22
+gW1
+gDone
+end
+
+note Weighted sum of the ten expert outputs, RMSNorm over 768, BF16. Args Y[10][768], weights[10], norm weights, y.
+fn gLatent to void
+gStart 4
+for k ulong 10
+gLd add 20 k 2 mul k 4
+end
+gMad 30 14 4 G5Z
+gPtr 0 30 1 0
+gPtr 4 30 1 4
+gPtr 6 30 1 6
+gW0
+gNum 31 0.0f32
+for i ulong 3
+gNum add 32 i 0.0f32
+for k ulong 10
+gLd add 40 k 0 add mul k 3072 mul i 1024
+end
+gW0
+for k ulong 10
+gFma add 32 i add 40 k add 20 k add 32 i
+end
+gR16 add 32 i add 32 i
+gFma 31 add 32 i add 32 i 31
+end
+gRed 31 25
+gShr 26 14 5
+gAnd 27 14 31
+gLit 28 1
+gShl 26 26 2
+gGe 27 28
+put g5Guard 0 2
+gSs 26 31
+gBar
+gNum 24 0.0f32
+for i ulong 8
+gLit 26 mul i 4
+gLs 27 26
+gW0
+gFadd 24 24 27
+end
+gNum 26 0.0013020833333333333f32
+gNum 27 0.00001f32
+gFma 24 24 26 27
+gSfu 41 24 24
+for i ulong 3
+gLd add 36 i 4 mul i 1024
+end
+gW0
+for i ulong 3
+gFmul 26 add 32 i 24
+gFmul 26 26 add 36 i
+gR16 26 26
+gSt 6 mul i 1024 26
+gW1
+end
+gDone
+end
+
+note Causal width-4 depthwise convolution then SiLU. Args raw, weights f32[N][4], history f32[3][N], y. Grid 66, block 256.
+fn gConv to void
+gStart 4
+gMad 20 15 256 14
+gPtr 0 20 4 0
+gPtr 2 20 16 2
+gPtr 4 20 4 4
+gPtr 6 20 4 6
+gLd 21 4 0
+gLd 22 4 67584
+gLd 23 4 135168
+gLd 24 0 0
+gLd4 28 2 0
+gW0
+gFmul 32 21 28
+gFma 32 22 29 32
+gFma 32 23 30 32
+gFma 32 24 31 32
+gSig 33 32 34
+gFmul 32 32 33
+gSt 6 0 32
+gSt 4 0 22
+gSt 4 67584 23
+gSt 4 135168 24
+gW1
+gDone
+end
+
+note L2-normalise q and the three keys of every head in place. Arg conv output. 96 vectors, one warp each. Grid 12, block 256.
+note Vector v: 0..23 are q (also times 1/sqrt(128)); 24..95 are keys. 128 values, 4 per lane.
+fn gUnit to void
+gStart 1
+gShr 20 14 5
+gMad 20 15 8 20
+gAnd 21 14 31
+gPtr 0 20 512 0
+gPtr 0 21 16 0
+gLd4 24 0 0
+gW0
+gFmul 28 24 24
+gFma 28 25 25 28
+gFma 28 26 26 28
+gFma 28 27 27 28
+gRedAll 28 29
+gNum 29 0.000001f32
+gFadd 28 28 29
+gSfu 41 28 28
+gLit 29 24
+gGe 20 29
+gNum 30 1.0f32
+put g5Guard 0 2
+gNum 30 0.08838834764831845f32
+gFmul 28 28 30
+for i ulong 4
+gFmul add 24 i add 24 i 28
+gSt 0 mul i 4 add 24 i
+end
+gW1
+gDone
+end
+
+note Delta rule on one row of one head's state, all in one pass. Args state S[24][64][128], conv output, beta/decay logits, tables, core out.
+note tables: exp(A_log)[24], dt_bias[24]. logits: beta[72], decay[24]. Grid (8, 24, 1), block 256: warp = row.
+fn gDelta to void
+gStart 5
+gShr 20 14 5
+gMad 20 15 8 20
+gAnd 21 14 31
+note state address: head*32768 + row*512 + lane*16
+gPtr 0 18 32768 0
+gPtr 0 20 512 0
+gPtr 0 21 16 0
+gLd4 24 0 0
+note q at head*512; key j at 12288 + (head*3+j)*512; v j at 49152 + (head*3+j)*256 + row*4
+gPtr 28 18 512 2
+gPtr 28 21 16 28
+gLd4 32 28 0
+gPtr 30 18 1536 2
+gPtr 30 21 16 30
+gLd4 36 30 12288
+gLd4 40 30 12800
+gLd4 44 30 13312
+gPtr 48 18 768 2
+gPtr 48 20 4 48
+gLd 50 48 49152
+gLd 51 48 49408
+gLd 52 48 49664
+gPtr 54 18 12 4
+gLd 56 54 0
+gLd 57 54 4
+gLd 58 54 8
+gPtr 16 18 4 4
+gLd 59 16 288
+gPtr 10 18 4 6
+gLd 60 10 0
+gLd 61 10 96
+gW0
+note decay = exp(-expA * softplus(d + dt)); softplus(x) = log2(1 + 2^(x*log2e)) * ln2
+gFadd 59 59 61
+gNum 22 1.44269504088896f32
+gFmul 59 59 22
+gSfu 47 59 59
+gNum 23 1.0f32
+gFadd 59 59 23
+gSfu 59 59 59
+gLit 23 0xbf800000
+gFmul 59 59 23
+gFmul 59 59 60
+gSfu 47 59 59
+for i ulong 4
+gFmul add 24 i add 24 i 59
+end
+for j ulong 3
+kb = add 36 mul j 4
+gFmul 22 24 kb
+for i ulong 3
+gFma 22 add 25 i add add kb 1 i 22
+end
+gRedAll 22 23
+gSig 60 add 56 j 23
+gFsub 22 add 50 j 22
+gFmul 22 22 60
+for i ulong 4
+gFma add 24 i 22 add kb i add 24 i
+end
+end
+gFmul 22 24 32
+for i ulong 3
+gFma 22 add 25 i add 33 i 22
+end
+gRed 22 23
+for i ulong 4
+gSt 0 mul i 4 add 24 i
+end
+gW1
+gLit 23 1
+gGe 21 23
+gExitIf 1
+gR16 22 22
+gPtr 8 18 256 8
+gPtr 8 20 4 8
+gSt 8 0 22
+gW1
+gDone
+end
+
+note core * silu(gate), RMSNorm per head of 64, weight, BF16. Args core, gate, weight, y. 24 warps, 2 values per lane. Grid 3.
+fn gGateNorm to void
+gStart 4
+gShr 20 14 5
+gMad 20 15 8 20
+gAnd 21 14 31
+gMad 20 20 64 G5Z
+gMad 20 21 2 20
+for p ulong 4
+gPtr mul p 2 20 4 mul p 2
+end
+for i ulong 2
+gLd add 22 i 0 mul i 4
+gLd add 24 i 2 mul i 4
+gLd add 26 i 4 mul i 4
+end
+gW0
+gNum 28 0.0f32
+for i ulong 2
+gSig 29 add 24 i 30
+gFmul 29 29 add 24 i
+gFmul add 22 i add 22 i 29
+gFma 28 add 22 i add 22 i 28
+end
+gRedAll 28 29
+gNum 29 0.015625f32
+gNum 30 0.00001f32
+gFma 28 28 29 30
+gSfu 41 28 28
+for i ulong 2
+gFmul 29 add 22 i 28
+gFmul 29 29 add 26 i
+gR16 29 29
+gSt 6 mul i 4 29
+end
+gW1
+gDone
+end
+
+note Store one token's K and V, fake-quantised in blocks of 128. Args kv in (512), cache row. 4 warps, 4 values per lane. Grid 1, block 128.
+fn gKvPut to void
+gStart 2
+gPtr 0 14 16 0
+gPtr 2 14 16 2
+gLd4 24 0 0
+gW0
+gNum 22 0.0f32
+for i ulong 4
+gAnd 23 add 24 i 0x7fffffff
+gA 37 22 22 23 G5Z 0
+end
+gMaxAll 22 23
+gNum 23 0.002232142857142857f32
+gFmul 22 22 23
+gLit 23 0x007fffff
+gAdd 22 22 23
+gAnd 22 22 0x7f800000
+gLit 28 0x20000000
+gA 37 22 22 28 G5Z 0
+gLit 23 0x7f000000
+gMad 23 22 0xffffffff 23
+for i ulong 4
+gFmul 21 add 24 i 23
+gAnd 28 21 0x7f800000
+gLit 29 0x3c800000
+gA 37 28 28 29 G5Z 0
+gLit 29 0x0a400000
+gAdd 28 28 29
+gFadd 29 21 28
+gFsub 29 29 28
+gFmul 29 29 22
+gSt 2 mul i 4 29
+gW1
+end
+gDone
+end
+
+note Attention scores. Args q[16][256], kv cache rows of 512, scores[16][2048]; word 24 token count. Warp = (token, head); 8 values per lane.
+note Grid (ceil(tokens/8), 16, 1), block 256.
+fn gScore to void
+gStart 3
+gParam 19 24
+gShr 20 14 5
+gMad 20 15 8 20
+gAnd 21 14 31
+gGe 20 19
+gExitIf 1
+gPtr 0 18 1024 0
+gPtr 0 21 32 0
+gPtr 2 20 2048 2
+gPtr 2 21 32 2
+gLd4 24 0 0
+gLd4 28 0 16
+gLd4 32 2 0
+gLd4 36 2 16
+gW0
+gFmul 22 24 32
+for i ulong 7
+gFma 22 add 25 i add 33 i 22
+end
+gRed 22 23
+gLit 23 1
+gGe 21 23
+gExitIf 1
+gNum 23 0.0625f32
+gFmul 22 22 23
+gPtr 4 18 8192 4
+gPtr 4 20 4 4
+gSt 4 0 22
+gW1
+gDone
+end
+
+note Softmax and weighted sum of V. Args scores, kv cache, y[16][256]; word 24 token count. Grid (16,1,1), block 256, one V column per thread.
+fn gAttend to void
+gStart 3
+gParam 19 24
+gPtr 0 15 8192 0
+gLit 40 256
+gLit 41 1
+note maximum over this thread's share, then over the group
+gNum 22 -1.0e30f32
+gMad 20 14 1 G5Z
+gPtr 6 14 4 0
+top1 = get g5Pc 0
+gGe 20 19
+put g5Guard 0 2
+gLd 23 6 0
+gW0
+gGe 20 19
+put g5Guard 0 2
+gA 37 22 22 23 G5Z 0
+gAdd 20 20 40
+gPtr 6 41 1024 6
+gGe 20 19
+gLoopTo top1 2
+note SHFL.BFLY maximum keeps negative values, unlike the magnitude helper's input
+gMaxAll 22 23
+gShr 24 14 5
+gShl 24 24 2
+gSs 24 22
+gBar
+gNum 22 -1.0e30f32
+for i ulong 8
+gLit 24 mul i 4
+gLs 23 24
+gW0
+gA 37 22 22 23 G5Z 0
+end
+note accumulate exp(score - max) and the V column over every token
+gNum 26 0.0f32
+gNum 27 0.0f32
+gLit 20 0
+gNum 42 1.44269504088896f32
+gPtr 2 14 4 2
+top2 = get g5Pc 0
+gLd 23 0 0
+gLd 25 2 1024
+gW0
+gFsub 23 23 22
+gFmul 23 23 42
+gSfu 47 23 23
+gFadd 26 26 23
+gFma 27 23 25 27
+gW1
+gPtr 0 41 4 0
+gPtr 2 41 2048 2
+gAdd 20 20 41
+gGe 20 19
+gLoopTo top2 2
+gSfu 40 26 26
+gFmul 27 27 26
+gR16 27 27
+gPtr 4 15 1024 4
+gPtr 4 14 4 4
+gSt 4 0 27
+gW1
+gDone
+end
+
+note Fill with zero. Arg dst. Grid N/256, block 256.
+fn gZero to void
+gStart 1
+gMad 20 15 256 14
+gPtr 0 20 4 0
+gSt 0 0 G5Z
+gW1
+gDone
+end
+
+note Start the three streams from one embedding row. Args row f32[3072], S. Grid 12, block 256.
+fn gEmbed to void
+gStart 2
+gMad 20 15 256 14
+gPtr 0 20 4 0
+gPtr 2 20 4 2
+gLd 21 0 0
+gW0
+for s ulong 3
+gSt 2 mul s 12288 21
+end
+gW1
+gDone
+end
+
+fn g5Meta k ulong regs uint smem uint block uint to void
+put g5Regs k regs
+put g5Smem k smem
+put g5Block k block
+end
+
+const K_FP4A ulong 0
+const K_FP4B ulong 1
+const K_FP8A ulong 2
+const K_FP8B ulong 3
+const K_FP8C ulong 4
+const K_BF3072 ulong 5
+const K_BF1536 ulong 6
+const K_BF768 ulong 7
+const K_HEAD ulong 8
+const K_QUANT ulong 9
+const K_RELUQ ulong 10
+const K_MIX ulong 11
+const K_WRITE ulong 12
+const K_ROUTE ulong 13
+const K_LATENT ulong 14
+const K_CONV ulong 15
+const K_UNIT ulong 16
+const K_DELTA ulong 17
+const K_GATE ulong 18
+const K_KVPUT ulong 19
+const K_SCORE ulong 20
+const K_ATTEND ulong 21
+const K_ZERO ulong 22
+const K_EMBED ulong 23
+
+fn g5EmitOne k ulong to void
+g5Meta k 72 0 256
+if eq k K_FP4A
+g5Meta k 96 0 128
+gPacked 4 768
+end
+if eq k K_FP4B
+g5Meta k 96 0 128
+gPacked 4 4096
+end
+if eq k K_FP8A
+g5Meta k 104 0 128
+gPacked 8 3072
+end
+if eq k K_FP8B
+g5Meta k 104 0 128
+gPacked 8 4096
+end
+if eq k K_FP8C
+g5Meta k 104 0 128
+gPacked 8 12288
+end
+if eq k K_BF3072
+g5Meta k 80 0 128
+gBf16 3072 false
+end
+if eq k K_BF1536
+g5Meta k 80 0 128
+gBf16 1536 false
+end
+if eq k K_BF768
+g5Meta k 80 0 128
+gBf16 768 false
+end
+if eq k K_HEAD
+g5Meta k 80 0 128
+gBf16 3072 true
+end
+if eq k K_QUANT
+gQuant false
+end
+if eq k K_RELUQ
+gQuant true
+end
+if eq k K_MIX
+g5Meta k 72 128 256
+gMixNorm
+end
+if eq k K_WRITE
+gWrite
+end
+if eq k K_ROUTE
+g5Meta k 72 2304 256
+gRouter
+end
+if eq k K_LATENT
+g5Meta k 72 128 256
+gLatent
+end
+if eq k K_CONV
+gConv
+end
+if eq k K_UNIT
+gUnit
+end
+if eq k K_DELTA
+gDelta
+end
+if eq k K_GATE
+gGateNorm
+end
+if eq k K_KVPUT
+g5Meta k 72 0 128
+gKvPut
+end
+if eq k K_SCORE
+gScore
+end
+if eq k K_EMBED
+gEmbed
+end
+if eq k K_ZERO
+gZero
+end
+if eq k K_ATTEND
+g5Meta k 72 128 256
+gAttend
+end
+end
+
+fn g5EmitAll to bool
+put g5CodePos 0 0
+for k ulong G5_KERNELS
+p = mul div add get g5CodePos 0 255 256 256
+put g5Entry k p
+put g5CodePos 0 p
+g5EmitOne k
+end
+ret eq get g5CodeFail 0 0
+end
