@@ -6,7 +6,7 @@ note Quantised activations are stored times 2^100 so that 4-bit and 8-bit weight
 note a 4-bit E2M1 magnitude shifted onto float bits 22..24 reads as value * 2^-126, an 8-bit E4M3 one on 20..26 as value * 2^-120.
 
 const G5Z ulong 255
-const G5_KERNELS ulong 36
+const G5_KERNELS ulong 37
 global g5Pc ulong 1
 global g5Guard ulong 1
 global g5Buf ulong 32768
@@ -1678,6 +1678,40 @@ end
 end
 end
 
+note Largest of every 4096 logits. Args logits, result per group. Grid 64, block 256.
+fn gTop to void
+gStart 2
+gMad 20 15 256 14
+gPtr 0 20 64 0
+gPtr 2 15 4 2
+for i ulong 4
+gLd4 add 24 mul i 4 0 mul i 16
+end
+gW0
+for i ulong 15
+gA 37 24 24 add 25 i G5Z 0
+end
+gMaxAll 24 25
+gShr 26 14 5
+gShl 26 26 2
+gSs 26 24
+gBar
+for i ulong 8
+gLit add 32 i mul i 4
+gLs add 32 i add 32 i
+end
+gW0
+for i ulong 7
+gA 37 32 32 add 33 i G5Z 0
+end
+gLit 27 1
+gGe 14 27
+gExitIf 1
+gSt 2 0 32
+gW1
+gDone
+end
+
 note Fill with zero. Arg dst. Grid N/256, block 256.
 fn gZero to void
 gStart 1
@@ -1745,6 +1779,7 @@ const K_T3072 ulong 32
 const K_T1536 ulong 33
 const K_THEAD ulong 34
 const K_MIXQ ulong 35
+const K_TOP ulong 36
 
 fn g5EmitOne k ulong to void
 g5Meta k 72 0 256
@@ -1869,6 +1904,10 @@ end
 if eq k K_THEAD
 g5Meta k 96 0 128
 gTwelve 3072 true
+end
+if eq k K_TOP
+g5Meta k 72 128 256
+gTop
 end
 if eq k K_ZERO
 gZero

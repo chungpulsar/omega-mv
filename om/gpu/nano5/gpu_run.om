@@ -15,6 +15,10 @@ global g5Fresh uchar 4
 global g5Bank ulong 1
 global g5Aside uchar 1
 global g5Pkt long 1
+global g5Spare long 1
+global g5Idle0 ulong 1
+global g5Ready ulong 1
+global g5ReadyN ulong 1
 global g5PktPos ulong 1
 global g5First uchar 1
 global g5Dirty uchar 1
@@ -78,7 +82,8 @@ const O_LCOL ulong 491520
 const O_LVAL ulong 533760
 const O_LCNT ulong 576000
 const O_PART ulong 576128
-const O_END ulong 585344
+const O_TOP ulong 585344
+const O_END ulong 585472
 
 
 fn g5Fail code ulong to bool
@@ -309,11 +314,8 @@ end
 ret false
 end
 
-fn g5Flush to bool
-if eq get g5Launch 0 0
-g5PktReset
-ret true
-end
+note Close the packet being recorded with the two completion marks.
+fn g5Seal to ulong
 put gbused 0 0
 gbflush
 mark = mapaddr get gbmem 3
@@ -323,28 +325,45 @@ gbrel add mark 16 1179010630
 tn = get gbused 0
 tp = get g5PktPos 0
 if gt add tp tn G5_PKT
-ret g5Fail 21
+g5Stop 21
 end
 w = mapwrite get g5Pkt 0 tp gbcmd 0 tn
 if ne w long tn
-ret g5Fail 22
-end
-r = mapset get gbmem 2 8192 4 0
-r = mapset get gbmem 3 0 4 0
-r = mapset get gbmem 3 16 4 0
-if not nvsend get g5Pkt 0 0 uint div add tp tn 4
-ret g5Fail 23
-end
-if not g5Wait 30000000000
-ret g5Fail 24
-end
-if ne mapget get gbmem 3 0 4 1145324612
-ret g5Fail 25
-end
-if ne mapget get gbmem 2 8192 4 6
-ret g5Fail 26
+g5Stop 22
 end
 g5PktReset
+ret add tp tn
+end
+
+fn g5Kick pkt long bytes ulong to void
+r = mapset get g5Qm 0 8192 4 0
+r = mapset get gbmem 3 0 4 0
+r = mapset get gbmem 3 16 4 0
+if not nvsend pkt 0 uint div bytes 4
+g5Stop 23
+end
+end
+
+fn g5Done to void
+if not g5Wait 30000000000
+g5Stop 24
+end
+if ne mapget get gbmem 3 0 4 1145324612
+g5Stop 25
+end
+if ne mapget get g5Qm 0 8192 4 6
+g5Stop 26
+end
+end
+
+fn g5Flush to bool
+if eq get g5Launch 0 0
+g5PktReset
+ret true
+end
+n = g5Seal
+g5Kick get g5Pkt 0 n
+g5Done
 ret true
 end
 
@@ -802,7 +821,8 @@ if not gbopen 1
 g5Stop 5
 end
 put g5Pkt 0 nvalloc G5_PKT false
-if le get g5Pkt 0 0
+put g5Spare 0 nvalloc G5_PKT false
+if or le get g5Pkt 0 0 le get g5Spare 0 0
 g5Stop 6
 end
 if not g5EmitAll
@@ -1115,16 +1135,8 @@ end
 n5Norm2 li tag
 end
 
-fn g5Step id uint pos ulong want bool to void
-z = n5Top nEmb
-n5LoadV mul ulong id 3072 3072
-for i ulong N5_DIM
-g5IoF i get n5V i
-end
-w = mapwrite get g5InM 0 0 g5Io 0 12288
-if ne w 12288
-g5Stop 44
-end
+note Record every launch of one token. Only the position matters; the token itself arrives through g5InM.
+fn g5Record pos ulong want bool to void
 g5P mapaddr get g5InM 0
 g5P g5A O_S
 g5Go K_EMBED 12 1
@@ -1198,10 +1210,48 @@ end
 if and want ge get g5Lim 0 N5_LAYERS
 g5Mix 71 0 false get g5NormVa 0 O_IN
 g5B12 K_THEAD O_IN get g5HeadVa 0 O_LOGITS N5_VOCAB 3072
+g5P g5A O_LOGITS
+g5P g5A O_TOP
+g5Go K_TOP 64 1
 end
+end
+
+note Run one token. While the GPU works on it, the CPU records the packet for the next position.
+fn g5Step id uint pos ulong want bool to void
+z = n5Top nEmb
+n5LoadV mul ulong id 3072 3072
+for i ulong N5_DIM
+g5IoF i get n5V i
+end
+w = mapwrite get g5InM 0 0 g5Io 0 12288
+if ne w 12288
+g5Stop 44
+end
+if or ne get n5Trace 0 0 ne get g5Prof 0 0
+g5Record pos want
 if not g5Flush
 g5Stop get g5Err 0
 end
+ret
+end
+if ne get g5Ready 0 add pos 1
+g5PktReset
+g5Record pos want
+put g5ReadyN 0 g5Seal
+end
+now1 = get g5Pkt 0
+g5Kick now1 get g5ReadyN 0
+put g5Pkt 0 get g5Spare 0
+put g5Spare 0 now1
+put g5Ready 0 0
+if lt add pos 1 N5_MAXT
+g5Record add pos 1 want
+put g5ReadyN 0 g5Seal
+put g5Ready 0 add pos 2
+end
+t1 = monons
+g5Done
+put g5Idle0 0 add get g5Idle0 0 ulong sub monons t1
 end
 
 fn g5Logits to void
@@ -1210,4 +1260,28 @@ for i ulong N5_VOCAB
 p = mul i 4
 put n5Y i bitcast f32 or or uint get g5Io p shl uint get g5Io add p 1 8 or shl uint get g5Io add p 2 16 shl uint get g5Io add p 3 24
 end
+end
+
+fn g5Float i ulong to f32
+p = mul i 4
+ret bitcast f32 or or uint get g5Io p shl uint get g5Io add p 1 8 or shl uint get g5Io add p 2 16 shl uint get g5Io add p 3 24
+end
+
+note The word with the largest logit, the smallest number on a tie: the GPU leaves one maximum per 4096 logits.
+fn g5Pick to uint
+r = mapread get g5Work 0 mul O_TOP 4 g5Io 0 256
+b = ulong 0
+for i ulong 64
+if gt g5Float i g5Float b
+b = i
+end
+end
+mx = g5Float b
+r = mapread get g5Work 0 mul add O_LOGITS mul b 4096 4 g5Io 0 16384
+for i ulong 4096
+if eq g5Float i mx
+ret uint add mul b 4096 i
+end
+end
+ret 0
 end
