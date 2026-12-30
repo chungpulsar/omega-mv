@@ -122,7 +122,7 @@ if [ -z "$EXP" ]; then
         [ -r "$current" ] || { echo "CHALLENGE FAIL missing si/release/CURRENT.tsv"; exit 1; }
         ver=$(awk -F '\t' '$1=="release_version"{print $2}' "$current")
         case "$ver" in ''|*[!0-9.]*) echo "CHALLENGE FAIL invalid standalone release_version"; exit 1 ;; esac
-        printf '%s\n' "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+        printf '%s\n' "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$' \
           || { echo "CHALLENGE FAIL invalid standalone release_version"; exit 1; }
         EXP="$R/seed/challenge/expected-x86_64-v$ver.txt"
         [ -f "$EXP" ] || { echo "CHALLENGE FAIL missing standalone x86 table"; exit 1; }
