@@ -17,5 +17,6 @@ unit() { o=$1; shift; { echo om2; decl "$@"; body "$@"; } > "$OUT/$o.om"
 REF="$DIR/model_ref.om $T/mxfp4_b32_ref.om $T/nano_m2_m3_ref.om"
 unit nano5-cpu $REF "$DIR/cpu_main.om"
 sed 's/\brb\b/bwRb/g' "$ROOT/om/encoder/bw_enc_sm121.om" > "$OUT/enc.om"
-unit nano5 $REF "$N/nvrm/context.om" "$N/blackwell/vector.om" "$N/blackwell/launch.om" "$OUT/enc.om" \
-  "$DIR/emit_sm121.om" "$DIR/gpu_run.om" "$DIR/gpu_main.om"
+U="$ROOT/core/sovereign-core/om/qwen-native/tokenizer"
+unit nano5 $REF "$U/unicode.om" "$U/unicode-data.om" "$DIR/tok.om" "$N/nvrm/context.om" "$N/blackwell/vector.om" "$N/blackwell/launch.om" "$OUT/enc.om" \
+  "$DIR/emit_sm121.om" "$DIR/gpu_run.om" "$DIR/words.om" "$DIR/gpu_main.om"

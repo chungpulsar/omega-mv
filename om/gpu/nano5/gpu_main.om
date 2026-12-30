@@ -14,6 +14,12 @@ end
 
 note Usage: nano5 MODEL_DIR ID,ID,... NEW_TOKENS [trace|profile [LAYERS]]
 fn main to int
+if gt argcnt 2
+head = g5Head argview 2
+if ge head 65
+ret n5kMain head
+end
+end
 if lt argcnt 4
 n5Str 2 n5TUse
 ret 2
