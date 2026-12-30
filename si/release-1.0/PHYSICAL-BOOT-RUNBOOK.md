@@ -105,15 +105,16 @@ Using a dedicated removable FAT32 USB drive avoids writing to `/boot/efi` or tou
 | **3/6** | `[SPARK 3/6]` ... `NVMe` / `GPT` / `ext4` / `OMFWBND1` | Strictly read-only NVMe (`I/O Read 0x02` only) + GPT + `ext4_ro.om` verified `/aienos/spark-bundle.img` SHA-256 TOC + Qwen3.8-27B weights; RTL8127 `PHYSTAT` link up. |
 | **4/6** | `[SPARK 4/6]` ... `GSP_INIT_DONE` | GB20B SEC2/GSP-FMC cold-boot + `RPC 54/79` + `0xca6f`/`0xcec0` channel live. **MANDATORY THERMAL GATE:** confirm audible/tachometer **EC fan spin** and live GSP thermal/DPM telemetry (`CBKDPM`/`CBKPW2` active). **ABORT IMMEDIATELY** (power off) if fan does not spin or thermal telemetry is missing — Spark hard-cuts at ~88–92 W! |
 | **5/6** | `[SPARK 5/6]` ... `q38_run` | Pure-Omega `sm_121` SASS codegen + `DC CIVAC` + `DSB SY` + KV zero + L2 flush. |
-| **6/6** | `[SPARK 6/6]` ... `OMTK v1` `:18100` (or `OLLM DONE` for standalone `OLLM.EFI`) | Zero-userspace `wire_loop.om` listening on `192.168.1.108:18100` (or CPU `OLLM.EFI` prints `OLLM DONE` and flushes output cleanly). |
+| **6/6** | `[SPARK 6/6]` ... `OMTK v1` `:18100` (or `OLLM DONE` for standalone `OLLM.EFI`) | Zero-userspace `wire_loop.om` listening on the Spark's address, port `18100` (or CPU `OLLM.EFI` prints `OLLM DONE` and flushes output cleanly). |
 
 5. **Drive `OMTK v1` inference from Raspberry Pi 5 (while watching package power & fan):**
    ```sh
-   ./pi_drive_omtk 192.168.1.108 18100 ping
-   ./pi_drive_omtk 192.168.1.108 18100 reset 0
-   ./pi_drive_omtk 192.168.1.108 18100 infer 1 151645 9707
+   SPARK_IP=192.0.2.10   # example only: use your Spark's address
+   ./pi_drive_omtk "$SPARK_IP" 18100 ping
+   ./pi_drive_omtk "$SPARK_IP" 18100 reset 0
+   ./pi_drive_omtk "$SPARK_IP" 18100 infer 1 151645 9707
    # Only after 1-token infer + EC fan/thermal look completely healthy:
-   ./pi_drive_omtk 192.168.1.108 18100 infer 32 151645 9707 11 1265
+   ./pi_drive_omtk "$SPARK_IP" 18100 infer 32 151645 9707 11 1265
    ```
    Verify bit-exact Qwen3.8-27B token parity against the Linux reference run.
 

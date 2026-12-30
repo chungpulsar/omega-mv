@@ -9,19 +9,19 @@ description: "Build, verify, and safely USB-stage pure OM-2 bare-metal Aienux SP
 
 ## 1. Verified Live DGX Spark GB10 Bare-Metal Hardware Map
 
-Read-only verified against Drake's physical Spark (`192.168.1.108`, Ubuntu `7.0.0-1019-nvidia`):
+Read-only verified against Drake's physical Spark (Ubuntu `7.0.0-1019-nvidia`):
 
 - **Interrupts & Timers:** GICD `0x06800000`, GICR `0x06880000..0x06d7ffff` (GICv4 256 KiB stride), UART 16550 (`MTKI0511:00`) `0x16a00000`, SBSA-GWDT (`GTDT`) Control `0x1c041000` / Refresh `0x1c042000` (GSI 729).
 - **SMMUv3 & PMCGs:** SMMU-A `0x13800000` (PMCG `0x13802000`, owns NVMe/RTL8127/xHCI), SMMU-B `0x13000000` (PMCG `0x13002000`, owns GB20B/HDA `CCA=0`), SMMU-C `0x14900000`.
 - **PCIe Endpoints (16 MCFG segs):**
   - `0004:01:00.0` (`144d:a810`) Samsung 3.7 TiB NVMe (`BAR0=0x62100000`)
-  - `0007:01:00.0` (`10ec:8127`) Realtek RTL8127 10GbE (`BAR2=0x6e900000`, `192.168.1.108/24`)
+  - `0007:01:00.0` (`10ec:8127`) Realtek RTL8127 10GbE (`BAR2=0x6e900000`, static LAN address)
   - `0009:01:00.0` (`14c3:7925`) MediaTek MT7925 Wi-Fi 7
   - `000f:01:00.0` (`10de:2e12`) NVIDIA GB20B Blackwell GPU (`BAR0=0x24000000`, `64 MiB`)
 - **6× xHCI 1.20 (`SMMUv3-A`, `HCSPARAMS2=0x24200004` → 36 Scratchpad Buffers):**
   - `USB0` (`NVDA8000:00`, `0x1db60000`): CyberPower `CP1500PFCLCDa` UPS (`0764:0601`)
   - `USB1` (`NVDA8000:01`, `0x1db90000`): Genesys `05e3:0610` 4-port HS Hub → Port 1 SanDisk `0781:5575` (`AIENOSRECOV`), Port 2 HP Wired 320K Keyboard (`04f2:3f41`, Low-Speed)
-  - `USB2` (`NVDA8000:02`, `0x1dde0000`): YubiKey 4/5 (`1050:0407`)
+  - `USB2` (`NVDA8000:02`, `0x1dde0000`): a USB security key
   - `USB3` `0x1de10000`, `USB4` `0x1d860000`, `USB5` `0x1d870000` (IMC BT/Wi-Fi `13d3:3630`)
 - **HDMI Audio (`NVDA2014:00` / `\_SB_.HDA0`, `SMMUv3-B` `CCA=0`):** MMIO `0x36078000..0x3607ffff`, Codec `Nvidia SoC 33 HDMI/DP` (`0x10de0033`), AFG `0x01`, Converter `0x08`, Pin Complexes `0x04..0x07`.
 - **TPM 2.0 & GOP:** Nuvoton `NTC0702:00` CRB `0x933c0000` (`ctrl_area_pa=0x933c0040`, start method 15); UEFI GOP `BOOTFB` `0x300000000..0x30086ffff` (inside `SPK_RMR2`).

@@ -7,7 +7,7 @@ description: "Operate, benchmark, and harden the pure OM-2 web, TLS 1.3, and SNI
 
 > `forge.example` stands for the address of Interplane, the forge retired on 2026-12-29 and now offline. Its rows and rules below are a record of that setup. Leave the forge service as you find it, and use a site that is still live for health checks.
 
-Standalone Pure-Omega edge (independent of Spark at runtime) for serving `www.aienos.com`, `aienos.com`, `forge.example`, `hopbot.org`, and raw TLS passthrough for `hs.aienos.com` Headscale on `hub` (`192.168.1.192`, `4× ARM Cortex-A76 @ 2.4 GHz`, `7.7 GiB` RAM, Ubuntu `7.0.0-1023-raspi` `aarch64`).
+Standalone Pure-Omega edge (independent of Spark at runtime) for serving `www.aienos.com`, `aienos.com`, `forge.example`, `hopbot.org`, and raw TLS passthrough for `hs.aienos.com` Headscale on `hub` (`4× ARM Cortex-A76 @ 2.4 GHz`, `7.7 GiB` RAM, Ubuntu `7.0.0-1023-raspi` `aarch64`).
 
 ## 1. Live Production Pi 5 Topology (`omega-edge.target`)
 
@@ -34,7 +34,7 @@ All **12 pure seeded-OM-2 systemd units** (`~26.8 MiB` total baseline RSS; `ngin
   - `/mnt/omega-sd/forge-git` -> `/var/www/forge-git` (auto-mirrored from Spark on every push via `spark:~/.local/lib/bazinga-git/sync.sh` -> `flock`-serialized `nice/ionice` `sync-to-hub.sh`, which also pushes signed `cat=GIT` events to `omega-fleet-watch`)
   - `/mnt/omega-sd/omega-forge` -> `/var/lib/omega-forge` (`omega-store-owner` + `forge-data`)
   - `/mnt/omega-sd/om-strand-hub` (direct path in `omega-strand-hub.service`)
-  - `/mnt/omega-sd/omega-fleet-watch` (`0700`, private keys + 7d/90d/1y binary rings + SHA-256 hash-chained `events.log` for `omega-fleet-watch.service` on `:18620`, UFW-restricted to `tailscale0` + `192.168.1.0/24` only, zero writes to `/dev/sda2`, bounded auto-pruner at `>= 75%` preserving `current`, `previous-release`, and 3 newest)
+  - `/mnt/omega-sd/omega-fleet-watch` (`0700`, private keys + 7d/90d/1y binary rings + SHA-256 hash-chained `events.log` for `omega-fleet-watch.service` on `:18620`, UFW-restricted to `tailscale0` + the home LAN only, zero writes to `/dev/sda2`, bounded auto-pruner at `>= 75%` preserving `current`, `previous-release`, and 3 newest)
 - **`/dev/sda2` I/O isolation:** Never write periodic telemetry or logs to `/dev/sda2` (`28 GiB` USB root, already exposed to D-state I/O spikes from `hive-receive` and `readings-window`). Put persistent data on `/mnt/omega-sd` and ephemeral state files on `/tmp` tmpfs.
 
 ### TLS Cert Renewals & Instant Rollback
@@ -48,9 +48,9 @@ All **12 pure seeded-OM-2 systemd units** (`~26.8 MiB` total baseline RSS; `ngin
 
 - **No `FEAT_DIT` on Cortex-A76 (`ARMv8.2-A`):** DGX Spark binaries (`ARMv9.2-A`) executing unconditional `MRS/MSR DIT` trap **`SIGILL` (exit 132)** on Pi 5. Guard with startup `/proc/cpuinfo` `Features` detection (`ts_detect_dit`: enable `dit 1` only when supported; retain constant-time `_core` crypto + key `scrub` everywhere).
 - **15-character Linux `comm` truncation:** `pkill -x omega-edge-v3-opt` fails silently because `/proc/<pid>/comm` truncates names to 15 chars (`omega-edge-v3-o`). Never use `pkill -f` over SSH either; control via `systemctl` or saved master `$PID` (paired with a `getppid` watchdog inside workers so workers exit within `<= 250 ms` of master exit).
-- **UFW port `80/tcp`:** Ensure `ufw` allows `80/tcp` from `Anywhere` (not only `192.168.1.0/24`) alongside `443/tcp` so HTTP→HTTPS redirects and ACME checks work externally.
+- **UFW port `80/tcp`:** Ensure `ufw` allows `80/tcp` from `Anywhere` (not only the home LAN) alongside `443/tcp` so HTTP→HTTPS redirects and ACME checks work externally.
 - **Standalone offline notes:** `galaxy-live` and `research-agent` pause live Spark GPU telemetry while Spark boots bare-metal AienOS; static pages continue serving HTTP `200` on Pi 5, and `omega-aien-chat` serves grounded standalone chat + flying-balls SSE cleanly.
-- **Direct LAN SSH fallback:** If Tailscale SSH alias `hub` (`100.64.0.3`) times out, connect over physical Ethernet (`drake@192.168.1.192`).
+- **Direct LAN SSH fallback:** If Tailscale SSH alias `hub` (`100.64.0.3`) times out, connect over physical Ethernet (the hub's LAN address).
 - **`verify_security.sh` on Pi 5 Cortex-A76:** `om/ecdsa_sign_test.om` issues unconditional `dit 1` (`SIGILL` exit `132` on ARMv8.2); run `ECDSA_TEST=/nonexistent scripts/verify_security.sh` on Pi 5 (`28/28 PASS`).
 
 ## 3. Edge Security & Live-Fire Anti-Bot Guardrails
@@ -74,7 +74,7 @@ All **12 pure seeded-OM-2 systemd units** (`~26.8 MiB` total baseline RSS; `ngin
 
 ## 5. Pure-OM-2 Physical LAN Tunnel (`omega-tunnel` `OMTN01`)
 
-When DGX Spark runs Linux alongside Pi 5, replace Tailscale (`100.64.*`) and SSH reverse tunnels with `omega-tunnel` (`~/work/omega-tunnel/`, `135.6 KiB` static ELF, `228-320 kB` RAM) directly over physical Ethernet LAN (`192.168.1.192` ↔ `192.168.1.108:19430`, `~0.64 ms` RTT, `~391 Mbps` peak): mutual Ed25519 auth + ephemeral X25519 + monotonic-nonce `AEAD_CHACHA20_POLY1305` + `memfd`+`flock` anti-replay + strict peer & port allowlists.
+When DGX Spark runs Linux alongside Pi 5, replace Tailscale (`100.64.*`) and SSH reverse tunnels with `omega-tunnel` (`~/work/omega-tunnel/`, `135.6 KiB` static ELF, `228-320 kB` RAM) directly over physical Ethernet LAN (hub ↔ Spark `:19430`, `~0.64 ms` RTT, `~391 Mbps` peak): mutual Ed25519 auth + ephemeral X25519 + monotonic-nonce `AEAD_CHACHA20_POLY1305` + `memfd`+`flock` anti-replay + strict peer & port allowlists.
 
 ## 6. Adversarial Hardening, Upstream Resilience & Safe Multi-Host Soak
 
@@ -90,7 +90,7 @@ When DGX Spark runs Linux alongside Pi 5, replace Tailscale (`100.64.*`) and SSH
   - Cap concurrent proxy children (`WK_MAX_PROXY_ACT = 32`) with a 2-fail worker circuit breaker + `250 ms` active TCP probe (`uh_sweep_probes`) for fast `503` shedding while dead and automatic `<= 250 ms` recovery to `200` on upstream restart.
 
 ### Safe Isolated Multi-Host Soak Procedure
-1. **Never touch live `omega-edge.target`** (`:80`, `:443`, `:4446..4449`, `/usr/local/bin/omega-edge-v3-pi`) during hardening runs. Stage binaries in `hub:~/work/omega-edge-hardening/` on isolated ports (`18643`, `18448`, `18648`, `18680`, `18681`) with `--bind-any --max-conns/--max-sess --forge-port --forge-rtmo` and a temporary LAN-only UFW rule (`192.168.1.0/24` -> `18640:18655/tcp`).
+1. **Never touch live `omega-edge.target`** (`:80`, `:443`, `:4446..4449`, `/usr/local/bin/omega-edge-v3-pi`) during hardening runs. Stage binaries in `hub:~/work/omega-edge-hardening/` on isolated ports (`18643`, `18448`, `18648`, `18680`, `18681`) with `--bind-any --max-conns/--max-sess --forge-port --forge-rtmo` and a temporary LAN-only UFW rule (home LAN -> `18640:18655/tcp`).
 2. **Drive multi-host traffic + telemetry:** Run `omega-edge/scripts/edge_adversarial_suite.py` (Lane 1 grammar/saturation, Lane 2 resilience + `SIGKILL` chaos, 300 s soak) from MacBook + Spark while capturing 1 s `/proc` telemetry via `omega-edge/scripts/pi5_soak_monitor.py` (verify `crashes == 0`, `vm_data_delta_kb == 0`, `fd_delta_end == 0`).
 3. **Mandatory teardown:** Stop staging PIDs, delete staging `/tmp` artifacts and the temporary UFW rule (`ufw status` confirms removal), and verify live `https://www.aienos.com/` still returns HTTP `200`.
 
