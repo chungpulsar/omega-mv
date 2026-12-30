@@ -465,6 +465,16 @@ fn st_guardrail_blocked to bool
   ret st_body_has t_st_g5
 end
 
+fn st_tool_key_at off ulong to bool
+  klen = len t_st_tool_key
+  for j ulong klen bound 16
+    if ne get st_req add off j get t_st_tool_key j
+      ret false
+    end
+  end
+  ret true
+end
+
 fn st_extract_json_tool start ulong endp ulong to bool
   base = get st_body_off 0
   klen = len t_st_tool_key
@@ -474,14 +484,7 @@ fn st_extract_json_tool start ulong endp ulong to bool
   p = start
   found = ulong 0
   while le add p klen endp bound 4096
-    ok = true
-    for j ulong klen bound 16
-      if ne get st_req add add base p j get t_st_tool_key j
-        ok = false
-        break
-      end
-    end
-    if ok
+    if st_tool_key_at add base p
       found = ulong 1
       p = add p klen
       break
@@ -581,7 +584,22 @@ fn st_up_str s view uchar * to void
   end
 end
 
-fn st_build_up_req is_post ulong path view uchar * to void
+note Only fleetd gets the owner's token, and only on this machine (st_proxy_http always dials 127.0.0.1).
+fn st_up_login port ulong to void
+  if ne port get st_fleet_port 0
+    ret
+  end
+  if not ft_load
+    ret
+  end
+  st_up_str t_ft_hdr
+  for i ulong 64
+    st_up_ch get ft_tok i
+  end
+  st_up_crlf
+end
+
+fn st_build_up_req port ulong is_post ulong path view uchar * to void
   put st_up_rlen 0 0
   if eq is_post 1
     st_up_str t_st_post_pfx
@@ -593,6 +611,7 @@ fn st_build_up_req is_post ulong path view uchar * to void
   st_up_crlf
   st_up_str t_st_host_hdr
   st_up_crlf
+  st_up_login port
   if eq is_post 1
     st_up_str t_st_cl0_hdr
     st_up_crlf
@@ -703,7 +722,7 @@ fn st_proxy_http port ulong is_post ulong path view uchar * to void
     st_emit_json_resp t_st_http503 t_st_e_up
     ret
   end
-  st_build_up_req is_post path
+  st_build_up_req port is_post path
   w = write fd st_up_req 0 get st_up_rlen 0
   if le w 0
     zc = fclose fd

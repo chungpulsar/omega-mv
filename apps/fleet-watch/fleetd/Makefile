@@ -3,7 +3,7 @@ SPARK_DIR ?= ~/omega-fleet
 OMC ?= ~/canon/omega-mv/seed/out/omc
 SHA256_OM ?= ~/canon/omega-mv/seed/ng/sha256.om
 
-.PHONY: ui spark-sync spark-build spark-test spark-restart mac-build mac-test bridges-test inspector-check clean
+.PHONY: ui login-test spark-sync spark-build spark-test spark-restart mac-build mac-test bridges-test inspector-check clean
 
 ui:
 	mkdir -p ui/dist
@@ -20,6 +20,9 @@ spark-build: spark-sync
 
 spark-test: spark-build
 	ssh $(SPARK) "cd $(SPARK_DIR) && (./bin/mock-llm 18591 >/tmp/mock-llm.log 2>&1 & MPID=\$$!; trap 'kill \$$MPID 2>/dev/null || true' EXIT; sleep 0.3; ./bin/fleet-gate 18591)"
+
+login-test: spark-build
+	ssh $(SPARK) "cd $(SPARK_DIR) && sh tests/login-gate.sh bin/fleetd bin/studio-tools-server"
 
 spark-bench: spark-build
 	ssh $(SPARK) "cd $(SPARK_DIR) && taskset -c 5 ./bin/mesh-bench"
