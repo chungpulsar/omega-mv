@@ -3,11 +3,15 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 text n5TLoad "loaded in ms "
 text n5TStep "ms for "
 text n5TToks " tokens, tokens per second "
-text n5TUse "usage: nano5 MODEL_DIR ID,ID,... NEW_TOKENS [trace [LAYERS]]\n"
+text n5TUse "usage: nano5 MODEL_DIR ID,ID,... NEW_TOKENS [trace|profile [LAYERS]]\n"
 text n5TOpen "cannot open the model\n"
 text n5TLong "at most 2048 tokens\n"
 
-note Usage: nano5 MODEL_DIR ID,ID,... NEW_TOKENS [trace [LAYERS]]
+fn g5Head a view uchar * to uint
+ret uint get a 0
+end
+
+note Usage: nano5 MODEL_DIR ID,ID,... NEW_TOKENS [trace|profile [LAYERS]]
 fn main to int
 if lt argcnt 4
 n5Str 2 n5TUse
@@ -15,10 +19,17 @@ ret 2
 end
 put g5Lim 0 N5_LAYERS
 if gt argcnt 4
+if eq g5Head argview 4 112
+put g5Prof 0 1
+else
 put n5Trace 0 1
+end
 end
 if gt argcnt 5
 put g5Lim 0 n5Num1 argview 5
+end
+if gt argcnt 6
+put g5RegT 0 n5Num1 argview 6
 end
 if not n5OpenAll argview 1
 n5Str 2 n5TOpen
@@ -65,6 +76,16 @@ n5PutU 2 sub gen 1
 n5Str 2 n5TToks
 n5PutF 2 div mul f64 sub gen 1 1.0e9f64 f64 busy
 n5Str 2 n5TNl
+end
+if ne get g5Prof 0 0
+for k ulong G5_KERNELS
+n5PutU 2 k
+n5Str 2 n5TSp
+n5PutU 2 get g5Cnt k
+n5Str 2 n5TSp
+n5PutU 2 div get g5Ns k 1000
+n5Str 2 n5TNl
+end
 end
 rc = nvmclose
 ret 0
