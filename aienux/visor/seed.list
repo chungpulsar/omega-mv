@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# seed.list: the first visor list. It grows the seeds on Aienux and checks them there. No shell, no files.
+take seedA0 a37fbbde7b803750316bf515645e3c4e999186bf92e7df7d95309e306fbe3a1a
+take page.a0 24b97e7b5c5172b7310ed7c985d4d9caf6d8f0605170f9831b676359151f12f6
+take page.seed0 baaf081fe6055a768485c5d25d7435681ce00b04cfa80b26c48169f78944e14d
+take page.hex1 2d3fecbf3c2a727f8ae486ba07d528012b2dcd5f4135394f5a268869d3aad69c
+take page.changed 9b5312ebb25795f139aa29206c87f02a9348d4820f96fc5409aa99263e45fec8
+take bad.signature 7b4b8e8b2dd23a686058e1bb6c5d1a7f9ce945bf8ae02637d1fc6885dc81eb71
+take bad.code 417ebbd6a79e8866db8b2d69aa0c1d7a4d9dd4b98adabfd69077b7bd8e17ee2c
+take loop 78983e7072c1265423800713cb70bc8cd79421ac8737bea246b0b0fd05104504
+take reads.kernel c1cf2f944e0550daab38667c40deb02aba03b02c8607f75548c8e0f8ab5f0314
+take writes.code fb87a83c766b74e2cb857ea0358c816a95369b15eb35a604a94fe13183b4bffb
+take privileged 367906d4def008963c372033a88143fe623be58b794548d7a64e41210009f95e
+take linux.call 2c66751e0901e4a809ea2e50b6aa036fa09b8e1d3832cf4d0fd17f188c2326b7
+take float 45c51fc5413dc9348b67c66e5cdb303d84a419a4c606ae5529c6adaa7ca32452
+take tiny 8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c
+say the seed builds itself
+run seedA0 page.a0 > a0 work 1024 bytes 448
+is a0 7e9decc49d894f78fc1c0576ace7301e4d1423a8baa2a02e74860ae2d831e191
+say the seed builds the 408-byte seed
+run seedA0 page.seed0 > seed0 work 1024 bytes 408
+is seed0 aca00cf3677236809f0f223437398c6bb429e4c65f13d58762bcf96d13799474
+say the seed builds hex1
+run seedA0 page.hex1 > hex1 work 1024 bytes 776
+is hex1 920e1756aec399c7c74f5cedd1676abb91b844ea75448e14aa50dcb0bbc7ba5d
+say one changed digit must give different bytes
+run seedA0 page.changed > other work 1024 bytes 408
+differ other seed0
+say the same input gives the same object
+run seedA0 page.seed0 > again work 1024 bytes 408
+same again seed0
+say these must all be refused or stopped
+fails bad.signature tiny work 16
+fails bad.code tiny work 16
+fails loop tiny work 16
+fails reads.kernel tiny work 16
+fails writes.code tiny work 16
+fails privileged tiny work 16
+fails linux.call tiny work 16
+fails float tiny work 16
+say the seed still works after all that
+run seedA0 page.seed0 > after work 1024 bytes 408
+same after seed0

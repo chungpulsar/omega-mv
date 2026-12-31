@@ -6,7 +6,8 @@ note signature, gives the program its own code, data and stack pages, runs it at
 note and a clock limit, then clears and unmaps its pages. System calls, number in x8:
 note 2 end with x0. 3 wait for a key, given in x0. 4 show the character in x0. 5 run the x1 bytes at x0 as a new
 note program: its result comes back in x0. A file may make only as many calls as its signed limit says.
-note Needs: artifact.om and its hashes, fwops.om, uart.om, frames.om, mmu.om, door_words.om.
+note When the boot medium holds a visor list (aienux/visor/visor.om), that list is run instead of the slots.
+note Needs: artifact.om and its hashes, fwops.om, uart.om, frames.om, mmu.om, door_words.om, visor.om.
 
 const PG_MAX ulong 12
 const PG_SLOT ulong 65536
@@ -63,6 +64,7 @@ ret add add n 2 len pg_ext
 end
 
 fn pg_load to void
+vs_load
 i = ulong 0
 while lt i PG_MAX bound 12
 put pg_len i 0
@@ -425,6 +427,10 @@ if not pg_door_open
 trap 14
 end
 rc = art_anchors_add_seed0b_test
+if vs_present
+vs_run_list
+ret
+end
 i = ulong 0
 cnt = ulong 0
 while lt i PG_MAX bound 12
