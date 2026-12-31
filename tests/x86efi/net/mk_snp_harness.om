@@ -1,0 +1,826 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Build a PE32+ x86-64 UEFI test harness that loads a probe.efi from stdin (preceded by 1 ASCII
+note mode byte '0', '1', or '2') and executes its entry point against a strict mock
+note EFI_SIMPLE_NETWORK_PROTOCOL implementing EDK2 SnpDxe Get_status.c:
+note   mode 0: strict GetStatus (NULL+NULL -> EFI_INVALID_PARAMETER), MediaPresent=1
+note   mode 1: strict GetStatus (NULL+NULL -> EFI_INVALID_PARAMETER), MediaPresent=0 (EFI_NO_MEDIA)
+note   mode 2: negative control, GetStatus always returns EFI_INVALID_PARAMETER, MediaPresent=1
+note After probe returns, prints:
+note   ==S m=<mode> st=<start> in=<init> gs=<getstat> gn=<getstat_null> sd=<shutdown> sp=<stop>
+
+global inbuf uchar 65536
+global outbuf uchar 81920
+global code_len ulong 1
+global stub_tbl ulong 16
+
+note Data RVAs relative to ImageBase (section VA 0x1000 code, 0x2000 data, 0x3000 embedded probe)
+const VA_CODE ulong 4096
+const VA_DATA ulong 8192
+const VA_PROBE ulong 12288
+const OFF_CODE ulong 512
+const OFF_DATA ulong 4608
+const OFF_PROBE ulong 8704
+
+note Offsets within VA_DATA (0x2000)
+const D_REAL_ST ulong 0
+const D_REAL_BS ulong 8
+const D_IMG_H ulong 16
+const D_PROBE_BASE ulong 24
+const D_PROBE_PAGES ulong 32
+const D_PROBE_ENTRY ulong 40
+const D_PROBE_HDR ulong 48
+const D_PROBE_SVA ulong 56
+const D_PROBE_SRAW ulong 64
+const D_PROBE_SSZ ulong 72
+const D_MODE ulong 80
+const D_CNT_START ulong 88
+const D_CNT_INIT ulong 96
+const D_CNT_GS ulong 104
+const D_CNT_GS_NULL ulong 112
+const D_CNT_SD ulong 120
+const D_CNT_STOP ulong 128
+const D_DUMMY_H ulong 136
+const D_DUMMY_HS ulong 144
+const D_PROBE_RET ulong 152
+const D_FAKE_ST ulong 192
+const D_FAKE_BS ulong 320
+const D_FAKE_SNP ulong 704
+const D_FAKE_MODE ulong 832
+const D_UCS2 ulong 1536
+const D_GUID ulong 1792
+
+fn eb v ulong to void
+c = get code_len 0
+if ge c 4096
+exit 21
+end
+put outbuf add OFF_CODE c uchar and v 255
+put code_len 0 add c 1
+end
+
+fn eu16 v ulong to void
+eb v
+eb shr v 8
+end
+
+fn eu32 v ulong to void
+eb v
+eb shr v 8
+eb shr v 16
+eb shr v 24
+end
+
+fn eu64 v ulong to void
+eu32 v
+eu32 shr v 32
+end
+
+fn put16 at ulong v ulong to void
+put outbuf at uchar and v 255
+put outbuf add at 1 uchar and shr v 8 255
+end
+
+fn put32 at ulong v ulong to void
+put16 at v
+put16 add at 2 shr v 16
+end
+
+fn put64 at ulong v ulong to void
+put32 at v
+put32 add at 4 shr v 32
+end
+
+fn rdu16 at ulong to ulong
+ret or ulong get inbuf at shl ulong get inbuf add at 1 8
+end
+
+fn rdu32 at ulong to ulong
+ret or rdu16 at shl rdu16 add at 2 16
+end
+
+note Patch rel32 displacement at code offset patch_pos to target RVA target_rva (end of insn is patch_pos+4)
+fn patch_rel32 patch_pos ulong target_rva ulong to void
+next_rva = add VA_CODE add patch_pos 4
+disp = sub target_rva next_rva
+put32 add OFF_CODE patch_pos disp
+end
+
+note Emit lea reg, [rip + target_rva]; reg: 0=rax, 1=rcx, 2=rdx, 3=rbx, 6=rsi, 7=rdi, 8=r8, 9=r9, 10=r10, 11=r11
+fn lea_rip reg ulong target_rva ulong to void
+rex = ulong 72
+if ge reg 8
+rex = 76
+end
+eb rex
+eb 141
+eb or 5 shl and reg 7 3
+p = get code_len 0
+eu32 0
+patch_rel32 p target_rva
+end
+
+note Emit mov reg, [rip + target_rva]
+fn mov_rm_rip reg ulong target_rva ulong to void
+rex = ulong 72
+if ge reg 8
+rex = 76
+end
+eb rex
+eb 139
+eb or 5 shl and reg 7 3
+p = get code_len 0
+eu32 0
+patch_rel32 p target_rva
+end
+
+note Emit mov [rip + target_rva], reg
+fn mov_mr_rip target_rva ulong reg ulong to void
+rex = ulong 72
+if ge reg 8
+rex = 76
+end
+eb rex
+eb 137
+eb or 5 shl and reg 7 3
+p = get code_len 0
+eu32 0
+patch_rel32 p target_rva
+end
+
+note Emit inc qword [rip + target_rva]
+fn inc_m64_rip target_rva ulong to void
+eb 72
+eb 255
+eb 5
+p = get code_len 0
+eu32 0
+patch_rel32 p target_rva
+end
+
+note Emit mov dword [rip + target_rva], imm32 (RIP-relative displacement is from end of imm32, i.e., p+8)
+fn mov_m32_imm target_rva ulong imm ulong to void
+eb 199
+eb 5
+p = get code_len 0
+eu32 0
+eu32 imm
+put32 add OFF_CODE p sub target_rva add VA_CODE add p 8
+end
+
+note Emit mov qword [rip + target_rva], rax after movabs rax, imm64
+fn mov_rax_imm64 imm ulong to void
+eb 72
+eb 184
+eu64 imm
+end
+
+note Emit jmp rel32 placeholder; returns patch_pos
+fn jmp_new to ulong
+eb 233
+p = get code_len 0
+eu32 0
+ret p
+end
+
+note Emit je (0F 84) or jne (0F 85) rel32 placeholder; returns patch_pos
+fn jcc_new cc ulong to ulong
+eb 15
+eb cc
+p = get code_len 0
+eu32 0
+ret p
+end
+
+fn patch_code patch_pos ulong target_off ulong to void
+patch_rel32 patch_pos add VA_CODE target_off
+end
+
+note Emit GUID check: compares 16 bytes at [rdx] with [rip + VA_DATA + D_GUID].
+note Clobbers rax, r10 ONLY (preserves rcx, rdx, r8, r9).
+note Returns patch_pos of jne (jump when GUID does NOT match).
+fn emit_guid_mismatch to ulong
+lea_rip 10 add VA_DATA D_GUID
+note mov rax, [rdx] ; cmp rax, [r10] ; jne miss1
+eb 72
+eb 139
+eb 2
+eb 73
+eb 59
+eb 2
+miss1 = jcc_new 133
+note mov rax, [rdx+8] ; cmp rax, [r10+8] ; jne miss2
+eb 72
+eb 139
+eb 66
+eb 8
+eb 73
+eb 59
+eb 66
+eb 8
+miss2 = jcc_new 133
+note Chain miss1 -> next check is wrong; patch miss1 to a shared skip by returning miss1|miss2?
+note Simpler: emit ok jump over miss trampoline
+ok_j = jmp_new
+miss_off = get code_len 0
+patch_code miss1 miss_off
+patch_code miss2 miss_off
+miss_out = jmp_new
+patch_code ok_j get code_len 0
+ret miss_out
+end
+
+note Emit UCS-2 character store: mov word [rdi], imm16; add rdi, 2
+fn emit_uc c ulong to void
+eb 102
+eb 199
+eb 7
+eu16 c
+eb 72
+eb 131
+eb 199
+eb 2
+end
+
+note Emit helper call: load qword [rip + data_off] into rax, output 1 hex nibble (0..f) as UCS-2 to [rdi]
+fn emit_stat_field c1 ulong c2 ulong data_off ulong to void
+emit_uc c1
+if ne c2 0
+emit_uc c2
+end
+emit_uc 61
+mov_rm_rip 0 add VA_DATA data_off
+note and eax, 15
+eb 131
+eb 224
+eb 15
+note cmp eax, 10 ; jl digit
+eb 131
+eb 248
+eb 10
+j_dig = jcc_new 140
+note add eax, 87 ('a' - 10)
+eb 131
+eb 192
+eb 87
+j_put = jmp_new
+patch_code j_dig get code_len 0
+note add eax, 48 ('0')
+eb 131
+eb 192
+eb 48
+patch_code j_put get code_len 0
+note mov [rdi], ax ; add rdi, 2
+eb 102
+eb 137
+eb 7
+eb 72
+eb 131
+eb 199
+eb 2
+end
+
+fn emit_stub_tail_bs off ulong to void
+mov_rm_rip 10 add VA_DATA D_REAL_BS
+note jmp qword [r10 + off]
+eb 65
+eb 255
+eb 162
+eu32 off
+end
+
+fn build_stubs to void
+note Reserve entry jmp at offset 0 so entry_rva = VA_CODE (0x1000)
+put stub_tbl 0 jmp_new
+
+note --- stub_start (SNP+8) ---
+put stub_tbl 1 get code_len 0
+inc_m64_rip add VA_DATA D_CNT_START
+mov_m32_imm add VA_DATA D_FAKE_MODE 1
+eb 49
+eb 192
+eb 195
+
+note --- stub_stop (SNP+16) ---
+put stub_tbl 2 get code_len 0
+inc_m64_rip add VA_DATA D_CNT_STOP
+mov_m32_imm add VA_DATA D_FAKE_MODE 0
+eb 49
+eb 192
+eb 195
+
+note --- stub_init (SNP+24) ---
+put stub_tbl 3 get code_len 0
+inc_m64_rip add VA_DATA D_CNT_INIT
+mov_m32_imm add VA_DATA D_FAKE_MODE 2
+eb 49
+eb 192
+eb 195
+
+note --- stub_shutdown (SNP+40) ---
+put stub_tbl 4 get code_len 0
+inc_m64_rip add VA_DATA D_CNT_SD
+mov_m32_imm add VA_DATA D_FAKE_MODE 1
+eb 49
+eb 192
+eb 195
+
+note --- stub_ok (SNP+48 ReceiveFilters) ---
+put stub_tbl 5 get code_len 0
+eb 49
+eb 192
+eb 195
+
+note --- stub_getstat (SNP+88 GetStatus(This=rcx, IntStat=rdx, TxBuf=r8)) ---
+put stub_tbl 6 get code_len 0
+inc_m64_rip add VA_DATA D_CNT_GS
+note cmp qword [D_MODE], 2 ; je .inv
+mov_rm_rip 0 add VA_DATA D_MODE
+eb 72
+eb 131
+eb 248
+eb 2
+j_inv_mode = jcc_new 132
+note test rdx, rdx ; jnz .ok
+eb 72
+eb 133
+eb 210
+j_ok1 = jcc_new 133
+note test r8, r8 ; jnz .ok
+eb 77
+eb 133
+eb 192
+j_ok2 = jcc_new 133
+note Both NULL -> EDK2 SnpDxe returns EFI_INVALID_PARAMETER!
+inc_m64_rip add VA_DATA D_CNT_GS_NULL
+inv_off = get code_len 0
+patch_code j_inv_mode inv_off
+mov_rax_imm64 9223372036854775810
+eb 195
+gs_ok_off = get code_len 0
+patch_code j_ok1 gs_ok_off
+patch_code j_ok2 gs_ok_off
+note if rdx != 0: mov dword [rdx], 0
+eb 72
+eb 133
+eb 210
+j_no_is = jcc_new 132
+eb 199
+eb 2
+eu32 0
+patch_code j_no_is get code_len 0
+note if r8 != 0: mov qword [r8], 0
+eb 77
+eb 133
+eb 192
+j_no_tx = jcc_new 132
+eb 73
+eb 199
+eb 0
+eu32 0
+patch_code j_no_tx get code_len 0
+eb 49
+eb 192
+eb 195
+end
+
+fn build_bs_stubs to void
+note --- stub_freepool (BS+72 FreePool(Buf=rcx)) ---
+put stub_tbl 7 get code_len 0
+lea_rip 10 add VA_DATA D_DUMMY_HS
+eb 73
+eb 57
+eb 202
+j_fp_real = jcc_new 133
+eb 49
+eb 192
+eb 195
+patch_code j_fp_real get code_len 0
+emit_stub_tail_bs 72
+
+note --- stub_open (BS+280) and stub_handle (BS+152) ---
+put stub_tbl 8 get code_len 0
+mov_rm_rip 10 add VA_DATA D_DUMMY_H
+eb 73
+eb 57
+eb 202
+j_op_miss1 = jcc_new 133
+j_op_miss2 = emit_guid_mismatch
+lea_rip 10 add VA_DATA D_FAKE_SNP
+note mov [r8], r10
+eb 77
+eb 137
+eb 16
+eb 49
+eb 192
+eb 195
+op_miss = get code_len 0
+patch_code j_op_miss1 op_miss
+patch_code j_op_miss2 op_miss
+emit_stub_tail_bs 280
+
+put stub_tbl 9 get code_len 0
+mov_rm_rip 10 add VA_DATA D_DUMMY_H
+eb 73
+eb 57
+eb 202
+j_hd_miss1 = jcc_new 133
+j_hd_miss2 = emit_guid_mismatch
+lea_rip 10 add VA_DATA D_FAKE_SNP
+eb 77
+eb 137
+eb 16
+eb 49
+eb 192
+eb 195
+hd_miss = get code_len 0
+patch_code j_hd_miss1 hd_miss
+patch_code j_hd_miss2 hd_miss
+emit_stub_tail_bs 152
+
+note --- stub_locate (BS+312 LocateHandleBuffer(Type=rcx, Proto=rdx, Key=r8, NoH=r9, Buf=[rsp+40])) ---
+put stub_tbl 10 get code_len 0
+note cmp rcx, 2 (ByProtocol)
+eb 72
+eb 131
+eb 249
+eb 2
+j_lc_miss1 = jcc_new 133
+j_lc_miss2 = emit_guid_mismatch
+note mov qword [r9], 1
+eb 73
+eb 199
+eb 1
+eu32 1
+note mov rax, [rsp+40] ; lea r10, [D_DUMMY_HS] ; mov [rax], r10
+eb 72
+eb 139
+eb 68
+eb 36
+eb 40
+lea_rip 10 add VA_DATA D_DUMMY_HS
+eb 76
+eb 137
+eb 16
+eb 49
+eb 192
+eb 195
+lc_miss = get code_len 0
+patch_code j_lc_miss1 lc_miss
+patch_code j_lc_miss2 lc_miss
+emit_stub_tail_bs 312
+end
+
+fn build_code to ulong
+build_stubs
+build_bs_stubs
+
+note --- entry(rcx=ImageHandle, rdx=SystemTable) ---
+entry_off = get code_len 0
+patch_code get stub_tbl 0 entry_off
+note push rbp; push rsi; push rdi; sub rsp, 64 (entry rsp was 8 mod 16 -> 3 pushes -> 16-aligned -> -64 -> 16-aligned)
+eb 85
+eb 86
+eb 87
+eb 72
+eb 131
+eb 236
+eb 64
+
+note Save args
+mov_mr_rip add VA_DATA D_IMG_H 1
+mov_mr_rip add VA_DATA D_REAL_ST 2
+note mov rax, [rdx+96] (BootServices)
+eb 72
+eb 139
+eb 66
+eb 96
+mov_mr_rip add VA_DATA D_REAL_BS 0
+
+note Populate dummy_handles[0] = dummy_handle
+mov_rm_rip 0 add VA_DATA D_DUMMY_H
+mov_mr_rip add VA_DATA D_DUMMY_HS 0
+
+note Wire fake_snp function pointers
+lea_rip 10 add VA_CODE get stub_tbl 1
+mov_mr_rip add add VA_DATA D_FAKE_SNP 8 10
+lea_rip 10 add VA_CODE get stub_tbl 2
+mov_mr_rip add add VA_DATA D_FAKE_SNP 16 10
+lea_rip 10 add VA_CODE get stub_tbl 3
+mov_mr_rip add add VA_DATA D_FAKE_SNP 24 10
+lea_rip 10 add VA_CODE get stub_tbl 4
+mov_mr_rip add add VA_DATA D_FAKE_SNP 40 10
+lea_rip 10 add VA_CODE get stub_tbl 5
+mov_mr_rip add add VA_DATA D_FAKE_SNP 48 10
+lea_rip 10 add VA_CODE get stub_tbl 6
+mov_mr_rip add add VA_DATA D_FAKE_SNP 88 10
+lea_rip 10 add VA_DATA D_FAKE_MODE
+mov_mr_rip add add VA_DATA D_FAKE_SNP 120 10
+
+note Copy real_st (128B) -> fake_st and real_bs (384B) -> fake_bs
+mov_rm_rip 6 add VA_DATA D_REAL_ST
+lea_rip 7 add VA_DATA D_FAKE_ST
+eb 185
+eu32 128
+eb 252
+eb 243
+eb 164
+
+mov_rm_rip 6 add VA_DATA D_REAL_BS
+lea_rip 7 add VA_DATA D_FAKE_BS
+eb 185
+eu32 384
+eb 252
+eb 243
+eb 164
+
+note Point fake_st.BootServices (+96) -> fake_bs
+lea_rip 10 add VA_DATA D_FAKE_BS
+mov_mr_rip add add VA_DATA D_FAKE_ST 96 10
+
+note Patch fake_bs FreePool(+72), HandleProtocol(+152), OpenProtocol(+280), LocateHandleBuffer(+312)
+lea_rip 10 add VA_CODE get stub_tbl 7
+mov_mr_rip add add VA_DATA D_FAKE_BS 72 10
+lea_rip 10 add VA_CODE get stub_tbl 9
+mov_mr_rip add add VA_DATA D_FAKE_BS 152 10
+lea_rip 10 add VA_CODE get stub_tbl 8
+mov_mr_rip add add VA_DATA D_FAKE_BS 280 10
+lea_rip 10 add VA_CODE get stub_tbl 10
+mov_mr_rip add add VA_DATA D_FAKE_BS 312 10
+
+note AllocatePages(AllocateAnyPages=0, EfiLoaderCode=1, pages, &probe_base)
+eb 49
+eb 201
+eb 186
+eu32 1
+mov_rm_rip 8 add VA_DATA D_PROBE_PAGES
+lea_rip 9 add VA_DATA D_PROBE_BASE
+mov_rm_rip 10 add VA_DATA D_REAL_BS
+note call qword [r10+40]
+eb 65
+eb 255
+eb 82
+eb 40
+note if rax != 0 -> fail return rax
+eb 72
+eb 133
+eb 192
+j_alloc_fail = jcc_new 133
+
+note Zero all probe_pages * 4096 bytes
+mov_rm_rip 7 add VA_DATA D_PROBE_BASE
+mov_rm_rip 1 add VA_DATA D_PROBE_PAGES
+note shl rcx, 12
+eb 72
+eb 193
+eb 225
+eb 12
+eb 49
+eb 192
+eb 252
+eb 243
+eb 170
+
+note Copy PE headers (probe_hdr bytes) from VA_PROBE -> probe_base
+lea_rip 6 VA_PROBE
+mov_rm_rip 7 add VA_DATA D_PROBE_BASE
+mov_rm_rip 1 add VA_DATA D_PROBE_HDR
+eb 252
+eb 243
+eb 164
+
+note Copy .text section from VA_PROBE + probe_sraw -> probe_base + probe_sva
+lea_rip 6 VA_PROBE
+mov_rm_rip 0 add VA_DATA D_PROBE_SRAW
+eb 72
+eb 1
+eb 198
+mov_rm_rip 7 add VA_DATA D_PROBE_BASE
+mov_rm_rip 0 add VA_DATA D_PROBE_SVA
+eb 72
+eb 1
+eb 199
+mov_rm_rip 1 add VA_DATA D_PROBE_SSZ
+eb 252
+eb 243
+eb 164
+
+note Call probe entry: (img_handle, &fake_st)
+mov_rm_rip 1 add VA_DATA D_IMG_H
+lea_rip 2 add VA_DATA D_FAKE_ST
+mov_rm_rip 0 add VA_DATA D_PROBE_BASE
+mov_rm_rip 10 add VA_DATA D_PROBE_ENTRY
+note add rax, r10 ; call rax
+eb 76
+eb 1
+eb 208
+eb 255
+eb 208
+mov_mr_rip add VA_DATA D_PROBE_RET 0
+
+note Format "==S m=X st=X in=X gs=X gn=X sd=X sp=X\r\n\0" into D_UCS2
+lea_rip 7 add VA_DATA D_UCS2
+emit_uc 61
+emit_uc 61
+emit_uc 83
+emit_uc 32
+emit_stat_field 109 0 D_MODE
+emit_uc 32
+emit_stat_field 115 116 D_CNT_START
+emit_uc 32
+emit_stat_field 105 110 D_CNT_INIT
+emit_uc 32
+emit_stat_field 103 115 D_CNT_GS
+emit_uc 32
+emit_stat_field 103 110 D_CNT_GS_NULL
+emit_uc 32
+emit_stat_field 115 100 D_CNT_SD
+emit_uc 32
+emit_stat_field 115 112 D_CNT_STOP
+emit_uc 13
+emit_uc 10
+emit_uc 0
+
+note real_st->ConOut->OutputString(ConOut, D_UCS2)
+mov_rm_rip 1 add VA_DATA D_REAL_ST
+note mov rcx, [rcx+64] (ConOut)
+eb 72
+eb 139
+eb 73
+eb 64
+lea_rip 2 add VA_DATA D_UCS2
+note mov r10, [rcx+8] ; call r10
+eb 76
+eb 139
+eb 81
+eb 8
+eb 65
+eb 255
+eb 210
+
+note Return 0
+eb 49
+eb 192
+patch_code j_alloc_fail get code_len 0
+eb 72
+eb 131
+eb 196
+eb 64
+eb 95
+eb 94
+eb 93
+eb 195
+ret get code_len 0
+end
+
+fn fill_data plen ulong mode ulong to ulong
+p_entry = rdu32 104
+p_imgsz = rdu32 144
+p_hdrsz = rdu32 148
+p_sva = rdu32 340
+p_ssz = rdu32 344
+p_sraw = rdu32 348
+if or eq p_imgsz 0 gt add p_sraw p_ssz plen
+exit 17
+end
+p_pages = shr add p_imgsz 4095 12
+cl = build_code
+put64 add OFF_DATA D_PROBE_PAGES p_pages
+put64 add OFF_DATA D_PROBE_ENTRY p_entry
+put64 add OFF_DATA D_PROBE_HDR p_hdrsz
+put64 add OFF_DATA D_PROBE_SVA p_sva
+put64 add OFF_DATA D_PROBE_SRAW p_sraw
+put64 add OFF_DATA D_PROBE_SSZ p_ssz
+put64 add OFF_DATA D_MODE mode
+put64 add OFF_DATA D_DUMMY_H 1234605616436508552
+put64 add OFF_DATA D_FAKE_SNP 65536
+put32 add add OFF_DATA D_FAKE_MODE 4 6
+note ReceiveFilterMask at +24 must include UNICAST(1)|BROADCAST(4)=5 (use 7)
+put32 add add OFF_DATA D_FAKE_MODE 24 7
+put outbuf add add OFF_DATA D_FAKE_MODE 648 1
+put outbuf add add OFF_DATA D_FAKE_MODE 651 1
+if ne mode 1
+put outbuf add add OFF_DATA D_FAKE_MODE 652 1
+end
+put outbuf add add OFF_DATA D_GUID 0 185
+put outbuf add add OFF_DATA D_GUID 1 50
+put outbuf add add OFF_DATA D_GUID 2 152
+put outbuf add add OFF_DATA D_GUID 3 161
+put outbuf add add OFF_DATA D_GUID 4 37
+put outbuf add add OFF_DATA D_GUID 5 172
+put outbuf add add OFF_DATA D_GUID 6 211
+put outbuf add add OFF_DATA D_GUID 7 17
+put outbuf add add OFF_DATA D_GUID 8 154
+put outbuf add add OFF_DATA D_GUID 9 45
+put outbuf add add OFF_DATA D_GUID 10 0
+put outbuf add add OFF_DATA D_GUID 11 144
+put outbuf add add OFF_DATA D_GUID 12 39
+put outbuf add add OFF_DATA D_GUID 13 63
+put outbuf add add OFF_DATA D_GUID 14 193
+put outbuf add add OFF_DATA D_GUID 15 77
+ret plen
+end
+
+fn write_pe plen ulong to ulong
+j = ulong 0
+while lt j plen bound 65536
+put outbuf add OFF_PROBE j get inbuf j
+j = add j 1
+end
+probe_raw = mul shr add plen 511 9 512
+sec_raw = add 8192 probe_raw
+total_sz = add 512 sec_raw
+img_sz = add VA_PROBE mul shr add probe_raw 4095 12 4096
+put16 0 23117
+put32 60 64
+put32 64 17744
+put16 68 34404
+put16 70 1
+put16 84 240
+put16 86 34
+put16 88 523
+put32 92 sec_raw
+put32 104 VA_CODE
+put32 108 VA_CODE
+put64 112 4194304
+put32 120 4096
+put32 124 512
+put16 128 6
+put16 136 6
+put32 144 img_sz
+put32 148 512
+put16 156 10
+put16 158 64
+put64 160 1048576
+put64 168 4096
+put64 176 1048576
+put64 184 4096
+put32 196 16
+put outbuf 328 46
+put outbuf 329 116
+put outbuf 330 101
+put outbuf 331 120
+put outbuf 332 116
+put32 336 sec_raw
+put32 340 VA_CODE
+put32 344 sec_raw
+put32 348 512
+put32 364 3758096480
+ret total_sz
+end
+
+fn main to ulong
+note Read 1 mode byte + probe.efi from stdin
+n = ulong 0
+go = true
+while and go lt n 65536 bound 65537
+k = read 0 inbuf n sub 65536 n
+if lt k 0
+exit 11
+end
+if eq k 0
+go = false
+else
+n = add n ulong k
+end
+end
+if lt n 513
+exit 12
+end
+mb = ulong get inbuf 0
+if or lt mb 48 gt mb 50
+exit 13
+end
+mode = sub mb 48
+note Shift probe.efi bytes left by 1 into inbuf[0..plen)
+plen = sub n 1
+i = ulong 0
+while lt i plen bound 65536
+put inbuf i get inbuf add i 1
+i = add i 1
+end
+
+note Validate probe.efi PE32+ header (MZ, PE\0\0, AMD64, PE32+, 2 sections)
+if or ne rdu16 0 23117 ne rdu32 60 64
+exit 14
+end
+if or ne rdu32 64 17744 ne rdu16 68 34404
+exit 15
+end
+if or ne rdu16 70 2 ne rdu16 88 523
+exit 16
+end
+dmy = fill_data plen mode
+total_sz = write_pe plen
+
+note Emit PE32+ bytes to stdout
+wpos = ulong 0
+while lt wpos total_sz bound 81920
+wn = write 1 outbuf wpos sub total_sz wpos
+if le wn 0
+exit 18
+end
+wpos = add wpos ulong wn
+end
+ret 0
+end
