@@ -1166,6 +1166,7 @@ Non-byte arrays and mismatched scalar types are error 7.
 | `fchmod fd mode` | Set permissions on an open descriptor. |
 | `chmod A off n mode` | Set permissions on a checked path (`fchmodat`, flags 0). |
 | `chown A off n uid gid` | Set ownership on a checked path (`fchownat`, flags 0). |
+| `utimens A off n sec nsec` | Set modification time (`st_mtime`) on a checked path (`utimensat` on Linux, `setattrlist` `ATTR_CMN_MODTIME` on macOS; keyword id 202). `sec` and `nsec` are `long`; `nsec` is `0..999999999`, `1073741823` (`UTIME_NOW`) or `1073741822` (`UTIME_OMIT`), leaving access time unchanged. Returns 0 or -errno. Program mode only; refused on `a64efi`, `x86efi` and non-host targets. |
 | `faccess A off n mode` | Check access to a checked path (`faccessat`, flags 0): mode 0/1/2/4. |
 | `getuid` / `geteuid` / `getgid` / `getegid` | Process identity (syscalls 174-177). |
 | `fchdir fd` | Change the working directory to an open directory descriptor. |
@@ -1214,6 +1215,7 @@ Non-byte arrays and mismatched scalar types are error 7.
 | `fork` | Copy the current process: zero in the child, child PID in the parent, negative errno on failure. |
 | `getpid` | Return the current process ID. |
 | `killpid pid signal` | Send a signal; zero signal checks existence/permission. |
+| `sigfd mask flags` | Block signals in `ulong` bitmask `mask` (bit `sig - 1`) and return a readable, pollable descriptor (`rt_sigprocmask` + `signalfd4` on Linux, `sigprocmask` + `kqueue`/`EVFILT_SIGNAL` on macOS; keyword id 201). `flags` is `int`: `0`, `524288` (`O_CLOEXEC`), `2048` (`O_NONBLOCK`), or their bitwise OR; other bits return `-22` without changing the mask. `read` returns 128-byte `signalfd_siginfo` records (little-endian `u32` signal number at offset 0; capacity below 128 returns `-22`). `fork`, `execprog`, `execenv` and `execpure` reset the child signal mask to empty so started children receive normal signals. Program mode only; refused on `a64efi`, `x86efi` and non-host targets. |
 | `waitpid pid A off n options` | Wait with `wait4`; write a four-byte status, return PID or zero for an unfinished nonblocking wait. Capacity at least four. |
 | `pipefds A off n flags` | Create a pipe with `pipe2`; write two little-endian 32-bit descriptors. Capacity at least eight. |
 | `dupfd fd target flags` | Duplicate onto a chosen descriptor using `dup3`. |
