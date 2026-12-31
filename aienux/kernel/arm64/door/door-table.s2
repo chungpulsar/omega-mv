@@ -20,3 +20,5 @@
 = eret     0xd69f03e0               ; ERET
 = get.sp   0x910003e0 r0            ; ADD Xd, SP, #0
 = set.sp   0x9100001f r5            ; ADD SP, Xn, #0
+= w.cntk   0xd518e100 r0            ; MSR CNTKCTL_EL1
+= w.pmu    0xd51b9e00 r0            ; MSR PMUSERENR_EL0

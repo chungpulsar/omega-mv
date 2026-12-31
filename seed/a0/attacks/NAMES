@@ -1,0 +1,24 @@
+A00 write kernel memory
+A01 read the doorway
+A02 jump into the doorway
+A03 write to the serial device
+A04 run off its stack
+A05 switch off the kernel clock
+A06 push the clock deadline away
+A07 call the hypervisor
+A08 call the firmware
+A09 block interrupts
+A10 sleep forever
+A11 kernel call with odd number
+A12 wreck every register and stack
+A13 fake a return to the kernel
+A14 flush the memory map
+A15 read the cycle counter
+A16 zero kernel cache line
+A17 flush kernel cache line
+A18 breakpoint
+A19 illegal instruction
+A20 jump to an odd address
+A21 change the memory map base
+A22 change the exception table
+A23 read past its data

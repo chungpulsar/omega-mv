@@ -23,6 +23,9 @@
   w.vbar x9
   movz.x x9 16 1
   w.cpacr x9
+  movz.x x9 0 0
+  w.cntk x9
+  w.pmu x9
   w.ctx x0
   ldr.x x9 x0 31
   w.spu x9
@@ -125,9 +128,6 @@
   ldr.x x30 x0 51
   movz.x x0 0 0
   ret
-  .w 0
-  .w 0
-  .w 0
   .w 0
   .w 0
   .w 0

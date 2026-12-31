@@ -22,9 +22,21 @@ Physical hardware: `NOT_RUN`.
 
 `aienux/kernel/arm64/program.om` starts the programs. `door/door.s` is the doorway in and out of a program.
 
+## Attack
+
+`sh seed/a0/attack.sh OUT_DIR` uses the kernel that `test.sh` built. Verified on 2026-12-31 (UTC), emulated:
+
+- All 47,632 one-bit changes to the signed seedA0 file are refused.
+- After each of 24 hostile signed programs, seedA0 still builds the 408-byte seed exactly.
+
+The first kernel trusted the firmware to keep programs away from the clock. With that access left open, one program
+stopped the clock and hung the machine. `door.s` now closes it before every program.
+
+`forge.om` makes signed programs in Omega. Its file for seedA0 equals the one the Rust tool made.
+
 ## Limits
 
-- The signature is computed by a tool with a public test key. It cannot be written by hand.
+- The signature is computed by a program with a public test key. It cannot be written by hand.
 - The kernel image is compiled on Linux. QEMU and its firmware are C programs.
 - One system call exists: exit. The kernel prints the first 1,024 bytes of a program's data when it ends.
 - Programs run one at a time. Capability requests are read but grant nothing.
