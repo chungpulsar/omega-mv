@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# seedA0.hex: the first Omega seed made for Aienux. Written by hand, one 32-bit word per line.
+# It turns this page into bytes and checks the result against its own running code, word for word.
+# Every 8 hex digits make one word, lowest byte first. '#' starts a comment. Blanks are skipped.
+# Header fields: Aienux ADR 0014. Entry registers and calls: Aienux task_runtime.
+# Instruction bits: Arm Architecture Reference Manual, DDI 0487.
+#
+# ---- Aienux program header, 128 bytes ----
+4e454941  # magic "AIEN"
+00545241  # magic "ART" and a zero
+00800000  # format version 0, header size 128
+00010001  # 64-bit Arm, Aienux ABI version 1
+00000000  # flags
+00001742  # total file length, signature included
+00000080  # section table at 128
+00200002  # 2 sections, 32 bytes each
+00000000  # entry is in section 0, the code
+00000000  # entry at the first instruction
+000000c0  # capability table at 192
+00300000  # 0 capabilities: this program asks for no access to anything
+000000c0  # resource limits at 192
+00000030  # resource limits are 48 bytes
+000000f0  # payload at 240
+000015ee  # payload length, code plus data
+000016de  # signature offset
+00010064  # signature is 100 bytes, Ed25519
+00000000  # reserved, 14 words
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+00000000
+# ---- section 0: code, read and execute, never writable ----
+00050001  # kind 1 code, permissions 5
+00000000
+00000000  # at the start of the payload
+000000d0  # 208 bytes in the file
+000000d0  # 208 bytes in memory
+00001000  # page alignment
+00000000
+00000000
+# ---- section 1: data, read and write, never executable ----
+00030002  # kind 2 data, permissions 3
+00000000
+000000d0  # right after the code
+0000151e  # bytes in the file: 1024 of work space, then this page
+0000151e  # the same in memory
+00001000  # page alignment
+00000000
+00000000
+# ---- resource limits ----
+00000001  # code pages
+00000002  # data pages
+00000001  # stack pages
+00000000  # capabilities
+00000000  # messages
+00000000  # message bytes
+05f5e100  # CPU ticks, low
+00000000
+05f5e100  # elapsed ticks, low
+00000000
+00000001  # system calls: one, to finish
+00000000
+# ---- code, 52 words. Aienux enters with x2 = data, x3 = data length, other registers zero ----
+# x4 = reading place, x5 = end of page, x6 = writing place, x7 = word, x9 = digits, x12 = running sum
+91100044  # [0]  add x4, x2, #1024
+8b030045  # [1]  add x5, x2, x3
+aa0203e6  # [2]  mov x6, x2
+# next character
+eb05009f  # [3]  cmp x4, x5
+54000362  # [4]  b.hs [31] end of page
+3840148a  # [5]  ldrb w10, [x4], #1
+71008d5f  # [6]  cmp w10, #35  '#'
+54000240  # [7]  b.eq [25] comment
+7100815f  # [8]  cmp w10, #32  blank
+54ffff49  # [9]  b.ls [3]
+5100c14b  # [10] sub w11, w10, #48  '0'
+7100297f  # [11] cmp w11, #10
+540000a3  # [12] b.lo [17] digit
+5101854b  # [13] sub w11, w10, #97  'a'
+7100197f  # [14] cmp w11, #6
+54000402  # [15] b.hs [47] bad character
+1100296b  # [16] add w11, w11, #10
+# a digit
+2a071167  # [17] orr w7, w11, w7, lsl #4
+11000529  # [18] add w9, w9, #1
+72000929  # [19] ands w9, w9, #7
+54fffde1  # [20] b.ne [3]
+b80044c7  # [21] str w7, [x6], #4
+8b07018c  # [22] add x12, x12, x7
+93cce58c  # [23] ror x12, x12, #57
+17ffffeb  # [24] b [3]
+# a comment
+eb05009f  # [25] cmp x4, x5
+540000a2  # [26] b.hs [31]
+3840148a  # [27] ldrb w10, [x4], #1
+7100295f  # [28] cmp w10, #10  newline
+54ffff81  # [29] b.ne [25]
+17ffffe5  # [30] b [3]
+# end of page: compare what was built with the code that is running
+35000249  # [31] cbnz w9, [49] word cut short
+9103c04d  # [32] add x13, x2, #240  built code starts after the header
+10fffbee  # [33] adr x14, [0]
+1000024f  # [34] adr x15, [52]
+eb0f01df  # [35] cmp x14, x15
+540000e2  # [36] b.hs [43]
+b84045aa  # [37] ldr w10, [x13], #4
+b84045cb  # [38] ldr w11, [x14], #4
+6b0b015f  # [39] cmp w10, w11
+54ffff60  # [40] b.eq [35]
+aa0c03e0  # [41] mov x0, x12  not itself: report the running sum
+14000008  # [42] b [50]
+eb0d00df  # [43] cmp x6, x13  nothing extra built
+54ffffa1  # [44] b.ne [41]
+cb0200c0  # [45] sub x0, x6, x2  itself: report the byte count
+14000004  # [46] b [50]
+d2800020  # [47] mov x0, #1  bad character
+14000002  # [48] b [50]
+d2800040  # [49] mov x0, #2  word cut short
+d2800048  # [50] mov x8, #2  Aienux exit
+d4000001  # [51] svc #0

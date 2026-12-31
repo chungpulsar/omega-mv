@@ -1940,7 +1940,8 @@ ret add t mul x509_days 1970 1 1 86400
 end
 
 note chain_aok: the anchor record w[32 .. 64) is within its validity at w[X5WNOW] and has
-note basicConstraints cA TRUE; 0, X5EEXP, X5ENYV or X5ENCA
+note basicConstraints cA TRUE, and its pathLenConstraint allows the intermediates below it
+note (w[X5WDEP] - 1, as OpenSSL requires); 0, X5EEXP, X5ENYV, X5ENCA or X5EPATH
 fn chain_aok w view ulong * to ulong
 v = chain_time part w X5RSZ X5RSZ get w X5WNOW
 if ne v 0
@@ -1948,6 +1949,9 @@ ret v
 end
 if eq get w add X5RSZ X5RCA 0
 ret X5ENCA
+end
+if gt sub get w X5WDEP 1 get w add X5RSZ X5RPL
+ret X5EPATH
 end
 ret 0
 end

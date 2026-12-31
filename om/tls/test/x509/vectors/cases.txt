@@ -62,6 +62,9 @@ C bad_signature X509_ERR_BAD_SIGNATURE 1792972800 www.example.test pki/storeR.pe
 C intermediate_not_ca X509_ERR_NOT_CA 1792972800 www.example.test pki/storeR.pem pki/lViaNoCA.der pki/intNoCA.der
 C intermediate_ku_no_certsign X509_ERR_KEY_USAGE 1792972800 www.example.test pki/storeR.pem pki/lViaNoKU.der pki/intNoKU.der
 C path_length_violated X509_ERR_PATH_LENGTH 1792972800 www.example.test pki/storeR.pem pki/lViaP0.der pki/intP0b.der pki/intP0.der
+# a root with pathLenConstraint 0 may sign a leaf, never one through an intermediate
+C root_path_length_ok X509_OK 1830000000 www.example.test rootpl/store.pem rootpl/leaf.der
+C root_path_length_violated X509_ERR_PATH_LENGTH 1830000000 www.example.test rootpl/store.pem rootpl/leaf-via-int.der rootpl/int.der
 C name_constraints_critical X509_ERR_NAME_CONSTRAINTS 1792972800 www.example.test pki/storeR.pem pki/lViaNC.der pki/intNC.der
 C intermediate_eku_client X509_ERR_EKU 1792972800 www.example.test pki/storeR.pem pki/lViaEKUc.der pki/intEKUc.der
 C depth_8_intermediates X509_ERR_TOO_DEEP 1792972800 www.example.test pki/storeR.pem pki/lD8.der pki/d8.der pki/d7.der pki/d6.der pki/d5.der pki/d4.der pki/d3.der pki/d2.der pki/d1.der

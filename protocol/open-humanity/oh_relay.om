@@ -45,6 +45,7 @@ global or_ans_used ulong 32
 global or_ans_req ulong 32
 global or_ans_len ulong 32
 global or_ans_buf uchar 70144
+global or_next ulong 1
 global or_quar_cnt ulong 1
 global or_quar_pks uchar 2048
 
@@ -327,8 +328,12 @@ fn or_send_rc fd int rc uchar to void
   ig = or_send_all fd 3
 end
 
+note Start after the request that was handed out last, so that one request nobody can answer
+note does not hide the others on its topic.
 fn or_handle_poll fd int to void
-  for s ulong OR_MAX_SLOTS
+  first = get or_next 0
+  for k ulong OR_MAX_SLOTS
+    s = rem add first k OR_MAX_SLOTS
     if eq get or_sig_used s 1
       base = mul s OR_MAX_FRM
       eqt = ulong 1
@@ -339,6 +344,7 @@ fn or_handle_poll fd int to void
         end
       end
       if eq eqt 1
+        put or_next 0 add s 1
         fl = get or_sig_len s
         put or_rsp 0 0
         or_put_u16le_r 1 fl

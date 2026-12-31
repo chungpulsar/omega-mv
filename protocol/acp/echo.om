@@ -1,0 +1,22 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note protocol/acp/echo.om: the smallest agent on acp.om. It sends each prompt back unchanged.
+note Compose with: si/directives/om2.om protocol/acp/acp.om protocol/acp/echo.om
+text ecInfo "\"name\":\"echo\",\"version\":\"1\""
+
+fn acaReady ms ulong to long
+  ret waitio 0 1 mul long ms 1000000
+end
+
+fn acaInfo to void
+  acPuts ecInfo
+end
+
+fn acaPrompt t view uchar * to int
+  acChunk t
+  ret AC_DONE
+end
+
+fn main to int
+  ret acServe
+end

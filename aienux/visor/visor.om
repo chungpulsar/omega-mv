@@ -1,0 +1,596 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note visor.om: the Aienux program runner. It takes the place of the shell. It is part of the Aienux system, so
+note there are no files, no process copying and no outside system beneath it.
+note
+note Every input, output and program is an object: a run of bytes known by its SHA-256. A name belongs to the list
+note only. A program is a signed Aienux program (ADR 0014) with no rights of its own. It gets its input as memory
+note and leaves its output in memory, and it is cleared away when it ends.
+note
+note The list, one step per line:
+note   # words                                    a comment
+note   say words                                  show the words
+note   take NAME SHA256                           NAME is the boot object with this fingerprint
+note   run PROG IN > OUT work N bytes M           run PROG on N zero bytes then IN; OUT is the first M bytes left
+note   fails PROG IN work N                       passes only when PROG is refused or has to be stopped
+note   same A B        differ A B                 by fingerprint
+note   is NAME SHA256                             NAME must have this fingerprint
+note The first step that fails ends the list.
+note Composed with program.om (it uses pg_go and the page tools there) and sha2.om.
+
+const VS_ROOM ulong 1048576
+const VS_MAXOBJ ulong 64
+global vs_list uchar 16384
+global vs_nlist ulong 1
+global vs_err ulong 1
+global vs_mem uchar 1048576
+global vs_used ulong 1
+global vs_off ulong 64
+global vs_len ulong 64
+global vs_id uchar 2048
+global vs_nobj ulong 1
+global vs_bound uchar 2048
+global vs_blen ulong 64
+global vs_bobj ulong 64
+global vs_nbound ulong 1
+global vs_ws ulong 16
+global vs_wn ulong 16
+global vs_nw ulong 1
+global vs_line ulong 1
+global vs_path uchar 64
+
+text vs_p_list "\\EFI\\VISOR\\LIST"
+text vs_p_obj "\\EFI\\VISOR\\O"
+text vs_c_say "say"
+text vs_c_take "take"
+text vs_c_run "run"
+text vs_c_fails "fails"
+text vs_c_same "same"
+text vs_c_differ "differ"
+text vs_c_is "is"
+text vs_c_gt ">"
+text vs_c_work "work"
+text vs_c_bytes "bytes"
+text vs_t_start "\nVISOR list bytes="
+text vs_t_objs " objects="
+text vs_t_fail "\nVISOR FAIL line "
+text vs_t_why ": "
+text vs_t_pass "\nVISOR PASS steps="
+text vs_t_made "  made "
+text vs_t_sp " "
+text vs_t_refused "  refused: bad signature or form, as required\n"
+text vs_t_clock "  stopped: ran out of time, as required\n"
+text vs_t_fault "  stopped: touched what it may not, as required\n"
+text vs_t_call "  stopped: asked for something that does not exist, as required\n"
+text vs_t_calls "  stopped: made too many calls, as required\n"
+text vs_w_step "no such step"
+text vs_w_name "no such name"
+text vs_w_dup "that name is already used"
+text vs_w_obj "no boot object has that fingerprint"
+text vs_w_full "out of room"
+text vs_w_verify "the program's signature or form was refused"
+text vs_w_limit "the input does not fit the program's memory limit"
+text vs_w_stop "the program had to be stopped"
+text vs_w_frames "no memory for the program"
+text vs_w_passed "the program ran to its end, but had to fail"
+text vs_w_same "the fingerprints are not as required"
+text vs_w_num "not a number, or too large"
+text vs_w_list_empty "the list is empty"
+text vs_w_list_big "the list is too large"
+text vs_w_list_read "could not read the list"
+
+fn vs_hexdig v ulong to ulong
+if lt v 10
+ret add 48 v
+end
+ret add 87 v
+end
+
+note The fingerprint of object o as hex, printed.
+fn vs_putid o ulong to void
+for i ulong 8
+b = ulong get vs_id add mul o 32 i
+uart_putc vs_hexdig shr b 4
+uart_putc vs_hexdig and b 15
+end
+end
+
+note Make the n bytes at off in vs_mem an object. The same bytes are the same object.
+fn vs_object off ulong n ulong to ulong
+d = new uchar 32 0
+x = sha2_digest 256 part vs_mem off n d
+o = ulong 0
+while lt o get vs_nobj 0 bound 64
+same = true
+for i ulong 32
+if ne get vs_id add mul o 32 i get d i
+same = false
+end
+end
+if same
+ret o
+end
+o = add o 1
+end
+if ge o VS_MAXOBJ
+ret VS_MAXOBJ
+end
+put vs_off o off
+put vs_len o n
+for i ulong 32
+put vs_id add mul o 32 i get d i
+end
+put vs_nobj 0 add o 1
+put vs_used 0 and add add off n 7 not ulong 7
+ret o
+end
+
+fn vs_path_set p view uchar * to ulong
+for i ulong len p
+put vs_path i get p i
+end
+ret len p
+end
+
+note Open the file in vs_path[0, k) on the boot medium: its size, or 0 when it is absent or larger than room.
+fn vs_boot_size k ulong room ulong to ulong
+sz = efi 12 65280 vs_path 0 k
+if ne shr sz 63 0
+ret 0
+end
+if or eq sz 0 gt sz room
+x = efi 12 4 vs_path 0 0
+ret 0
+end
+ret sz
+end
+
+note Before the firmware is left: the list and the boot objects O00 to O31.
+fn vs_load to void
+k = vs_path_set vs_p_list
+sz = efi 12 65280 vs_path 0 k
+if ne shr sz 63 0
+ret
+end
+if eq sz 0
+x = efi 12 4 vs_path 0 0
+put vs_err 0 1
+ret
+end
+if gt sz 16384
+x = efi 12 4 vs_path 0 0
+put vs_err 0 2
+ret
+end
+r = efi 12 2 vs_list 0 sz
+x = efi 12 4 vs_path 0 0
+if ne r sz
+put vs_err 0 3
+ret
+end
+put vs_nlist 0 sz
+i = ulong 0
+while lt i 32 bound 32
+k = vs_path_set vs_p_obj
+put vs_path k uchar add 48 div i 10
+put vs_path add k 1 uchar add 48 rem i 10
+u = get vs_used 0
+n = vs_boot_size add k 2 sub VS_ROOM u
+if ne n 0
+r = efi 12 2 vs_mem u n
+x = efi 12 4 vs_path 0 0
+if eq r n
+o = vs_object u n
+end
+end
+i = add i 1
+end
+end
+
+fn vs_die why view uchar * to void
+uart_puts vs_t_fail
+uart_putdec get vs_line 0
+uart_puts vs_t_why
+uart_puts why
+uart_puts u_nl
+end
+
+fn vs_word w ulong s view uchar * to bool
+if ne get vs_wn w len s
+ret false
+end
+a = get vs_ws w
+for i ulong len s
+if ne get vs_list add a i get s i
+ret false
+end
+end
+ret true
+end
+
+note The object bound to the name in word w, or VS_MAXOBJ.
+fn vs_named w ulong to ulong
+a = get vs_ws w
+n = get vs_wn w
+b = ulong 0
+while lt b get vs_nbound 0 bound 64
+if eq get vs_blen b n
+same = true
+for i ulong n
+if ne get vs_bound add mul b 32 i get vs_list add a i
+same = false
+end
+end
+if same
+ret get vs_bobj b
+end
+end
+b = add b 1
+end
+ret VS_MAXOBJ
+end
+
+fn vs_bind w ulong o ulong to bool
+if ne vs_named w VS_MAXOBJ
+ret false
+end
+a = get vs_ws w
+n = get vs_wn w
+b = get vs_nbound 0
+if or ge b VS_MAXOBJ gt n 32
+ret false
+end
+for i ulong n
+put vs_bound add mul b 32 i get vs_list add a i
+end
+put vs_blen b n
+put vs_bobj b o
+put vs_nbound 0 add b 1
+ret true
+end
+
+note Is object o's fingerprint the 64 hex digits in word w?
+fn vs_isid o ulong w ulong to bool
+if ne get vs_wn w 64
+ret false
+end
+a = get vs_ws w
+for i ulong 32
+b = ulong get vs_id add mul o 32 i
+if ne ulong get vs_list add a mul i 2 vs_hexdig shr b 4
+ret false
+end
+if ne ulong get vs_list add a add mul i 2 1 vs_hexdig and b 15
+ret false
+end
+end
+ret true
+end
+
+fn vs_number w ulong to ulong
+a = get vs_ws w
+v = ulong 0
+if or eq get vs_wn w 0 gt get vs_wn w 7
+ret VS_ROOM
+end
+for i ulong get vs_wn w
+c = ulong get vs_list add a i
+if or lt c 48 gt c 57
+ret VS_ROOM
+end
+v = add mul v 10 sub c 48
+end
+ret v
+end
+
+note Run object p on `work` zero bytes followed by object in_. 0: it ended by itself, and the first `keep`
+note bytes of its memory are at vs_mem + vs_used. Otherwise the reason it did not.
+fn vs_task p ulong in_ ulong work ulong keep ulong to ulong
+rc = art_verify part vs_mem get vs_off p get vs_len p
+if ne rc ART_OK
+ret 1
+end
+src = fwadr vs_mem get vs_off p get vs_len p
+cp = get art_res 0
+dp = get art_res 1
+sp1 = get art_res 2
+room = mul dp MMU_PAGE
+dlen = add work get vs_len in_
+if or gt dlen room gt keep room
+ret 2
+end
+if gt keep sub VS_ROOM get vs_used 0
+ret 4
+end
+code = frames_alloc cp MMU_PAGE FR_PA_40BIT_LIMIT
+data = frames_alloc dp MMU_PAGE FR_PA_40BIT_LIMIT
+stk = frames_alloc sp1 MMU_PAGE FR_PA_40BIT_LIMIT
+if or eq code 0 or eq data 0 eq stk 0
+ret 5
+end
+pg_zero code cp
+pg_zero data dp
+pg_zero stk sp1
+pg_copy code add src get art_meta 8 get art_sections 3
+pg_copy add data work fwadr vs_mem get vs_off in_ get vs_len in_ get vs_len in_
+arm64_dc_civac_range code mul cp MMU_PAGE
+x = fwop FWOP_IC_IALLU 0 0 0
+arm64_dsb_ish
+g = new ulong 8 0
+put g 0 code
+put g 1 cp
+put g 2 data
+put g 3 dp
+put g 4 stk
+put g 5 sp1
+lim = get art_res 6
+if lt get art_res 7 lim
+lim = get art_res 7
+end
+pg_go 0 view g get art_meta 2 dlen lim
+r = ulong 3
+if eq get pg_end 0 0
+r = 0
+u = get vs_used 0
+for i ulong keep
+put vs_mem add u i uchar fwld add data i 1
+end
+end
+pg_zero code cp
+pg_zero data dp
+pg_zero stk sp1
+x1 = frames_add code add code mul cp MMU_PAGE
+x2 = frames_add data add data mul dp MMU_PAGE
+x3 = frames_add stk add stk mul sp1 MMU_PAGE
+ret r
+end
+
+fn vs_why r ulong to void
+if eq r 1
+vs_die vs_w_verify
+ret
+end
+if eq r 2
+vs_die vs_w_limit
+ret
+end
+if eq r 3
+vs_die vs_w_stop
+ret
+end
+if eq r 4
+vs_die vs_w_full
+ret
+end
+vs_die vs_w_frames
+end
+
+note One step. False ends the list.
+fn vs_step a ulong e ulong to bool
+if vs_word 0 vs_c_say
+s = e
+if gt get vs_nw 0 1
+s = get vs_ws 1
+end
+for i ulong sub e s
+uart_putc ulong get vs_list add s i
+end
+uart_puts u_nl
+ret true
+end
+if and vs_word 0 vs_c_take eq get vs_nw 0 3
+if ne vs_named 1 VS_MAXOBJ
+vs_die vs_w_dup
+ret false
+end
+o = ulong 0
+while lt o get vs_nobj 0 bound 64
+if vs_isid o 2
+if not vs_bind 1 o
+vs_die vs_w_full
+ret false
+end
+ret true
+end
+o = add o 1
+end
+vs_die vs_w_obj
+ret false
+end
+if and vs_word 0 vs_c_run eq get vs_nw 0 9
+if not and vs_word 3 vs_c_gt and vs_word 5 vs_c_work vs_word 7 vs_c_bytes
+vs_die vs_w_step
+ret false
+end
+if ne vs_named 4 VS_MAXOBJ
+vs_die vs_w_dup
+ret false
+end
+p = vs_named 1
+in_ = vs_named 2
+if or eq p VS_MAXOBJ eq in_ VS_MAXOBJ
+vs_die vs_w_name
+ret false
+end
+work = vs_number 6
+keep = vs_number 8
+if or ge work VS_ROOM ge keep VS_ROOM
+vs_die vs_w_num
+ret false
+end
+r = vs_task p in_ work keep
+if ne r 0
+vs_why r
+ret false
+end
+o = vs_object get vs_used 0 keep
+if or ge o VS_MAXOBJ not vs_bind 4 o
+vs_die vs_w_full
+ret false
+end
+uart_puts vs_t_made
+for i ulong get vs_wn 4
+uart_putc ulong get vs_list add get vs_ws 4 i
+end
+uart_puts vs_t_sp
+vs_putid o
+uart_puts u_nl
+ret true
+end
+if and vs_word 0 vs_c_fails eq get vs_nw 0 5
+if not vs_word 3 vs_c_work
+vs_die vs_w_step
+ret false
+end
+p = vs_named 1
+in_ = vs_named 2
+if or eq p VS_MAXOBJ eq in_ VS_MAXOBJ
+vs_die vs_w_name
+ret false
+end
+work = vs_number 4
+if ge work VS_ROOM
+vs_die vs_w_num
+ret false
+end
+r = vs_task p in_ work 0
+if eq r 0
+vs_die vs_w_passed
+ret false
+end
+if eq r 1
+uart_puts vs_t_refused
+ret true
+end
+if ne r 3
+vs_why r
+ret false
+end
+how = get pg_end 0
+if eq how 1
+uart_puts vs_t_clock
+end
+if eq how 2
+uart_puts vs_t_fault
+end
+if eq how 3
+uart_puts vs_t_call
+end
+if eq how 4
+uart_puts vs_t_calls
+end
+ret true
+end
+if and or vs_word 0 vs_c_same vs_word 0 vs_c_differ eq get vs_nw 0 3
+p = vs_named 1
+q = vs_named 2
+if or eq p VS_MAXOBJ eq q VS_MAXOBJ
+vs_die vs_w_name
+ret false
+end
+if ne eq p q vs_word 0 vs_c_same
+vs_die vs_w_same
+ret false
+end
+ret true
+end
+if and vs_word 0 vs_c_is eq get vs_nw 0 3
+p = vs_named 1
+if eq p VS_MAXOBJ
+vs_die vs_w_name
+ret false
+end
+if not vs_isid p 2
+vs_die vs_w_same
+ret false
+end
+ret true
+end
+vs_die vs_w_step
+ret false
+end
+
+note Cut the line a..e into at most 16 words.
+fn vs_words a ulong e ulong to void
+for c ulong 16
+put vs_ws c 0
+put vs_wn c 0
+end
+k = ulong 0
+i = a
+while lt i e bound 16384
+if eq get vs_list i 32
+i = add i 1
+else
+j = i
+while lt j e bound 16384
+if eq get vs_list j 32
+break
+end
+j = add j 1
+end
+if lt k 16
+put vs_ws k i
+put vs_wn k sub j i
+k = add k 1
+end
+i = j
+end
+end
+put vs_nw 0 k
+end
+
+fn vs_present to bool
+ret or gt get vs_nlist 0 0 ne get vs_err 0 0
+end
+
+fn vs_run_list to void
+e0 = get vs_err 0
+if ne e0 0
+if eq e0 1
+vs_die vs_w_list_empty
+ret
+end
+if eq e0 2
+vs_die vs_w_list_big
+ret
+end
+vs_die vs_w_list_read
+ret
+end
+n = get vs_nlist 0
+uart_puts vs_t_start
+uart_putdec n
+uart_puts vs_t_objs
+uart_putdec get vs_nobj 0
+uart_puts u_nl
+steps = ulong 0
+i = ulong 0
+ok = true
+while and ok lt i n bound 16384
+e = i
+while lt e n bound 16384
+if eq get vs_list e 10
+break
+end
+e = add e 1
+end
+c = add get vs_line 0 1
+put vs_line 0 c
+vs_words i e
+if gt get vs_nw 0 0
+if ne get vs_list get vs_ws 0 35
+ok = vs_step i e
+if ok
+steps = add steps 1
+end
+end
+end
+i = add e 1
+end
+if ok
+uart_puts vs_t_pass
+uart_putdec steps
+uart_puts u_nl
+end
+end

@@ -1,0 +1,24 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+; door-table.s2: asm2 lines for door.s, after seed/rung2/table.s2. Arm DDI 0487, C5.2 and C6.2.
+= w.vbar   0xd518c000 r0            ; MSR VBAR_EL1
+= r.vbar   0xd538c000 r0            ; MRS VBAR_EL1
+= w.cpacr  0xd5181040 r0            ; MSR CPACR_EL1
+= w.ctx    0xd518d080 r0            ; MSR TPIDR_EL1
+= r.ctx    0xd538d080 r0            ; MRS TPIDR_EL1
+= w.tmp    0xd51bd040 r0            ; MSR TPIDR_EL0
+= r.tmp    0xd53bd040 r0            ; MRS TPIDR_EL0
+= w.spu    0xd5184100 r0            ; MSR SP_EL0
+= r.spu    0xd5384100 r0            ; MRS SP_EL0
+= w.elr    0xd5184020 r0            ; MSR ELR_EL1
+= r.elr    0xd5384020 r0            ; MRS ELR_EL1
+= w.spsr   0xd5184000 r0            ; MSR SPSR_EL1
+= r.spsr   0xd5384000 r0            ; MRS SPSR_EL1
+= r.esr    0xd5385200 r0            ; MRS ESR_EL1
+= r.far    0xd5386000 r0            ; MRS FAR_EL1
+= isb      0xd5033fdf               ; ISB
+= eret     0xd69f03e0               ; ERET
+= get.sp   0x910003e0 r0            ; ADD Xd, SP, #0
+= set.sp   0x9100001f r5            ; ADD SP, Xn, #0
+= w.cntk   0xd518e100 r0            ; MSR CNTKCTL_EL1
+= w.pmu    0xd51b9e00 r0            ; MSR PMUSERENR_EL0

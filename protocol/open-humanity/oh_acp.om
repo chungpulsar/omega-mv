@@ -1,0 +1,182 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note protocol/open-humanity/oh_acp.om: ask peers for help from an editor (oh-cli acp).
+note The person pastes an error. After they allow it, a SHA-256 of the error and one of the topic go to
+note the relay, signed with the key file. The error text itself is never sent.
+
+const OA_MAX ulong 512
+global oa_err uchar 32
+global oa_req ulong 2
+global oa_wait ulong 1
+
+text oa_info "\"name\":\"open-humanity\",\"title\":\"Open Humanity\",\"version\":\"0.1.0\""
+text oa_title "Ask peers about this error? Only a fingerprint of the error and one of the topic are sent, signed with your help key. The text stays on this computer."
+text oa_long "Send only the error, up to 512 bytes. Peers can match only the exact text."
+text oa_priv "Nothing was sent. The message contains a private key, an access token or a home folder path. Remove it and send the error again."
+text oa_no "Nothing was sent."
+text oa_quar "The relay does not accept this help key."
+text oa_down "The relay did not accept the request or could not be reached. Check its address and try again."
+text oa_none "No peer has answered yet. Send the same error again to keep waiting for this request."
+text oa_bad "An answer arrived but it was damaged, so it is not shown."
+text oa_got "A peer suggests (not checked, read it before you use it):\n\n"
+
+fn acaReady ms ulong to long
+  ret waitio 0 1 mul long ms 1000000
+end
+
+fn acaInfo to void
+  acPuts oa_info
+end
+
+fn oa_space c uchar to bool
+  ret or eq c 32 or eq c 9 or eq c 10 eq c 13
+end
+
+note Request state: id, then 1 while an answer is outstanding.
+fn oa_known h view uchar 32 to bool
+  if eq get oa_req 1 0
+    ret false
+  end
+  for i ulong 32
+    if ne get h i get oa_err i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn oa_ask h view uchar 32 to int
+  a = acAsk oa_title
+  if eq a 1
+    ret AC_CANCEL
+  end
+  if ne a 2
+    acChunk oa_no
+    ret AC_REFUSE
+  end
+  th = new uchar 32 0
+  rb = new uchar 8 0
+  tn = argread 5 oc_buf 0 512
+  rn = random rb 0 8 0
+  if or lt tn 1 ne rn 8
+    ret AC_ERROR
+  end
+  oc_hash_bytes ulong tn th
+  id = ulong 0
+  for i ulong 8
+    id = or shl id 8 ulong get rb i
+  end
+  for i ulong 32
+    put oc_h1 i get th i
+    put oc_h2 i get h i
+    put oa_err i get h i
+  end
+  rc = oc_send_ask id 0
+  if ne rc 0
+    if eq rc 63
+      acChunk oa_quar
+    else
+      acChunk oa_down
+    end
+    ret AC_REFUSE
+  end
+  put oa_req 0 id
+  put oa_req 1 1
+  ret AC_DONE
+end
+
+fn oa_show n ulong to void
+  m = new uchar 600 0
+  k = len oa_got
+  for i ulong k
+    put m i get oa_got i
+  end
+  for i ulong n bound 512
+    put m add k i get oc_tmp1 i
+  end
+  acChunk part m 0 add k n
+end
+
+fn oa_answer to int
+  stop = add monons mul long get oa_wait 0 1000000000
+  while true bound 9223372036854775807
+    rc = oc_fetch_once get oa_req 0 0
+    if eq rc 0
+      put oa_req 1 0
+      oa_show get oc_cfg 3
+      ret AC_DONE
+    end
+    if eq rc 61
+      put oa_req 1 0
+      acChunk oa_bad
+      ret AC_DONE
+    end
+    if ne rc 1
+      acChunk oa_down
+      ret AC_DONE
+    end
+    if ge monons stop
+      break
+    end
+    if eq acWait 0 1000 1
+      ret AC_CANCEL
+    end
+  end
+  acChunk oa_none
+  ret AC_DONE
+end
+
+fn acaPrompt t view uchar * to int
+  s = ulong 0
+  n = len t
+  while lt s n bound 1048577
+    if not oa_space get t s
+      break
+    end
+    s = add s 1
+  end
+  while gt n s bound 1048577
+    if not oa_space get t sub n 1
+      break
+    end
+    n = sub n 1
+  end
+  n = sub n s
+  if or eq n 0 gt n OA_MAX
+    acChunk oa_long
+    ret AC_REFUSE
+  end
+  for i ulong n bound 512
+    put oc_buf i get t add s i
+  end
+  if ne oc_fw_scan n 0
+    acChunk oa_priv
+    ret AC_REFUSE
+  end
+  h = new uchar 32 0
+  oc_hash_bytes n h
+  if not oa_known h
+    r = oa_ask h
+    if ne r AC_DONE
+      ret r
+    end
+  end
+  ret oa_answer
+end
+
+fn oa_run ac ulong to int
+  put oc_cfg 0 oc_parse_ipv4 2
+  put oc_cfg 1 oc_parse_u64 3
+  put oa_wait 0 60
+  if eq ac 7
+    put oa_wait 0 oc_parse_u64 6
+  end
+  if or lt ac 6 or gt ac 7 or eq get oc_cfg 0 0 or eq get oc_cfg 1 0 gt get oa_wait 0 3600
+    r = write 2 oc_usage 0 len oc_usage
+    ret 64
+  end
+  if eq oc_load_or_init_key 4 1 0
+    ret 65
+  end
+  ret acServe
+end
