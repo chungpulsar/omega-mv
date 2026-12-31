@@ -1,0 +1,289 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note aienux/kernel/arm64/program.om: start one signed Aienux program (ADR 0014) and take its result.
+note Before the firmware is left, pg_load reads the .AIEN files. In the kernel, pg_run_all checks each
+note signature, gives the program its own code, data and stack pages, runs it at EL0 with interrupts on
+note and a clock limit, then clears and unmaps its pages. The only system call today is exit (2).
+note Needs: artifact.om and its hashes, fwops.om, uart.om, frames.om, mmu.om, door_words.om.
+
+const PG_MAX ulong 12
+const PG_SLOT ulong 65536
+const PG_VA ulong 0x8000001000
+const PG_DOOR_VA ulong 0x8000800000
+const PG_ENDS_CALL ulong 1
+const PG_ENDS_CLOCK ulong 2
+global pg_buf uchar 786432
+global pg_len ulong 12
+global pg_name uchar 64
+global pg_ctx uchar 512
+global pg_door ulong 1
+
+text pg_dir "\\EFI\\AIENOS\\ARTIFACTS\\P"
+text pg_ext ".AIEN"
+text pg_t0 "\nPROGRAM "
+text pg_t1 " refused="
+text pg_t2 " exit=0x"
+text pg_t3 " stopped=clock"
+text pg_t4 " fault esr=0x"
+text pg_t5 " far=0x"
+text pg_t6 " bad_call=0x"
+text pg_t7 "\nMEMORY "
+text pg_t8 " us="
+text pg_t9 "\nPROGRAMS_DONE count="
+
+note The file name of slot i: P00.AIEN to P11.AIEN. Returns its length in pg_name.
+fn pg_path i ulong to ulong
+n = len pg_dir
+k = ulong 0
+while lt k n bound 64
+put pg_name k get pg_dir k
+k = add k 1
+end
+put pg_name n uchar add 48 div i 10
+put pg_name add n 1 uchar add 48 rem i 10
+k = 0
+while lt k len pg_ext bound 8
+put pg_name add add n 2 k get pg_ext k
+k = add k 1
+end
+ret add add n 2 len pg_ext
+end
+
+fn pg_load to void
+i = ulong 0
+while lt i PG_MAX bound 12
+put pg_len i 0
+n = pg_path i
+sz = efi 12 65280 pg_name 0 n
+if eq shr sz 63 0
+if and gt sz 0 le sz PG_SLOT
+got = efi 12 2 pg_buf mul i PG_SLOT sz
+if eq got sz
+put pg_len i sz
+end
+end
+x = efi 12 4 pg_name 0 0
+end
+i = add i 1
+end
+end
+
+note The place of the last-level table entry for va, making tables on the way; 0 when it cannot.
+fn pg_entry va ulong to ulong
+cur = get mmu_state 0
+lvl = ulong 0
+while lt lvl 3 bound 3
+cur = mmu_walk_ensure cur va lvl
+if eq cur 0
+ret 0
+end
+lvl = add lvl 1
+end
+ret add cur mul and shr va 12 511 8
+end
+
+fn pg_sync to void
+arm64_dsb_ish
+arm64_tlbi_vmalle1is
+arm64_dsb_ish
+arm64_isb
+end
+
+note Map or unmap n pages at va for the program. bits = 0 unmaps.
+fn pg_map va ulong pa ulong n ulong bits ulong to bool
+i = ulong 0
+while lt i n bound 64
+e = pg_entry add va mul i MMU_PAGE
+if eq e 0
+ret false
+end
+d = ulong 0
+if ne bits 0
+d = or add pa mul i MMU_PAGE bits
+end
+x = fwst e 8 d
+i = add i 1
+end
+pg_sync
+ret true
+end
+
+fn pg_zero pa ulong n ulong to void
+i = ulong 0
+while lt i n bound 64
+mmu_zero_page add pa mul i MMU_PAGE
+i = add i 1
+end
+end
+
+fn pg_copy pa ulong src ulong n ulong to void
+i = ulong 0
+while lt i n bound 65536
+x = fwst add pa i 1 fwld add src i 1
+i = add i 1
+end
+end
+
+note The doorway page: written once, then mapped read and execute for the kernel at PG_DOOR_VA.
+fn pg_door_open to bool
+if ne get pg_door 0 0
+ret true
+end
+pa = frames_alloc 1 MMU_PAGE FR_PA_40BIT_LIMIT
+if eq pa 0
+ret false
+end
+mmu_zero_page pa
+door_write pa
+arm64_dc_civac_range pa DOOR_BYTES
+x = fwop FWOP_IC_IALLU 0 0 0
+arm64_dsb_ish
+if not mmu_map_leaf PG_DOOR_VA pa MMU_PAGE MMU_MAIR_WB MMU_SH_ISH MMU_FLAG_EXEC
+ret false
+end
+pg_sync
+put pg_door 0 pa
+ret true
+end
+
+fn pg_hexbyte b ulong to void
+h = and shr b 4 15
+l = and b 15
+if lt h 10
+uart_putc add h 48
+else
+uart_putc add h 87
+end
+if lt l 10
+uart_putc add l 48
+else
+uart_putc add l 87
+end
+end
+
+note Print n bytes from pa as hex: what the program left at the start of its data.
+fn pg_dump pa ulong n ulong to void
+uart_puts pg_t7
+i = ulong 0
+while lt i n bound 4096
+pg_hexbyte fwld add pa i 1
+i = add i 1
+end
+end
+
+fn pg_run src ulong to void
+cp = get art_res 0
+dp = get art_res 1
+sp1 = get art_res 2
+code = frames_alloc cp MMU_PAGE FR_PA_40BIT_LIMIT
+data = frames_alloc dp MMU_PAGE FR_PA_40BIT_LIMIT
+stk = frames_alloc sp1 MMU_PAGE FR_PA_40BIT_LIMIT
+if or eq code 0 or eq data 0 eq stk 0
+trap 14
+end
+pg_zero code cp
+pg_zero data dp
+pg_zero stk sp1
+pay = add src get art_meta 8
+pg_copy code pay get art_sections 3
+pg_copy data add pay get art_sections 3 get art_sections 9
+arm64_dc_civac_range code mul cp MMU_PAGE
+x = fwop FWOP_IC_IALLU 0 0 0
+arm64_dsb_ish
+note Lowest bits 0x703: page, normal memory, inner shareable, used. 0xc0 program read only,
+note 0x40 program read and write. Bit 53: the kernel never executes it. Bit 54: nor does the program.
+dva = add PG_VA mul add cp 1 MMU_PAGE
+sva = add dva mul add dp 1 MMU_PAGE
+ok = pg_map PG_VA code cp or 0x7c3 shl ulong 1 53
+ok = and ok pg_map dva data dp or 0x743 shl ulong 3 53
+ok = and ok pg_map sva stk sp1 or 0x743 shl ulong 3 53
+if not ok
+trap 14
+end
+c = fwadr pg_ctx 0 512
+i = ulong 0
+while lt i 64 bound 64
+x = fwst add c mul i 8 8 0
+i = add i 1
+end
+top = sub add sva mul sp1 MMU_PAGE 16
+x = fwst c 8 top
+x = fwst add c 16 8 dva
+x = fwst add c 24 8 get art_sections 10
+x = fwst add c 248 8 top
+x = fwst add c 256 8 add PG_VA get art_meta 2
+note Program level, only the clock interrupt can come in.
+x = fwst add c 264 8 0x340
+lim = get art_res 6
+if lt get art_res 7 lim
+lim = get art_res 7
+end
+arm64_syswr SYSREG_CNTP_TVAL_EL0 lim
+arm64_syswr SYSREG_CNTP_CTL_EL0 1
+t0 = arm64_time_us
+x = fwcall PG_DOOR_VA c 0 0 0 0 0
+t1 = arm64_time_us
+arm64_syswr SYSREG_CNTP_CTL_EL0 2
+arm64_isb
+how = fwld add c 288 8
+esr = fwld add c 272 8
+if eq how PG_ENDS_CLOCK
+uart_puts pg_t3
+else
+if and eq how PG_ENDS_CALL eq esr 0x56000000
+if eq fwld add c 64 8 2
+uart_puts pg_t2
+uart_puthex fwld c 8
+else
+uart_puts pg_t6
+uart_puthex fwld add c 64 8
+end
+else
+uart_puts pg_t4
+uart_puthex esr
+uart_puts pg_t5
+uart_puthex fwld add c 280 8
+end
+end
+uart_puts pg_t8
+uart_putdec sub t1 t0
+n = get art_sections 10
+if gt n 1024
+n = 1024
+end
+pg_dump data n
+ok = pg_map PG_VA 0 cp 0
+ok = pg_map dva 0 dp 0
+ok = pg_map sva 0 sp1 0
+pg_zero code cp
+pg_zero data dp
+pg_zero stk sp1
+end
+
+fn pg_run_all to void
+if not pg_door_open
+trap 14
+end
+rc = art_anchors_add_seed0b_test
+i = ulong 0
+cnt = ulong 0
+while lt i PG_MAX bound 12
+n = get pg_len i
+if ne n 0
+uart_puts pg_t0
+uart_putdec i
+rc = art_verify part pg_buf mul i PG_SLOT n
+if ne rc ART_OK
+uart_puts pg_t1
+uart_putdec ulong rc
+else
+pg_run fwadr pg_buf mul i PG_SLOT n
+end
+cnt = add cnt 1
+end
+i = add i 1
+end
+uart_puts pg_t9
+uart_putdec cnt
+uart_puts u_nl
+end

@@ -11,23 +11,22 @@ File layout: the 448 bytes, 1,024 zero bytes of work space, this page as text, t
 Exit value: 448 when it built itself. 1 for a bad character, 2 for a word cut short. For any other page it is a
 64-bit running sum of the words: add the word, then rotate right by 57.
 
-## Status, 2026-12-31 UTC: prototype
+## Test
 
-Run in QEMU on the Aienux Rust kernel at 3d26618eb0604ebc6a04330e4256da939f30de5a, `seed0b-qualification` build.
+`sh seed/a0/test.sh OUT_DIR` grows the seed assembler from 408 bytes, builds the Omega Aienux kernel, boots it in QEMU
+and runs the 12 programs in `programs/`. It needs Linux AArch64, QEMU, EDK2 firmware and mtools.
 
-| Input | Exit | Result |
-|---|---|---|
-| its own page | `0x1c0` | rebuilt itself, 448 bytes |
-| `seed/rung0/seed0.hex` | `0xbabcd7385315b8fa` | matches the sum of the 408-byte seed0 |
-| `seed/rung1/hex1.hex` | `0x85fd78cd75eee239` | matches the sum of the 776-byte hex1 |
-| seed0 page, one digit changed | `0xbabcd7385315b8ea` | the change shows |
-| signature or code byte changed | none | see the run log; expected refusal |
+Verified on 2026-12-31 (UTC), emulated: seedA0 rebuilds itself, and builds `seed0` (408 bytes) and `hex1` (776 bytes)
+byte for byte. The other nine programs are controls: one changed input, two damaged files and six that misbehave.
+Physical hardware: `NOT_RUN`.
 
-Physical hardware: `NOT_RUN`. The running sum is not a cryptographic hash.
+`aienux/kernel/arm64/program.om` starts the programs. `door/door.s` is the doorway in and out of a program.
 
 ## Limits
 
 - The signature is computed by a tool with a public test key. It cannot be written by hand.
-- The kernel that ran it is written in Rust. The Omega kernel does not start programs of this kind yet.
-- Aienux programs cannot yet write a file, so the built bytes stay in memory and only the exit value comes out.
+- The kernel image is compiled on Linux. QEMU and its firmware are C programs.
+- One system call exists: exit. The kernel prints the first 1,024 bytes of a program's data when it ends.
+- Programs run one at a time. Capability requests are read but grant nothing.
+- The kernel needs a GICv3 interrupt controller and ACPI tables. The Raspberry Pi 5 and the iMac need their own ports.
 - Linux refuses the file because of its format. That is a different system contract, not a lock against emulation.
