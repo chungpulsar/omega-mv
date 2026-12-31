@@ -482,12 +482,22 @@ if ne art_parse buf ART_ERR_LENGTH_OVERFLOW
 ret 22
 end
 t_build_fixture buf
-art_put_u32_le buf FIX_RES_OFF 65
+art_put_u32_le buf FIX_RES_OFF add ART_MAX_CODE_PAGES 1
 if ne art_parse buf ART_ERR_RESOURCE_LIMIT
 ret 23
 end
 t_build_fixture buf
-art_put_u64_le buf add FIX_RES_OFF 24 1000000001
+art_put_u32_le buf FIX_RES_OFF ART_MAX_CODE_PAGES
+if ne art_parse buf ART_OK
+ret 123
+end
+t_build_fixture buf
+art_put_u32_le buf add FIX_RES_OFF 4 add ART_MAX_DATA_PAGES 1
+if ne art_parse buf ART_ERR_RESOURCE_LIMIT
+ret 124
+end
+t_build_fixture buf
+art_put_u64_le buf add FIX_RES_OFF 24 add ART_MAX_CPU_TICKS 1
 if ne art_parse buf ART_ERR_RESOURCE_LIMIT
 ret 24
 end
