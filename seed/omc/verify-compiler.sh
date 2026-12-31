@@ -261,6 +261,7 @@ if [ "$OS" = "Linux" ]; then
     seed/omc/gate-simd-tier1.sh \
     seed/omc/gate-fma.sh \
     seed/omc/gate-regalloc.sh \
+    seed/omc/gate-scrub-calls.sh \
     seed/omc/gate-recursion.sh \
     seed/omc/gate-params8.sh \
     seed/omc/gate-global-view.sh \

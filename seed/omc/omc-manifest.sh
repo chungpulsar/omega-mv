@@ -103,6 +103,7 @@ FIXED_PATHS=(
   "seed/omc/tests/float/lit_round.want"
   "om/gpu/engine/build_qwen4_nvrm.sh"
   "seed/omc/gate-regalloc.sh"
+  "seed/omc/gate-scrub-calls.sh"
   "seed/omc/gate-recursion.sh"
   "seed/omc/gate-params8.sh"
   "seed/omc/gate-global-view.sh"
@@ -238,6 +239,7 @@ is_monitored_prefix() {
     seed/omc/gate-avx2.sh|\
     seed/omc/gate-fma.sh|\
     seed/omc/gate-regalloc.sh|\
+    seed/omc/gate-scrub-calls.sh|\
     seed/omc/gate-recursion.sh|\
     seed/omc/gate-params8.sh|\
     seed/omc/gate-global-view.sh|\

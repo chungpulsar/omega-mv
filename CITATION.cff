@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "Omega Systems Core"
-version: "2.1.6"
-date-released: "2026-12-30"
+version: "2.1.6.1"
+date-released: "2026-12-31"
 authors:
   - family-names: Stapleton
     given-names: Drake

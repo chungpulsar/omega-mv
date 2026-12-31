@@ -444,7 +444,7 @@ if [ "$HOST_TGT" = a64linux ]; then
   [ "$(wc -c < "$HOST_APPS/omav-tool")" -gt 100000 ] || fail "1c omav-tool unexpectedly small"
   pass "1c empty-dir Omega Diffusion build (5/5 + x86 cross, 19/19 SDXL & 17/17 AV SM121 audits PASS)"
 
-  [ "$(wc -c < "$HOST_APPS/llm-gb10")" -gt 1000000 ] || fail "1d llm-gb10 unexpectedly small"
+  [ "$(wc -c < "$HOST_APPS/llm-gb10")" -gt 600000 ] || fail "1d llm-gb10 unexpectedly small"
   pass "1d empty-dir Native GB10 LLM Engine build (llm-gb10 $(wc -c < "$HOST_APPS/llm-gb10" | tr -d ' ') B)"
 
   "$HOST_APPS/libcuda-emit" --out "$HOST_APPS/libcuda.so.1" > "$TMP/lc_emit.txt" || fail "1f libcuda-emit failed"

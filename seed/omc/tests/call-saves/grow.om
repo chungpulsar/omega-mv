@@ -1,0 +1,36 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note A called function reads an array that can grow: one load brings its address and its length into two registers.
+note The caller holds values over the call, and none may be in either. Exits 0 when every value is right.
+global g ulong *
+
+fn one i ulong to ulong
+ret get g i
+end
+
+fn hold a ulong to ulong
+b = add a 1
+c = xor a 2
+d = add a 3
+e = xor a 4
+f = add a 5
+r = one 1
+if or or ne b add a 1 ne c xor a 2 or or ne d add a 3 ne e xor a 4 ne f add a 5
+ret 0
+end
+ret add r one 0
+end
+
+fn main to int
+m = enlarge g 4
+if lt m 0
+ret 9
+end
+put g 0 60
+put g 1 40
+if ne hold 1000 100
+ret 1
+end
+ret 0
+end

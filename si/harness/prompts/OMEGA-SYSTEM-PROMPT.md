@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
-# Omega 2.1.6 Compiler & Language Reference
+# Omega 2.1.6.1 Compiler & Language Reference
 
-This document summarizes the Omega 2.1.6 (`omc`) language, targets, and release
+This document summarizes the Omega 2.1.6.1 (`omc`) language, targets, and release
 artifacts matching `si/release/CURRENT.tsv` (checked by `release-governance-gate`).
 It provides factual reference information only; a tutorial on how to use Omega is
 optional and depends on the human's preference.
@@ -12,14 +12,14 @@ optional and depends on the human's preference.
 - Offline queries on the active compiler binary: `omc --agent`, `omc --agent skill`, `omc --agent lookup WORD`, `omc --agent explain CODE|101..114|trap:N|irwasm:CODE|D<site>`, `omc --agent errors`, `omc --agent topics`, `omc --agent topic ID`, `omc --agent examples`, `omc --agent example [FILE]`, and `omc --agent spec`.
 - **Executable SHA-256 identity:** The SHA-256 of the executable (`sha256sum /path/to/omc` on Linux or `shasum -a 256 /path/to/omc` on macOS) identifies its `--agent` output. The `diagnostic_source_sha256` field identifies only the diagnostic core, not the whole executable.
 
-## Compiler Identity (Omega 2.1.6, `v2.1.6`)
+## Compiler Identity (Omega 2.1.6.1, `v2.1.6.1`)
 
-- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.6.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1.6/SHA256SUMS.txt`).
+- Source of truth: `si/release/CURRENT.tsv` (release notes: `docs/releases/v2.1.6.1.md`, compatibility: `docs/COMPATIBILITY.md`, manifest: `si/release-2.1.6.1/SHA256SUMS.txt`).
 - Shipped compiler artifacts and SHA-256 digests:
-  - `seed/out/omc` (Linux ARM64, `14,218,852 B`): `5670a9b843c69c5bf59c1e6ea15325279f8ac3eef196cd28014e424d7e319977`
-  - `seed/out/omc-macos` (Apple Silicon macOS, `12,516,288 B`): `b8d3c288f40e030acfb3dd8f7db9242936032140e4db2bba1afb76e6f98c66c2`
-  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `9,980,541 B`): `7e037863b4514797f732c8f5ad1a15ebba2bfbaa3f4ba03a9720a00aee72a82d`
-  - `seed/omc/omc.om` (Rung-5 compiler source, `1,150,197 B`): `dc3dd7741b5dc1ad38ff34300cc5513891c5136a3fee71536b710cb84f368207`
+  - `seed/out/omc` (Linux ARM64, `12,605,516 B`): `c505adb1ae639f08e81fb24183fda916bb5d0cd6551289e0bb66158d1d26c2f2`
+  - `seed/out/omc-macos` (Apple Silicon macOS, `10,931,136 B`): `f4299dc186f0d62f88bc77d3f100619c0f2d7ec4c21eed2334e9d951f0ad9082`
+  - `seed/out/omc-x86_64` (Linux x86-64 / WSL 2, `9,990,589 B`): `275712314830ac715c95932612e5df3b36b25c9f137293edbbd4a5614fcdedd4`
+  - `seed/omc/omc.om` (Rung-5 compiler source, `1,167,464 B`): `66a65f2649d865683ec89bcfbe4b4e62006eec48493d268dae41ed460dff7afe`
 - Cold-seed roots: 6 full-ladder roots (`seed0` 408 B AArch64, `seed0_x86_64` 328 B x86-64, `seedE0` 608 B clean-room AArch64 + `OMEV02`, `seedB0` 396 B, `seedC0` 404 B, `seedD0` 404 B) + RV64 R0..R2 `PARTIAL_LADDER` (`seed0_rv64i` 372 B; `NO_OM4_RV64`, `NO_OMC_RV64_SELF_HOST`; `seed/challenge/expected-*-v2.0.0.txt`, `sh seed/challenge/test-seed-*.sh`).
 
 ## Omega 2.1 UNCOL & DGX Spark GB10 Capabilities
@@ -76,7 +76,7 @@ Runtime safety checks remain active in compiled binaries and exit `100 + N`:
 
 ```sh
 sh si/release/test_release_gate.sh
-sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.6/SHA256SUMS.txt
+sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.6.1/SHA256SUMS.txt
 ```
 
 - `sh si/release/test_release_gate.sh --guide` builds `build/omega-guide.tar.gz` with `REVISION`, `GALLERY.md`, and `SHA256SUMS.txt`.
