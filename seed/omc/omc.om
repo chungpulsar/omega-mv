@@ -57733,7 +57733,9 @@ xer 0 1 7
 ximm 0 1
 xp 2 0 144
 xpatch q get oc 0
-ximm 2 0
+note UEFI 24.1 GetStatus: the standard driver (EDK2 SnpDxe) refuses a call with both answer pointers NULL, so
+note give the interrupt status a private slot
+xp 0 2 12288
 ximm 8 0
 xp 4 128 88
 xrr 133 0 0
@@ -57808,7 +57810,13 @@ xp 1 0 128
 xp 2 0 24
 sel = xbranch 14
 xpatch p get oc 0
+note an adapter refused only for its link (EFI_NO_MEDIA) stays initialized: shutting it down restarts link
+note negotiation, so a real card that needs seconds to link would never be seen with a link
+ximm 2 9223372036854775820
+xrr 57 2 0
+nm = xbranch 0
 xenpr 1
+xpatch nm get oc 0
 xpatch sk get oc 0
 xb 72 255 195
 back lp
