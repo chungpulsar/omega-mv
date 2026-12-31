@@ -5,7 +5,7 @@ description: "Operate, benchmark, and harden the pure OM-2 web, TLS 1.3, and SNI
 
 # Raspberry Pi 5 100% Pure-Omega Standalone Edge (`pi5-omega-edge`)
 
-> `forge.example` stands for the address of Interplane, the forge retired on 2026-12-29 and now offline. `vpn.example`, `edge-host` and every path under `/srv/example` are made-up examples too: use your own. Its rows and rules below are a record of that setup. Leave the forge service as you find it, and use a site that is still live for health checks.
+> `forge.example` stands for the address of the old forge, retired on 2026-12-29 and now offline. `vpn.example`, `edge-host` and every path under `/srv/example` are made-up examples too: use your own. Its rows and rules below are a record of that setup. Leave the forge service as you find it, and use a site that is still live for health checks.
 
 Standalone Pure-Omega edge (independent of Spark at runtime) for serving `www.aienos.com`, `aienos.com`, `forge.example`, `hopbot.org`, and raw TLS passthrough for a VPN coordination server (`vpn.example`) on `edge-host` (`4× ARM Cortex-A76 @ 2.4 GHz`, `7.7 GiB` RAM, Ubuntu `7.0.0-1023-raspi` `aarch64`).
 
