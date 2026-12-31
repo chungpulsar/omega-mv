@@ -1,0 +1,41 @@
+target x86efi
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note efi 8 probe: select a Simple Network Protocol adapter and print the 64-bit EFI_STATUS as hex.
+global ms uchar 32
+global dummy uchar 8
+
+fn emit n ulong to void
+r = efi 13 0 ms 0 n
+end
+
+fn hx v ulong to void
+i = ulong 0
+while lt i 16 bound 16
+d = and shr v mul sub 15 i 4 15
+if lt d 10
+put ms i uchar add 48 d
+else
+put ms i uchar add 87 d
+end
+i = add i 1
+end
+put ms 16 10
+emit 17
+end
+
+fn mark c ulong to void
+put ms 0 61
+put ms 1 61
+put ms 2 uchar c
+put ms 3 10
+emit 4
+end
+
+fn main to ulong
+mark 66
+r = efi 8 0 dummy 0 0
+hx r
+mark 69
+ret 0
+end
