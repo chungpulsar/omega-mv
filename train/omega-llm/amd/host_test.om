@@ -1,0 +1,189 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Host-only unit test runner for ollm-amd (runs on Spark AArch64 or any Linux host without GPU):
+note   - 8-GPU synthetic KFD sysfs topology discovery (gfx942 filter, VRAM MiB, XGMI link count)
+note   - OLLMCK03 init, read, FNV-1a verification, and negative controls (bad magic, CRC, trunc, OOB token)
+note   - CPU f64 forward+backward reference oracle sanity + finite-difference gradient check
+
+global htArg0 uchar 512
+global htArg1 uchar 512
+
+text htFDisc "discover"
+text htFInfo "info"
+text htFInit "init"
+text htFTok "tokcheck"
+text htFOracle "oracle"
+text htTab "\t"
+text htOk "HOST_ORACLE_PASS\n"
+text htFail "HOST_ORACLE_FAIL\n"
+text htDiscHdr "gpu_idx\tnode\tgpu_id\trenderD\txcc\tcus\tvram_mib\txgmi_links\n"
+
+fn htOracleCheck to int
+note Verify CPU f64 reference oracle analytically against central finite differences!
+put cfV 0 8
+put cfT 0 4
+put cfD 0 8
+put cfH 0 2
+put cfF 0 16
+put cfL 0 1
+put cfB 0 2
+put cfSeed 0 42
+put cfStep 0 0
+put cfTotal 0 10
+put cfLr 0 f64 0.001
+put cfG 0 0
+put cfLP 0 0
+put cfLC 0 1
+put cfNP 0 1
+if not ckSetupLayout
+ckWriteStr 1 htFail
+ret 1
+end
+p = get cfP 0
+d = get cfD 0
+lstr = get cfLStr 0
+layOff = get cfLayOff 0
+gfOff = get cfGfOff 0
+for i ulong p bound 32768
+isOne = false
+if ge i gfOff
+isOne = true
+else
+if ge i layOff
+off = rem sub i layOff lstr
+if or lt off d and ge off add d mul 4 mul d d lt off add mul 2 d mul 4 mul d d
+isOne = true
+end
+end
+end
+val = f64 1.0
+if not isOne
+u = ckSmx xor 42 i
+val = mul sub div f64 and u 4095 2048.0 1.0 0.2
+end
+put refW i val
+end
+for i ulong 8
+put refX i uint rem ckSmx add 1000 i 8
+put refY i uint rem ckSmx add 2000 i 8
+end
+l0 = refFwdBwd
+note Spot-check 24 spread-out parameters across wte, wpe, g1, wq, wk, wv, wo, g2, w1, w2, gf
+eps = f64 1.0e-5
+maxErr = f64 0.0
+for k ulong 24
+idx = rem mul k 37 p
+orig = get refW idx
+an = get refG idx
+put refW idx add orig eps
+lp = refFwdBwd
+put refW idx sub orig eps
+lm = refFwdBwd
+put refW idx orig
+fd = div sub lp lm mul 2.0 eps
+diff = sub an fd
+if lt diff 0.0
+diff = neg diff
+end
+if gt diff maxErr
+maxErr = diff
+end
+end
+if gt maxErr 1.0e-5
+ckWriteStr 1 htFail
+ret 1
+end
+ckWriteStr 1 htOk
+ret 0
+end
+
+fn main to int
+if lt ulong argcnt 2
+ret 2
+end
+n = argread 1 htArg0 0 512
+if le n 0
+ret 2
+end
+ul = ulong n
+if ckStrEq htArg0 ul htFDisc
+if lt ulong argcnt 3
+ret 2
+end
+n2 = argread 2 htArg1 0 512
+nd = kmDiscover htArg1 ulong n2
+ckWriteStr 1 htDiscHdr
+for g ulong nd bound 8
+ckWriteU 1 g
+ckWriteStr 1 htTab
+ckWriteU 1 get kmDevNode g
+ckWriteStr 1 htTab
+ckWriteU 1 get kmDevGpu g
+ckWriteStr 1 htTab
+ckWriteU 1 get kmDevMin g
+ckWriteStr 1 htTab
+ckWriteU 1 get kmDevXcc g
+ckWriteStr 1 htTab
+cu = ulong 0
+if gt get kmDevCu g 0
+cu = div get kmDevSimd g get kmDevCu g
+end
+ckWriteU 1 cu
+ckWriteStr 1 htTab
+ckWriteU 1 get kmDevVramMb g
+ckWriteStr 1 htTab
+ckWriteU 1 get kmDevXgmi g
+ckWriteNl 1
+end
+ret 0
+end
+if ckStrEq htArg0 ul htFInit
+if lt ulong argcnt 3
+ret 2
+end
+n2 = argread 2 htArg1 0 512
+put cfV 0 32
+put cfT 0 16
+put cfD 0 32
+put cfH 0 2
+put cfF 0 64
+put cfL 0 2
+put cfB 0 8
+put cfSeed 0 777
+put cfStep 0 0
+put cfTotal 0 100
+put cfLr 0 f64 0.001
+put cfG 0 0
+put cfLP 0 0
+put cfLC 0 2
+put cfNP 0 1
+if not ckInitFile htArg1 ulong n2
+ret 1
+end
+ret 0
+end
+if ckStrEq htArg0 ul htFInfo
+if lt ulong argcnt 3
+ret 2
+end
+n2 = argread 2 htArg1 0 512
+if not ckLoadIntoGpu htArg1 ulong n2 0 0 0 true
+ret 1
+end
+ret 0
+end
+if ckStrEq htArg0 ul htFTok
+if lt ulong argcnt 3
+ret 2
+end
+n2 = argread 2 htArg1 0 512
+if not ckLoadTok htArg1 ulong n2 32 16
+ret 1
+end
+ret 0
+end
+if ckStrEq htArg0 ul htFOracle
+ret htOracleCheck
+end
+ret 2
+end
