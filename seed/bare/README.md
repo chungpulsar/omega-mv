@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # The bare seed
 
 A second route up to the compiler that starts from nothing but a chip. It does not use `seed0` (the 408 bytes).

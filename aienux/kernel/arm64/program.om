@@ -125,7 +125,7 @@ end
 
 fn pg_zero pa ulong n ulong to void
 i = ulong 0
-while lt i n bound 64
+while lt i n bound 128
 mmu_zero_page add pa mul i MMU_PAGE
 i = add i 1
 end
@@ -133,7 +133,7 @@ end
 
 fn pg_copy pa ulong src ulong n ulong to void
 i = ulong 0
-while lt i n bound 65536
+while lt i n bound 262144
 x = fwst add pa i 1 fwld add src i 1
 i = add i 1
 end

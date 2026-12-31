@@ -1,4 +1,6 @@
-# seed0.hex -- rung 0 of the Omega seed chain. Written by hand, one 32-bit word per line.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# seed0-changed.hex -- seed0.hex with one hex digit changed in instruction [0] (d2800149 -> d2800148).
 # Language read by seed0: every 8 hex digits make one 32-bit word, written to stdout little-endian
 # (lowest byte first, as an AArch64 machine stores it). '#' starts a comment to the end of the line.
 # Spaces, tabs and newlines are skipped. Any other character: exit 4. A word cut short at the end: exit 1.
@@ -41,7 +43,7 @@
 # ---- code, 72 words, file offset 0x78 = address 0x400078. Word index in [brackets]. ----
 # registers: x9 = 10, x25 = 1, x23 = input byte buffer 0x410000, x24 = output word buffer 0x410004,
 #            x19 = word being built, x20 = digits in it, x21 = 1 while inside a comment
-d2800148  # [0]  movz x9, #10                  C6.2.285 MOVZ (64-bit)
+d2800148  # [0]  movz x8, #10 (changed from x9)  C6.2.285 MOVZ (64-bit)
 d2800039  # [1]  movz x25, #1                  C6.2.285 MOVZ
 d2a00837  # [2]  movz x23, #0x41, lsl #16      C6.2.285 MOVZ (hw=1): x23 = 0x410000
 d2800098  # [3]  movz x24, #4                  C6.2.285 MOVZ

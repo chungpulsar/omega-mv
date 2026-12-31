@@ -22,6 +22,7 @@ const VS_ROOM ulong 1048576
 const VS_MAXOBJ ulong 64
 global vs_list uchar 16384
 global vs_nlist ulong 1
+global vs_err ulong 1
 global vs_mem uchar 1048576
 global vs_used ulong 1
 global vs_off ulong 64
@@ -61,8 +62,10 @@ text vs_t_refused "  refused: bad signature or form, as required\n"
 text vs_t_clock "  stopped: ran out of time, as required\n"
 text vs_t_fault "  stopped: touched what it may not, as required\n"
 text vs_t_call "  stopped: asked for something that does not exist, as required\n"
+text vs_t_calls "  stopped: made too many calls, as required\n"
 text vs_w_step "no such step"
 text vs_w_name "no such name"
+text vs_w_dup "that name is already used"
 text vs_w_obj "no boot object has that fingerprint"
 text vs_w_full "out of room"
 text vs_w_verify "the program's signature or form was refused"
@@ -72,6 +75,9 @@ text vs_w_frames "no memory for the program"
 text vs_w_passed "the program ran to its end, but had to fail"
 text vs_w_same "the fingerprints are not as required"
 text vs_w_num "not a number, or too large"
+text vs_w_list_empty "the list is empty"
+text vs_w_list_big "the list is too large"
+text vs_w_list_read "could not read the list"
 
 fn vs_hexdig v ulong to ulong
 if lt v 10
@@ -142,13 +148,24 @@ end
 note Before the firmware is left: the list and the boot objects O00 to O31.
 fn vs_load to void
 k = vs_path_set vs_p_list
-sz = vs_boot_size k 16384
+sz = efi 12 65280 vs_path 0 k
+if ne shr sz 63 0
+ret
+end
 if eq sz 0
+x = efi 12 4 vs_path 0 0
+put vs_err 0 1
+ret
+end
+if gt sz 16384
+x = efi 12 4 vs_path 0 0
+put vs_err 0 2
 ret
 end
 r = efi 12 2 vs_list 0 sz
 x = efi 12 4 vs_path 0 0
 if ne r sz
+put vs_err 0 3
 ret
 end
 put vs_nlist 0 sz
@@ -214,6 +231,9 @@ ret VS_MAXOBJ
 end
 
 fn vs_bind w ulong o ulong to bool
+if ne vs_named w VS_MAXOBJ
+ret false
+end
 a = get vs_ws w
 n = get vs_wn w
 b = get vs_nbound 0
@@ -250,7 +270,7 @@ end
 fn vs_number w ulong to ulong
 a = get vs_ws w
 v = ulong 0
-if gt get vs_wn w 7
+if or eq get vs_wn w 0 gt get vs_wn w 7
 ret VS_ROOM
 end
 for i ulong get vs_wn w
@@ -358,7 +378,11 @@ end
 uart_puts u_nl
 ret true
 end
-if vs_word 0 vs_c_take
+if and vs_word 0 vs_c_take eq get vs_nw 0 3
+if ne vs_named 1 VS_MAXOBJ
+vs_die vs_w_dup
+ret false
+end
 o = ulong 0
 while lt o get vs_nobj 0 bound 64
 if vs_isid o 2
@@ -376,6 +400,10 @@ end
 if and vs_word 0 vs_c_run eq get vs_nw 0 9
 if not and vs_word 3 vs_c_gt and vs_word 5 vs_c_work vs_word 7 vs_c_bytes
 vs_die vs_w_step
+ret false
+end
+if ne vs_named 4 VS_MAXOBJ
+vs_die vs_w_dup
 ret false
 end
 p = vs_named 1
@@ -410,6 +438,10 @@ uart_puts u_nl
 ret true
 end
 if and vs_word 0 vs_c_fails eq get vs_nw 0 5
+if not vs_word 3 vs_c_work
+vs_die vs_w_step
+ret false
+end
 p = vs_named 1
 in_ = vs_named 2
 if or eq p VS_MAXOBJ eq in_ VS_MAXOBJ
@@ -441,8 +473,11 @@ end
 if eq how 2
 uart_puts vs_t_fault
 end
-if ge how 3
+if eq how 3
 uart_puts vs_t_call
+end
+if eq how 4
+uart_puts vs_t_calls
 end
 ret true
 end
@@ -477,6 +512,10 @@ end
 
 note Cut the line a..e into at most 16 words.
 fn vs_words a ulong e ulong to void
+for c ulong 16
+put vs_ws c 0
+put vs_wn c 0
+end
 k = ulong 0
 i = a
 while lt i e bound 16384
@@ -502,10 +541,23 @@ put vs_nw 0 k
 end
 
 fn vs_present to bool
-ret gt get vs_nlist 0 0
+ret or gt get vs_nlist 0 0 ne get vs_err 0 0
 end
 
 fn vs_run_list to void
+e0 = get vs_err 0
+if ne e0 0
+if eq e0 1
+vs_die vs_w_list_empty
+ret
+end
+if eq e0 2
+vs_die vs_w_list_big
+ret
+end
+vs_die vs_w_list_read
+ret
+end
 n = get vs_nlist 0
 uart_puts vs_t_start
 uart_putdec n

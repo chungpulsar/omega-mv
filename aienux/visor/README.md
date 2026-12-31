@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Visor
 
 Visor is the Aienux program runner. It takes the place of the shell. It is part of the Aienux system (`visor.om`): there
@@ -20,8 +22,8 @@ order does not matter.
 
 ## State
 
-Verified on 2026-12-31 (UTC), emulated only (QEMU `virt`): `seed.list` passed, 41 steps. Three deliberately wrong
-lists failed, as they must. Physical hardware: `NOT_RUN`.
+Verified on 2026-12-31 (UTC), emulated only (QEMU `virt`): `sh aienux/visor/test.sh TEST_OUT` runs `seed.list` (normal
+and reversed object order, 41 steps) and 21 negative and adversarial lists. Physical hardware: `NOT_RUN`.
 
 Not done yet:
 
