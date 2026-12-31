@@ -13,13 +13,16 @@ MOCK="$ROOT/tests/qwen4_nvrm/mock_qwen4_core.om"
 
 SRC_TMP="${OUT}.om"
 {
-  cat "$MOCK"
-  # Extract real prefix cache globals/constants from qwen4_nvrm_unified.om
+  # Mock declarations (globals/consts/texts) before first fn
+  sed -n '1,/^fn engPrint /{ /^fn engPrint /d; p; }' "$MOCK"
+  # Extract real KV + prefix cache globals/constants from qwen4_nvrm_unified.om
   sed -n '/^const Q4_PFX_SLOTS /,/^text q4MsgPfxNl /{ p; }' "$UNI"
   # Extract real globals & texts from qwen4_nvrm_cli.om (lines 2..before fn ecPrintInspect)
   sed -n '2,/^fn ecPrintInspect /{ /^fn ecPrintInspect /d; p; }' "$CLI"
-  # Extract real q4Pfx* + q4B8CopyFromB1 + q4PfxRunRange + q4B8PrefillSeq from qwen4_nvrm_unified.om
-  sed -n '/^fn q4PfxInvalidateAll /,/^fn ggKeyEq /{ /^fn ggKeyEq /d; p; }' "$UNI"
+  # Mock functions
+  sed -n '/^fn engPrint /,$p' "$MOCK"
+  # Extract real q4Kv* + q4Pfx* + q4B8CopyFromB1 + q4PfxRunRange + q4B8PrefillSeq from qwen4_nvrm_unified.om
+  sed -n '/^fn q4KvInitLayout /,/^fn ggKeyEq /{ /^fn ggKeyEq /d; p; }' "$UNI"
   # Extract real HTTP/SSE/SHA/tokenizer helpers (ecAppStr..ecIsStop)
   sed -n '/^fn ecAppStr /,/^fn ecMtpDraft3 /{ /^fn ecMtpDraft3 /d; p; }' "$CLI"
   # Extract real ecRunChat, HTTP parser, JSON builder, SSE sender (q4ThinkCheckRep..before visEnsurePng)
@@ -70,6 +73,14 @@ put simStepUs 0 simParseArgU 3
 end
 if ge argcnt 5
 put simFaQuadNs 0 simParseArgU 4
+end
+if ge argcnt 6
+maxPcs = simParseArgU 5
+if gt maxPcs 0
+put q4KvAvailOverrideSet 0 1
+put q4KvReserveBytes 0 0
+put q4KvAvailOverride 0 mul maxPcs q4KvPieceAllFaBytes
+end
 end
 lfd = ecListen get ecPort 0
 if lt lfd 0

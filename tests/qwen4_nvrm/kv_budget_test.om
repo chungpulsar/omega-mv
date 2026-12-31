@@ -1,0 +1,205 @@
+note SPDX-License-Identifier: MIT
+note Pure Seeded-OM-2 test: planned memory budget alarm (>32 GB for 1 long + 1 short)
+note and per-slot KV layout disjointness check (>16384 tokens & 40000-token prefix slots 5..7).
+
+text kbMsgPlan "[kv-budget] scenario="
+text kbMsgBytes " bytes="
+text kbMsgMib " MiB="
+text kbMsgGb " GB_x100="
+text kbMsgGib " GiB_x100="
+text kbMsgNl "\n"
+text kbSc1L1S "1x40k+1x4k"
+text kbSc1x40 "1x40k"
+text kbSc2x40 "2x40k"
+text kbSc8x4  "8x4k"
+text kbSc1x131 "1x131k"
+text kbScIdle "idle"
+text kbAlarm "KV_BUDGET_ALARM: 1long+1short planned_bytes="
+text kbAlarmLim " exceeds limit="
+text kbLayoutFail "KV_LAYOUT_OVERLAP_FAIL slotA="
+text kbLayoutFailB " slotB="
+text kbPass "KV_BUDGET_AND_LAYOUT_PASS\n"
+
+fn kbPrintU v ulong to void
+engPrintU v
+end
+
+fn kbReport name view uchar * tot ulong to void
+engPrint kbMsgPlan
+engPrint name
+engPrint kbMsgBytes
+kbPrintU tot
+engPrint kbMsgMib
+kbPrintU div tot 1048576
+engPrint kbMsgGb
+kbPrintU div tot 10000000
+engPrint kbMsgGib
+kbPrintU div mul tot 100 1073741824
+engPrint kbMsgNl
+end
+
+fn kbInitRealSpec to void
+put engSpec MS_ARCH 3
+put engSpec MS_H 2048
+put engSpec MS_LAYERS 40
+put engSpec MS_MAX_CTX 131072
+put engSpec MS_EOS_ID 248044
+put engSpec MS_N_GDN 30
+put engSpec MS_GDN_NK 16
+put engSpec MS_GDN_NV 32
+put engSpec MS_HC_COUNT 4
+put engSpec MS_PLE_LAYER 2
+put engSpec MS_N_FA 10
+put engSpec MS_NKV 2
+put engSpec MS_HD 256
+put engSpec MS_NEXP 256
+put engSpec MS_VOCAB 248320
+put engSpec MS_ROPE_DIMS 64
+put engSpec MS_TIE_EMB 0
+end
+
+fn kbCheckDisjoint nTok ulong to bool
+kvBytes = mul get engSpec MS_MAX_CTX mul get engSpec MS_NKV mul get engSpec MS_HD 8
+if eq get engSpec MS_ARCH 3
+kvBytes = mul kvBytes Q4_B8
+end
+kvHalf = div kvBytes 2
+kvStride = div kvBytes 16
+tokBytes = mul get engSpec MS_NKV mul get engSpec MS_HD 4
+span = mul nTok tokBytes
+if gt span kvStride
+engPrint kbLayoutFail
+kbPrintU 0
+engPrint kbLayoutFailB
+kbPrintU 1
+engPrint kbMsgNl
+ret false
+end
+note Check every pair (a, b) in 0..7 (including saved-prefix slots 5..7) for K and V non-overlap!
+for a ulong Q4_B8
+ak0 = mul a kvStride
+ak1 = add ak0 span
+av0 = add kvHalf ak0
+av1 = add av0 span
+if gt ak1 kvHalf
+engPrint kbLayoutFail
+kbPrintU a
+engPrint kbLayoutFailB
+kbPrintU 99
+engPrint kbMsgNl
+ret false
+end
+if gt av1 kvBytes
+engPrint kbLayoutFail
+kbPrintU a
+engPrint kbLayoutFailB
+kbPrintU 100
+engPrint kbMsgNl
+ret false
+end
+for b ulong Q4_B8
+if ne a b
+bk0 = mul b kvStride
+bk1 = add bk0 span
+bv0 = add kvHalf bk0
+bv1 = add bv0 span
+if and lt ak0 bk1 lt bk0 ak1
+engPrint kbLayoutFail
+kbPrintU a
+engPrint kbLayoutFailB
+kbPrintU b
+engPrint kbMsgNl
+ret false
+end
+if and lt av0 bv1 lt bv0 av1
+engPrint kbLayoutFail
+kbPrintU a
+engPrint kbLayoutFailB
+kbPrintU b
+engPrint kbMsgNl
+ret false
+end
+end
+end
+end
+ret true
+end
+
+fn main to int
+kbInitRealSpec
+slabCnt = ulong 9
+toks = new ulong 8 0
+kbReport kbScIdle q4KvPlanTotalBytes slabCnt toks
+
+put toks 0 40000
+tot1x40 = q4KvPlanTotalBytes slabCnt toks
+kbReport kbSc1x40 tot1x40
+
+put toks 1 4000
+tot1L1S = q4KvPlanTotalBytes slabCnt toks
+kbReport kbSc1L1S tot1L1S
+
+if gt tot1L1S Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbAlarm
+kbPrintU tot1L1S
+engPrint kbAlarmLim
+kbPrintU Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbMsgNl
+ret 2
+end
+
+put toks 1 40000
+tot2x40 = q4KvPlanTotalBytes slabCnt toks
+kbReport kbSc2x40 tot2x40
+
+for b ulong 8
+put toks b 4000
+end
+tot8x4 = q4KvPlanTotalBytes slabCnt toks
+kbReport kbSc8x4 tot8x4
+
+for b ulong 8
+put toks b 0
+end
+put toks 0 131072
+tot1x131 = q4KvPlanTotalBytes slabCnt toks
+kbReport kbSc1x131 tot1x131
+
+if gt tot2x40 Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbAlarm
+kbPrintU tot2x40
+engPrint kbAlarmLim
+kbPrintU Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbMsgNl
+ret 3
+end
+
+if gt tot8x4 Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbAlarm
+kbPrintU tot8x4
+engPrint kbAlarmLim
+kbPrintU Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbMsgNl
+ret 4
+end
+
+if gt tot1x131 Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbAlarm
+kbPrintU tot1x131
+engPrint kbAlarmLim
+kbPrintU Q4_KV_PLAN_LIMIT_BYTES
+engPrint kbMsgNl
+ret 5
+end
+
+note Verify >16384 (40,000 and 131,072) per-slot KV layout disjointness across slots 0..7 (incl. 5..7)!
+if not kbCheckDisjoint 40000
+ret 6
+end
+if not kbCheckDisjoint 131072
+ret 7
+end
+
+engPrint kbPass
+ret 0
+end

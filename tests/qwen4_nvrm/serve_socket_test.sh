@@ -24,9 +24,12 @@ import time
 BIN, PORT_S, MODE, REF_FILE = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 PORT = int(PORT_S)
 
-def start_server(chunk_us=4000, step_us=3000, quad_ns=0):
+def start_server(chunk_us=4000, step_us=3000, quad_ns=0, max_pieces=0):
+    args = [BIN, str(PORT), str(chunk_us), str(step_us), str(quad_ns)]
+    if max_pieces > 0:
+        args.append(str(max_pieces))
     proc = subprocess.Popen(
-        [BIN, str(PORT), str(chunk_us), str(step_us), str(quad_ns)],
+        args,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -511,14 +514,87 @@ def run_bench_and_parity():
     finally:
         stop_server(proc)
 
+def run_kv_pressure_suite():
+    # T9: Demand growth (>16k boundary) and immediate release when idle prefix is replaced
+    proc = start_server(chunk_us=200, step_us=200, quad_ns=0, max_pieces=0)
+    try:
+        _, h0, _ = get_health()
+        p0 = h0.get("kv_pieces", -1) if isinstance(h0, dict) else -1
+        long_msgs = [{"role": "user", "content": make_prompt_text(17000, "KVGROW17K")}]
+        st1, _, j1, _ = http_call(long_msgs, max_tokens=4, stream=False, timeout=20.0)
+        _, h1, _ = get_health()
+        p1 = h1.get("kv_pieces", -1) if isinstance(h1, dict) else -1
+        short_msgs = [{"role": "user", "content": make_prompt_text(120, "KVSHORT")}]
+        st2, _, j2, _ = http_call(short_msgs, max_tokens=4, stream=False, timeout=10.0)
+        _, h2, _ = get_health()
+        p2 = h2.get("kv_pieces", -1) if isinstance(h2, dict) else -1
+        ok9 = (p0 == 0 and st1 == 200 and p1 == 5 and st2 == 200 and p2 == 1)
+        record("T9_kv_demand_grow_and_idle_release", ok9,
+               f"p_idle={p0} p_after_17k={p1} p_after_short={p2} st1={st1} st2={st2}")
+    finally:
+        stop_server(proc)
+
+    # T10: Tight memory (only 5 pieces total):
+    #   (a) Idle 17k saved prefix (5 pieces) is dropped FIRST when newcomer arrives
+    #   (b) When 17k prompt actively holds all 5 pieces, newcomer WAITS in WAIT_MEM (never dies / never 503)
+    #       and succeeds with HTTP 200 once the active 17k prompt finishes!
+    proc = start_server(chunk_us=1200, step_us=1200, quad_ns=0, max_pieces=5)
+    try:
+        long_a = [{"role": "user", "content": make_prompt_text(17000, "MEMPRESSA")}]
+        stA, _, _, _ = http_call(long_a, max_tokens=4, stream=False, timeout=30.0)
+        _, hA, _ = get_health()
+        pA = hA.get("kv_pieces", -1) if isinstance(hA, dict) else -1
+
+        short_b = [{"role": "user", "content": make_prompt_text(120, "MEMPRESSB")}]
+        stB, _, _, _ = http_call(short_b, max_tokens=4, stream=False, timeout=15.0)
+        _, hB, _ = get_health()
+        evB = hB.get("kv_evicts", 0) if isinstance(hB, dict) else 0
+
+        # Now run a 17k prompt C (needs all 5 pieces -> 0 pieces left while running!)
+        # and mid-prefill send newcomer D -> D must wait in WAIT_MEM and then get HTTP 200!
+        long_c = [{"role": "user", "content": make_prompt_text(17000, "MEMPRESSC")}]
+        short_d = [{"role": "user", "content": make_prompt_text(120, "MEMPRESSD")}]
+        res_c = {}
+        res_d = {}
+        def run_c():
+            res_c["r"] = http_call(long_c, max_tokens=4, stream=False, timeout=30.0)
+        def run_d():
+            res_d["r"] = http_call(short_d, max_tokens=4, stream=False, timeout=30.0)
+        tc = threading.Thread(target=run_c)
+        tc.start()
+        # Wait until C has committed all 5 pieces (0 free pieces left)
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            _, hm, _ = get_health()
+            if isinstance(hm, dict) and hm.get("kv_pieces", 0) >= 5:
+                break
+            time.sleep(0.05)
+        td = threading.Thread(target=run_d)
+        td.start()
+        tc.join(timeout=30.0)
+        td.join(timeout=30.0)
+        _, hEnd, _ = get_health()
+        waits_end = hEnd.get("kv_waits", 0) if isinstance(hEnd, dict) else 0
+        stC = res_c.get("r", (0,))[0]
+        stD = res_d.get("r", (0,))[0]
+        ok10 = (stA == 200 and pA == 5 and stB == 200 and evB >= 1 and stC == 200 and stD == 200 and waits_end >= 1 and proc.poll() is None)
+        record("T10_mem_pressure_evict_prefix_and_wait_mem", ok10,
+               f"stA={stA} pA={pA} stB={stB} evB={evB} stC={stC} stD={stD} waits={waits_end} alive={proc.poll() is None}")
+    finally:
+        stop_server(proc)
+
 if MODE == "record-ref":
     run_bench_and_parity()
 elif MODE == "socket":
     run_socket_suite()
+    run_kv_pressure_suite()
+elif MODE == "kv":
+    run_kv_pressure_suite()
 elif MODE == "bench":
     run_bench_and_parity()
 else:
     run_socket_suite()
+    run_kv_pressure_suite()
     run_bench_and_parity()
 
 if failures:

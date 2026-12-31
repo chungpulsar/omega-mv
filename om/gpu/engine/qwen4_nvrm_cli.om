@@ -165,6 +165,10 @@ text ecHdr404 "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\nConnection: close\
 text ecHdr503 "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: 51\r\nConnection: close\r\n\r\n{\"error\":{\"message\":\"busy\",\"type\":\"server_error\"}}\n"
 text ecCtxError "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"error\":{\"message\":\"131072 token context exceeded. Reserve at least one response token.\",\"type\":\"context_length_exceeded\"}}\n"
 text ecHealthAct ",\"active_streams\":"
+text ecHealthWait ",\"waiting_streams\":"
+text ecHealthKvP ",\"kv_pieces\":"
+text ecHealthKvEv ",\"kv_evicts\":"
+text ecHealthKvWt ",\"kv_waits\":"
 text ecHealthBeat ",\"heartbeat_ns\":"
 text ecHealthA "{\"status\":\"ok\",\"engine\":\"omega-universal\",\"model_type\":\""
 text ecHealthB "\",\"hidden_size\":"
@@ -1701,6 +1705,9 @@ ret q4QueuePleHeads b s0 s1 s2
 end
 
 fn q4M4VerifyBatch pos0 ulong to bool
+if not q4KvEnsureTokens 0 add pos0 Q4_M4_B
+ret false
+end
 for b ulong Q4_M4_B
 if not q4B8LoadEmbedOne b get q4M4Toks b
 ret false
@@ -2624,12 +2631,24 @@ faIdx = get engSpec MS_N_FA
 put q4MtpLayer 0 L
 put q4MtpFaIdx 0 faIdx
 put engLayerKind L 0
+if eq get q4KvDemandMode 0 1
+vaMtp = nvvaReserve get engKvSlabBytes 0
+if eq vaMtp 0
+ret false
+end
+put engKvMap faIdx 0
+put engKvVa faIdx vaMtp
+if and eq get q4KvTotalLivePieces 0 0 lt add faIdx 1 Q4_KV_MAX_LAYERS
+put q4KvLayerCnt 0 add faIdx 1
+end
+else
 km = nvalloc get engKvSlabBytes 0 true
 if le km 0
 ret false
 end
 put engKvMap faIdx km
 put engKvVa faIdx nvva km
+end
 if not q4MtpRecordPkt
 ret false
 end
@@ -12673,6 +12692,7 @@ put ecB8HdrStage b 0
 put ecB8XwaitLen b 0
 put ecB8LastProbeNs b 0
 put q4B8Active b 0
+q4KvReleaseSlot b
 end
 
 fn ecB8PruneDead to void
@@ -12767,7 +12787,11 @@ if lt saveS 0
 ret true
 end
 saveB = ulong saveS
+if ge saveB Q4_PFX_BASE_SLOT
+q4PfxInvalidateAll
+end
 if not q4B8CopyFromB1 saveB curPos
+q4KvReleaseSlot saveB
 ret true
 end
 put ecB8State saveB 9
@@ -12792,13 +12816,16 @@ put ecInPreempt 0 0
 put ecB8State saveB 0
 ecRestoreLongB1Context longB
 if ecCurClientIsDead
+q4KvReleaseSlot saveB
 put ecAbortFlag 0 1
 ret false
 end
 if not q4B8CopyToB1 saveB curPos
+q4KvReleaseSlot saveB
 put ecAbortFlag 0 1
 ret false
 end
+q4KvReleaseSlot saveB
 q4PfxInvalidateAll
 ret true
 end
@@ -12978,6 +13005,48 @@ end
 ret c
 end
 
+fn ecB8CountRunning to ulong
+c = ulong 0
+for b ulong Q4_B8
+st = get ecB8State b
+if or eq st 1 eq st 2
+c = add c 1
+end
+end
+ret c
+end
+
+fn ecB8CountWaiters to ulong
+c = ulong 0
+for b ulong Q4_B8
+if eq get ecB8State b 3
+c = add c 1
+end
+end
+ret c
+end
+
+fn ecB8PromoteWaiters to void
+for b ulong Q4_B8
+if eq get ecB8State b 3
+if ecB8CheckSlotDead b
+ecB8AbortSlot b
+else
+if q4KvCanAdmitNewcomer get ecB8Plen b
+if ge b 1
+q4B8ResetStream b
+end
+if ge b Q4_PFX_BASE_SLOT
+q4PfxInvalidateAll
+end
+put ecB8State b 1
+put q4B8Active b 1
+end
+end
+end
+end
+end
+
 fn ecB8InitSlot b ulong cfd int tot ulong to void
 ntok = ecEncodeMessagesHttp tot
 if eq ntok 0
@@ -13004,15 +13073,23 @@ base = mul b 131072
 for i ulong ntok bound 131072
 put ecB8Ptoks add base i get q36TokOutIds i
 end
+canNow = q4KvCanAdmitNewcomer ntok
+if canNow
 if ge b 1
 q4B8ResetStream b
 end
 if ge b Q4_PFX_BASE_SLOT
 q4PfxInvalidateAll
 end
+end
 put ecB8ThinkOpen b get ecCurThinkOpen 0
 put ecB8Fd b cfd
+if canNow
 put ecB8State b 1
+else
+put ecB8State b 3
+put q4KvWaitsTotal 0 add get q4KvWaitsTotal 0 1
+end
 put ecB8Plen b ntok
 put ecB8Pidx b 0
 put ecB8Pos b 0
@@ -13058,7 +13135,11 @@ put ecB8HdrSent b 0
 end
 put ecB8T0 b ulong monons
 put ecB8T1 b get ecB8T0 b
+if canNow
 put q4B8Active b 1
+else
+put q4B8Active b 0
+end
 end
 
 fn ecB8AcceptOne lfd int to bool
@@ -13089,6 +13170,14 @@ ecAppStr ecHealthD
 ecAppU get engSpec MS_MAX_CTX
 ecAppStr ecHealthAct
 ecAppU ecB8CountAct
+ecAppStr ecHealthWait
+ecAppU ecB8CountWaiters
+ecAppStr ecHealthKvP
+ecAppU get q4KvTotalLivePieces 0
+ecAppStr ecHealthKvEv
+ecAppU get q4KvEvictsTotal 0
+ecAppStr ecHealthKvWt
+ecAppU get q4KvWaitsTotal 0
 ecAppStr ecHealthBeat
 ecAppU ulong monons
 ecAppStr ecHealthE
@@ -13171,11 +13260,13 @@ put ecCurFd 0 int -1
 put ecActSlot 0 long -1
 ret
 end
+put q4KvSlotBusy 0 1
 if eq get ecB8Stream b 1
 if eq get ecCurHdrStage 0 0
 wh = send fd ecHdrSse 0 len ecHdrSse 16384
 if and lt wh 0 and ne wh -11 ne wh -4
 ecB8AbortSlot b
+q4KvReleaseSlot 0
 put ecCurFd 0 int -1
 put ecActSlot 0 long -1
 ret
@@ -13191,6 +13282,7 @@ if and eq get ecAbortFlag 0 0 eq get ecStreamDead 0 0
 ecSendSseEndSmart fd
 end
 ecB8AbortSlot b
+q4KvReleaseSlot 0
 put ecCurFd 0 int -1
 put ecActSlot 0 long -1
 put ecAbortFlag 0 0
@@ -13204,6 +13296,7 @@ ecBuildChatRespJson ntok genCnt get ecTimings 0 get ecTimings 1 false
 ecSendJsonStaged fd get ecCurHdrStage 0
 end
 ecB8AbortSlot b
+q4KvReleaseSlot 0
 put ecCurFd 0 int -1
 put ecActSlot 0 long -1
 put ecAbortFlag 0 0
@@ -13235,6 +13328,7 @@ ret
 end
 end
 put ecInB8Chunk 0 1
+put q4KvSlotBusy 0 1
 put ecActSlot 0 long b
 put ecCurFd 0 get ecB8Fd b
 put ecCurStream 0 get ecB8Stream b
@@ -13250,6 +13344,9 @@ put ecActSlot 0 long -1
 put ecAbortFlag 0 0
 q4PfxInvalidateAll
 if or not okR eq ab 1
+if eq get ecB8State 0 0
+q4KvReleaseSlot 0
+end
 ecB8AbortSlot b
 ret
 end
@@ -13257,11 +13354,15 @@ if q4B8CopyFromB1 b sliceEnd
 put ecB8Pidx b sliceEnd
 put ecB8Pos b sliceEnd
 end
+if eq get ecB8State 0 0
+q4KvReleaseSlot 0
+end
 end
 
 fn ecB8StepAll to void
 ecB8PruneDead
-if eq ecB8CountAct 0
+ecB8PromoteWaiters
+if eq ecB8CountRunning 0
 ret
 end
 if and eq get q4B8Ready 0 1 eq get visReqHasImg 0 0
@@ -13301,13 +13402,13 @@ end
 end
 end
 ecB8PruneDead
-if eq ecB8CountAct 0
+if eq ecB8CountRunning 0
 ret
 end
 needLog = false
 for b ulong Q4_B8
 st = get ecB8State b
-if or eq st 0 eq st 9
+if or eq st 0 or eq st 9 eq st 3
 put q4B8InTok b 0
 put q4B8InPos b 0
 else
@@ -13333,7 +13434,7 @@ end
 if not q4B8StepDecode needLog
 for b ulong Q4_B8
 stF = get ecB8State b
-if and ne stF 0 ne stF 9
+if or eq stF 1 eq stF 2
 ecB8SendDone b
 end
 end
@@ -13490,14 +13591,20 @@ put q4B8Active b 0
 end
 for iter ulong 100000000
 ecB8PruneDead
+ecB8PromoteWaiters
+nRun = ecB8CountRunning
+nWait = ecB8CountWaiters
 nAct = ecB8CountAct
 if eq nAct 0
+okR0 = q4KvReclaimAllIdle
 w0 = waitio lfd int 1 long 1000000000
 if le w0 0
 continue
 end
 ok0 = ecB8AcceptOne lfd
 ecB8PruneDead
+ecB8PromoteWaiters
+nRun = ecB8CountRunning
 nAct = ecB8CountAct
 if eq nAct 0
 continue
@@ -13516,13 +13623,15 @@ break
 end
 ok1 = ecB8AcceptOne lfd
 ecB8PruneDead
+ecB8PromoteWaiters
+nRun = ecB8CountRunning
 nAct = ecB8CountAct
 end
-if eq nAct 0
+if eq nRun 0
 continue
 end
-note If still only 1 request (C=1), run fast zero-overhead B=1 path!
-if eq nAct 1
+note If still only 1 running request (C=1), run fast zero-overhead B=1 path!
+if eq nRun 1
 for b ulong Q4_B8
 if eq get ecB8State b 1
 ecB8RunSingleFast b
@@ -13538,13 +13647,28 @@ break
 end
 ok2 = ecB8AcceptOne lfd
 ecB8PruneDead
-nAct = ecB8CountAct
+ecB8PromoteWaiters
 end
+nRun = ecB8CountRunning
+nWait = ecB8CountWaiters
+if and eq nRun 0 gt nWait 0
+okR1 = q4KvReclaimAllIdle
+okD1 = q4KvDropIdlePrefixes
+ecB8PromoteWaiters
+nRun = ecB8CountRunning
+if eq nRun 0
+wW = waitio lfd int 1 long 20000000
+if gt wW 0
+okW = ecB8AcceptOne lfd
 end
-if eq nAct 0
 continue
 end
-if eq nAct 1
+end
+end
+if eq nRun 0
+continue
+end
+if eq nRun 1
 ran1 = false
 for b ulong Q4_B8
 if and eq get ecB8State b 1 eq get ecB8Pidx b 0

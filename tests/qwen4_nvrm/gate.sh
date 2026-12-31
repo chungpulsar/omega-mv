@@ -16,7 +16,7 @@ TF_BENCH="$ROOT/bridge/tensorfold-omega/bench/out/tf_abba_bench"
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
-echo "=== [1/8] qEmitRaw register/imm guard positive + 5/5 negative controls (Pure-OM-2) ==="
+echo "=== [1/10] qEmitRaw register/imm guard positive + 5/5 negative controls (Pure-OM-2) ==="
 {
   printf 'om2\n'
   sed -n '/^const NEG ulong /,/^fn qBraFwd /{ /^fn qBraFwd /d; p; }' "$SRC"
@@ -26,7 +26,7 @@ echo "=== [1/8] qEmitRaw register/imm guard positive + 5/5 negative controls (Pu
 chmod +x "$OUT/reg_guard"
 "$OUT/reg_guard"
 
-echo "=== [2/8] Build Pure-OM-2 static hazard scanner + verify mutant negative controls ==="
+echo "=== [2/10] Build Pure-OM-2 static hazard scanner + verify mutant negative controls ==="
 "$OMC" < "$ROOT/tests/qwen4_nvrm/nosync_scan.om" > "$OUT/nosync_scan"
 chmod +x "$OUT/nosync_scan"
 
@@ -85,29 +85,55 @@ expect_mutant_fail "qmadreg_c_ge_62" "HAZARD reg_ge_62" "$OUT/m_madreg.om"
 sed '0,/qLit 56 0/s//qLit 62 0/' "$SRC" > "$OUT/m_src_reg.om"
 expect_mutant_fail "src_reg_ge_62" "HAZARD reg_ge_62" "$OUT/m_src_reg.om"
 
-echo "=== [3/8] Run Pure-OM-2 static hazard scanner on qwen4_nvrm_unified.om ==="
+echo "=== [3/10] Run Pure-OM-2 static hazard scanner on qwen4_nvrm_unified.om ==="
 "$OUT/nosync_scan" "$SRC"
 
-echo "=== [4/8] Verify static binary linkage (ldd) ==="
+echo "=== [4/10] Verify static binary linkage (ldd) ==="
 [ -x "$BIN" ] || { echo "FAIL: binary missing at $BIN"; exit 1; }
 ldd_out=$(ldd "$BIN" 2>&1 || true)
 echo "$ldd_out"
 printf '%s\n' "$ldd_out" | grep -q "not a dynamic executable"
 
-echo "=== [5/8] Run Arboris host bugfix gate ==="
+echo "=== [5/10] Run Arboris host bugfix gate ==="
 sh "$ROOT/tests/arboris/bugfix-gate.sh"
 
-echo "=== [6/8] Run TensorFold-Omega ABI v2 & tf_abba_bench self/mutate tests ==="
+echo "=== [6/10] Run TensorFold-Omega ABI v2 & tf_abba_bench self/mutate tests ==="
 sh "$ROOT/bridge/tensorfold-omega/gate_tf_omega.sh"
 "$TF_BENCH" --self-test
 "$TF_BENCH" --mutate-test
 
-echo "=== [7/8] Run zero-disk-secrets hygiene gate ==="
+echo "=== [7/10] Run zero-disk-secrets hygiene gate ==="
 "$ROOT/tests/gates/run.sh" zero-disk-secrets
 
-echo "=== [8/8] Run stand-in HTTP disconnect, half-close & interleaving gate ==="
+echo "=== [8/10] Run stand-in HTTP disconnect, half-close, interleaving & KV pressure gate ==="
 sh "$ROOT/tests/qwen4_nvrm/build_mock_serve.sh" "$OUT/mock_qwen4_serve"
 MOCK_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 sh "$ROOT/tests/qwen4_nvrm/serve_socket_test.sh" "$OUT/mock_qwen4_serve" "$MOCK_PORT" socket
+
+echo "=== [9/10] Run Pure-OM-2 KV memory budget alarm (<32 GB) & slot layout disjointness test ==="
+{
+  sed -n '1,/^fn engPrint /{ /^fn engPrint /d; p; }' "$ROOT/tests/qwen4_nvrm/mock_qwen4_core.om"
+  sed -n '/^const Q4_PFX_SLOTS /,/^text q4MsgPfxNl /{ p; }' "$SRC"
+  sed -n '/^text kbMsgPlan /,/^fn kbPrintU /{ /^fn kbPrintU /d; p; }' "$ROOT/tests/qwen4_nvrm/kv_budget_test.om"
+  sed -n '/^fn engPrint /,$p' "$ROOT/tests/qwen4_nvrm/mock_qwen4_core.om"
+  sed -n '/^fn q4KvInitLayout /,/^fn q4PfxInvalidateAll /{ /^fn q4PfxInvalidateAll /d; p; }' "$SRC"
+  sed -n '/^fn kbPrintU /,$p' "$ROOT/tests/qwen4_nvrm/kv_budget_test.om"
+} > "$OUT/kv_budget_test.om"
+"$OMC" < "$OUT/kv_budget_test.om" > "$OUT/kv_budget_test"
+chmod +x "$OUT/kv_budget_test"
+"$OUT/kv_budget_test"
+
+echo "=== [10/10] Run Pure-OM-2 KV piecewise lifecycle + negative-control test ==="
+{
+  sed -n '1,/^fn engPrint /{ /^fn engPrint /d; p; }' "$ROOT/tests/qwen4_nvrm/mock_qwen4_core.om"
+  sed -n '/^const Q4_PFX_SLOTS /,/^text q4MsgPfxNl /{ p; }' "$SRC"
+  sed -n '/^text kpFail /,/^fn kpErr /{ /^fn kpErr /d; p; }' "$ROOT/tests/qwen4_nvrm/kv_piece_test.om"
+  sed -n '/^fn engPrint /,$p' "$ROOT/tests/qwen4_nvrm/mock_qwen4_core.om"
+  sed -n '/^fn q4KvInitLayout /,/^fn q4PfxSaveAbort /{ /^fn q4PfxSaveAbort /d; p; }' "$SRC"
+  sed -n '/^fn kpErr /,$p' "$ROOT/tests/qwen4_nvrm/kv_piece_test.om"
+} > "$OUT/kv_piece_test.om"
+"$OMC" < "$OUT/kv_piece_test.om" > "$OUT/kv_piece_test"
+chmod +x "$OUT/kv_piece_test"
+"$OUT/kv_piece_test"
 
 echo "QWEN4_NVRM_HOST_GATE_PASS"

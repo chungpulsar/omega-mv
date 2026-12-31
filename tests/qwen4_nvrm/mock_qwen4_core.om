@@ -18,6 +18,8 @@ const MS_NKV ulong 11
 const MS_HD ulong 12
 const MS_NEXP ulong 13
 const MS_VOCAB ulong 14
+const MS_ROPE_DIMS ulong 15
+const MS_TIE_EMB ulong 16
 
 global engSpec ulong 32
 global engModelType uchar 64
@@ -130,6 +132,9 @@ global simChunksRun ulong 1
 global simStepsRun ulong 1
 global simB8StepsRun ulong 1
 global simMaxIters ulong 1
+global simNextHandle uint 1
+global simMmuTrapOnFault ulong 1
+text simMmuFaultMsg "KV_MMU_FAULT_UNCOMMITTED\n"
 
 text simModelNm "qwen4_moe_text_mock"
 text simStatPfx "[SIM_STATS] chunks="
@@ -189,6 +194,73 @@ end
 ret v
 end
 
+fn q4KvBackendCommit va ulong size ulong to uint
+if ne get q4KvAvailOverrideSet 0 0
+av = get q4KvAvailOverride 0
+if lt av size
+ret 0
+end
+put q4KvAvailOverride 0 sub av size
+end
+h = add get simNextHandle 0 1
+if eq h 0
+h = uint 1
+end
+put simNextHandle 0 h
+ret h
+end
+
+fn q4KvBackendUncommit va ulong size ulong h uint to bool
+if eq h 0
+ret false
+end
+if ne get q4KvAvailOverrideSet 0 0
+put q4KvAvailOverride 0 add get q4KvAvailOverride 0 size
+end
+if and ge va SIM_VA_KV_BASE le add va size add SIM_VA_KV_BASE SIM_KV_SLAB_BYTES
+off = sub va SIM_VA_KV_BASE
+for i ulong size bound 33554432
+put simKv add off i 0
+end
+end
+ret true
+end
+
+fn simCheckKvMapped off ulong to void
+if eq get q4KvDemandMode 0 0
+ret
+end
+halfB = div SIM_KV_SLAB_BYTES 2
+hOff = off
+if ge hOff halfB
+hOff = sub hOff halfB
+end
+slot = div hOff SIM_KV_STRIDE
+inSlot = rem hOff SIM_KV_STRIDE
+pHalf = get q4KvPieceHalfBytes 0
+if eq pHalf 0
+ret
+end
+piece = div inSlot pHalf
+mapped = false
+if and lt slot Q4_B8 lt piece Q4_KV_MAX_PIECES
+if ne get q4KvPieceLive add mul slot Q4_KV_MAX_PIECES piece 0
+mapped = true
+else
+if and lt inSlot 4096 ne get q4KvStubLive slot 0
+mapped = true
+end
+end
+end
+if not mapped
+put q4KvFaultCode 0 1
+if ne get simMmuTrapOnFault 0 0
+r = write 2 simMmuFaultMsg 0 len simMmuFaultMsg
+exit 99
+end
+end
+end
+
 fn simReadByte va ulong to uchar
 if and ge va SIM_VA_GDN_B1 lt va add SIM_VA_GDN_B1 SIM_GDN_BYTES
 ret get simGdnB1 sub va SIM_VA_GDN_B1
@@ -209,7 +281,9 @@ if and ge va SIM_VA_PLE_B8 lt va add SIM_VA_PLE_B8 mul 8 SIM_PLE_BYTES
 ret get simPleB8 sub va SIM_VA_PLE_B8
 end
 if and ge va SIM_VA_KV_BASE lt va add SIM_VA_KV_BASE SIM_KV_SLAB_BYTES
-ret get simKv sub va SIM_VA_KV_BASE
+koff = sub va SIM_VA_KV_BASE
+simCheckKvMapped koff
+ret get simKv koff
 end
 ret 0
 end
@@ -240,7 +314,9 @@ put simPleB8 sub va SIM_VA_PLE_B8 c
 ret
 end
 if and ge va SIM_VA_KV_BASE lt va add SIM_VA_KV_BASE SIM_KV_SLAB_BYTES
-put simKv sub va SIM_VA_KV_BASE c
+koff = sub va SIM_VA_KV_BASE
+simCheckKvMapped koff
+put simKv koff c
 ret
 end
 end
@@ -290,9 +366,11 @@ simWriteByte add gdnVa add 8 i uchar and shr h1 mul i 8 255
 simWriteByte add tailVa i uchar and shr h0 mul i 8 255
 simWriteByte add pleVa i uchar and shr h1 mul i 8 255
 end
-note Write K and V entries for this position in kvSlot
+note Write K and V entries for this position in kvSlot (through strict MMU check)
 kOff = add mul kvSlot SIM_KV_STRIDE mul pos SIM_KV_TOK_BYTES
 vOff = add div SIM_KV_SLAB_BYTES 2 kOff
+simCheckKvMapped kOff
+simCheckKvMapped vOff
 kvVal = simMix64 h0 h1
 for i ulong 8
 put simKv add kOff i uchar and shr kvVal mul i 8 255
@@ -309,6 +387,10 @@ kLast = ulong 0
 baseK = mul kvSlot SIM_KV_STRIDE
 baseV = add div SIM_KV_SLAB_BYTES 2 baseK
 midP = div pos 2
+simCheckKvMapped baseK
+simCheckKvMapped baseV
+simCheckKvMapped add baseV mul midP SIM_KV_TOK_BYTES
+simCheckKvMapped add baseK mul pos SIM_KV_TOK_BYTES
 for i ulong 8
 k0 = or k0 shl ulong get simKv add baseK i mul i 8
 v0 = or v0 shl ulong get simKv add baseV i mul i 8
@@ -339,6 +421,9 @@ ok2 = engGpuZero add SIM_VA_PLE_B8 mul b SIM_PLE_BYTES SIM_PLE_BYTES
 end
 
 fn q4StepToken tok ulong pos ulong needLogits bool to ulong
+if not q4KvEnsureTokens 0 add pos 1
+ret 999999
+end
 put simStepsRun 0 add get simStepsRun 0 1
 su = get simStepUs 0
 if gt su 0
@@ -352,6 +437,9 @@ ret q4StepToken tok pos true
 end
 
 fn q4PrefillChunk8Ex pos0 ulong doArb bool to bool
+if not q4KvEnsureTokens 0 add pos0 Q4_B8
+ret false
+end
 put simChunksRun 0 add get simChunksRun 0 1
 cu = get simChunkUs 0
 qn = get simFaQuadNs 0
@@ -370,6 +458,9 @@ ret true
 end
 
 fn q4B8StepDecode needLogits bool to bool
+if not q4KvPrepareB8Batch Q4_B8
+ret false
+end
 put simB8StepsRun 0 add get simB8StepsRun 0 1
 su = get simStepUs 0
 if gt su 0
@@ -386,6 +477,10 @@ oTok = simStepSlot gVa tVa pVa b tok pos needLogits
 if needLogits
 put q4B8OutTok b oTok
 end
+else
+note Exercise inactive-lane pos=0 access just like real uFaPrepKvB8/uFaAttendSplitB8!
+simCheckKvMapped mul b SIM_KV_STRIDE
+simCheckKvMapped add div SIM_KV_SLAB_BYTES 2 mul b SIM_KV_STRIDE
 end
 end
 ret true
@@ -544,6 +639,8 @@ put engSpec MS_NKV 2
 put engSpec MS_HD 2
 put engSpec MS_NEXP 256
 put engSpec MS_VOCAB 248320
+put engSpec MS_ROPE_DIMS 64
+put engSpec MS_TIE_EMB 0
 for i ulong len simModelNm bound 64
 put engModelType i get simModelNm i
 end
@@ -553,6 +650,11 @@ put engGdnTailVa 0 SIM_VA_TAIL_B1
 put q4PleConvStateVa 0 SIM_VA_PLE_B1
 put engKvVa 0 SIM_VA_KV_BASE
 put engKvSlabBytes 0 SIM_KV_SLAB_BYTES
+put simNextHandle 0 100
+put simMmuTrapOnFault 0 1
+put q4KvReserveBytes 0 0
+q4KvInitLayout 1 SIM_KV_SLAB_BYTES
+put q4KvReserveBytes 0 0
 put q4B8GdnStateVa 0 SIM_VA_GDN_B8
 put q4B8GdnStateStride 0 SIM_GDN_BYTES
 put q4B8GdnTailVa 0 SIM_VA_TAIL_B8
