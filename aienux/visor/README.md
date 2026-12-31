@@ -14,6 +14,9 @@ bytes), `seed0` (408 bytes) and `hex1` (776 bytes), and eight bad or hostile pro
 
 Boot media: the list is `\EFI\VISOR\LIST`; boot objects are `\EFI\VISOR\O00` to `O31`, found by fingerprint, so their
 order does not matter.
+`seed.list` needs these files as boot objects: `seed/a0/programs/P02.AIEN` and `P04.AIEN` to `P11.AIEN`,
+`seed/a0/seedA0.hex`, `seed/rung0/seed0.hex`, `seed/rung1/hex1.hex`, `aienux/visor/seed0-changed.hex` and
+`aienux/visor/tiny`.
 
 ## State
 
