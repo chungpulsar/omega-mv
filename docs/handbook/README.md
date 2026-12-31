@@ -4,8 +4,8 @@
 
 **A complete, human-readable formal reference to how Omega is structured, how it works, and how every claim is verified.**
 
-> **Snapshot:** Documented against Omega 2.1.4.2 (`v2.1.4.2`, 2026-12-30, `si/release/CURRENT.tsv`, **Omega 2.1**).
-> **Pinned compiler:** `seed/out/omc` (`14,116,180` bytes, SHA-256 `49ce0d8cacbdae179d26458d0dfb93931dc57f780c19154fe202510dd073fdee`), `seed/out/omc-macos` (`12,417,216` bytes, `91ab1ff60a8a629bd351ad68be45e0b9f9c3c743f9223aaa8f38091de7f6b0a5`), `seed/out/omc-x86_64` (`9,893,181` bytes, `87ae47b7a009eba0dd3a4216edb1056fca20b42c9785134d01076281412eab58`), built from Rung-5 `seed/omc/omc.om` (`1,140,305` bytes, SHA-256 `a9b67a1362862d0aa398811cde1abc1fe40656d3081787e90c1a155f1cee33f7`) + Rung-6 `seed/omc/uni/` + `seed/uncol/`.
+> **Snapshot:** Documented against Omega 2.1.4.3 (`v2.1.4.3`, 2026-12-30, `si/release/CURRENT.tsv`, **Omega 2.1**).
+> **Pinned compiler:** `seed/out/omc` (`14,118,072` bytes, SHA-256 `32b889af27a6331e574d1b06586b4f1e882361a17b985e56381b3ccdeda7f1ad`), `seed/out/omc-macos` (`12,417,216` bytes, `2ec26195231650c16f58ceac9410c5f0c4a15daad593811d5531f1b5929cdc13`), `seed/out/omc-x86_64` (`9,895,037` bytes, `b3f2b3a5005771ae98111a3ee92be7b1deecc0cfc1ecce43b246c1970db798da`), built from Rung-5 `seed/omc/omc.om` (`1,140,305` bytes, SHA-256 `a9b67a1362862d0aa398811cde1abc1fe40656d3081787e90c1a155f1cee33f7`) + Rung-6 `seed/omc/uni/` + `seed/uncol/`.
 > **Normative precedence:** Where this handbook summarizes a normative specification (such as `docs/one_layer/OMEGESE.md`, `spec/omegese-om2.md`, `spec/omegese-om3.md`, `spec/omegese-om4.md`, or `seed/ng/IR.md`), the normative specification and executable gates are authoritative.
 
 ---
@@ -73,7 +73,7 @@ Every subsystem in Omega obeys six standing engineering laws:
 
 ## Historical Repository Snapshot (Commit `97891cb36`, Pre-Omega 2.0 Baseline)
 
-> Historical Rung-6 M6 metrics recorded at commit `97891cb36`. Live Omega 2.1.4.2 compiler sizes and SHA-256 digests are pinned in `si/release/CURRENT.tsv` and the Snapshot header at the top of this page.
+> Historical Rung-6 M6 metrics recorded at commit `97891cb36`. Live Omega 2.1.4.3 compiler sizes and SHA-256 digests are pinned in `si/release/CURRENT.tsv` and the Snapshot header at the top of this page.
 
 | Metric | Value | Source |
 | --- | ---: | --- |
