@@ -64,25 +64,6 @@ end
 x = fwst base 4 and ch 0xff
 end
 
-note uart_getc: wait for one key. PL011: FR +0x18 bit 4 is "nothing yet". 16550: LSR +0x14 bit 0 is "a key is here".
-fn uart_getc to ulong
-base = get uart_state 0
-pl = eq get uart_state 1 UART_KIND_PL011
-go = true
-while go bound 9223372036854775807
-if pl
-if eq and fwld add base 0x18 4 0x10 0
-ret and fwld base 4 0xff
-end
-else
-if ne and fwld add base 0x14 4 1 0
-ret and fwld base 4 0xff
-end
-end
-end
-ret 0
-end
-
 fn uart_puts s view uchar * to void
 n = len s
 i = ulong 0

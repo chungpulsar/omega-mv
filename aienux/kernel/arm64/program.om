@@ -218,6 +218,26 @@ end
 pg_dump data n
 end
 
+note uart_getc: wait for one key. PL011: FR +0x18 bit 4 is "nothing yet". 16550: LSR +0x14 bit 0 is "a key is here".
+note It is kept here, not in uart.om: the compiler carries uart.om inside it, and only program.om reads keys.
+fn uart_getc to ulong
+base = get uart_state 0
+pl = eq get uart_state 1 UART_KIND_PL011
+go = true
+while go bound 9223372036854775807
+if pl
+if eq and fwld add base 0x18 4 0x10 0
+ret and fwld base 4 0xff
+end
+else
+if ne and fwld add base 0x14 4 1 0
+ret and fwld base 4 0xff
+end
+end
+end
+ret 0
+end
+
 fn pg_show c ulong to void
 if or eq c 13 eq c 10
 uart_puts u_nl
