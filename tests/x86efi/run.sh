@@ -171,5 +171,46 @@ boot id-capwalk "$I/id.om" && bnd id-capwalk 'sm=OmegaTest/-/-'
 smb=file=$work/capscan.bin
 boot id-capscan "$I/id.om" && bnd id-capscan 'sm=-'
 mach=q35 cpu=max smb=
+# net: efi 8 against a pure-OM-2 mock EFI_SIMPLE_NETWORK_PROTOCOL enforcing EDK2 SnpDxe Get_status.c
+# (both InterruptStatus and TxBuf NULL returns EFI_INVALID_PARAMETER).
+# Mode 0: MediaPresent=1 (must pass with non-NULL GetStatus and stay initialized).
+# Mode 1: MediaPresent=0 (returns EFI_NOT_FOUND, must keep adapter initialized: sd=0 sp=0).
+# Mode 2: negative control where GetStatus always refuses (must return EFI_NOT_FOUND and sd=1 sp=1).
+N=$here/net
+dn=$work/net; mkdir -p "$dn"
+if ! "$omc" < "$N/probe.om" > "$dn/probe.efi" 2> "$dn/probe.err"; then
+  bad "net: omc refused probe.om: $(cat "$dn/probe.err")"
+elif ! "$omc" < "$N/mk_snp_harness.om" > "$dn/mk_snp_harness" 2> "$dn/mk.err"; then
+  bad "net: omc refused mk_snp_harness.om: $(cat "$dn/mk.err")"
+else
+  chmod 755 "$dn/mk_snp_harness"
+  for spec in \
+    "0:net-strict-link:0000000000000000:==S m=0 st=1 in=1 gs=1 gn=0 sd=0 sp=0" \
+    "1:net-no-media:800000000000000e:==S m=1 st=1 in=1 gs=1 gn=0 sd=0 sp=0" \
+    "2:net-neg-refuse:800000000000000e:==S m=2 st=1 in=1 gs=1 gn=0 sd=1 sp=1"; do
+    IFS=: read -r nm nname nwant nstat <<EOF
+$spec
+EOF
+    d=$work/$nname; mkdir -p "$d"
+    if ! { printf '%s' "$nm"; cat "$dn/probe.efi"; } | "$dn/mk_snp_harness" > "$d/app.efi" 2> "$d/mk.err"; then
+      bad "$nname: mk_snp_harness failed"
+      continue
+    fi
+    cp "$vars" "$d/vars.fd"
+    dd if=/dev/zero of="$d/disk.img" bs=1048576 count=16 2> /dev/null
+    mformat -i "$d/disk.img" :: && mmd -i "$d/disk.img" ::/EFI ::/EFI/BOOT && mcopy -i "$d/disk.img" "$d/app.efi" ::/EFI/BOOT/BOOTX64.EFI
+    timeout "$wait" qemu-system-x86_64 -machine q35 -cpu max -m 512 -display none \
+      -drive if=pflash,format=raw,readonly=on,file="$code" -drive if=pflash,format=raw,file="$d/vars.fd" \
+      -device qemu-xhci,id=xhci -drive if=none,id=stick,format=raw,file="$d/disk.img" \
+      -device usb-storage,bus=xhci.0,drive=stick -net none -serial file:"$d/serial.log" -no-reboot
+    got_r=$(block "$d/serial.log")
+    got_s=$(tr -d '\r' < "$d/serial.log" | grep '^==S ' | head -n 1)
+    if [ "$got_r" = "$nwant" ] && [ "$got_s" = "$nstat" ]; then
+      ok "$nname: $got_r | $got_s"
+    else
+      bad "$nname: got '$got_r' | '$got_s', want '$nwant' | '$nstat'"
+    fi
+  done
+fi
 echo "SUMMARY pass=$pass fail=$fail not_run=$notrun"
 [ $fail = 0 ]
