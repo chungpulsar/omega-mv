@@ -1,0 +1,40 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Usage: cpu_ref MODEL_DIR ID,ID,... NEW_TOKENS [trace]
+fn main to int
+if lt argcnt 4
+n5Str 2 n5Qe
+ret 2
+end
+if gt argcnt 4
+put n5Trace 0 1
+end
+if not n5OpenAll argview 1
+n5Str 2 n5Qf
+ret 1
+end
+n5IdsIn argview 2
+gen = n5Num1 argview 3
+np = get n5IdN 0
+if gt add np gen N5_MAXT
+n5Str 2 n5Qg
+ret 2
+end
+nx = uint 0
+for t ulong np bound 2048
+n5Step get n5Ids t t true
+nx = n5Best t
+end
+n5Str 1 n5TGen
+for t ulong gen bound 2048
+n5Str 1 n5TSp
+n5PutU 1 ulong nx
+if lt add t 1 gen
+n5Step nx add np t true
+n5Str 1 n5TNl
+nx = n5Best add np t
+end
+end
+n5Str 1 n5TNl
+ret 0
+end

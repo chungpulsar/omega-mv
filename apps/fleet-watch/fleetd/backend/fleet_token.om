@@ -1,0 +1,82 @@
+note SPDX-License-Identifier: MIT
+note omega-fleet fleet_token.om: the login for fleetd's API, read from the owner's own file.
+note The file is $HOME/.config/omega-fleet/token: 64 lowercase hex characters, mode 600, made by scripts/make-token.sh.
+note It is read again for each request, so a new token needs no restart. No file means no access.
+
+global ft_env uchar 1024
+global ft_path uchar 1024
+global ft_plen ulong 1
+global ft_tok uchar 96
+
+text t_ft_home "HOME="
+text t_ft_rel "/.config/omega-fleet/token"
+text t_ft_hdr "Authorization: Bearer "
+
+fn ft_env_is_home n long to bool
+  if lt n long 6
+    ret false
+  end
+  for j ulong 5
+    if ne get ft_env j get t_ft_home j
+      ret false
+    end
+  end
+  ret eq get ft_env 5 47
+end
+
+fn ft_init to void
+  put ft_plen 0 0
+  cnt = envcnt
+  hl = ulong 0
+  for i ulong ulong cnt bound 512
+    n = envread i ft_env 0 900
+    if ft_env_is_home n
+      hl = sub ulong n 5
+      break
+    end
+  end
+  if or eq hl 0 gt hl 800
+    ret
+  end
+  for i ulong hl bound 800
+    put ft_path i get ft_env add i 5
+  end
+  rl = len t_ft_rel
+  for i ulong rl bound 64
+    put ft_path add hl i get t_ft_rel i
+  end
+  put ft_plen 0 add hl rl
+end
+
+fn ft_is_hex c uchar to bool
+  if and ge c 48 le c 57
+    ret true
+  end
+  ret and ge c 97 le c 102
+end
+
+note True when the file holds exactly one well-formed token, which is then in ft_tok.
+fn ft_load to bool
+  pl = get ft_plen 0
+  if eq pl 0
+    ret false
+  end
+  fd = int fopen ft_path 0 pl 0 0
+  if lt fd 0
+    ret false
+  end
+  r = read fd ft_tok 0 66
+  zc = fclose fd
+  if or lt r 64 gt r 65
+    ret false
+  end
+  if and eq r 65 ne get ft_tok 64 10
+    ret false
+  end
+  for i ulong 64
+    if not ft_is_hex get ft_tok i
+      ret false
+    end
+  end
+  ret true
+end

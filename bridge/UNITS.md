@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # bridge/: Pure-Omega units (176 verified units)
 
-This layer integrates **217 pure-Omega (`.om`) files** from **4 canonical Interplane repositories** with full Git history preserved under `bridge/import/<repo>/`, plus `bridge/core/`.
+This layer integrates **217 pure-Omega (`.om`) files** from **4 canonical Forge repositories** with full Git history preserved under `bridge/import/<repo>/`, plus `bridge/core/`.
 
 ## Unit table and gate
 

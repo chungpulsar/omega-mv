@@ -1,0 +1,14 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the control for fib_requires: the same shape, and right
+fn f n ulong to ulong
+requires ne n 50
+if lt n 2
+ret n
+end
+ret add f sub n 1 f sub n 2
+end
+fn main to int
+ret int f 6
+end

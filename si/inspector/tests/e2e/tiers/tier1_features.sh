@@ -22,7 +22,7 @@ run_tier1_for_target() {
 
   local notice_ok=1
   local mark
-  for mark in "AienOS" "Aien" "aienux" "Interplane" "Interplane Strand Exchange" "Omega Helix" "Omegese" "HopBot" "Omega Studio"; do
+  for mark in "AienOS" "Aien" "aienux" "Forge" "Forge Strand Exchange" "Omega Helix" "Omegese" "HopBot" "Omega Studio"; do
     if ! grep -Fq -- "$mark" "$repo/NOTICE" 2>/dev/null; then
       notice_ok=0
       e2e_fail "F1_T3_${target}_notice_9_marks" "missing mark '$mark' in $repo/NOTICE"

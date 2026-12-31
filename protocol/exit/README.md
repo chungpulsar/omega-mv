@@ -45,7 +45,7 @@ Full step-by-step instructions for **Oracle Cloud Always Free ARM64**, **Google 
 ### Step 1 — Generate your laptop's Ed25519 identity (macOS, Linux, or Windows WSL 2)
 
 ```bash
-git clone https://interplane.io/drakestapleton/omega-exit.git
+git clone https://github.com/drakestapleton/omega-exit.git
 cd omega-exit
 ./scripts/omega-exit init
 ```

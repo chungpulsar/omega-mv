@@ -6,7 +6,7 @@ bind 127.0.0.1
 port 18494
 
 # The public address, with no path and no trailing slash. The connector URL is this + /mcp.
-public_url https://interplane.io
+public_url https://forge.example
 
 # The one client allowed to sign in (typed into claude.ai's custom connector dialog).
 client_id claude-omega-mcp

@@ -269,7 +269,7 @@ RLIMIT_AS bounds address space, not memory, and decision 2 asks the sandboxes to
   `read` on a path in omc.om, so om4 must also learn `fopen`; sandboxes may hide `/proc` or the cgroup files
   (bwrap `--unshare-all` without a cgroup mount), so the explicit form stays the contract and the automatic
   one only fills in when the variable is absent.
-- **The sandboxes.** The interplane-forge salvage compile (`prlimit --as=268435456`), the omega-mcp compile
+- **The sandboxes.** The omega-forge salvage compile (`prlimit --as=268435456`), the omega-mcp compile
   (`--as=536870912`) and forged (`--as=4294967296`) keep a clean error 14 from RLIMIT_AS with nothing to
   change. bench/inference_cost (`driver.sh` `mem_scope`, MemoryMax 536870912 with swap 0 since 15760b50) is
   the case this fixes: its sandboxed compiles run under `bwrap --clearenv`, so the driver must add

@@ -212,7 +212,7 @@ check_sizes() (
     { size_overlay; printf 'cap %s /small.md\n' "$((n - 1))"; } > "$tmp/real.ov"
     for path in /large.md /small.md; do
         "$r" render rules/rules.txt "$tmp/real.ov" generic HEAD "$path" > "$tmp/real.md"
-        grep -Fq 'Interplane (interplane.io) is the canonical forge and store.' "$tmp/real.md"
+        grep -Fq 'The public home of the code is https://omegese.com' "$tmp/real.md"
     done
     exit 0
 )

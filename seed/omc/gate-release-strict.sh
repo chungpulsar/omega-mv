@@ -630,7 +630,7 @@ EXPECTED_STRICT_APPS=(
   aienos-vram aienos-aqm aienos-cortex aienos-cortex-import aienos-mind4d aienos-mind4d-cli
   aienos-evidentia-store aienos-proc aienos-ollm aienos-ollm-gb10 aienos-loom aienos-immortal
   aienos-halo aienos-halo-omsd aienos-edge aienos-omega-field aienos-telepathy-mac
-  sym
+  sym omega-cg gguf-tok glm54-serve
 )
 
 verify_app_catalog_file() {
@@ -2418,6 +2418,20 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
       amd-serve)
         run_t "$app_bin" --self-test > "$WORK/apps/${app}.test" 2>&1 \
           || fail "1D amd-serve --self-test failed: $(cat "$WORK/apps/${app}.test")"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      gguf-tok)
+        run_t "$app_bin" --self-test > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D gguf-tok --self-test failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q "GGUF_TOK_SELFTEST=PASS" "$WORK/apps/${app}.test" \
+          || fail "1D gguf-tok missing PASS banner"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      glm54-serve)
+        run_t "$app_bin" --self-test > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D glm54-serve --self-test failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q "GLM54_SERVE_SELFTEST=PASS" "$WORK/apps/${app}.test" \
+          || fail "1D glm54-serve missing PASS banner"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       spirv-val)

@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # How `apps/drakestapleton-site/` came from `drakestapleton.com` (2026-12-23)
 
-- Source: `drakestapleton.com` (`interplane:drakestapleton.com`) `HEAD` `a23808c36093a953961728ea20648ad7ab1a456b`
+- Source: `drakestapleton.com` (`drakestapleton/drakestapleton.com`) `HEAD` `a23808c36093a953961728ea20648ad7ab1a456b`
 - Kept pure-Omega files: `2` `.om` + `0` native `.evp`/`.omev2` (first-party files now use MIT).
 - Standalone `seed/out/omc` 2x deterministic compile: `0/2` (remaining `.om` are composed library/module fragments).
 - `omega-inspector scan --strict`: `2/2` CLEAN.

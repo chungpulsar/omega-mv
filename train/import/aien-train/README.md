@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # How `train/aien-train/` came from `aien-train` (2026-11-18)
 
-Source: `aien-train` (`rad:zKrfazKqYNFuXDDkYdptxJicGLEq`) main `b9bafc3c5a450b44fc5dd544805e0a94479501ca`, from a fresh clone of `https://interplane.io/projects/aien-train/repo.git`.
+Source: `aien-train` (`rad:zKrfazKqYNFuXDDkYdptxJicGLEq`) main `b9bafc3c5a450b44fc5dd544805e0a94479501ca`, from a fresh clone of `https://github.com/drakestapleton/aien-train`.
 
 Tool: `git filter-repo` (`a40bce548d2c`), a host tool used once for this import. It is not part of any build or gate. One pass, `filter-repo-command.txt`, with the selections and renames in `paths.txt`.
 The rewritten branch (162 commits, 158 pure `.om` files) was merged with `git merge --allow-unrelated-histories`. Every file in that history is pure Omega source (`.om`) outside `evidence/`.
@@ -14,7 +14,7 @@ Commit messages, authors and dates are kept (`--preserve-commit-hashes`). The up
 
 ## Refresh to `f1bebdf3c5b0` (2026-11-19)
 
-Source: `aien-train` main `f1bebdf3c5b08ec624005e5bc39d0427a87f9537`, fresh clone of the Spark mirror `~/git/aien-train.git` (same objects as Interplane main).
+Source: `aien-train` main `f1bebdf3c5b08ec624005e5bc39d0427a87f9537`, fresh clone of the Spark mirror `~/git/aien-train.git` (same objects as Forge main).
 Tool: the same `git filter-repo` (`a40bce548d2c`, git-filter-repo commit `19b1cb69039a`), the same `paths.txt` and `filter-repo-command.txt`, unchanged.
 The deterministic re-run reproduces every one of the 427 entries of the 2026-11-18 `commit-map` byte for byte, including `ac20cd497cdf` (rewritten history at `b9bafc3c5a45`, already in `main`), so the refresh is an ordinary merge (no `--allow-unrelated-histories`) adding two `.om` commits: `e993f179` -> `5d3fbd858232` (adds `native/omegallm/mio.om` and `spec.om`; changes `adam.om`, `cli.om`, `model.om`) and `464dffdd` -> `b39b5f8b4e92` (Merkle specialist chains, `spclip`).
 `commit-map` now covers all 436 commits reachable from `f1bebdf3c5b0`; `ref-map` maps `refs/heads/main` `f1bebdf3c5b0` -> `b39b5f8b4e92`.

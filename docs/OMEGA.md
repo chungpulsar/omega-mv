@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # What Omega is
 
-> **Historical Snapshot (2026-10-21..27, pre-pure-Omega cutover):** This document captures the October 2026 era when the GPU stack was termed "CUDA++" and ran on legacy C/Rust (`aien-dev/CUDApp`, now retired archive). As of `HEAD 97891cb36` (2026-12-19), first-party `omega-mv` is 100% pure seeded `.om` (zero handwritten C/Rust, Rung-6 unified `omc` M1-M6 including single-file mixed host+GPU compilation `docs/evidence/omc-uni-m6-20261218/RECEIPT.md`). Canonical forge: `https://interplane.io/drakestapleton/omega-mv`. For current architecture see [docs/handbook/README.md](handbook/README.md).
+> **Historical Snapshot (2026-10-21..27, pre-pure-Omega cutover):** This document captures the October 2026 era when the GPU stack was termed "CUDA++" and ran on legacy C/Rust (`aien-dev/CUDApp`, now retired archive). As of `HEAD 97891cb36` (2026-12-19), first-party `omega-mv` is 100% pure seeded `.om` (zero handwritten C/Rust, Rung-6 unified `omc` M1-M6 including single-file mixed host+GPU compilation `docs/evidence/omc-uni-m6-20261218/RECEIPT.md`). Code home: `https://omegese.com/git/omega-mv.git` (GitHub is a mirror). For current architecture see [docs/handbook/README.md](handbook/README.md).
 
 **Omega is AIEN's language for all computing.** The aim: you write a program once, and Omega's own tools check it and compile it to the machine code of the processor that runs it, GPU or CPU, with no vendor compiler, toolkit or runtime library at build or run time. On the CPU the language does that today. On the GPU it does not yet: the GPU code AIEN runs is built by C calls into Omega's encoder (bar C1, section 3).
 

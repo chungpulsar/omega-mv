@@ -10,13 +10,13 @@ Copy any prompt below into Codex, Claude Code, Gemini, Cursor, or any terminal c
 - **Keep hardware scope separate.** Host CPU tests prove CPU behavior only (`HOST_VERIFIED`). GPU hardware tests require a real GPU and report `NOT_RUN` when no GPU is present.
 - **Stay in Pure Omega.** First-party Omega programs use `.om` and `seed/out/omc` (`omc-macos` on Apple Silicon, `omc-x86_64` on x86-64 Linux). No C compiler, CUDA, ROCm, or Python scaffolding is needed to build Omega code.
 - **Query the compiler directly (`omc --agent`).** Omega 2.1 is self-describing (`omega.agent.v1`): run `omc --agent` for onboarding JSON, `omc --agent lookup WORD` for syntax/types/citations, `omc --agent explain CODE_OR_SITE` for errors/traps/D-sites, and `omc --agent skill` for portable instructions. Bind any cached guidance to `sha256sum /path/to/omc` and invalidate whenever the executable digest changes.
-- **Check your compiler digest first.** Compare against `seed/out/omc.sha256` (`6e485286486bbe48fcb6b763c78feb9349d073bdef0f47f303e10ff120f152c6`), `seed/out/omc-macos.sha256` (`8b13549b8e3af46a1b19f1ed85ad216d88414e8938b6f5be1a554276c61eb463`), or `seed/out/omc-x86_64.sha256` (`4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9`).
+- **Check your compiler digest first.** Compare against `seed/out/omc.sha256` (`c505adb1ae639f08e81fb24183fda916bb5d0cd6551289e0bb66158d1d26c2f2`), `seed/out/omc-macos.sha256` (`f4299dc186f0d62f88bc77d3f100619c0f2d7ec4c21eed2334e9d951f0ad9082`), or `seed/out/omc-x86_64.sha256` (`275712314830ac715c95932612e5df3b36b25c9f137293edbbd4a5614fcdedd4`).
 
 ## Prompt index
 
 | # | Prompt | Platforms | What it unlocks |
 | ---: | --- | --- | --- |
-| 1 | [Install and run the 5 starter lessons](#1-install-and-run-the-5-starter-lessons) | Mac, ARM Linux, x86-64 Linux | Clone or unpack Omega 2.1.0, check the compiler hash, and run all 5 starter programs |
+| 1 | [Install and run the 5 starter lessons](#1-install-and-run-the-5-starter-lessons) | Mac, ARM Linux, x86-64 Linux | Clone or unpack Omega 2.1.6.1, check the compiler hash, and run all 5 starter programs |
 | 2 | [Verify every byte from the seed](#2-verify-every-byte-from-the-seed) | ARM Linux, x86-64 Linux | Rebuild `omc` from `seed0.hex` (ARM, 408 B) or `seed0_x86_64.hex` (x86-64, 328 B) and run the challenge and gate checks |
 | 3 | [Compile a GPU kernel with omgc and mixed host+GPU](#3-compile-a-gpu-kernel-with-omgc-and-mixed-hostgpu) | Mac, ARM Linux, x86-64 Linux | Emit raw NVFP4 SM121 GPU instructions on CPU and inspect single-file mixed host+GPU syntax |
 | 4 | [Run the tilec proof-carrying tile compiler across backends](#4-run-the-tilec-proof-carrying-tile-compiler-across-backends) | Mac, ARM Linux | Build `tilec`, run `selftest`, verify `mxfp4_gemv` emission and `rc=72` unsupported-op refusal |
@@ -28,7 +28,7 @@ Copy any prompt below into Codex, Claude Code, Gemini, Cursor, or any terminal c
 | 10 | [Explore Omega Forge training](#10-explore-omega-forge-training) | All (inspect), GB10 (train) | Inspect the 22.9M-parameter Forge training stack and checkpoint receipts |
 | 11 | [Replay Evidentia OMEV02 proofs](#11-replay-evidentia-omev02-proofs) | ARM Linux | Verify formal `.evp` proofs and confirm broken controls are rejected |
 | 12 | [Audit SPIR-V, Intel Xe UXL, and Aienux](#12-audit-spir-v-intel-xe-uxl-and-aienux) | Mac, ARM Linux, x86-64 Linux | Run offline UXL checks, SPIR-V kernel lint, and Aienux L554 replay |
-| 13 | [Contribute a verified patch through Interplane](#13-contribute-a-verified-patch-through-interplane) | Mac, ARM Linux, x86-64 Linux | Prepare a clean branch, run checks, and submit a signed patch |
+| 13 | [Contribute a verified patch](#13-contribute-a-verified-patch) | Mac, ARM Linux, x86-64 Linux | Prepare a clean branch, run checks, and prepare a patch to send |
 | 14 | [Write compact `short` code with `argview(i)` on 3 ISAs](#14-write-compact-short-code-with-argviewi-on-3-isas) | Mac, ARM Linux, x86-64 Linux | Lower opt-in `short` blocks and zero-copy `argview(i)` with all traps active |
 | 15 | [Run the release governance gate and cut a release](#15-run-the-release-governance-gate-and-cut-a-release) | ARM Linux, x86-64 Linux | Verify `si/release/CURRENT.tsv`, prompt packs, and blocking GitLab CI release jobs |
 | 16 | [Drive DGX Spark GB10 and UNCOL front ends from one `omc` binary](#16-drive-dgx-spark-gb10-and-uncol-front-ends-from-one-omc-binary) | Mac, ARM Linux, x86-64 Linux | Use `driver spark`, `--mode c\|python\|rust\|cuda\|lean`, `--lang-spec`, `--disasm sm121`, and `--build-app` |
@@ -37,12 +37,12 @@ Copy any prompt below into Codex, Claude Code, Gemini, Cursor, or any terminal c
 
 ## 1. Install and run the 5 starter lessons
 
-**What this unlocks:** Get a working Omega 2.1.0 compiler on your machine and confirm every starter lesson behaves exactly as documented.
+**What this unlocks:** Get a working Omega 2.1.6.1 compiler on your machine and confirm every starter lesson behaves exactly as documented.
 
 **Platforms:** Apple Silicon macOS, AArch64 Linux, x86-64 Linux / WSL 2.
 
 ```text
-Use the local Omega 2.1.0 candidate. After publication, you can also clone https://github.com/drakestapleton/omega-mv.git at tag v2.1.0 into ./omega-mv.
+Use the local Omega 2.1.6.1 candidate. After publication, you can also clone https://github.com/drakestapleton/omega-mv.git at tag v2.1.6.1 into ./omega-mv.
 
 1. Detect my OS and CPU architecture and pick the right compiler:
    - Apple Silicon macOS: seed/out/omc-macos (check seed/out/omc-macos.sha256, prepend `target a64macos`)
@@ -99,7 +99,7 @@ On AArch64 Linux:
 **Platforms:** Apple Silicon macOS, AArch64 Linux, x86-64 Linux / WSL 2.
 
 ```text
-Using this Omega 2.1.0 checkout, compile the NVFP4 Tile example with `omgc` on the CPU (no GPU required) and inspect single-file mixed host+GPU compilation:
+Using this Omega 2.1.6.1 checkout, compile the NVFP4 Tile example with `omgc` on the CPU (no GPU required) and inspect single-file mixed host+GPU compilation:
 
 1. Read `gpu/tile/OMGC.md` and `gpu/tile/README.md` (section "Unified `omc` Integration (Rung-6 M5/M6)").
 2. Pick the host alias: `seed/out/omgc-macos` (Apple Silicon), `seed/out/omgc` (AArch64 Linux), or `seed/out/omgc-x86_64` (x86-64 Linux).
@@ -297,23 +297,23 @@ Run the offline subsystem check I choose (default: `./uxl-run.sh`; alternatives:
 
 ---
 
-## 13. Contribute a verified patch through Interplane
+## 13. Contribute a verified patch
 
-**What this unlocks:** Have your agent prepare a clean, well-tested branch ready for review and send it through Interplane with exact evidence attached.
+**What this unlocks:** Have your agent prepare a clean, well-tested branch ready for review and sent with exact evidence attached.
 
 **Platforms:** Apple Silicon macOS, AArch64 Linux, x86-64 Linux.
 
 ```text
-I want to contribute this change to Omega (`https://interplane.io/drakestapleton/omega-mv`): <DESCRIBE YOUR CHANGE HERE>.
+I want to contribute this change to Omega (`https://omegese.com/git/omega-mv.git`): <DESCRIBE YOUR CHANGE HERE>.
 
 1. Check `git status` and create a clean isolated branch from `main` without touching unrelated files.
 2. Keep all first-party implementation in Pure Seeded Omega (`.om`). Do not modify `evidence/`, `.aien/`, `tests/gates/`, or `.github/workflows/` unless I explicitly ask.
 3. Add or update focused tests, plus at least one deliberate broken control or mutant showing your test actually catches the bug.
 4. Run every affected gate (and `sh seed/omc/verify-compiler.sh` if `seed/omc/` changed), plus `git diff --check`.
-5. Credit the contribution in `CONTRIBUTORS.md` if appropriate, commit with the exact commands and outputs in the commit message, and stop before running `interplane patch drakestapleton/omega-mv` so I can inspect the preview and type `yes` to sign and send it.
+5. Commit with the exact commands and outputs in the commit message, and write the patch with `git format-patch main` and stop so I can inspect it before I send it.
 ```
 
-**What your agent should show back:** Clean isolated branch, full diff summary, passing test + mutant-killed evidence, clean `git diff --check`, and ready-to-run `interplane patch drakestapleton/omega-mv` command awaiting your confirmation.
+**What your agent should show back:** Clean isolated branch, full diff summary, passing test + mutant-killed evidence, clean `git diff --check`, and patch files awaiting your review.
 
 ---
 
@@ -344,11 +344,11 @@ Write a small Pure-Omega tool using opt-in `short { ... }` syntax with word oper
 **Platforms:** AArch64 Linux, x86-64 Linux.
 
 ```text
-Run the Pure-OM-2 release governance gate and prepare a verified Omega 2.1.0 release check.
+Run the Pure-OM-2 release governance gate and prepare a verified Omega 2.1.6.1 release check.
 
 1. Read `si/release/CURRENT.tsv` and `si/release/release_gate.om`.
 2. Run `sh si/release/test_release_gate.sh`. Require `RELEASE_GOVERNANCE_SELFTEST PASS` and check that every negative control was rejected.
-3. Run `sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1/SHA256SUMS.txt`.
+3. Run `sha256sum -c seed/out/omc.sha256 seed/out/omc-macos.sha256 seed/out/omc-x86_64.sha256 si/release-2.1.6.1/SHA256SUMS.txt`.
    On Linux ARM64 in a clean checkout, run `sh si/release/test_release_gate.sh --guide` and `sh si/release/test_release_gate.sh --rust-scale`. Extract `build/omega-guide.tar.gz` into an empty folder. Verify its REVISION against the checkout and run `sha256sum -c SHA256SUMS.txt` inside that folder. Open GALLERY.md for the artwork and source prompts.
 4. Confirm `.gitlab-ci.yml` keeps `release-governance-gate` blocking. Before publication follow `si/release/README.md`. Require at least one live pass each on Linux ARM64, Apple Silicon macOS, Linux x86-64 and NVIDIA GPU for this pipeline and commit.
 5. Run `sh si/release/test_release_gate.sh --publish` in the tag job with its fresh artifacts. Hold publication on any missing or failed result.
@@ -366,7 +366,7 @@ Ask for the metadata and publication results separately, including checksums and
 **Platforms:** Apple Silicon macOS, AArch64 Linux, x86-64 Linux (Linux-hosted `driver spark` runtime examples on Linux hosts only; live `--run` on DGX Spark GB10 only).
 
 ```text
-Read `docs/SPARK-GPU-DRIVER.md` and `docs/COMPATIBILITY.md` and run the Omega 2.1.0 host verification walkthrough:
+Read `docs/SPARK-GPU-DRIVER.md` and `docs/COMPATIBILITY.md` and run the Omega 2.1.6.1 host verification walkthrough:
 
 1. From the repo root (`REPO="$PWD"`), select the matching host compiler and target (`OMC="$REPO/seed/out/omc"` + `HOST_TARGET=a64linux` on Linux ARM64, `omc-macos` + `HOST_TARGET=a64macos` on Apple Silicon macOS, or `omc-x86_64` + `HOST_TARGET=x86linux` on Linux x86-64). On all 3 platforms, verify 9-way unsigned 64-bit identical `SEMANTIC_ID` across C, Rust, Go, Zig, CUDA, Lean, Lua (`--lang-spec examples/uncol/lua.lang.tsv`), Swift, and native OM-2 (plus honest distinct Python signed and JS `f64` `SEMANTIC_ID`s with matching execution), lower `examples/uncol/vecadd.cu` to SM121 cubin (`--mode cuda --target sm121 --cubin`) and inspect it (`--inspect-cubin`), emit Evidentia `.evp` from `examples/uncol/ident.lean` (`--mode lean --emit-evp`), and run `sh examples/spark/04_disasm_and_cubin.sh "$OMC"`.
 2. Copy ONLY `"$OMC"` into `/tmp/omc-empty/omc`, `cd /tmp/omc-empty`, and run `./omc --gpu-doctor`, `./omc --build-app list`, `./omc --print-langs`, `./omc --print-chips > chips.tsv`, and `./omc --build-app ommp-morph --target "$HOST_TARGET" --out ommp-morph` (plus `codesign -s - -f ommp-morph` on macOS) and `./ommp-morph selftest --chips chips.tsv` with zero files beside `omc`. On Linux hosts (`a64linux` / `x86linux`), also build with `--target "$HOST_TARGET"` and selftest `amd-kfd-launch`, `intel-xe3-launch`, and `diffusion-parity --audit` (Linux-syscall apps are Linux-only).

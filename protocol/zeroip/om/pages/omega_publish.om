@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note om/pages/omega_publish.om: Developer loopback-only Interplane Pages publisher.
+note om/pages/omega_publish.om: Developer loopback-only Forge Pages publisher.
 note Composed after sha2.om, hkdf.om, chacha.om, x25519.om, ed25519.om, ed_sign.om, wire_cell.om, l2_raw.om, common.om.
 note Strictly refuses wildcard 0.0.0.0 bind (fail-closed rc=12, loopback 127.0.0.1 only).
 note Serves dual-mode payloads (native OMNET1 SHA-256-signed frames AND static HTML/CSS/WASM files)

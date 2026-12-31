@@ -1,7 +1,39 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note mistake_deep_nest: 17 nested adds over one name need 17 temporaries at once. Fix: bind partial sums on separate lines
+note mistake_deep_nest: 15 names live at once, all summed in one nested line, are more than 16 registers. Fix: bind partial sums on separate lines
+fn sum15 n int to int
+a1 = add n int 1
+a2 = add n int 2
+a3 = add n int 3
+a4 = add n int 4
+a5 = add n int 5
+a6 = add n int 6
+a7 = add n int 7
+a8 = add n int 8
+a9 = add n int 9
+a10 = add n int 10
+a11 = add n int 11
+a12 = add n int 12
+a13 = add n int 13
+a14 = add n int 14
+a15 = add n int 15
+a1 = mul a1 n
+a2 = mul a2 n
+a3 = mul a3 n
+a4 = mul a4 n
+a5 = mul a5 n
+a6 = mul a6 n
+a7 = mul a7 n
+a8 = mul a8 n
+a9 = mul a9 n
+a10 = mul a10 n
+a11 = mul a11 n
+a12 = mul a12 n
+a13 = mul a13 n
+a14 = mul a14 n
+a15 = mul a15 n
+ret add add add add add add add add add add add add add add a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+end
 fn main to int
-a = int 1
-ret add a add a add a add a add a add a add a add a add a add a add a add a add a add a add a add a add a a
+ret sum15 1
 end

@@ -1,0 +1,26 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note if false with an else: the compiler itself stopped (x86-64)
+global g2 long 2
+global g3 ushort 16
+fn b2u b bool to ulong inline
+if b
+ret 1
+end
+ret 0
+end
+fn main to int
+if false
+if or eq 2 uchar 7 eq 1073741824 int 2
+put g2 and ushort 7 255 -562949953421311
+end
+v15 = mul mul xor 2 ulong 8313665652568240418 ulong byte 4 b2u and true false
+if eq -8 add byte 8 0
+v16 = gt shl and int 0x7fffffff 536870911 0 int uchar 3
+end
+else
+put g3 2 0
+end
+ret 0
+end

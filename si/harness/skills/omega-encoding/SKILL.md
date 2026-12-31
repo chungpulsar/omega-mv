@@ -17,7 +17,7 @@ git --git-dir="$HOME/git/omega-mv.git" show main:si/release/CURRENT.tsv
 git --git-dir="$HOME/git/omega-mv.git" show main:seed/out/omc.sha256
 ```
 
-(On hosts without local `~/git/omega-mv.git`, read `si/release/CURRENT.tsv` and `seed/out/omc.sha256` from a fresh `main` clone of `https://interplane.io/projects/omega-mv/repo.git`.)
+(On hosts without local `~/git/omega-mv.git`, read `si/release/CURRENT.tsv` and `seed/out/omc.sha256` from a fresh `main` clone of `https://github.com/drakestapleton/omega-mv`.)
 
 Verify that your active `omc` binary (`seed/out/omc` or `~/.local/bin/omc`) and `omega` MCP `compiler_sha256` match the live `CURRENT.tsv` digest (`omc_a64_sha256`, `omc_macos_sha256`, or `omc_x86_sha256`). If the installed MCP server or `~/.local/bin/omc` lags behind `CURRENT.tsv`, do not hold your work on a stale harness `PIN`: invoke the verified canonical `seed/out/omc` directly, read live syntax additions from canonical `omega-mv` `main` (`docs/one_layer/OMEGESE.md`, `si/harness/prompts/OMEGA-SYSTEM-PROMPT.md`, `docs/releases/<release_tag>.md`, `seed/omc/omc.om`), and report the MCP/CLI lag once. Keep full live identities in the receipt.
 
@@ -379,8 +379,8 @@ the target's limits, and a NaN gives 0, with no trap (observed at `e5b32567`,
   helpers into smaller functions. A name first written inside a block gives its register back at the
   block's `end`: 10 names, 5 more inside `if true` ... `end`, then 5 after it compile
   (`examples/block_frees_registers.om`, exit 15), and the same 20 names without the block are error
-  12 on the 17th. One name is enough to exhaust the pool through nesting: `ret add a add a ...` with
-  16 `add`s compiles, 17 is error 12 (`mistake_deep_nest.om`); bind partial results on separate lines.
+  12 on the 17th. Nesting over one name (`ret add a add a ...`) no longer runs out since 2.1.4.2, but 15
+  live names summed in one nested line do (`mistake_deep_nest.om`); bind partial results on separate lines.
 
 ## 7. Arrays, globals, structs
 
@@ -554,7 +554,7 @@ since `bf54b19f` the target checks emit 25 (section 0, rerun at `91c83438`).
    Python and call the result Omega. Say exactly which word or capacity is missing.
 5. Missing is not impossible, and it is not a stopping point. Drake's standing rule (2026-10-26):
    "If .om doesn't have a feature, you need to make that feature." Build it in Omega and land it on
-   omega-mv main (`https://interplane.io/projects/omega-mv/repo.git`) with a receipt (`omega-harness` section
+   omega-mv main (`https://github.com/drakestapleton/omega-mv`) with a receipt (`omega-harness` section
    6), coordinated with whoever owns the compiler lane at the time. The change names the
    hardware or OS need, the word and its types, refusal codes and a new error code if one is needed,
    gates with a negative control, parity against an independent oracle, and the matching update to
@@ -562,7 +562,7 @@ since `bf54b19f` the target checks emit 25 (section 0, rerun at `91c83438`).
    and the omega-mv change that will replace it. Known decision-blocked gaps still need Drake's decision
    before they are built (roadmap RM4 heap, RM6 imports; frozen GitHub history:
    [omega-mv#793](https://github.com/aien-dev/omega-mv/issues/793), [#795](https://github.com/aien-dev/omega-mv/issues/795)).
-   They are listed at `55f9b0af` ([OM_COMPLETION.md#L62-L72](https://interplane.io/drakestapleton/omega-mv/blob/55f9b0af47de70a3d06357985cf99ae3e45c016f/docs/one_layer/OM_COMPLETION.md)),
+   They are listed at `55f9b0af` ([OM_COMPLETION.md#L62-L72](https://github.com/drakestapleton/omega-mv/blob/55f9b0af47de70a3d06357985cf99ae3e45c016f/docs/one_layer/OM_COMPLETION.md)),
    unchanged at main `bf54b19f` ([#L65-L73](https://github.com/aien-dev/omega-mv/blob/bf54b19fa590e8ae925c0e80815516dbf41e7326/docs/one_layer/OM_COMPLETION.md#L65-L73)):
    packed structs (FR-2), imports (FR-3, units concatenate), threads/atomics (FR-6), C ABI/shared
    objects (FR-7), heap (decision 24). x86-64 (FR-9) is no longer missing: since main `bf54b19f`
@@ -595,7 +595,7 @@ since `bf54b19f` the target checks emit 25 (section 0, rerun at `91c83438`).
   wrap), writes 4 little-endian bytes with a partial-write loop, distinct exit codes for each failure.
 - `examples/trap_narrow.om`: a masked narrowing succeeds, an unmasked one traps 5 (exit 105).
 - `examples/pitfall_elif.om`, `pitfall_shared_name.om`, `pitfall_or_global.om`: the first three
-  traps of section 11b (exit 20, `omc: line 8: error 7`, `omc: line 5: error 12`).
+  traps of section 11b (exit 20, `omc: line 8: error 7`; the third compiles since 2.1.4.2, exit 9).
 
 Each carries `.expect` (and `fnv1a32` also `.stdin` `abc` and the 4 expected bytes in `.stdout`) and
 runs in [`examples/gate.sh`](../../examples/gate.sh) with the programs in the repository's

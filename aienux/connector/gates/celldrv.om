@@ -4,7 +4,7 @@ note gates/celldrv.om -- test tool (never shipped): run the runner's own cell co
 note r_check) on one job directory, as a job would.
 note Composed: om2, om/tls sha2, runner/00base.om, runner/30cell.om, this unit.
 note argv: job directory holding source.om and stdin. The compiler is <state>/bin/omc
-note (state = $INTERPLANE_RUNNER_HOME). Prints "exit <outcome> binary <hex> stdout <hex>".
+note (state = $FORGE_RUNNER_HOME). Prints "exit <outcome> binary <hex> stdout <hex>".
 text cdusage "usage: celldrv JOBDIR\n"
 text cdex "exit "
 text cdbin " binary "

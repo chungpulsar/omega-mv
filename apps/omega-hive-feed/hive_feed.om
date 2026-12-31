@@ -1,7 +1,7 @@
 om2
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note Interplane Live Hive Feed & Historical Model-Usage SVG Graph Engine
+note Forge Live Hive Feed & Historical Model-Usage SVG Graph Engine
 note Pure seeded Omega (om2): standalone Pure Omega, zero JS, zero trackers, fail-closed privacy.
 note Modes:
 note   --render <usage.tsv> <out_dir> [<catalog.tsv> <sync.log>]
@@ -162,7 +162,7 @@ text t_fn_stat "/status.txt"
 
 note ---- SVG fragments ----
 text t_svg_head1 "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 520\" width=\"100%\" role=\"img\" aria-label=\"Historical Agent and Model Usage Over Time\">\n<rect x=\"0\" y=\"0\" width=\"960\" height=\"520\" rx=\"14\" fill=\"#0a1224\"/>\n<rect x=\"1\" y=\"1\" width=\"958\" height=\"518\" rx=\"13\" fill=\"none\" stroke=\"#1e3357\" stroke-width=\"1.5\"/>\n"
-text t_svg_head2 "<text x=\"28\" y=\"34\" fill=\"#f1f5f9\" font-family=\"ui-sans-serif,system-ui,-apple-system,sans-serif\" font-size=\"18\" font-weight=\"700\">Interplane Hive - Historical Agent &amp; Model Usage</text>\n<text x=\"28\" y=\"54\" fill=\"#94a3b8\" font-family=\"ui-monospace,SFMono-Regular,monospace\" font-size=\"12\">"
+text t_svg_head2 "<text x=\"28\" y=\"34\" fill=\"#f1f5f9\" font-family=\"ui-sans-serif,system-ui,-apple-system,sans-serif\" font-size=\"18\" font-weight=\"700\">Forge Hive - Historical Agent &amp; Model Usage</text>\n<text x=\"28\" y=\"54\" fill=\"#94a3b8\" font-family=\"ui-monospace,SFMono-Regular,monospace\" font-size=\"12\">"
 text t_svg_dots1 "</text>\n<circle cx=\"856\" cy=\"30\" r=\"5\" fill=\"#38bdf8\"/><circle cx=\"874\" cy=\"30\" r=\"5\" fill=\"#a78bfa\"/><circle cx=\"892\" cy=\"30\" r=\"5\" fill=\"#34d399\"/><circle cx=\"910\" cy=\"30\" r=\"5\" fill=\"#fbbf24\"/><circle cx=\"928\" cy=\"30\" r=\"5\" fill=\"#94a3b8\"/>\n"
 text t_svg_dots2 "<rect x=\"24\" y=\"70\" width=\"912\" height=\"258\" rx=\"10\" fill=\"#0f1b33\" stroke=\"#1e3357\"/>\n<text x=\"40\" y=\"92\" fill=\"#cbd5e1\" font-family=\"ui-sans-serif,system-ui,sans-serif\" font-size=\"12\" font-weight=\"600\">Stacked Timeline (Turns per Day by Model Family)</text>\n"
 text t_svg_grid_a "<line x1=\"74\" y1=\""
@@ -202,14 +202,14 @@ text t_svg_sub_s " sessions | "
 text t_svg_sub_k " tokens"
 
 note ---- HTML fragments ----
-text t_h_top1 "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>Interplane Hive - Live Sovereign Build Pulse &amp; Model Usage</title>\n<style>\n*{box-sizing:border-box}\nhtml,body{margin:0;padding:0;background:#070d1a;color:#e2e8f0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;overflow-x:clip}\n"
+text t_h_top1 "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>Forge Hive - Live Sovereign Build Pulse &amp; Model Usage</title>\n<style>\n*{box-sizing:border-box}\nhtml,body{margin:0;padding:0;background:#070d1a;color:#e2e8f0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;overflow-x:clip}\n"
 text t_h_top2 ".wrap{max-width:1040px;margin:0 auto;padding:24px 18px 48px}\nheader{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #1e3357;padding-bottom:16px;margin-bottom:20px}\n.brand{font-size:1.35rem;font-weight:700;letter-spacing:-0.01em;color:#f8fafc}\n.brand span{color:#38bdf8}\n"
 text t_h_top3 "nav{display:flex;flex-wrap:wrap;gap:12px;font-size:0.9rem}\nnav a{color:#94a3b8;text-decoration:none;border:1px solid #1e3357;padding:5px 10px;border-radius:8px}\nnav a:hover{color:#f8fafc;border-color:#38bdf8}\n.strip{height:3px;border-radius:3px;background:linear-gradient(90deg,#38bdf8,#a78bfa,#34d399,#fbbf24);margin-bottom:18px}\n"
 text t_h_top4 ".kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:20px}\n.card{background:#0a1224;border:1px solid #1e3357;border-radius:12px;padding:14px 16px}\n.klbl{font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:#94a3b8;margin-bottom:6px}\n.kval{font-size:1.35rem;font-weight:700;font-family:ui-monospace,SFMono-Regular,monospace;color:#f8fafc}\n"
 text t_h_top5 ".sub{font-size:0.8rem;color:#94a3b8;margin-top:4px}\n.svgbox{background:#0a1224;border:1px solid #1e3357;border-radius:14px;padding:10px;margin-bottom:20px}\n.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:20px}\nh2{margin:0 0 12px;font-size:1.02rem;color:#f1f5f9}\n"
 text t_h_top6 "table{width:100%;border-collapse:collapse;font-size:0.88rem}\nth,td{text-align:left;padding:7px 8px;border-bottom:1px solid #162542}\nth{color:#94a3b8;font-weight:600;font-size:0.78rem;text-transform:uppercase}\n.num{text-align:right;font-family:ui-monospace,monospace}\n.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:0.74rem;font-family:ui-monospace,monospace;background:#0f1b33;border:1px solid #1e3357;color:#34d399}\n"
 text t_h_top7 ".dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px}\n.ev{font-family:ui-monospace,monospace;font-size:0.82rem;padding:7px 0;border-bottom:1px solid #162542;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}\nfooter{margin-top:24px;font-size:0.82rem;color:#64748b;border-top:1px solid #1e3357;padding-top:14px}\n@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n<div class=\"strip\"></div>\n"
-text t_h_top8 "<header>\n<div class=\"brand\">Interplane <span>Hive</span></div>\n<nav><a href=\"/\">Home</a><a href=\"/how-it-works/\">How It Works</a><a href=\"/mission/\">Mission</a><a href=\"/hive/usage.svg\">SVG</a><a href=\"/hive/status.txt\">Status</a></nav>\n</header>\n<div class=\"kpis\">\n"
+text t_h_top8 "<header>\n<div class=\"brand\">Forge <span>Hive</span></div>\n<nav><a href=\"/\">Home</a><a href=\"/how-it-works/\">How It Works</a><a href=\"/mission/\">Mission</a><a href=\"/hive/usage.svg\">SVG</a><a href=\"/hive/status.txt\">Status</a></nav>\n</header>\n<div class=\"kpis\">\n"
 text t_h_kpi1 "<div class=\"card\"><div class=\"klbl\">Total Turns</div><div class=\"kval\">"
 text t_h_kpi2 "</div><div class=\"sub\">Across "
 text t_h_kpi2b " timeline days</div></div>\n<div class=\"card\"><div class=\"klbl\">Sessions &amp; Tokens</div><div class=\"kval\">"

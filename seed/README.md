@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # seed/: a compiler chain born from nothing
 
-## Omega 2.1.0
+## Omega 2.1.6.1
 
 One [Rung-6 manifest](omc/uni/omc-uni.units) builds [both commands](../gpu/tile/OMGC.md) for each host. The `omgc` names link to the matching `omc` binaries in [out/](out/). Each includes the self-describing `omc --agent` (`omega.agent.v1`) interface, all 24 built-in front-end modes (12 external source modes incl. Dew and Blood 0.0.22 + 12 internal modes) + runtime `--lang-spec`, all 19 compiler targets + embedded `chips.tsv`, 10 single-file `driver` directives, embedded `--aegis-gate`/`--arch-verify`/`--print-arches`, 131 embedded `--build-app` native applications (including Symphony `sym` / `omc sym`, Atlas, Core Aienux, and Core AienOS with `OMZ1` lossless embedded-source compression), 4 `--build-os` full OS suite profiles (with deterministic GPT+FAT32 `--disk-img` output), native program strands, Discovery pairs, and memory compiler commands. For Tile input, `omgc` defaults to raw SM121 code and `omc` defaults to HXP. [Try the 60-second GPU and UNCOL examples](../docs/SPARK-GPU-DRIVER.md#4-run-in-60-seconds-with-omc) and see [docs/COMPATIBILITY.md](../docs/COMPATIBILITY.md) for tested compatibility.
 
@@ -10,10 +10,10 @@ Historical result from the previous release. The sample kernel compiled to the s
 
 | Artifact | Bytes | SHA-256 |
 |---|---:|---|
-| `seed/out/omc` (AArch64 Linux) | 13,634,856 | `6e485286486bbe48fcb6b763c78feb9349d073bdef0f47f303e10ff120f152c6` |
-| `seed/out/omc-macos` (Apple Silicon) | 11,905,344 | `8b13549b8e3af46a1b19f1ed85ad216d88414e8938b6f5be1a554276c61eb463` |
-| `seed/out/omc-x86_64` (x86-64 Linux) | 13,528,196 | `4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9` |
-| `seed/omc/omc.om` (Rung-5 source) | 925,150 | `d822b484d1af0d7bc7f6ddc57a416ff6603d8870228f3bec50eeee5d541a6470` |
+| `seed/out/omc` (AArch64 Linux) | 12,605,516 | `c505adb1ae639f08e81fb24183fda916bb5d0cd6551289e0bb66158d1d26c2f2` |
+| `seed/out/omc-macos` (Apple Silicon) | 10,931,136 | `f4299dc186f0d62f88bc77d3f100619c0f2d7ec4c21eed2334e9d951f0ad9082` |
+| `seed/out/omc-x86_64` (x86-64 Linux) | 9,990,589 | `275712314830ac715c95932612e5df3b36b25c9f137293edbbd4a5614fcdedd4` |
+| `seed/omc/omc.om` (Rung-5 source) | 1,167,464 | `66a65f2649d865683ec89bcfbe4b4e62006eec48493d268dae41ed460dff7afe` |
 | `seed/rung4/om4.bin` | 16,200 | `69c30a419c7d6dc6ed34266159bdc90d27ad98a76ac88b833ac002fa00f4bb77` |
 
 Compiler verification runs all **15 stages** of `seed/omc/verify-compiler.sh` (`[1/15]` corpus, `[2/15]` differential, `[3/15]` encoding, `[4/15]` compiler suites, `[5/15]` AIEN Crucible, `[6/15]..[13/15]` `gate-uni-m1.sh`..`gate-uni-m8.sh`, `[14/15]` `test_omega_201.sh`, `[15/15]` `gate-release-strict.sh`, with shared NUL-safe `seed/omc/omc-manifest.sh`).
@@ -60,7 +60,7 @@ no-pool build from `b935ae548` with the later synchronization changes. The forme
 refusal. The latter includes the current language features and register allocator for byte comparison
 across non-pool units. A change to the reference source or image fails its digest check.
 
-To include all usage fixtures, make `omega-mcp`, `cortex` and `interplane-forge` available as siblings.
+To include all usage fixtures, make `omega-mcp`, `cortex` and `omega-forge` available as siblings.
 The MCP pin must be in local history. Forge's `run.sh units` generates its own layout and route tables.
 Set `FORGE_OMC` to its pinned compiler when it differs from the one under test. At Forge
 `728c2efcb` that compiler is `fbcf08826:seed/out/omc`.

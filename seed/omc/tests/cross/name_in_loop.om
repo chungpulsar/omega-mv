@@ -1,0 +1,17 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a local with the name of a function, in a loop that x86-64 runs as vectors
+global A ulong 100
+global C ulong 100
+fn x to ulong
+ret 1
+end
+fn main to int
+for i ulong 100
+x = get A i
+k = shr x 3
+put C k add get C k 1
+end
+ret 0
+end

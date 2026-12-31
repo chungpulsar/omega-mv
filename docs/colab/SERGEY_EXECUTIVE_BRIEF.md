@@ -44,12 +44,12 @@ I ran the repository end to end on **Google Colab Pro+ TPU `v5e-1`**, **Google C
 ## Reproduce Everything in 60 Seconds
 
 - **1-Click Google Colab Notebook:** https://colab.research.google.com/github/drakestapleton/omega-mv/blob/main/docs/colab/Omega_Google_2027_StableHLO_PJRT_Wedge.ipynb
-- **Canonical Interplane Repository:** https://interplane.io/drakestapleton/omega-mv
+- **Canonical Forge Repository:** https://github.com/drakestapleton/omega-mv
 - **GitHub Mirror:** https://github.com/drakestapleton/omega-mv
 - **Full Evidence Receipt & Verbatim Logs:** https://github.com/drakestapleton/omega-mv/blob/main/docs/evidence/google-stablehlo-pjrt-wedge-20261218/RECEIPT.md
 
 ```sh
-git clone --depth 1 https://interplane.io/projects/omega-mv/repo.git
+git clone --depth 1 https://github.com/drakestapleton/omega-mv
 cd omega-mv
 sh seed/stablehlo/gate-google-wedge.sh
 shasum -a 256 -c docs/evidence/google-stablehlo-pjrt-wedge-20261218/SHA256SUMS.txt

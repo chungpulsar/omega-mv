@@ -26,5 +26,5 @@ chmod +x /tmp/gate_m4_mtd
 ```
 
 Public repository links:
-- https://interplane.io/drakestapleton/omega-mv
+- https://github.com/drakestapleton/omega-mv
 - https://github.com/drakestapleton/omega-mv

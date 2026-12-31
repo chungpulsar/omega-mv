@@ -155,5 +155,4 @@ bin=$ev/build/macos
 ## Terms and credit
 
 See [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE) for Apache-2.0 WITH
-LLVM-exception. Codex adapted ERC1, wrote the benchmark, and ran the tests
-under Drake Stapleton's direction. No claim of eligibility or acceptance is made.
+LLVM-exception. No claim of eligibility or acceptance is made.

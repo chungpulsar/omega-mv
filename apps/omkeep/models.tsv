@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# Omkeep model table (format: apps/om-route/README.md). Replace /opt/omkeep and /opt/models with your paths.
+model_id	backend_url	kind	idle_unload_s	max_watts	max_tgpu_mc	launch_cmd
+qwen3.5-2b	http://127.0.0.1:18102	gpu	1800	140	90000	/opt/omkeep/omega-engine serve /opt/models/qwen3.5-2b --port 18102

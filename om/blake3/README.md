@@ -6,7 +6,7 @@
 unkeyed, 32-byte output, no derive-key). It hashes one file, or stdin when no argument is
 given, and prints 64 lowercase hex digits plus a newline, matching the same contract as
 `tools/zero-legacy/sha256.om` in aien-architecture-mv. Historical `#726` and
-`aien-architecture-mv#300` (zero-legacy migration; canonical forge `interplane.io/drakestapleton/omega-mv`).
+`aien-architecture-mv#300` (zero-legacy migration; canonical forge `https://github.com/drakestapleton/omega-mv`).
 
 ## Build
 

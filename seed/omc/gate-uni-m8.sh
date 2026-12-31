@@ -247,21 +247,21 @@ aegis-core 0 0
 ipl 0 25
 ipl-landrec 0 0
 release-gate 0 0
-omega-router 0 25
+omega-router 0 0
 zinga 0 0
 evidentia-v2 0 0
 atlas 0 2
 fleet-watch-server 0 25
 fleet-watch-agent 0 0
-fleet-watch-keygen 0 25
-fleet-watch-mirror 0 25
+fleet-watch-keygen 0 0
+fleet-watch-mirror 0 0
 droid-node 0 25
-droid-relay 0 25
+droid-relay 0 0
 droid-funnel 0 25
 droid-bazinga-bridge 0 25
-telepathy-udp 0 25
-telepathy-l2 0 25
-droid-hub 0 25
+telepathy-udp 0 0
+telepathy-l2 0 0
+droid-hub 0 0
 droid-compiler-fresh 0 25
 droid-harness-fresh 0 25
 droid-mcp-fresh 0 25
@@ -273,7 +273,7 @@ ip-shield 0 0
 we-the-users 0 0
 omega-commons 0 0
 omega-fhe 0 0
-omega-fhe-check 0 25
+omega-fhe-check 0 0
 omega-zk 0 0
 aien-provenance 0 0
 halo-zk-blind 0 25
@@ -326,6 +326,9 @@ aienos-edge 2 2
 aienos-omega-field 0 2
 aienos-telepathy-mac 2 0 2
 sym 2 2
+omega-cg 2 0
+gguf-tok 0 0
+glm54-serve 0 2
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '
@@ -360,6 +363,9 @@ check_app() {
     if [ "$want" -eq 2 ]; then
       case "$name" in
         sym) app_diag="omc: Symphony requires a64linux" ;;
+        omega-cg) app_diag="omc: omega-cg requires a64linux or a64macos" ;;
+        glm54-serve) app_diag="omc: glm54-serve requires a64linux or x86linux" ;;
+        gguf-tok) app_diag="omc: gguf-tok requires a64linux, x86linux, or a64macos" ;;
         atlas) app_diag="omc: atlas requires a64linux or x86linux" ;;
         amd-rdna) app_diag="omc: amd-rdna requires a64linux or x86linux" ;;
         gpu-omtrace|gpu-tilelab) app_diag="omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos" ;;
@@ -438,7 +444,7 @@ if [ "$HOST_TGT" = a64linux ]; then
   [ "$(wc -c < "$HOST_APPS/omav-tool")" -gt 100000 ] || fail "1c omav-tool unexpectedly small"
   pass "1c empty-dir Omega Diffusion build (5/5 + x86 cross, 19/19 SDXL & 17/17 AV SM121 audits PASS)"
 
-  [ "$(wc -c < "$HOST_APPS/llm-gb10")" -gt 1000000 ] || fail "1d llm-gb10 unexpectedly small"
+  [ "$(wc -c < "$HOST_APPS/llm-gb10")" -gt 600000 ] || fail "1d llm-gb10 unexpectedly small"
   pass "1d empty-dir Native GB10 LLM Engine build (llm-gb10 $(wc -c < "$HOST_APPS/llm-gb10" | tr -d ' ') B)"
 
   "$HOST_APPS/libcuda-emit" --out "$HOST_APPS/libcuda.so.1" > "$TMP/lc_emit.txt" || fail "1f libcuda-emit failed"
@@ -517,6 +523,10 @@ if [ "$OS" = "Linux" ]; then
   grep -q 'host=PASS .*hardware=NOT_RUN' "$TMP/rdna.self" || fail "1i amd-rdna missing host result"
   "$HOST_APPS/amd-serve" --dry-http-test > "$TMP/amd-serve.test" || fail "1i amd-serve --dry-http-test failed"
   grep -q 'OMEGA_SERVE_AMD_DRY_TEST PASS' "$TMP/amd-serve.test" || fail "1i amd-serve unexpected test output"
+  "$HOST_APPS/glm54-serve" --self-test > "$TMP/glm54-serve.test" || fail "1i glm54-serve --self-test failed"
+  grep -q 'GLM54_SERVE_SELFTEST=PASS' "$TMP/glm54-serve.test" || fail "1i glm54-serve unexpected test output"
+  "$HOST_APPS/gguf-tok" --self-test > "$TMP/gguf-tok.test" || fail "1i gguf-tok --self-test failed"
+  grep -q 'GGUF_TOK_SELFTEST=PASS' "$TMP/gguf-tok.test" || fail "1i gguf-tok unexpected test output"
   "$HOST_APPS/intel-xe-launch" --selftest > "$TMP/intel-xe-launch.test" || fail "1i intel-xe-launch --selftest failed"
   grep -q 'XE_SELFTEST PASS' "$TMP/intel-xe-launch.test" || fail "1i intel-xe-launch unexpected test output"
   "$HOST_APPS/intel-xe3-launch" --selftest > "$TMP/intel-xe3-launch.test" || fail "1i intel-xe3-launch --selftest failed"

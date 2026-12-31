@@ -30,5 +30,5 @@ chmod +x /tmp/gate_m5_observer
 ```
 
 Public repository links:
-- https://interplane.io/drakestapleton/omega-mv
+- https://github.com/drakestapleton/omega-mv
 - https://github.com/drakestapleton/omega-mv

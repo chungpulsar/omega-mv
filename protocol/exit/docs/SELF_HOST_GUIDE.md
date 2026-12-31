@@ -24,7 +24,7 @@ You only need **one Linux machine** with a public IPv4 address (or a home router
 On your **MacBook (Apple Silicon)**, **Linux laptop**, or **Windows 10/11 (WSL 2)**:
 
 ```bash
-git clone https://interplane.io/drakestapleton/omega-exit.git
+git clone https://github.com/drakestapleton/omega-exit.git
 cd omega-exit
 
 # Verify binary integrity before running anything

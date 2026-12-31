@@ -1,0 +1,1541 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 chungpulsar (OmegaPulsar) & Drake Stapleton <drake@aienos.com>
+note gpu/nvidia/ada/context.om: Pure seeded-OM-2 Linux RM/UVM driver client for NVIDIA Ada Lovelace (sm_89, RTX 4090 / L40 / L4).
+note Pure Seeded Omega. Ported from gpu/nvidia/hopper/context.om and silicon-verified on AD102 (ABI 580.x and 620.85)
+note with dynamic minor discovery, 0xC9C0/0xC56F/0xC7B5/0xC661|0xC361 Ada Lovelace class selection,
+note SM 8.9 (2057) admission, configurable root for dry-run negative controls, and sysmem+VRAM allocators.
+
+text adpctl "/dev/nvidiactl"
+text adpuvm "/dev/nvidia-uvm"
+text adpdev "/dev/nvidia"
+
+const AD_PAGE_2M ulong 2097152
+
+global ad_root uchar 256
+global ad_root_len ulong 1
+global ad_dpath uchar 512
+
+global adfd int 4
+global adobj uint 16
+global adhdr uchar 32
+global adpar uchar 16384
+global adcard uchar 4608
+global adseq uint 1
+global aderr long 1
+global adstage uint 1
+global adid uint 1
+global adinst uint 1
+global adsm uint 1
+global advendor uint 1
+global addevid uint 1
+global adminor uint 1
+global adfbsize ulong 1
+global adcls uint 4
+global aduuid uchar 16
+global adreg uchar 2
+global adstate uchar 1
+global admm uint 1
+global adfault uchar 1
+global adnext ulong 1
+global adbar long 1
+global adfifo long 2
+global adnotify long 2
+global adchva long 2
+global adunpub long 1
+global adtoken uint 2
+global adchreg uchar 2
+global adsched uchar 1
+global adput ulong 2
+global adret ulong 2
+global adretry uint 1
+global adgpf_sz ulong 1
+global adcp_buf long 1
+global adcp_seq uint 1
+global admobj uint 96
+global admmap long 96
+global admaddr ulong 96
+global admlen ulong 96
+global admflag uchar 96
+global adnozero uint 1
+global ad_huge_cnt ulong 1
+
+fn ad_set_root p view uchar * n ulong to void
+k = n
+if gt k 256
+k = ulong 256
+end
+for i ulong k bound 256
+put ad_root i get p i
+end
+put ad_root_len 0 k
+end
+
+fn ad_mkpath kind ulong minor ulong to ulong
+rl = get ad_root_len 0
+for i ulong rl bound 256
+put ad_dpath i get ad_root i
+end
+p = rl
+if eq kind 1
+for i ulong len adpctl
+put ad_dpath add p i get adpctl i
+end
+ret add p len adpctl
+end
+if eq kind 2
+for i ulong len adpuvm
+put ad_dpath add p i get adpuvm i
+end
+ret add p len adpuvm
+end
+for i ulong len adpdev
+put ad_dpath add p i get adpdev i
+end
+p = add p len adpdev
+if ge minor 10
+put ad_dpath p uchar add 48 div minor 10
+p = add p 1
+end
+put ad_dpath p uchar add 48 rem minor 10
+ret add p 1
+end
+
+fn ad_hput off ulong v uint to void
+for i ulong 4
+put adhdr add off i uchar and shr v mul i 8 255
+end
+end
+
+fn ad_hget off ulong to uint
+v = uint 0
+for i ulong 4
+v = or v shl uint get adhdr add off i mul i 8
+end
+ret v
+end
+
+fn ad_pput off ulong v uint to void
+for i ulong 4
+put adpar add off i uchar and shr v mul i 8 255
+end
+end
+
+fn ad_pget off ulong to uint
+v = uint 0
+for i ulong 4
+v = or v shl uint get adpar add off i mul i 8
+end
+ret v
+end
+
+fn ad_pp64 off ulong v ulong to void
+for i ulong 8
+put adpar add off i uchar and shr v mul i 8 255
+end
+end
+
+fn ad_pg64 off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get adpar add off i mul i 8
+end
+ret v
+end
+
+fn ad_hzero to void
+for i ulong len adhdr
+put adhdr i 0
+end
+end
+
+fn ad_pzero to void
+for i ulong len adpar
+put adpar i 0
+end
+end
+
+fn ad_puuid to void
+ad_pzero
+for i ulong 16
+put adpar i get aduuid i
+end
+end
+
+fn ad_cget off ulong to uint
+v = uint 0
+for i ulong 4
+v = or v shl uint get adcard add off i mul i 8
+end
+ret v
+end
+
+fn ad_cget16 off ulong to uint
+ret or uint get adcard off shl uint get adcard add off 1 8
+end
+
+fn ad_cget64 off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get adcard add off i mul i 8
+end
+ret v
+end
+
+fn ados r long status uint to bool
+if ne r 0
+put aderr 0 r
+ret false
+end
+if ne status 0
+put aderr 0 long status
+ret false
+end
+ret true
+end
+
+fn adalc parent uint cls uint n ulong to uint
+ad_hzero
+ad_hput 0 get adobj 0
+ad_hput 4 parent
+if ne cls 65
+if eq get adseq 0 4294967295
+put aderr 0 neg long 75
+ret 0
+end
+ad_hput 8 get adseq 0
+put adseq 0 add get adseq 0 1
+end
+ad_hput 12 cls
+r = devcall get adfd 0 uint 3223340587 adhdr 0 32 adpar 0 n
+if not ados r ad_hget 28
+ret 0
+end
+ret ad_hget 8
+end
+
+fn adctrl obj uint cmd uint n ulong to bool
+ad_hzero
+ad_hput 0 get adobj 0
+ad_hput 4 obj
+ad_hput 8 cmd
+r = devcall get adfd 0 uint 3223340586 adhdr 0 32 adpar 0 n
+ret ados r ad_hget 28
+end
+
+fn adfree parent uint obj uint to bool
+if eq obj 0
+ret true
+end
+ad_hzero
+ad_hput 0 get adobj 0
+ad_hput 4 parent
+ad_hput 8 obj
+r = devctl get adfd 0 uint 3222292009 adhdr 0 16
+ret ados r ad_hget 12
+end
+
+fn adfind m long to ulong
+for i ulong len admmap
+if and gt m 0 eq get admmap i m
+ret i
+end
+end
+ret 96
+end
+
+fn admrel slot ulong to bool
+f = get admflag slot
+if ne and f 4 0
+ad_pzero
+ad_pp64 0 get admaddr slot
+ad_pp64 8 get admlen slot
+r = uvmctl get adfd 2 uint 34 adpar 0 24
+if not ados r ad_pget 16
+put adfault 0 1
+ret false
+end
+f = and f 251
+put admflag slot f
+end
+if ne and f 8 0
+ad_pzero
+ad_pput 0 get adobj 0
+ad_pput 4 get adobj 1
+ad_pput 8 get adobj 3
+ad_pput 12 get admobj slot
+ad_pp64 24 get admaddr slot
+ad_pp64 32 get admlen slot
+r = devctl get adfd 0 uint 3224389208 adpar 0 48
+if not ados r ad_pget 40
+put adfault 0 1
+ret false
+end
+f = and f 247
+put admflag slot f
+end
+if ne and f 1 0
+if not adfree get adobj 1 get admobj slot
+put adfault 0 1
+ret false
+end
+f = and f 254
+put admflag slot f
+end
+if ne and f 2 0
+r = mapdrop get admmap slot
+if not ados r 0
+put adfault 0 1
+ret false
+end
+end
+put admflag slot 0
+put admobj slot 0
+put admmap slot 0
+put admaddr slot 0
+put admlen slot 0
+ret true
+end
+
+fn admclose to bool
+ok = true
+for i ulong len admflag
+if ne get admflag i 0
+if not admrel i
+ok = false
+end
+end
+end
+ret ok
+end
+
+fn admforce to bool
+if ne get adstate 0 2
+put aderr 0 neg long 16
+ret false
+end
+ok = true
+for i ulong len admflag
+put admflag i and get admflag i 2
+put admobj i 0
+if ne and get admflag i 2 0
+r = mapdrop get admmap i
+if ne r 0
+put aderr 0 r
+ok = false
+else
+put admflag i 0
+put admmap i 0
+put admaddr i 0
+put admlen i 0
+end
+else
+put admmap i 0
+put admaddr i 0
+put admlen i 0
+end
+end
+ret ok
+end
+
+fn admapfinish to bool
+if ne get adstate 0 2
+put aderr 0 neg long 16
+ret false
+end
+ok = true
+if gt get adunpub 0 0
+r = mapdrop get adunpub 0
+if ne r 0
+put aderr 0 r
+ok = false
+else
+put adunpub 0 0
+end
+end
+if gt get adbar 0 0
+r = mapdrop get adbar 0
+if ne r 0
+put aderr 0 r
+ok = false
+else
+put adbar 0 0
+end
+end
+for ch ulong 2
+if gt get adchva ch 0
+r = mapdrop get adchva ch
+if ne r 0
+put aderr 0 r
+ok = false
+else
+put adchva ch 0
+end
+end
+end
+if not admforce
+ok = false
+end
+if not ok
+put adfault 0 1
+ret false
+end
+for i ulong len adobj
+put adobj i 0
+end
+for i ulong len adreg
+put adreg i 0
+end
+for ch ulong 2
+put adchreg ch 0
+put adput ch 0
+put adret ch 0
+put adfifo ch 0
+put adnotify ch 0
+end
+put adcp_buf 0 0
+put adstate 0 0
+ret true
+end
+
+fn ad_stop_one_chan idx ulong to bool
+gp_idx = add 8 mul idx 2
+eng_idx = add 9 mul idx 2
+if ne get adchreg idx 0
+ad_puuid
+ad_pput 16 get adobj 0
+ad_pput 20 get adobj gp_idx
+r = uvmctl get adfd 2 uint 28 adpar 0 28
+if not ados r ad_pget 24
+put adfault 0 1
+ret false
+end
+put adchreg idx 0
+end
+if ne get adobj eng_idx 0
+if not adfree get adobj gp_idx get adobj eng_idx
+put adfault 0 1
+ret false
+end
+put adobj eng_idx 0
+end
+if ne get adobj gp_idx 0
+if not adfree get adobj 6 get adobj gp_idx
+put adfault 0 1
+ret false
+end
+put adobj gp_idx 0
+end
+if gt get adchva idx 0
+r = mapdrop get adchva idx
+if not ados r 0
+put adfault 0 1
+ret false
+end
+put adchva idx 0
+end
+put adput idx 0
+put adret idx 0
+put adfifo idx 0
+put adnotify idx 0
+ret true
+end
+
+fn adchstop to bool
+if not ad_stop_one_chan 1
+ret false
+end
+if not ad_stop_one_chan 0
+ret false
+end
+if ne get adobj 7 0
+if not adfree get adobj 6 get adobj 7
+put adfault 0 1
+ret false
+end
+put adobj 7 0
+end
+if ne get adobj 6 0
+if not adfree get adobj 1 get adobj 6
+put adfault 0 1
+ret false
+end
+put adobj 6 0
+end
+put adcp_buf 0 0
+put adsched 0 0
+ret true
+end
+
+fn adstop to bool
+if eq get adstate 0 0
+ret true
+end
+if eq get adstate 0 2
+ret admapfinish
+end
+ok = true
+if adchstop
+if not admclose
+ok = false
+end
+else
+ok = false
+end
+if gt get adbar 0 0
+r = mapdrop get adbar 0
+if ne r 0
+put aderr 0 r
+ok = false
+else
+put adbar 0 0
+end
+end
+if ne get adobj 5 0
+if not adfree get adobj 2 get adobj 5
+ok = false
+end
+put adobj 5 0
+end
+if ne get adreg 1 0
+ad_puuid
+r = uvmctl get adfd 2 uint 26 adpar 0 20
+if not ados r ad_pget 16
+ok = false
+end
+put adreg 1 0
+end
+if ne get adreg 0 0
+ad_puuid
+r = uvmctl get adfd 2 uint 38 adpar 0 20
+if not ados r ad_pget 16
+ok = false
+end
+put adreg 0 0
+end
+if ne get adobj 4 0
+if not adfree get adobj 1 get adobj 4
+ok = false
+end
+put adobj 4 0
+end
+if ne get adobj 3 0
+if not adfree get adobj 1 get adobj 3
+ok = false
+end
+put adobj 3 0
+end
+if ne get adobj 2 0
+if not adfree get adobj 1 get adobj 2
+ok = false
+end
+put adobj 2 0
+end
+if ne get adobj 1 0
+if not adfree get adobj 0 get adobj 1
+ok = false
+end
+put adobj 1 0
+end
+if ne get adobj 0 0
+if not adfree get adobj 0 get adobj 0
+ok = false
+end
+put adobj 0 0
+end
+for j ulong len adfd
+i = sub 3 j
+if ge get adfd i 0
+if ne fclose get adfd i 0
+ok = false
+end
+put adfd i neg int 1
+end
+end
+put adstate 0 2
+put adsched 0 0
+if not admapfinish
+ok = false
+end
+if not ok
+put adfault 0 1
+end
+ret ok
+end
+
+fn ad_sm_admitted sm uint to bool
+ret eq sm 2057
+end
+
+fn ad_try_gr_info subd uint sz ulong to bool
+ad_pzero
+ad_pput 0 1
+ad_pput 4 12
+if adctrl subd 545264168 sz
+put adsm 0 ad_pget 8
+put aderr 0 0
+ret true
+end
+ret false
+end
+
+fn ad_query_sm subd uint to bool
+if ad_try_gr_info subd 528
+ret true
+end
+if ad_try_gr_info subd 488
+ret true
+end
+for k ulong 32
+sz = add 480 mul k 8
+if ad_try_gr_info subd sz
+ret true
+end
+e = get aderr 0
+if and ne e 31 ne e 52
+ret false
+end
+end
+ret false
+end
+
+fn adstart_classes_sm dev uint subd uint to bool
+put adstage 0 8
+ad_pzero
+if not adctrl dev 8389266 804
+ret false
+end
+n = ad_pget 0
+if gt n 200
+put aderr 0 neg long 75
+ret false
+end
+for i ulong 4
+put adcls i 0
+end
+volta_u = uint 0
+copy_a = uint 0
+for i ulong ulong n bound 200
+c = ad_pget add 4 mul i 4
+if eq c 51648
+put adcls 0 c
+end
+if eq c 50543
+put adcls 1 c
+end
+if eq c 50785
+put adcls 2 c
+end
+if eq c 50017
+volta_u = c
+end
+if eq c 51125
+put adcls 3 c
+end
+if eq c 50869
+copy_a = c
+end
+end
+if eq get adcls 2 0
+put adcls 2 volta_u
+end
+if eq get adcls 3 0
+put adcls 3 copy_a
+end
+for i ulong 4
+if eq get adcls i 0
+put aderr 0 neg long 19
+ret false
+end
+end
+put adstage 0 9
+if not ad_query_sm subd
+ret false
+end
+if not ad_sm_admitted get adsm 0
+put aderr 0 neg long 19
+ret false
+end
+put adstage 0 10
+ret true
+end
+
+fn adstart to bool
+if ne get adfault 0 0
+put aderr 0 neg long 5
+ret false
+end
+if ne get adstate 0 0
+put aderr 0 neg long 16
+ret false
+end
+put adstate 0 1
+put adnext 0 68719476736
+for i ulong len adfd
+put adfd i neg int 1
+end
+for i ulong len adobj
+put adobj i 0
+end
+put adseq 0 3472883713
+put adcp_seq 0 1
+put aderr 0 0
+put adstage 0 1
+plen = ad_mkpath 1 0
+r = fopen ad_dpath 0 plen 524290 0
+if lt r 0
+put aderr 0 r
+ret false
+end
+put adfd 0 int r
+put adstage 0 2
+ad_pzero
+root = adalc 0 65 0
+if eq root 0
+ret false
+end
+put adobj 0 root
+put adstage 0 3
+for i ulong len adcard
+put adcard i 0
+end
+r = devctl get adfd 0 uint 3523233480 adcard 0 4608
+if not ados r 0
+ret false
+end
+found = uint 0
+for i ulong 64
+off = mul i 72
+if ne get adcard off 0
+ven = ad_cget16 add off 12
+if and eq ven 4318 eq found 0
+found = add found 1
+put advendor 0 ven
+put addevid 0 ad_cget16 add off 14
+put adid 0 ad_cget add off 16
+put adfbsize 0 ad_cget64 add off 48
+put adminor 0 ad_cget add off 56
+end
+end
+end
+if eq found 0
+put aderr 0 neg long 19
+ret false
+end
+put adstage 0 4
+plen = ad_mkpath 3 ulong get adminor 0
+r = fopen ad_dpath 0 plen 524290 0
+if lt r 0
+put aderr 0 r
+ret false
+end
+put adfd 1 int r
+ad_pzero
+ad_pput 0 uint get adfd 0
+r = devctl get adfd 1 uint 3221505737 adpar 0 4
+if not ados r 0
+ret false
+end
+put adstage 0 5
+ad_pzero
+ad_pput 0 get adid 0
+if not adctrl root 517 32
+ret false
+end
+put adinst 0 ad_pget 8
+put adstage 0 6
+ad_pzero
+ad_pput 0 get adinst 0
+ad_pput 4 root
+dev = adalc root 128 56
+if eq dev 0
+ret false
+end
+put adobj 1 dev
+put adstage 0 7
+ad_pzero
+subd = adalc dev 8320 4
+if eq subd 0
+ret false
+end
+put adobj 2 subd
+ret adstart_classes_sm dev subd
+end
+
+fn adcpumap obj uint size ulong system bool use_fixed bool flags uint to long
+if or ne get adfault 0 0 ne get adstate 0 1
+put aderr 0 neg long 5
+ret neg long 1
+end
+fd = neg long 1
+plen = ulong 0
+if system
+plen = ad_mkpath 1 0
+fd = fopen ad_dpath 0 plen 524290 0
+else
+plen = ad_mkpath 3 ulong get adminor 0
+fd = fopen ad_dpath 0 plen 524290 0
+end
+if lt fd 0
+put aderr 0 fd
+ret fd
+end
+if not system
+ad_pzero
+ad_pput 0 uint get adfd 0
+r = devctl int fd uint 3221505737 adpar 0 4
+if not ados r 0
+cr = fclose int fd
+ret neg long 1
+end
+end
+ad_pzero
+ad_pput 0 get adobj 0
+ad_pput 4 get adobj 1
+ad_pput 8 obj
+ad_pp64 24 size
+ad_pput 44 flags
+ad_pput 48 uint fd
+r = devctl get adfd 0 uint 3224913486 adpar 0 56
+if not ados r ad_pget 40
+cr = fclose int fd
+ret neg long 1
+end
+m = neg long 1
+if use_fixed
+base = mul div add get adnext 0 2097151 AD_PAGE_2M AD_PAGE_2M
+if gt base sub 1099511627776 add size AD_PAGE_2M
+put aderr 0 neg long 75
+cr = fclose int fd
+ret neg long 1
+end
+m = maphold base size
+if gt m 0
+put adnext 0 add base add size AD_PAGE_2M
+r = mapbind m int fd 0 3
+if ne r 0
+m = r
+end
+end
+else
+m = mapnew int fd 0 size 3 1
+end
+r = fclose int fd
+if ne r 0
+put aderr 0 r
+put adfault 0 1
+if gt m 0
+dr = mapdrop m
+if ne dr 0
+put adunpub 0 m
+end
+end
+ret neg long 1
+end
+if lt m 0
+put aderr 0 m
+end
+ret m
+end
+
+fn adalloc_zero m long size ulong to void
+ad_pzero
+cnt = div add size 16383 16384
+for i ulong cnt bound 67108864
+off = mul i 16384
+n = sub size off
+if gt n 16384
+n = ulong 16384
+end
+r = mapwrite m off adpar 0 n
+end
+end
+
+fn ad_rm_alloc_try size ulong cached bool local bool huge bool do_bar bool to uint
+ad_pzero
+ad_pput 0 get adobj 0
+ad_pput 8 49409
+attr = uint 0x1a000000
+cls = uint 62
+attr2 = uint 9
+algn = ulong 4096
+if local
+cls = uint 64
+if huge
+attr = uint 0x19800000
+if do_bar
+attr2 = uint 0x00100009
+else
+attr2 = uint 0x00100005
+end
+algn = AD_PAGE_2M
+else
+attr = uint 0x18000000
+if not do_bar
+attr2 = uint 5
+end
+end
+else
+if cached
+attr = uint 0x3a000000
+attr2 = uint 9
+end
+end
+ad_pput 24 attr
+ad_pput 28 attr2
+ad_pput 32 6
+ad_pp64 64 size
+ad_pp64 72 algn
+ad_pp64 88 sub size 1
+ret adalc get adobj 1 cls 128
+end
+
+fn adalloc_rm_va slot ulong size ulong cached bool local bool do_bar bool to long
+put adstage 0 21
+h = uint 0
+if and local eq rem size AD_PAGE_2M 0
+h = ad_rm_alloc_try size cached local true do_bar
+if ne h 0
+put ad_huge_cnt 0 add get ad_huge_cnt 0 1
+end
+end
+if eq h 0
+h = ad_rm_alloc_try size cached local false do_bar
+end
+if eq h 0
+put adfault 0 1
+ret neg long 1
+end
+put admobj slot h
+put admlen slot size
+put admflag slot 1
+m = neg long 1
+if do_bar
+m = adcpumap h size not local true 0
+else
+base = mul div add get adnext 0 2097151 AD_PAGE_2M AD_PAGE_2M
+if gt base sub 1099511627776 add size AD_PAGE_2M
+put aderr 0 neg long 75
+put adfault 0 1
+ret neg long 1
+end
+m = maphold base size
+if gt m 0
+put adnext 0 add base add size AD_PAGE_2M
+else
+put aderr 0 m
+end
+end
+if le m 0
+put adfault 0 1
+ret neg long 1
+end
+ret m
+end
+
+fn adalloc_uvm_bind slot ulong h uint m long size ulong do_bar bool to long
+va = mapaddr m
+if or ne and va 4095 0 gt va sub 562949869535232 size
+put aderr 0 neg long 75
+put adfault 0 1
+ret neg long 1
+end
+put admmap slot m
+put admaddr slot va
+put admflag slot 3
+put adstage 0 23
+ad_pzero
+ad_pp64 0 va
+ad_pp64 8 size
+r = uvmctl get adfd 2 uint 73 adpar 0 24
+if not ados r ad_pget 16
+put adfault 0 1
+ret neg long 1
+end
+put admflag slot 7
+put adstage 0 24
+ad_pzero
+ad_pput 0 get adobj 0
+ad_pput 4 get adobj 1
+ad_pput 8 get adobj 3
+ad_pput 12 h
+ad_pp64 24 size
+ad_pput 32 33040
+ad_pp64 48 va
+r = devctl get adfd 0 uint 3225437783 adpar 0 64
+if not ados r ad_pget 56
+put adfault 0 1
+ret neg long 1
+end
+put admflag slot 15
+if ne ad_pg64 48 va
+put aderr 0 neg long 22
+put adfault 0 1
+ret neg long 1
+end
+put adstage 0 25
+ad_pzero
+ad_pp64 0 va
+ad_pp64 8 size
+for i ulong 16
+put adpar add i 24 get aduuid i
+end
+ad_pput 40 1
+ad_pp64 9240 1
+ad_pput 9248 uint get adfd 0
+ad_pput 9252 get adobj 0
+ad_pput 9256 h
+r = uvmctl get adfd 2 uint 33 adpar 0 9264
+if not ados r ad_pget 9260
+put adfault 0 1
+ret neg long 1
+end
+if do_bar
+if eq get adnozero 0 0
+adalloc_zero m size
+end
+end
+put adstage 0 26
+ret m
+end
+
+fn adalloc_core want ulong cached bool local bool do_bar bool to long
+if or eq get adreg 1 0 ne get adfault 0 0
+put aderr 0 neg long 5
+ret neg long 1
+end
+if or eq want 0 gt want 68719476736
+put aderr 0 neg long 22
+ret neg long 1
+end
+size = mul div add want 4095 4096 4096
+if and local ge want AD_PAGE_2M
+size = mul div add want 2097151 AD_PAGE_2M AD_PAGE_2M
+end
+slot = ulong 96
+for i ulong 96
+if and eq slot 96 eq get admflag i 0
+slot = i
+end
+end
+if eq slot 96
+put aderr 0 neg long 24
+ret neg long 1
+end
+m = adalloc_rm_va slot size cached local do_bar
+if le m 0
+ret neg long 1
+end
+h = get admobj slot
+ret adalloc_uvm_bind slot h m size do_bar
+end
+
+fn adalloc want ulong cached bool to long
+ret adalloc_core want cached false true
+end
+
+fn adalloc_vram want ulong to long
+ret adalloc_core want false true true
+end
+
+fn adalloc_vram_nobar want ulong to long
+ret adalloc_core want false true false
+end
+
+fn adalloc_vram_raw want ulong to long
+put adnozero 0 1
+r = adalloc_core want false true true
+put adnozero 0 0
+ret r
+end
+
+fn adfull to bool
+if not adstart
+ret false
+end
+put adstage 0 11
+plen = ad_mkpath 2 0
+for i ulong 2
+r = fopen ad_dpath 0 plen 524290 0
+if lt r 0
+put aderr 0 r
+ret false
+end
+put adfd add i 2 int r
+end
+ad_pzero
+r = uvmctl get adfd 2 uint 805306369 adpar 0 16
+if not ados r ad_pget 8
+ret false
+end
+put adstage 0 12
+ad_pzero
+ad_pput 0 uint get adfd 2
+r = uvmctl get adfd 3 uint 75 adpar 0 8
+if ne r 0
+put aderr 0 r
+ret false
+end
+put admm 0 ad_pget 4
+if and ne get admm 0 0 ne get admm 0 65542
+put aderr 0 long get admm 0
+ret false
+end
+put adstage 0 13
+ad_pzero
+ad_pp64 8 562949953421311
+v = adalc get adobj 1 112 24
+if eq v 0
+ret false
+end
+put adobj 3 v
+put adstage 0 14
+ad_pzero
+ad_pput 4 72
+ad_pp64 8 562949869535232
+ad_pp64 40 4096
+v = adalc get adobj 1 37105 56
+if eq v 0
+ret false
+end
+put adobj 4 v
+put adstage 0 15
+ad_pzero
+ad_pput 4 2
+ad_pput 8 16
+if not adctrl get adobj 2 545259850 268
+ret false
+end
+if ne ad_pget 8 16
+put aderr 0 neg long 22
+ret false
+end
+for i ulong 16
+put aduuid i get adpar add i 12
+end
+ad_puuid
+ad_pput 24 4294967295
+r = uvmctl get adfd 2 uint 37 adpar 0 40
+if not ados r ad_pget 36
+ret false
+end
+put adreg 0 1
+put adstage 0 16
+ad_puuid
+ad_pput 16 uint get adfd 0
+ad_pput 20 get adobj 0
+ad_pput 24 get adobj 4
+r = uvmctl get adfd 2 uint 25 adpar 0 32
+if not ados r ad_pget 28
+ret false
+end
+put adreg 1 1
+put adstage 0 17
+ret true
+end
+
+fn ad_try_gpfifo idx ulong g uint c uint sz ulong to uint
+ad_pzero
+h_noti = get admobj adfind get adnotify idx
+h_fifo = get admobj adfind get adfifo idx
+ad_pput 0 h_noti
+ad_pput 4 h_fifo
+ad_pp64 8 mapaddr get adfifo idx
+ad_pput 16 1024
+ad_pput 24 c
+if eq sz 376
+ad_pput 36 h_fifo
+ad_pp64 72 8192
+else
+ad_pput 32 h_fifo
+ad_pp64 64 8192
+end
+ret adalc g get adcls 1 sz
+end
+
+fn ad_setup_one_chan idx ulong g uint c uint eng_cls uint to bool
+mf = adalloc 65536 false
+if le mf 0
+ret false
+end
+put adfifo idx mf
+mn = adalloc 1048576 true
+if le mn 0
+ret false
+end
+put adnotify idx mn
+put adstage 0 34
+f = ad_try_gpfifo idx g c 376
+put adgpf_sz 0 376
+if and eq f 0 eq get aderr 0 52
+f = ad_try_gpfifo idx g c 368
+put adgpf_sz 0 368
+end
+if and eq f 0 eq get aderr 0 52
+f = ad_try_gpfifo idx g c 360
+put adgpf_sz 0 360
+end
+if eq f 0
+ret false
+end
+gp_idx = add 8 mul idx 2
+eng_idx = add 9 mul idx 2
+put adobj gp_idx f
+put adstage 0 35
+ad_pzero
+put adretry 0 0
+k = adalc f eng_cls 0
+while eq k 0 bound 64
+if or ne get aderr 0 81 ge get adretry 0 50
+ret false
+end
+put adretry 0 add get adretry 0 1
+r = sleepns long 100000000
+if ne r 0
+put aderr 0 r
+ret false
+end
+k = adalc f eng_cls 0
+end
+put adobj eng_idx k
+put aderr 0 0
+put adstage 0 36
+ad_pzero
+ad_pput 0 4294967295
+if not adctrl f 3278831880 4
+ret false
+end
+put adtoken idx ad_pget 0
+put adstage 0 37
+if gt get adnext 0 1099444518912
+put aderr 0 neg long 75
+ret false
+end
+v = maphold get adnext 0 67108864
+if le v 0
+put aderr 0 v
+ret false
+end
+put adchva idx v
+put adnext 0 add get adnext 0 67108864
+ad_puuid
+ad_pput 16 uint get adfd 0
+ad_pput 20 get adobj 0
+ad_pput 24 f
+ad_pp64 32 mapaddr v
+ad_pp64 40 67108864
+r = uvmctl get adfd 2 uint 27 adpar 0 56
+if not ados r ad_pget 48
+ret false
+end
+put adchreg idx 1
+ret true
+end
+
+fn adchan to bool
+if or eq get adreg 1 0 ne get adfault 0 0
+put aderr 0 neg long 16
+ret false
+end
+if or ne get adobj 6 0 ne get adobj 5 0
+put aderr 0 neg long 16
+ret false
+end
+put adstage 0 31
+ad_pzero
+u = adalc get adobj 2 get adcls 2 0
+if eq u 0
+ret false
+end
+put adobj 5 u
+m = adcpumap u 65536 false false 0
+if le m 0
+ret false
+end
+put adbar 0 m
+put adstage 0 32
+ad_pzero
+ad_pput 12 1
+g = adalc get adobj 1 41068 20
+if eq g 0
+ret false
+end
+put adobj 6 g
+put adstage 0 33
+ad_pzero
+ad_pput 0 get adobj 4
+ad_pput 4 1
+c = adalc g 36967 12
+if eq c 0
+ret false
+end
+put adobj 7 c
+if not ad_setup_one_chan 0 g c get adcls 0
+ret false
+end
+if not ad_setup_one_chan 1 g c get adcls 3
+ret false
+end
+cbuf = adalloc 8192 false
+if le cbuf 0
+ret false
+end
+put adcp_buf 0 cbuf
+put adstage 0 38
+ad_pzero
+put adpar 0 1
+if not adctrl g 2691432705 3
+ret false
+end
+put adsched 0 1
+put adstage 0 39
+ret true
+end
+
+fn addrop m long to bool
+if or ne get adput 0 get adret 0 ne get adput 1 get adret 1
+put aderr 0 neg long 16
+ret false
+end
+for ch ulong 2
+if and ne get adobj add 8 mul ch 2 0 or eq m get adfifo ch eq m get adnotify ch
+put aderr 0 neg long 16
+ret false
+end
+end
+if and ne get adobj 10 0 eq m get adcp_buf 0
+put aderr 0 neg long 16
+ret false
+end
+for i ulong len admmap
+if and gt m 0 eq get admmap i m
+ret admrel i
+end
+end
+put aderr 0 neg long 22
+ret false
+end
+
+fn adpush_idx idx ulong p ulong entry ulong to bool
+r = mapset get adfifo idx mul rem p 1024 8 8 entry
+cpufence
+p = add p 1
+put adput idx p
+r = mapset get adfifo idx 8332 4 rem p 1024
+cpufence
+r = mapset get adbar 0 144 4 ulong get adtoken idx
+ret true
+end
+
+fn adsend_idx idx ulong m long off ulong words uint to bool
+if or ne get adfault 0 0 eq get adsched 0 0
+put aderr 0 neg long 5
+ret false
+end
+if ne get adput idx get adret idx
+put aderr 0 neg long 16
+ret false
+end
+s = adfind m
+if eq s 96
+put aderr 0 neg long 22
+ret false
+end
+if or or eq words 0 gt words 2097151 ne and off 3 0
+put aderr 0 neg long 22
+ret false
+end
+size = get admlen s
+if gt off size
+put aderr 0 neg long 22
+ret false
+end
+if gt mul ulong words 4 sub size off
+put aderr 0 neg long 22
+ret false
+end
+va = add get admaddr s off
+if ge va 1099511627776
+put aderr 0 neg long 75
+ret false
+end
+p = get adput idx
+if eq p 18446744073709551615
+put aderr 0 neg long 75
+ret false
+end
+entry = or or va shl ulong words 42 2199023255552
+ret adpush_idx idx p entry
+end
+
+fn adsend m long off ulong words uint to bool
+ret adsend_idx 0 m off words
+end
+
+fn adwait_idx idx ulong m long off ulong value uint budget ulong to bool
+if or ne get adfault 0 0 eq get adsched 0 0
+put aderr 0 neg long 22
+ret false
+end
+if eq get adput idx get adret idx
+put aderr 0 neg long 22
+ret false
+end
+s = adfind m
+if or eq s 96 or eq budget 0 gt budget 30000000000
+put aderr 0 neg long 22
+ret false
+end
+size = get admlen s
+if or gt off sub size 4 ne and off 3 0
+put aderr 0 neg long 22
+ret false
+end
+start = monons
+if lt start 0
+put aderr 0 start
+put adfault 0 1
+ret false
+end
+for sp ulong 500000 bound 500000
+if eq mapget m off 4 ulong value
+put adret idx get adput idx
+ret true
+end
+for rx ulong 8
+cpurelax
+end
+end
+while true bound 300000
+if eq mapget m off 4 ulong value
+put adret idx get adput idx
+ret true
+end
+now = monons
+if or lt now start ge sub now start long budget
+put aderr 0 neg long 110
+put adfault 0 1
+ret false
+end
+r = sleepns long 100000
+if ne r 0
+put aderr 0 r
+put adfault 0 1
+ret false
+end
+end
+ret false
+end
+
+fn adwait m long off ulong value uint budget ulong to bool
+ret adwait_idx 0 m off value budget
+end
+
+fn adwait_mem m long off ulong value uint budget ulong to bool
+s = adfind m
+if or eq s 96 or eq budget 0 gt budget 30000000000
+put aderr 0 neg long 22
+ret false
+end
+size = get admlen s
+if or gt off sub size 4 ne and off 3 0
+put aderr 0 neg long 22
+ret false
+end
+start = monons
+if lt start 0
+put aderr 0 start
+put adfault 0 1
+ret false
+end
+for sp ulong 500000 bound 500000
+if eq mapget m off 4 ulong value
+ret true
+end
+for rx ulong 8
+cpurelax
+end
+end
+while true bound 300000
+if eq mapget m off 4 ulong value
+ret true
+end
+now = monons
+if or lt now start ge sub now start long budget
+put aderr 0 neg long 110
+put adfault 0 1
+ret false
+end
+r = sleepns long 100000
+if ne r 0
+put aderr 0 r
+put adfault 0 1
+ret false
+end
+end
+ret false
+end
+
+fn ad_cp_emit m long pos ulong w uint to ulong
+r = mapset m mul pos 4 4 ulong w
+ret add pos 1
+end
+
+fn ad_cp_mth subc uint mth uint cnt uint to uint
+ret or or or uint 0x20000000 shl cnt 16 shl subc 13 shr mth 2
+end
+
+note Synchronous DMA copy via AMPERE_DMA_COPY_B (0xC7B5) on Copy GPFIFO (idx=1).
+fn ad_dma_copy dst_va ulong src_va ulong n ulong to bool
+if eq n 0
+ret true
+end
+cm = get adcp_buf 0
+if le cm 0
+put aderr 0 neg long 19
+ret false
+end
+sem_va = add mapaddr cm 4096
+off = ulong 0
+while lt off n bound 4096
+ch = sub n off
+if gt ch 1073741824
+ch = ulong 1073741824
+end
+seq = add get adcp_seq 0 1
+if eq seq 0
+seq = uint 1
+end
+put adcp_seq 0 seq
+p = ulong 0
+if eq seq 2
+p = ad_cp_emit cm p ad_cp_mth 4 0x0000 1
+p = ad_cp_emit cm p get adcls 3
+end
+sva = add src_va off
+dva = add dst_va off
+p = ad_cp_emit cm p ad_cp_mth 4 0x0400 4
+p = ad_cp_emit cm p uint shr sva 32
+p = ad_cp_emit cm p uint and sva 4294967295
+p = ad_cp_emit cm p uint shr dva 32
+p = ad_cp_emit cm p uint and dva 4294967295
+p = ad_cp_emit cm p ad_cp_mth 4 0x0418 1
+p = ad_cp_emit cm p uint ch
+p = ad_cp_emit cm p ad_cp_mth 4 0x0300 1
+p = ad_cp_emit cm p 386
+p = ad_cp_emit cm p ad_cp_mth 4 0x0240 3
+p = ad_cp_emit cm p uint shr sem_va 32
+p = ad_cp_emit cm p uint and sem_va 4294967295
+p = ad_cp_emit cm p seq
+p = ad_cp_emit cm p ad_cp_mth 4 0x0300 1
+p = ad_cp_emit cm p 12
+cpufence
+if not adsend_idx 1 cm 0 uint p
+ret false
+end
+if not adwait_idx 1 cm 4096 seq 10000000000
+ret false
+end
+off = add off ch
+end
+ret true
+end

@@ -1,0 +1,18 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the three contract words stay ordinary names without om2
+fn requires p ulong to void
+end
+fn f p ulong to ulong
+ensures = add p 1
+ensures add ensures 1
+invariant = lt p 5
+if invariant
+ret 1
+end
+requires p
+ret ensures
+end
+fn main to int
+ret int f 9
+end

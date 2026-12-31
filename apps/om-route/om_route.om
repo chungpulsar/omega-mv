@@ -40,11 +40,15 @@ global g_m_cmd_o ulong 32
 global g_m_cmd_n ulong 32
 global g_m_pid ulong 32
 global g_m_last ulong 32
+note Ollama keep_alive override per model: 0 = use idle_unload_s, else seconds+1 (KEEP_NEVER = stay loaded)
+global g_m_keep ulong 32
+const KEEP_NEVER ulong 4294967296
+const LOAD_WAIT_NS ulong 600000000000
 
 note ---- Per-slot non-blocking connection state (8 slots, 16 ulongs per slot)
 note slot fields (base = slot * 16):
-note   0=state(0=FREE,1=READ_REQ,2=SEND_BE,3=RELAY)  1=cfd  2=bfd  3=midx
-note   4=api(0=openai,1=anthropic)  5=is_stream  6=req_len  7=hdr_end
+note   0=state(0=FREE,1=READ_REQ,2=SEND_BE,3=RELAY,4=WAIT_LOAD)  1=cfd  2=bfd  3=midx (999=none)
+note   4=api(0=openai,1=anthropic,2=ollama_chat,3=ollama_generate)  5=is_stream  6=req_len  7=hdr_end
 note   8=need_len  9=bsend_off  10=bsend_len  11=brx_len
 note   12=resp_hdr_done  13=anth_started  14=out_chunks  15=start_ns
 global g_sl ulong 128
@@ -58,6 +62,7 @@ global g_stx_b ulong 8
 
 note ---- Scratch & I/O buffers
 global g_pfd uchar 256
+global g_sa uchar 16
 global g_pmap ulong 32
 global g_pknd ulong 32
 global g_tmp uchar 65536
@@ -77,7 +82,7 @@ note ---- Global counters & state g_n[0..31]
 note   0=cfg_len  1=nmod  2=port  3=lfd  4=hdr_seen  5=tz5_len  6=tz0_len
 note   7=tgpu_mc  8=tsoc_mc  9=tgpu_ok  10=tsoc_ok  11=watts_ov  12=has_wov
 note   13=req_seq  14=thermal_rej  15=idle_unloads  16=out_len  17=log_len
-note   18=pa_len  19=est_mw  20=tmp_len
+note   18=pa_len  19=est_mw  20=tmp_len  21=backends told to stop but not yet reaped
 global g_n ulong 32
 
 note ---- Strings & protocol templates
@@ -119,6 +124,39 @@ text p_health "/health"
 text p_models "/v1/models"
 text p_chat "/v1/chat/completions"
 text p_anth "/v1/messages"
+text p_otags "/api/tags"
+text p_ops "/api/ps"
+text p_over "/api/version"
+text p_ochat "/api/chat"
+text p_ogen "/api/generate"
+
+text a_ollama "ollama"
+text k_prompt "\"prompt\""
+text k_keep "\"keep_alive\""
+text k_npred "\"num_predict\""
+text j_false_w "false"
+text h_200_nd "HTTP/1.1 200 OK\nContent-Type: application/x-ndjson\nAccess-Control-Allow-Origin: *\nConnection: close\n\n"
+text ol_usr0 "{\"role\":\"user\",\"content\":\""
+text ol_usr1 "\"}"
+text ol_m0 "{\"model\":\""
+text ol_chat "\",\"message\":{\"role\":\"assistant\",\"content\":\""
+text ol_chat1 "\"}"
+text ol_gen "\",\"response\":\""
+text ol_gen1 "\""
+text ol_more ",\"done\":false}\n"
+text ol_done ",\"done\":true,\"done_reason\":\"stop\""
+text ol_pec ",\"prompt_eval_count\":"
+text ol_ec ",\"eval_count\":"
+text ol_end "}\n"
+text ol_load "\",\"done\":true,\"done_reason\":\"load\"}\n"
+text ol_unload "\",\"done\":true,\"done_reason\":\"unload\"}\n"
+text ol_tags0 "{\"models\":["
+text ol_tags1 "{\"name\":\""
+text ol_tags2 "\",\"model\":\""
+text ol_tags3 "\",\"loaded\":"
+text ol_tags4 "}"
+text ol_tags5 "]}\n"
+text ol_ver "{\"version\":\"0.1.0-omkeep\"}\n"
 
 text h_200_json "HTTP/1.1 200 OK\nContent-Type: application/json\nAccess-Control-Allow-Origin: *\nConnection: close\n"
 text h_200_sse "HTTP/1.1 200 OK\nContent-Type: text/event-stream\nCache-Control: no-cache\nAccess-Control-Allow-Origin: *\nConnection: close\n\n"
@@ -805,7 +843,11 @@ api_k = sl_get s 4
 if eq api_k 1
 emit_ty4 a_anth sl_get s 3 status sl_get s 5
 else
+if ge api_k 2
+emit_ty4 a_ollama sl_get s 3 status sl_get s 5
+else
 emit_ty4 a_openai sl_get s 3 status sl_get s 5
+end
 end
 end
 for f ulong 16
@@ -1255,6 +1297,275 @@ ot an_o4
 copy_gout_to_sbtx s
 end
 
+note ---- Ollama-compatible request parsing (/api/chat, /api/generate)
+fn ol_stream base ulong bo ulong bend ulong to ulong
+v = find_jkey_req base bo bend k_stream
+if le add v 5 bend
+if req_slice_eq base v 5 j_false_w
+ret 0
+end
+end
+ret 1
+end
+
+note keep_alive: absent -> 0; negative -> KEEP_NEVER; N, "Ns", "Nm", "Nh" -> seconds+1
+fn ol_keep base ulong bo ulong bend ulong to ulong
+v = find_jkey_req base bo bend k_keep
+if ge v bend
+ret 0
+end
+p = v
+if eq get g_sreq add base p 34
+p = add p 1
+end
+if eq get g_sreq add base p 45
+ret KEEP_NEVER
+end
+acc = ulong 0
+digs = ulong 0
+while lt p bend bound 16
+c = get g_sreq add base p
+if and ge c 48 le c 57
+acc = add mul acc 10 ulong sub c 48
+digs = add digs 1
+p = add p 1
+else
+break
+end
+end
+if eq digs 0
+ret 0
+end
+if gt acc 100000000
+ret KEEP_NEVER
+end
+unit = ulong 1
+if lt p bend
+if eq get g_sreq add base p 109
+unit = ulong 60
+end
+if eq get g_sreq add base p 104
+unit = ulong 3600
+end
+end
+ret add mul acc unit 1
+end
+
+fn ol_npred base ulong bo ulong bend ulong to ulong
+v = find_jkey_req base bo bend k_npred
+acc = ulong 0
+p = v
+while lt p bend bound 16
+c = get g_sreq add base p
+if and ge c 48 le c 57
+acc = add mul acc 10 ulong sub c 48
+p = add p 1
+else
+break
+end
+end
+if eq acc 0
+ret 512
+end
+ret acc
+end
+
+note True when the request carries a non-empty prompt (generate) or messages array (chat)
+fn ol_has_input base ulong bo ulong bend ulong api ulong to bool
+if eq api 2
+v = find_jkey_req base bo bend k_msgs
+if ge v bend
+ret false
+end
+if ne get g_sreq add base v 91
+ret false
+end
+e = find_arr_end base v bend
+ret gt e add v 2
+end
+v = find_jkey_req base bo bend k_prompt
+if ge v bend
+ret false
+end
+if ne get g_sreq add base v 34
+ret false
+end
+q = skip_jstr base v bend
+ret gt q add v 2
+end
+
+fn build_ollama_be_req s ulong midx ulong bo ulong bend ulong api ulong strm ulong to void
+base = mul s SLOT_SZ
+ntok = ol_npred base bo bend
+oclr
+ot an_o0
+ocfg get g_m_id_o midx get g_m_id_n midx
+ot an_o1
+if ne strm 0
+ot j_true
+else
+ot j_false
+end
+ot an_o2
+onum ntok
+ot an_o3
+if eq api 2
+mv = find_jkey_req base bo bend k_msgs
+me = find_arr_end base mv bend
+copy_norm_json base add mv 1 sub me 1
+else
+sv = find_jkey_req base bo bend k_system
+if lt sv bend
+if eq get g_sreq add base sv 34
+se = skip_jstr base sv bend
+if gt se add sv 2
+ot an_sys0
+emit_req_slice base add sv 1 sub sub se sv 2
+ot an_sys1
+end
+end
+end
+pv = find_jkey_req base bo bend k_prompt
+pe = skip_jstr base pv bend
+ot ol_usr0
+emit_req_slice base add pv 1 sub sub pe pv 2
+ot ol_usr1
+end
+ot an_o4
+copy_gout_to_sbtx s
+end
+
+note ---- Backend lifecycle: readiness probe, one spawned GPU model at a time, unload
+fn has_launch_cmd midx ulong to bool
+ret not cfg_eq_t get g_m_cmd_o midx get g_m_cmd_n midx t_dash
+end
+
+note Blocking loopback connect: succeeds only once the backend is really listening
+fn backend_up port ulong to bool
+fd = socknew 2 524289 0
+if lt fd 0
+ret false
+end
+put g_sa 0 2
+put g_sa 1 0
+put g_sa 2 uchar and shr port 8 255
+put g_sa 3 uchar and port 255
+put g_sa 4 127
+put g_sa 5 0
+put g_sa 6 0
+put g_sa 7 1
+r = connect int fd g_sa 0 16
+z = fclose int fd
+ret eq r 0
+end
+
+fn model_busy midx ulong to bool
+for s ulong MAX_SLOTS
+if ge sl_get s 0 2
+if eq sl_get s 3 midx
+ret true
+end
+end
+end
+ret false
+end
+
+fn unload_model m ulong to void
+pid = get g_m_pid m
+if eq pid 0
+ret
+end
+zk = killpid int pid 15
+put g_m_pid m 0
+put g_n 15 add get g_n 15 1
+put g_n 21 add get g_n 21 1
+lt_s ty_unl
+lcfg get g_m_id_o m get g_m_id_n m
+lc 10
+lflush
+end
+
+note Spawn midx unless running. Another busy GPU model defers the launch; idle ones are unloaded.
+fn ensure_launch midx ulong to void
+if or gt get g_m_pid midx 0 not has_launch_cmd midx
+ret
+end
+if eq get g_m_kind midx 1
+cnt = get g_n 1
+for m ulong cnt bound 32
+if and eq get g_m_kind m 1 gt get g_m_pid m 0
+if model_busy m
+ret
+end
+end
+end
+for m ulong cnt bound 32
+if eq get g_m_kind m 1
+unload_model m
+end
+end
+end
+note Wait until stopped backends have exited, so two models never share memory
+if gt get g_n 21 0
+ret
+end
+try_launch_model midx
+end
+
+fn fail_waiting s ulong to void
+tx = send_http_body int sl_get s 1 h_503 b_503_be
+put g_stx_b s tx
+slot_close s 503
+end
+
+note Model-named one-line reply: load / unload acknowledgements
+fn ol_ack s ulong midx ulong tail view uchar * to void
+cfd = int sl_get s 1
+oclr
+ot ol_m0
+ocfg get g_m_id_o midx get g_m_id_n midx
+ot tail
+tx = send_gout_json_200 cfd
+put g_stx_b s tx
+slot_close s 200
+end
+
+note GET /api/tags (every configured model) and /api/ps (loaded ones only)
+fn serve_ollama_list cfd int loaded_only bool to void
+oclr
+ot ol_tags0
+cnt = get g_n 1
+n = ulong 0
+for m ulong cnt bound 32
+on = gt get g_m_pid m 0
+if or on not loaded_only
+if gt n 0
+oc 44
+end
+n = add n 1
+ot ol_tags1
+ocfg get g_m_id_o m get g_m_id_n m
+ot ol_tags2
+ocfg get g_m_id_o m get g_m_id_n m
+ot ol_tags3
+if on
+ot j_true
+else
+ot j_false
+end
+ot ol_tags4
+end
+end
+ot ol_tags5
+tx = send_gout_json_200 cfd
+end
+
+fn serve_ollama_version cfd int to void
+oclr
+ot ol_ver
+tx = send_gout_json_200 cfd
+end
+
 note ---- Direct responses: GET /health and GET /v1/models
 fn serve_health cfd int t0 ulong to void
 refresh_thermal
@@ -1511,10 +1822,24 @@ slot_close s 404
 ret
 end
 strm = parse_req_stream base hdr_end req_len
+keep = ulong 0
+if ge api 2
+strm = ol_stream base hdr_end req_len
+keep = ol_keep base hdr_end req_len
+end
 sl_set s 3 midx
 sl_set s 4 api
 sl_set s 5 strm
 put g_m_last midx ulong monons
+put g_m_keep midx keep
+
+note keep_alive 0 with nothing to generate = unload (tick_maintenance does it once the model is idle)
+if ge api 2
+if and eq keep 1 not ol_has_input base hdr_end req_len api
+ol_ack s midx ol_unload
+ret
+end
+end
 
 if not admit_thermal midx
 tx = send_thermal_503 cfd midx
@@ -1523,18 +1848,38 @@ slot_close s 503
 ret
 end
 
+port = get g_m_port midx
+if ge api 2
+if not ol_has_input base hdr_end req_len api
+if and has_launch_cmd midx not backend_up port
+sl_set s 0 4
+ensure_launch midx
+else
+ol_ack s midx ol_load
+end
+ret
+end
+end
+
 if eq api 0
 build_openai_be_req s hdr_end req_len
 else
+if eq api 1
 build_anth_be_req s midx hdr_end req_len strm
+else
+build_ollama_be_req s midx hdr_end req_len api strm
+end
 end
 
-port = get g_m_port midx
-bfd = connect_nonblock port
-if lt bfd 0
-try_launch_model midx
-bfd = connect_nonblock port
+note A spawnable backend that is not listening yet parks the request until it is loaded
+if has_launch_cmd midx
+if not backend_up port
+sl_set s 0 4
+ensure_launch midx
+ret
 end
+end
+bfd = connect_nonblock port
 if lt bfd 0
 tx = send_http_body cfd h_503 b_503_be
 put g_stx_b s tx
@@ -1616,6 +1961,21 @@ if or req_slice_eq base po pn p_chat req_slice_eq base po pn p_anth
 err_close s h_405 b_405 405
 ret
 end
+if req_slice_eq base po pn p_otags
+serve_ollama_list cfd false
+slot_close s 0
+ret
+end
+if req_slice_eq base po pn p_ops
+serve_ollama_list cfd true
+slot_close s 0
+ret
+end
+if req_slice_eq base po pn p_over
+serve_ollama_version cfd
+slot_close s 0
+ret
+end
 err_close s h_404 b_404_path 404
 ret
 end
@@ -1627,6 +1987,14 @@ ret
 end
 if req_slice_eq base po pn p_anth
 dispatch_post_api s 1 hdr_end req_len
+ret
+end
+if req_slice_eq base po pn p_ochat
+dispatch_post_api s 2 hdr_end req_len
+ret
+end
+if req_slice_eq base po pn p_ogen
+dispatch_post_api s 3 hdr_end req_len
 ret
 end
 if or req_slice_eq base po pn p_health req_slice_eq base po pn p_models
@@ -1763,7 +2131,7 @@ ret send_gout cfd
 end
 
 fn emit_brx_slice base ulong co ulong cn ulong to void
-for j ulong cn bound 32768
+for j ulong cn bound 65536
 oc get g_sbrx add base add co j
 end
 end
@@ -1822,6 +2190,56 @@ ocfg get g_m_id_o midx get g_m_id_n midx
 ot an_r2
 emit_anth_content base he n
 emit_anth_usage base he n
+tx = send_gout_json_200 cfd
+put g_stx_b s tx
+slot_close s 200
+end
+
+note ---- Ollama reply framing: one JSON object (stream off) or NDJSON lines (stream on)
+fn ol_head s ulong to void
+midx = sl_get s 3
+ot ol_m0
+ocfg get g_m_id_o midx get g_m_id_n midx
+if eq sl_get s 4 2
+ot ol_chat
+else
+ot ol_gen
+end
+end
+
+fn ol_close_text s ulong to void
+if eq sl_get s 4 2
+ot ol_chat1
+else
+ot ol_gen1
+end
+end
+
+fn finish_ollama_json s ulong to void
+base = mul s SLOT_SZ
+n = sl_get s 11
+cfd = int sl_get s 1
+he = brx_find_hdr_end base n
+if or or lt n 12 eq he 0 or gt he n ne get g_sbrx add base 9 50
+fail_waiting s
+ret
+end
+oclr
+ol_head s
+emit_anth_content base he n
+ol_close_text s
+ot ol_done
+pp = find_jkey_brx base he n k_ptok
+if lt pp n
+ot ol_pec
+onum parse_brx_u64 base pp n
+end
+kp = find_jkey_brx base he n k_ctok
+if lt kp n
+ot ol_ec
+onum parse_brx_u64 base kp n
+end
+ot ol_end
 tx = send_gout_json_200 cfd
 put g_stx_b s tx
 slot_close s 200
@@ -1914,6 +2332,12 @@ sl_set s 13 1
 cfd = int sl_get s 1
 midx = sl_get s 3
 oclr
+if ge sl_get s 4 2
+ot_crlf h_200_nd
+tx = send_gout cfd
+put g_stx_b s add get g_stx_b s tx
+ret
+end
 ot_crlf h_200_sse
 ot sse_s0
 onum add get g_n 13 1
@@ -1962,9 +2386,16 @@ ret
 end
 anth_sse_start s
 oclr
+if ge sl_get s 4 2
+ol_head s
+emit_lin_slice lbase add cp 1 sub sub ce cp 2
+ol_close_text s
+ot ol_more
+else
 ot sse_d0
 emit_lin_slice lbase add cp 1 sub sub ce cp 2
 ot sse_d1
+end
 tx = send_gout int sl_get s 1
 put g_stx_b s add get g_stx_b s tx
 sl_set s 14 add sl_get s 14 1
@@ -1994,9 +2425,16 @@ anth_sse_handle_line s
 put g_slin_n s 0
 end
 oclr
+if ge sl_get s 4 2
+ol_head s
+ol_close_text s
+ot ol_done
+ot ol_end
+else
 ot sse_e0
 onum sl_get s 14
 ot sse_e1
+end
 tx = send_gout int sl_get s 1
 put g_stx_b s add get g_stx_b s tx
 slot_close s 200
@@ -2127,7 +2565,11 @@ if and eq api 1 eq strm 0
 finish_anth_json s
 ret
 end
-if and eq api 1 ne strm 0
+if and ge api 2 eq strm 0
+finish_ollama_json s
+ret
+end
+if and ge api 1 ne strm 0
 anth_sse_finish s
 ret
 end
@@ -2169,6 +2611,7 @@ end
 sl_set free_s 0 1
 sl_set free_s 1 ulong cfd
 sl_set free_s 2 0
+sl_set free_s 3 999
 sl_set free_s 15 ulong monons
 put g_slin_n free_s 0
 put g_srx_b free_s 0
@@ -2176,16 +2619,6 @@ put g_stx_b free_s 0
 end
 
 note ---- Idle auto-unload & child reaping
-fn model_busy midx ulong to bool
-for s ulong MAX_SLOTS
-if ne sl_get s 0 0
-if eq sl_get s 3 midx
-ret true
-end
-end
-end
-ret false
-end
 
 fn tick_maintenance to void
 st = new uchar 4 0
@@ -2194,10 +2627,52 @@ w = waitpid -1 st 0 4 1
 if le w 0
 break
 end
+ours = false
 cnt = get g_n 1
 for m ulong cnt bound 32
 if eq ulong w get g_m_pid m
 put g_m_pid m 0
+ours = true
+note The backend exited by itself (failed load or crash): fail its parked requests, do not respawn in a loop
+for s ulong MAX_SLOTS
+if eq sl_get s 0 4
+if eq sl_get s 3 m
+fail_waiting s
+end
+end
+end
+end
+end
+note Otherwise it is one we stopped: its memory is free now that it has been reaped
+if and not ours gt get g_n 21 0
+put g_n 21 sub get g_n 21 1
+end
+end
+now = ulong monons
+for s ulong MAX_SLOTS
+if eq sl_get s 0 4
+midx = sl_get s 3
+port = get g_m_port midx
+if backend_up port
+put g_m_last midx ulong monons
+if eq sl_get s 10 0
+note A load-only request has nothing to send on: answer it now that the model is ready
+ol_ack s midx ol_load
+else
+bfd = connect_nonblock port
+if lt bfd 0
+fail_waiting s
+else
+sl_set s 2 ulong bfd
+sl_set s 0 2
+end
+end
+else
+if gt sub ulong monons sl_get s 15 LOAD_WAIT_NS
+fail_waiting s
+else
+ensure_launch midx
+end
 end
 end
 end
@@ -2205,20 +2680,21 @@ now = ulong monons
 cnt = get g_n 1
 for m ulong cnt bound 32
 pid = get g_m_pid m
-idl = get g_m_idle m
-if and gt pid 0 gt idl 0
-if not model_busy m
+if gt pid 0
+if model_busy m
+put g_m_last m ulong monons
+else
+keep = get g_m_keep m
+lim = mul ulong get g_m_idle m 1000000000
+armed = gt get g_m_idle m 0
+if gt keep 0
+lim = mul sub keep 1 1000000000
+armed = lt keep KEEP_NEVER
+end
 last = get g_m_last m
-lim = mul idl 1000000000
-if gt now last
+if and armed gt now last
 if ge sub now last lim
-zk = killpid int pid 15
-put g_m_pid m 0
-put g_n 15 add get g_n 15 1
-lt_s ty_unl
-lcfg get g_m_id_o m get g_m_id_n m
-lc 10
-lflush
+unload_model m
 end
 end
 end

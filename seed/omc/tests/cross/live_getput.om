@@ -1,0 +1,20 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Arm: get and put of globals with 12 live values
+global a int 1
+fn main to int
+v1 = int 1
+v2 = int 2
+v3 = int 3
+v4 = int 4
+v5 = int 5
+v6 = int 6
+v7 = int 7
+v8 = int 8
+v9 = int 9
+v10 = int 10
+v11 = int 11
+v12 = int 12
+put a 0 get a 0
+ret 0
+end

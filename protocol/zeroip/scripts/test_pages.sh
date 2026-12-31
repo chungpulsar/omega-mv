@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # scripts/test_pages.sh: Pure seeded OM-2 compile + live loopback E2E + negative/mutant gate
-# for Lane 4 (Interplane Pages over omega-zeroip + omega-browser Dual-Entry Resolver).
+# for Lane 4 (Forge Pages over omega-zeroip + omega-browser Dual-Entry Resolver).
 # Runs on Linux AArch64 (DGX Spark) using pinned seed/out/omc. Standalone Pure Omega/JS.
 
 set -eu
@@ -243,11 +243,11 @@ echo "=== NEG-4: HOSTILE <script> + TRACKER STRIPPED ON OMNET1 PATH ==="
 NEG_CNT=$((NEG_CNT + 1))
 
 echo "=== POS-3A: LIVE STATIC HTML VIA RFC 1928 SOCKS5 LOOPBACK PROXY ==="
-"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.interplane.om" "/index.html" "200 OK" "live-zeroip" "$SENTINEL"
+"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.forge.om" "/index.html" "200 OK" "live-zeroip" "$SENTINEL"
 PASS_CNT=$((PASS_CNT + 1))
 
 echo "=== POS-3B: LIVE WASM BINARY VIA RFC 1928 SOCKS5 LOOPBACK PROXY ==="
-"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.interplane.om" "/app.wasm" "200 OK" "live-zeroip" "wasm"
+"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.forge.om" "/app.wasm" "200 OK" "live-zeroip" "wasm"
 PASS_CNT=$((PASS_CNT + 1))
 
 echo "=== NEG-7C: OVERSIZED >=48-CHAR SOCKS5 DNS LABEL REFUSED (DAEMON SURVIVES, NO TRAP-4) ==="
@@ -264,7 +264,7 @@ if ! kill -0 "$RES_PID" 2>/dev/null; then
   echo "FAIL NEG-7C: omega-resolve crashed on oversized SOCKS5 DNS label!" >&2
   exit 1
 fi
-"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.interplane.om" "/style.css" "200 OK" "live-zeroip" "background"
+"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.forge.om" "/style.css" "200 OK" "live-zeroip" "background"
 echo "PASS NEG-7C: >=48-char SOCKS5 DNS label refused (rc=$RC_LONG_DNS) and omega-resolve stayed alive & responsive"
 NEG_CNT=$((NEG_CNT + 1))
 
@@ -276,7 +276,7 @@ echo "=== POS-4: SLEEPING DEVELOPER BOX -> AUTOMATIC SIGNED-GIT OFFLINE FALLBACK
 kill "$PUB_PID" 2>/dev/null || true
 wait "$PUB_PID" 2>/dev/null || true
 sleep 0.2
-"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.interplane.om" "/app.wasm" "200 OK" "signed-git-fallback" "wasm"
+"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.forge.om" "/app.wasm" "200 OK" "signed-git-fallback" "wasm"
 "$BUILD_DIR/gate-pages" test-omnet1 "$OMNET_PORT" "om://acme/demo/index.html" 0 "$SENTINEL" "<html" 0 0
 PASS_CNT=$((PASS_CNT + 1))
 
@@ -286,7 +286,7 @@ FORGED_PID=$!
 PIDS="$PIDS $FORGED_PID"
 sleep 0.2
 "$BUILD_DIR/gate-pages" test-omnet1 "$OMNET_PORT" "om://acme/demo/index.html" 2 "ERR_FORGED_KEY" "$SENTINEL" 0 0
-"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.interplane.om" "/index.html" "403 Forbidden" "-" "ERR_FORGED_KEY"
+"$BUILD_DIR/gate-pages" test-socks5 "$PROXY_PORT" "demo.acme.forge.om" "/index.html" "403 Forbidden" "-" "ERR_FORGED_KEY"
 kill "$FORGED_PID" 2>/dev/null || true
 wait "$FORGED_PID" 2>/dev/null || true
 NEG_CNT=$((NEG_CNT + 1))
@@ -313,7 +313,7 @@ fi
 
 echo "=== ALL GATES PASSED (positive=$PASS_CNT negative=$NEG_CNT) ==="
 cat > "$RECEIPT" <<EOF
-LANE: 4 (Interplane Pages over omega-zeroip + omega-browser Dual-Entry Resolver)
+LANE: 4 (Forge Pages over omega-zeroip + omega-browser Dual-Entry Resolver)
 STATUS: PASS
 POSITIVE_GATES_PASSED: $PASS_CNT
 NEGATIVE_CONTROLS_PASSED: $NEG_CNT

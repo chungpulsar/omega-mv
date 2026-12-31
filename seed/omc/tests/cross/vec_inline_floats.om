@@ -1,0 +1,35 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a caller kept floats in registers over a call to a function that inlines vector code and changes them
+global a uint 64
+fn g i ulong to ulong inline
+x = vload v4u32 a i
+y = vload v4u32 a add i 4
+z = vadd x y
+ret vaddv z
+end
+fn h i ulong to ulong
+if gt i 1000000
+ret 5
+end
+ret g i
+end
+fn main to int
+for i ulong 64
+put a i uint add mul i 3 1
+end
+p = f64 get a 1
+q = f64 get a 2
+r = h 0
+if ne p f64 4
+ret 1
+end
+if ne q f64 7
+ret 2
+end
+if ne r 92
+ret 3
+end
+ret 0
+end

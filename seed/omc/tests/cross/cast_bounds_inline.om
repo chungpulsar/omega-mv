@@ -1,0 +1,14 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a cast into a variable kept the old range, so the bounds check was dropped
+global g3 uchar 16
+fn fn32 p33 uint to ulong inline
+p33 = bitcast uint int -4
+put g3 p33 6
+ret 0
+end
+fn main to int
+x = fn32 0
+ret 7
+end

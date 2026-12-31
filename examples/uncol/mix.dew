@@ -19,6 +19,6 @@ pub fn mix(a: U64, b: U64, c: U64) -> U64 {
     return s
 }
 
-pub fn main() -> I32 {
+pub fn main() -> U64 {
     return (mix(7, 13, 10) & 255)
 }

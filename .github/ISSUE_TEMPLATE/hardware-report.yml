@@ -1,0 +1,32 @@
+name: Hardware report
+description: You ran the hardware test and have a report to share
+title: "Hardware report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. The steps are in [Help test omc on your hardware](https://github.com/drakestapleton/omega-mv/blob/main/docs/HELP-TEST.md).
+        This page is public, so check the report for anything private before you post it.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: The computer or card you tested, in your own words
+      placeholder: Ryzen 9 9950X PC with a Radeon RX 9070 XT
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Paste the whole report.txt here
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything unusual
+      description: A hang, a restart, a message from the driver, or a step that was unclear
+    validations:
+      required: false

@@ -1,0 +1,39 @@
+om2
+note SPDX-License-Identifier: MIT
+note Regressions for tail-call argument moves, signed folded indices and vector widening.
+global slots ulong 16
+global lanes uchar 16
+
+fn leaf x ulong to ulong
+ret add mul x 7 3
+end
+
+fn relay i ulong to ulong
+ret leaf add i 2
+end
+
+fn fill i ulong to void
+if le i 16
+if gt i 0
+put slots sub i 1 relay i
+end
+end
+end
+
+fn main to int
+for j ulong 16
+fill add j 1
+put lanes j uchar add j 1
+end
+for i ulong 16
+if ne get slots i add mul i 7 24
+ret 1
+end
+end
+v = vload v16u8 lanes 0
+w = vaddlp v
+if ne vaddv w 136
+ret 2
+end
+ret 0
+end

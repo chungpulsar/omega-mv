@@ -4,7 +4,7 @@
 
 Aienux is the operating system layer of Sovereign Intelligence (SI). The [unit ledger](units.tsv) gives the ordered Omega sources for each build. [Import notes](import/step2-om/README.md) document provenance. The [SI2 runtime](si2/README.md) uses the local omgc build.
 
-The OS layer is moving here from Aienux (`https://interplane.io/drakestapleton/aienux`, `rad:z2Q6ob2gL6Qo5oUMpyehukayVF7mN`) one piece at a time. **Only pure Omega moves in**: C, assembly, Rust, Python, shell and other files are rewritten in Omega first, or stay in Aienux and are listed in `aienux/NOT-YET-OMEGA.tsv`.
+The OS layer is moving here from Aienux (`https://github.com/drakestapleton/aienux`, `rad:z2Q6ob2gL6Qo5oUMpyehukayVF7mN`) one piece at a time. **Only pure Omega moves in**: C, assembly, Rust, Python, shell and other files are rewritten in Omega first, or stay in Aienux and are listed in `aienux/NOT-YET-OMEGA.tsv`.
 
 ## Layout
 

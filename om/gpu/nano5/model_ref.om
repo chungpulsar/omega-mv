@@ -1,0 +1,1166 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note CPU reference forward pass for Mistral 5 Nano (NemoChonk-Nano-95B-A7B), real weights.
+note Every weight is read from the checkpoint through the page cache: no second copy is made.
+note Maths follow Mistral's published reference (Apache-2.0); no code was copied from it.
+note Unit order: om2, this file's globals first, then mxfp4_b32_ref.om and nano_m2_m3_ref.om helpers.
+
+const N5_DIM ulong 3072
+const N5_LAYERS ulong 72
+const N5_VOCAB ulong 262144
+const N5_BUF ulong 16777216
+const N5_EXP_STRIDE ulong 3342336
+const N5_W1_SC ulong 1572864
+const N5_W2_W ulong 1671168
+const N5_W2_SC ulong 3244032
+const N5_MAXT ulong 2048
+
+global n5W uchar 16777216
+global n5Xe f32 8192
+global n5Xo f32 8192
+global n5Xt f32 8192
+global n5X f32 16896
+global n5Y f32 262144
+global n5V f32 16384
+global n5S f32 9216
+global n5Mix f32 3072
+global n5In f32 3072
+global n5Short f32 3072
+global n5Upd f32 3072
+global n5Lat f32 768
+global n5LatIn f32 768
+global n5Raw f32 16896
+global n5Gate f32 1536
+global n5Core f32 1536
+global n5Beta f32 72
+global n5Decay f32 24
+global n5SK f32 192
+global n5Hist f32 1622016
+global n5State f32 6291456
+global n5Kv f32 8388608
+global n5Prob f32 2048
+global n5Bias f32 512
+global n5Log f32 512
+global n5TopId ulong 10
+global n5TopK f32 10
+global n5TopW f32 10
+global n5EOff ulong 36864
+global n5ESh uchar 36864
+global n5Hash ulong 4096
+global n5Off ulong 4096
+global n5Sh uchar 4096
+global n5Cnt ulong 1
+global n5Fd int 4
+global n5CurOff ulong 1
+global n5CurSh ulong 1
+global n5Ids uint 2048
+global n5IdN ulong 1
+global n5Path uchar 512
+global n5Num uchar 32
+global n5Trace uchar 1
+global n5ScB uchar 4718592
+global n5ScE uchar 1179648
+global n5ScOn uchar 1
+text qAWk "attention.wk.qscale_weight"
+text qAWq "attention.wq.qscale_weight"
+text qAWv "attention.wv.qscale_weight"
+text qAWo "attention.wo.qscale_weight"
+text qFW1 "ffn.ffn.w1.qscale_weight"
+text qFW2 "ffn.ffn.w2.qscale_weight"
+text qSW1 "shared_experts.w1.qscale_weight"
+text qSW2 "shared_experts.w2.qscale_weight"
+
+text n5Pat "M-M-M*EMEMEM*EMEMEMEM*EMEMEMEM*EMEMEMEM*EMEMEMEM*EMEMEMEM*EMEMEM*EMEM-M-"
+text n5F1 "/consolidated-0000"
+text n5F2 "-of-00004.safetensors"
+text n5TLay "layers."
+text n5TDot "."
+text n5TExp ".experts."
+text n5TW1 ".w1.weight"
+text n5TOff "data_offsets"
+text n5TMeta "__metadata__"
+text n5TNl "\n"
+text n5TSp " "
+text n5TMinus "-"
+text n5TErr "error: "
+text n5TLyr "layer "
+text n5TPos "pos "
+text n5TTop " top"
+text n5TNext "next "
+text n5TGen "generated"
+
+text n5Qa "nan"
+text n5Qb "missing tensor\n"
+text n5Qc "read failed\n"
+text n5Qd ":"
+text n5Qe "usage: cpu_ref MODEL_DIR ID,ID,... NEW_TOKENS [trace]\n"
+text n5Qf "cannot open the model\n"
+text n5Qg "at most 2048 tokens\n"
+text nAAlog "attention.decay.A_log"
+text nADt "attention.decay.dt_bias"
+text nAKc "attention.k_conv1d.weight"
+text nAQc "attention.q_conv1d.weight"
+text nAVc "attention.v_conv1d.weight"
+text nAOn "attention.o_norm.weight"
+text nABeta "attention.w_beta.weight"
+text nADecay "attention.w_decay.weight"
+text nAWk "attention.wk.weight"
+text nAWq "attention.wq.weight"
+text nAWv "attention.wv.weight"
+text nAWo "attention.wo.weight"
+text nAGate "attention.wo_gate.weight"
+text nARead "attention_connection.reader.read_logit"
+text nARet "attention_connection.writer.discount.retention_logit"
+text nAWrite "attention_connection.writer.write_logit"
+text nANorm "attention_norm.weight"
+text nFRead "ffn_connection.reader.read_logit"
+text nFRet "ffn_connection.writer.discount.retention_logit"
+text nFWrite "ffn_connection.writer.write_logit"
+text nFNorm "ffn_norm.weight"
+text nFW1 "ffn.ffn.w1.weight"
+text nFW2 "ffn.ffn.w2.weight"
+text nSW1 "shared_experts.w1.weight"
+text nSW2 "shared_experts.w2.weight"
+text nGate "gate.weight"
+text nBias "router_biases"
+text nDown "routed_expert_down_proj.weight"
+text nRNorm "routed_expert_norm.weight"
+text nUp "routed_expert_up_proj.weight"
+text nCNorm "shortcut_moe_pre_norm.weight"
+text nCRead "shortcut_moe_reader.read_logit"
+text nEmb "tok_embeddings.weight"
+text nOut "output.weight"
+text nNorm "norm.weight"
+text nReadout "wide_residual_readout.read_logit"
+
+fn n5Str fd int s view uchar * to void
+k = write fd s 0 len s
+end
+
+fn n5PutU fd int v ulong to void
+n = ulong 0
+x = v
+while or eq n 0 gt x 0 bound 24
+put n5Num sub 31 n uchar add 48 rem x 10
+x = div x 10
+n = add n 1
+end
+k = write fd n5Num sub 32 n n
+end
+
+fn n5PutF fd int v f64 to void
+x = v
+if ne x x
+n5Str fd n5Qa
+ret
+end
+if lt x 0.0f64
+n5Str fd n5TMinus
+x = neg x
+end
+x = add x 0.00005f64
+w = ulong x
+n5PutU fd w
+n5Str fd n5TDot
+fr = ulong mul sub x f64 w 10000.0f64
+if lt fr 1000
+n5PutU fd 0
+end
+if lt fr 100
+n5PutU fd 0
+end
+if lt fr 10
+n5PutU fd 0
+end
+n5PutU fd fr
+end
+
+fn n5Mark h ulong s view uchar * to ulong
+x = h
+for i ulong len s
+x = mul xor x ulong get s i 1099511628211
+end
+ret x
+end
+
+fn n5MarkNum h ulong v ulong to ulong
+x = h
+if ge v 10
+x = mul xor x add 48 div v 10 1099511628211
+end
+ret mul xor x add 48 rem v 10 1099511628211
+end
+
+fn n5Has a ulong n ulong s view uchar * to bool
+if gt len s n
+ret false
+end
+for i ulong add sub n len s 1 bound 256
+hit = true
+for j ulong len s bound 256
+if ne get n5W add add a i j get s j
+hit = false
+break
+end
+end
+if hit
+ret true
+end
+end
+ret false
+end
+
+fn n5PreadAll fd int pos ulong dst ulong n ulong to bool
+done = ulong 0
+while lt done n bound 65536
+g = pread fd n5W add dst done sub n done long add pos done
+if le g 0
+ret false
+end
+done = add done ulong g
+end
+ret true
+end
+
+note First number of data_offsets, the last bracketed list before the closing brace at c.
+fn n5First c ulong to ulong
+q = c
+while ne get n5W q 91 bound 4096
+q = sub q 1
+end
+q = add q 1
+v = ulong 0
+while ne get n5W q 44 bound 32
+v = add mul v 10 ulong sub get n5W q 48
+q = add q 1
+end
+ret v
+end
+
+note Name at a is layers.L.experts.E.w1.weight; the expert's other three tensors follow it in the file.
+fn n5PutExp a ulong sh ulong pos ulong to void
+q = add a 7
+l = ulong 0
+while ne get n5W q 46 bound 4
+l = add mul l 10 ulong sub get n5W q 48
+q = add q 1
+end
+q = add q 9
+e = ulong 0
+while ne get n5W q 46 bound 4
+e = add mul e 10 ulong sub get n5W q 48
+q = add q 1
+end
+put n5EOff add mul l 512 e pos
+put n5ESh add mul l 512 e uchar sh
+end
+
+note Index one shard: keep every tensor that is not an expert, plus expert 0 of each layer.
+fn n5IndexShard sh ulong to bool
+fd = get n5Fd sh
+if not n5PreadAll fd 0 0 8
+ret false
+end
+hn = ulong 0
+for i ulong 8
+hn = or hn shl ulong get n5W i mul i 8
+end
+if gt hn 8388608
+ret false
+end
+if not n5PreadAll fd 8 0 hn
+ret false
+end
+p = ulong 1
+while lt p hn bound 9000000
+if ne get n5W p 34
+p = add p 1
+continue
+end
+a = add p 1
+e = a
+while ne get n5W e 34 bound 256
+e = add e 1
+end
+n = sub e a
+p = add e 2
+note p is at the opening brace of the value; find its close (values hold no nested braces)
+c = p
+while ne get n5W c 125 bound 4096
+c = add c 1
+end
+keep = not n5Has a n n5TMeta
+if keep
+if n5Has a n n5TExp
+keep = false
+if and eq get n5W a 108 n5Has sub e 10 10 n5TW1
+n5PutExp a sh add add 8 hn n5First c
+end
+end
+end
+if keep
+h = ulong 14695981039346656037
+for i ulong n bound 256
+h = mul xor h ulong get n5W add a i 1099511628211
+end
+v = n5First c
+x = get n5Cnt 0
+put n5Hash x h
+put n5Off x add add 8 hn v
+put n5Sh x uchar sh
+put n5Cnt 0 add x 1
+end
+p = add c 1
+end
+ret true
+end
+
+fn n5Look h ulong to bool
+n = get n5Cnt 0
+for i ulong n bound 4096
+if eq get n5Hash i h
+put n5CurOff 0 get n5Off i
+put n5CurSh 0 ulong get n5Sh i
+ret true
+end
+end
+n5Str 2 n5Qb
+trap 14
+end
+
+fn n5Lay li ulong s view uchar * to bool
+h = n5Mark 14695981039346656037 n5TLay
+h = n5MarkNum h li
+h = n5Mark h n5TDot
+ret n5Look n5Mark h s
+end
+
+fn n5Top s view uchar * to bool
+ret n5Look n5Mark 14695981039346656037 s
+end
+
+fn n5Need ok bool to void
+if not ok
+n5Str 2 n5Qc
+trap 13
+end
+end
+
+fn n5Bf b ulong to f32
+ret bitcast f32 shl or uint get n5W b shl uint get n5W add b 1 8 16
+end
+
+note Round to BF16, ties to even, as the reference stores its hidden states.
+fn n5R16 x f32 to f32
+b = bitcast uint x
+r = add b add 0x7fff and shr b 16 1
+ret bitcast f32 and r 0xffff0000
+end
+
+note Load n BF16 values of the current tensor, starting at element skip, into n5V.
+fn n5LoadV skip ulong n ulong to void
+fd = get n5Fd get n5CurSh 0
+n5Need n5PreadAll fd add get n5CurOff 0 mul skip 2 0 mul n 2
+for i ulong n bound 65536
+put n5V i n5Bf mul i 2
+end
+end
+
+note E4M3 byte (no sign) nearest to a BF16 magnitude m under a power-of-two scale with exponent byte e; ties to even, at most 448.
+fn n5E8 m uint e uint to uint
+if eq m 0
+ret 0
+end
+x = sub add int shr m 7 127 int e
+o = uint 0
+if ge x 121
+t = or shl uint sub x 120 7 and m 127
+o = shr add add t 7 and shr t 4 1 4
+if gt o 126
+o = 126
+end
+else
+if ge x 112
+h = uint sub 125 x
+v = or 128 and m 127
+o = shr add add v sub shl uint 1 sub h 1 1 and shr v h 1 h
+end
+end
+ret o
+end
+
+note Load the block scales (exponent bytes) that turn the current BF16 matrix into MXFP8.
+fn n5Scales li ulong qs view uchar * n ulong to void
+z = n5Lay li qs
+n5Need n5PreadAll get n5Fd get n5CurSh 0 get n5CurOff 0 0 mul n 4
+for i ulong mul n 4 bound 4718592
+put n5ScB i get n5W i
+end
+for i ulong n bound 1179648
+p = mul i 4
+put n5ScE i uchar or shr uint get n5ScB add p 2 7 shl and uint get n5ScB add p 3 127 1
+end
+end
+
+note Round n BF16 values in n5W to MXFP8 under the scales from block sp on, staying in BF16 form.
+fn n5Fake8 n ulong sp ulong to void
+for b ulong div n 32 bound 1048576
+e = uint get n5ScE add sp b
+for i ulong 32
+p = mul add mul b 32 i 2
+h = or uint get n5W p shl uint get n5W add p 1 8
+o = n5E8 and h 0x7fff e
+v = uint 0
+if ge o 8
+v = add shl o 4 shl sub e 7 7
+else
+if ne o 0
+v = and shr bitcast uint mul f32 o bitcast f32 shl sub e 9 23 16 0x7fff
+end
+end
+v = or v and h 0x8000
+put n5W p uchar and v 255
+put n5W add p 1 uchar shr v 8
+end
+end
+end
+
+fn n5Gemv8 li ulong nm view uchar * qs view uchar * rows ulong cols ulong to void
+n5Scales li qs mul rows div cols 32
+z = n5Lay li nm
+put n5ScOn 0 1
+n5Gemv rows cols
+put n5ScOn 0 0
+end
+
+note n5Y[0..rows) = W x for the current BF16 tensor, x in n5X.
+fn n5Gemv rows ulong cols ulong to void
+half = div cols 2
+for i ulong half bound 8192
+put n5Xe i get n5X mul i 2
+put n5Xo i get n5X add mul i 2 1
+end
+fd = get n5Fd get n5CurSh 0
+base = get n5CurOff 0
+rb = mul cols 2
+per = div 16700000 rb
+r = ulong 0
+mask = vsplat v4u32 uint 0xffff0000
+sh = vsplat v4u32 uint 65536
+while lt r rows bound 262144
+n = sub rows r
+if gt n per
+n = per
+end
+n5Need n5PreadAll fd add base mul r rb 0 mul n rb
+if ne get n5ScOn 0 0
+n5Fake8 mul n cols mul r div cols 32
+end
+for j ulong n bound 262144
+b = mul j rb
+a0 = vsplat v4f32 0.0f32
+a1 = a0
+a2 = a0
+a3 = a0
+i = ulong 0
+while lt i half bound 8192
+w = vbitcast v4u32 vload v16u8 n5W b
+u = vbitcast v4u32 vload v16u8 n5W add b 16
+a0 = vfma vbitcast v4f32 vmul w sh vload v4f32 n5Xe i a0
+a1 = vfma vbitcast v4f32 vand w mask vload v4f32 n5Xo i a1
+a2 = vfma vbitcast v4f32 vmul u sh vload v4f32 n5Xe add i 4 a2
+a3 = vfma vbitcast v4f32 vand u mask vload v4f32 n5Xo add i 4 a3
+b = add b 32
+i = add i 8
+end
+a0 = vadd vadd a0 a1 vadd a2 a3
+put n5Y add r j add add vext a0 0 vext a0 1 add vext a0 2 vext a0 3
+end
+r = add r n
+end
+end
+
+note Fake-quantise n5X[a..a+n) to E4M3 with one power-of-two scale per blk values.
+fn n5Q8 a ulong n ulong blk ulong to void
+b = ulong 0
+while lt b n bound 1024
+mx = f32 0.0
+for i ulong blk bound 128
+v = get n5X add add a b i
+if lt v 0.0f32
+v = neg v
+end
+if gt v mx
+mx = v
+end
+end
+sb = and add bitcast uint div mx 448.0f32 0x007fffff 0x7f800000
+if ne sb 0
+s = bitcast f32 sb
+for i ulong blk bound 128
+ix = add add a b i
+v = div get n5X ix s
+sg = false
+if lt v 0.0f32
+v = neg v
+sg = true
+end
+eb = shr bitcast uint v 23
+if lt eb 121
+eb = 121
+end
+c = bitcast f32 or shl add eb 20 23 0x00400000
+v = mul sub add v c c s
+if sg
+v = neg v
+end
+put n5X ix v
+end
+end
+b = add b blk
+end
+end
+
+note n5Y[0..rows) = W x for a packed MXFP4 matrix already in n5W; x in n5X.
+note Nibble magnitudes land on float bits 22..24, so value = float * 2^126; x carries 2^100, the scale 2^26.
+fn n5Gemv4 wo ulong so ulong rows ulong cols ulong to void
+nb = div cols 32
+up = bitcast f32 uint 0x71800000
+for b ulong nb bound 128
+for k ulong 8
+for j ulong 4
+put n5Xt add add mul b 32 mul k 4 j mul up get n5X add add mul b 32 mul j 8 k
+end
+end
+end
+sm = vsplat v4u32 uint 0x80000000
+mm = vsplat v4u32 uint 0x01c00000
+p2 = vsplat v4u32 uint 4
+p4 = vsplat v4u32 uint 16
+p6 = vsplat v4u32 uint 64
+p8 = vsplat v4u32 uint 256
+p10 = vsplat v4u32 uint 1024
+p12 = vsplat v4u32 uint 4096
+p14 = vsplat v4u32 uint 16384
+p16 = vsplat v4u32 uint 65536
+p18 = vsplat v4u32 uint 262144
+p20 = vsplat v4u32 uint 1048576
+p22 = vsplat v4u32 uint 4194304
+p24 = vsplat v4u32 uint 16777216
+p28 = vsplat v4u32 uint 268435456
+rb = div cols 2
+for r ulong rows bound 4096
+wp = add wo mul r rb
+sp = add so mul r nb
+xp = ulong 0
+acc = vsplat v4f32 0.0f32
+for b ulong nb bound 128
+w = vbitcast v4u32 vload v16u8 n5W wp
+u = vbitcast v4u32 vload v16u8 n5W add wp 1
+t = vmul vbitcast v4f32 vor vand vmul w p28 sm vand vmul w p22 mm vload v4f32 n5Xt xp
+t = vfma vbitcast v4f32 vor vand vmul w p24 sm vand vmul w p18 mm vload v4f32 n5Xt add xp 4 t
+t = vfma vbitcast v4f32 vor vand vmul w p20 sm vand vmul w p14 mm vload v4f32 n5Xt add xp 8 t
+t = vfma vbitcast v4f32 vor vand vmul w p16 sm vand vmul w p10 mm vload v4f32 n5Xt add xp 12 t
+t = vfma vbitcast v4f32 vor vand vmul w p12 sm vand vmul w p6 mm vload v4f32 n5Xt add xp 16 t
+t = vfma vbitcast v4f32 vor vand vmul w p8 sm vand vmul w p2 mm vload v4f32 n5Xt add xp 20 t
+t = vfma vbitcast v4f32 vor vand vmul w p4 sm vand vmul u p6 mm vload v4f32 n5Xt add xp 24 t
+t = vfma vbitcast v4f32 vor vand w sm vand vmul u p2 mm vload v4f32 n5Xt add xp 28 t
+sc = bitcast f32 shl add uint get n5W add sp b 26 23
+acc = vfma t vsplat v4f32 sc acc
+wp = add wp 16
+xp = add xp 32
+end
+put n5Y r add add vext acc 0 vext acc 1 add vext acc 2 vext acc 3
+end
+end
+
+note RMSNorm of n5X[0..n) with the current weight tensor, in place, BF16 result.
+fn n5Rms n ulong to void
+n5LoadV 0 n
+ss = 0.0f64
+for i ulong n bound 4096
+v = f64 get n5X i
+ss = add ss mul v v
+end
+inv = f32 div 1.0f64 fsqrt add div ss f64 n 0.00001f64
+for i ulong n bound 4096
+put n5X i n5R16 mul mul get n5X i inv get n5V i
+end
+end
+
+note Mix the three streams with the current read logits into n5X.
+fn n5Read to void
+n5LoadV 0 3
+g0 = mb_sigmoid_f32 get n5V 0
+g1 = mb_sigmoid_f32 get n5V 1
+g2 = mb_sigmoid_f32 get n5V 2
+for i ulong N5_DIM
+put n5X i add add mul g0 get n5S i mul g1 get n5S add i 3072 mul g2 get n5S add i 6144
+end
+end
+
+note Add n5Upd to every stream: gain 2*sigmoid(write), keep 1 - 0.1*sigmoid(-retention).
+fn n5Write li ulong attn bool to void
+g = new f32 3 0.0
+if attn
+z = n5Lay li nAWrite
+else
+z = n5Lay li nFWrite
+end
+n5LoadV 0 3
+for s ulong 3
+put g s mul 2.0f32 mb_sigmoid_f32 get n5V s
+end
+if attn
+z = n5Lay li nARet
+else
+z = n5Lay li nFRet
+end
+n5LoadV 0 3
+for s ulong 3
+k = sub 1.0f32 mul 0.1f32 mb_sigmoid_f32 neg get n5V s
+gs = get g s
+o = mul s 3072
+for i ulong N5_DIM
+put n5S add o i n5R16 add mul get n5Upd i gs mul get n5S add o i k
+end
+end
+end
+
+fn n5YtoX n ulong to void
+for i ulong n bound 16384
+put n5X i n5R16 get n5Y i
+end
+end
+
+fn n5Relu2 n ulong to void
+for i ulong n bound 16384
+put n5X i n5R16 mb_clamped_relu2 n5R16 get n5Y i
+end
+end
+
+note One gated-memory layer: input n5In, result n5Upd. g is the layer's index among the 32.
+fn n5Gdp li ulong g ulong to void
+for i ulong N5_DIM
+put n5X i get n5In i
+end
+z = n5Lay li nAWq
+n5Gemv 3072 3072
+for i ulong 3072
+put n5Raw i n5R16 get n5Y i
+end
+z = n5Lay li nAWk
+n5Gemv 9216 3072
+for i ulong 9216
+put n5Raw add 3072 i n5R16 get n5Y i
+end
+z = n5Lay li nAWv
+n5Gemv 4608 3072
+for i ulong 4608
+put n5Raw add 12288 i n5R16 get n5Y i
+end
+z = n5Lay li nAGate
+n5Gemv 1536 3072
+for i ulong 1536
+put n5Gate i n5R16 get n5Y i
+end
+z = n5Lay li nABeta
+n5Gemv 72 3072
+for i ulong 72
+put n5Beta i mb_sigmoid_f32 n5R16 get n5Y i
+end
+z = n5Lay li nADecay
+n5Gemv 24 3072
+for i ulong 24
+put n5Decay i n5R16 get n5Y i
+end
+z = n5Lay li nAAlog
+n5LoadV 0 24
+al = new f32 24 0.0
+for i ulong 24
+put al i get n5V i
+end
+z = n5Lay li nADt
+n5LoadV 0 24
+for i ulong 24
+d = f64 add get n5Decay i get n5V i
+sp = nm_ln_f64 add 1.0f64 mb_exp_f64 d
+put n5Decay i f32 mb_exp_f64 neg mul mb_exp_f64 f64 get al i sp
+end
+note Depthwise causal convolution over the last four tokens, then SiLU.
+hb = mul g 50688
+for pt ulong 3
+cn = ulong 3072
+co = ulong 0
+if eq pt 0
+z = n5Lay li nAQc
+end
+if eq pt 1
+z = n5Lay li nAKc
+cn = 9216
+co = 3072
+end
+if eq pt 2
+z = n5Lay li nAVc
+cn = 4608
+co = 12288
+end
+fd = get n5Fd get n5CurSh 0
+n5Need n5PreadAll fd get n5CurOff 0 0 mul cn 8
+for c ulong cn bound 9216
+ch = add co c
+hp = add hb mul ch 3
+x0 = get n5Hist hp
+x1 = get n5Hist add hp 1
+x2 = get n5Hist add hp 2
+x3 = get n5Raw ch
+wb = mul c 8
+y = add add mul x0 n5Bf wb mul x1 n5Bf add wb 2 add mul x2 n5Bf add wb 4 mul x3 n5Bf add wb 6
+put n5Hist hp x1
+put n5Hist add hp 1 x2
+put n5Hist add hp 2 x3
+put n5Raw ch mul y mb_sigmoid_f32 y
+end
+end
+note Normalise q and the three keys of each head.
+for h ulong 24
+for v ulong 4
+o = mul h 128
+if gt v 0
+o = add 3072 mul add mul h 3 sub v 1 128
+end
+ss = 0.0f64
+for i ulong 128
+t = f64 get n5Raw add o i
+ss = add ss mul t t
+end
+inv = div 1.0f64 fsqrt add ss 0.000001f64
+if eq v 0
+inv = div inv fsqrt 128.0f64
+end
+for i ulong 128
+put n5Raw add o i mul get n5Raw add o i f32 inv
+end
+end
+end
+note Delta rule: decay once, then three rank-one corrections, then read with q.
+for h ulong 24
+sb = add mul g 196608 mul h 8192
+dc = get n5Decay h
+for i ulong 8192
+put n5State add sb i mul dc get n5State add sb i
+end
+for j ulong 3
+kb = add 3072 mul add mul h 3 j 128
+vb = add 12288 mul add mul h 3 j 64
+bt = get n5Beta add mul h 3 j
+for r ulong 64
+rb = add sb mul r 128
+acc = vsplat v4f32 0.0f32
+i = ulong 0
+while lt i 128 bound 32
+acc = vfma vload v4f32 n5State add rb i vload v4f32 n5Raw add kb i acc
+i = add i 4
+end
+dt = add add vext acc 0 vext acc 1 add vext acc 2 vext acc 3
+e = vsplat v4f32 mul bt sub get n5Raw add vb r dt
+i = ulong 0
+while lt i 128 bound 32
+vstore n5State add rb i vfma e vload v4f32 n5Raw add kb i vload v4f32 n5State add rb i
+i = add i 4
+end
+end
+end
+qb = mul h 128
+for r ulong 64
+rb = add sb mul r 128
+dt = f32 0.0
+for i ulong 128
+dt = add dt mul get n5State add rb i get n5Raw add qb i
+end
+put n5Core add mul h 64 r n5R16 dt
+end
+end
+note Output gate, per-head RMSNorm, projection.
+z = n5Lay li nAOn
+n5LoadV 0 1536
+for h ulong 24
+ss = 0.0f64
+for i ulong 64
+ix = add mul h 64 i
+gt0 = get n5Gate ix
+u = mul get n5Core ix mul gt0 mb_sigmoid_f32 gt0
+put n5Core ix u
+ss = add ss mul f64 u f64 u
+end
+inv = f32 div 1.0f64 fsqrt add div ss 64.0f64 0.00001f64
+for i ulong 64
+ix = add mul h 64 i
+put n5X ix n5R16 mul mul get n5Core ix inv get n5V ix
+end
+end
+z = n5Lay li nAWo
+n5Gemv 3072 1536
+for i ulong N5_DIM
+put n5Upd i n5R16 get n5Y i
+end
+end
+
+note One attention layer; with 2048 tokens or fewer the sparse selection keeps every token.
+fn n5Attn li ulong g ulong pos ulong to void
+for i ulong N5_DIM
+put n5X i get n5In i
+end
+n5Q8 0 3072 32
+n5Gemv8 li nAWk qAWk 256 3072
+for i ulong 256
+put n5Raw i n5R16 get n5Y i
+end
+n5Gemv8 li nAWv qAWv 256 3072
+for i ulong 256
+put n5Raw add 256 i n5R16 get n5Y i
+end
+n5Gemv8 li nAWq qAWq 4096 3072
+for i ulong 4096
+put n5Y i n5R16 get n5Y i
+end
+for i ulong 512
+put n5X i get n5Raw i
+end
+n5Q8 0 512 128
+lb = mul g 1048576
+kb = add lb mul pos 512
+for i ulong 512
+put n5Kv add kb i get n5X i
+end
+nt = add pos 1
+for h ulong 16
+hb = mul h 256
+mx = f32 -1.0e30
+for t ulong nt bound 2048
+tb = add lb mul t 512
+acc = vsplat v4f32 0.0f32
+i = ulong 0
+while lt i 256 bound 64
+acc = vfma vload v4f32 n5Kv add tb i vload v4f32 n5Y add hb i acc
+i = add i 4
+end
+s = div add add vext acc 0 vext acc 1 add vext acc 2 vext acc 3 16.0f32
+put n5Prob t s
+if gt s mx
+mx = s
+end
+end
+sm = 0.0f64
+for t ulong nt bound 2048
+p = mb_exp_f64 f64 sub get n5Prob t mx
+sm = add sm p
+put n5Prob t f32 p
+end
+for i ulong 256
+put n5X add hb i 0.0f32
+end
+for t ulong nt bound 2048
+tb = add add lb mul t 512 256
+p = vsplat v4f32 f32 div f64 get n5Prob t sm
+i = ulong 0
+while lt i 256 bound 64
+vstore n5X add hb i vfma p vload v4f32 n5Kv add tb i vload v4f32 n5X add hb i
+i = add i 4
+end
+end
+end
+for i ulong 4096
+put n5X i n5R16 get n5X i
+end
+n5Q8 0 4096 32
+n5Gemv8 li nAWo qAWo 3072 4096
+for i ulong N5_DIM
+put n5Upd i n5R16 get n5Y i
+end
+end
+
+fn n5Dense li ulong to void
+n5Q8 0 3072 32
+n5Gemv8 li nFW1 qFW1 12288 3072
+n5Relu2 12288
+n5Q8 0 12288 32
+n5Gemv8 li nFW2 qFW2 3072 12288
+for i ulong N5_DIM
+put n5Upd i n5R16 get n5Y i
+end
+end
+
+note Routed and shared experts: n5Short feeds the router and experts, n5In feeds the shared expert.
+fn n5Moe li ulong to void
+for i ulong N5_DIM
+put n5X i get n5Short i
+end
+z = n5Lay li nGate
+n5Gemv 512 3072
+z = n5Lay li nBias
+fd = get n5Fd get n5CurSh 0
+n5Need n5PreadAll fd get n5CurOff 0 0 2048
+for k ulong 10
+put n5TopK k -1.0e30f32
+put n5TopId k 0
+end
+for e ulong 512
+b = mul e 4
+bb = or or uint get n5W b shl uint get n5W add b 1 8 or shl uint get n5W add b 2 16 shl uint get n5W add b 3 24
+s = mb_sigmoid_f32 get n5Y e
+key = add s bitcast f32 bb
+if gt key get n5TopK 9
+k = ulong 9
+while gt k 0 bound 10
+if ge get n5TopK sub k 1 key
+break
+end
+put n5TopK k get n5TopK sub k 1
+put n5TopId k get n5TopId sub k 1
+put n5TopW k get n5TopW sub k 1
+k = sub k 1
+end
+put n5TopK k key
+put n5TopId k e
+put n5TopW k s
+end
+end
+sm = f32 0.0
+for k ulong 10
+sm = add sm get n5TopW k
+end
+z = n5Lay li nDown
+n5Gemv 768 3072
+for i ulong 768
+put n5LatIn i n5R16 get n5Y i
+put n5Lat i 0.0f32
+end
+for k ulong 10
+ex = add mul li 512 get n5TopId k
+eo = get n5EOff ex
+if eq eo 0
+n5Need false
+end
+fd = get n5Fd ulong get n5ESh ex
+wt = mul div get n5TopW k sm 3.16f32
+n5Need n5PreadAll fd eo 0 N5_EXP_STRIDE
+for i ulong 768
+put n5X i get n5LatIn i
+end
+n5Q8 0 768 32
+n5Gemv4 0 N5_W1_SC 4096 768
+n5Relu2 4096
+n5Q8 0 4096 32
+n5Gemv4 N5_W2_W N5_W2_SC 768 4096
+for i ulong 768
+put n5Lat i add get n5Lat i mul wt n5R16 get n5Y i
+end
+end
+for i ulong 768
+put n5X i n5R16 get n5Lat i
+end
+z = n5Lay li nRNorm
+n5Rms 768
+z = n5Lay li nUp
+n5Gemv 3072 768
+for i ulong N5_DIM
+put n5Upd i n5R16 get n5Y i
+put n5X i get n5In i
+end
+n5Q8 0 3072 32
+n5Gemv8 li nSW1 qSW1 4096 3072
+n5Relu2 4096
+n5Q8 0 4096 32
+n5Gemv8 li nSW2 qSW2 3072 4096
+for i ulong N5_DIM
+put n5Upd i n5R16 add get n5Upd i n5R16 get n5Y i
+end
+end
+
+fn n5Norm2 li ulong tag ulong to void
+if eq get n5Trace 0 0
+ret
+end
+ss = 0.0f64
+for i ulong N5_DIM
+v = f64 get n5Upd i
+ss = add ss mul v v
+end
+n5Str 2 n5TLyr
+n5PutU 2 li
+n5Str 2 n5TSp
+n5PutU 2 tag
+n5Str 2 n5TSp
+n5PutF 2 fsqrt ss
+n5Str 2 n5TSp
+n5PutF 2 f64 get n5Upd 0
+n5Str 2 n5TNl
+end
+
+note Run one token; when want is true n5Y holds the logits afterwards.
+fn n5Step id uint pos ulong want bool to void
+z = n5Top nEmb
+n5LoadV mul ulong id 3072 3072
+for i ulong N5_DIM
+v = get n5V i
+put n5S i v
+put n5S add i 3072 v
+put n5S add i 6144 v
+end
+gi = ulong 0
+ai = ulong 0
+for li ulong N5_LAYERS
+c = get n5Pat li
+if eq c 69
+continue
+end
+moe = false
+if lt add li 1 N5_LAYERS
+moe = eq get n5Pat add li 1 69
+end
+if ne c 45
+if moe
+z = n5Lay li nCRead
+n5Read
+z = n5Lay li nCNorm
+n5Rms 3072
+for i ulong N5_DIM
+put n5Short i get n5X i
+end
+end
+z = n5Lay li nARead
+n5Read
+z = n5Lay li nANorm
+n5Rms 3072
+for i ulong N5_DIM
+put n5In i get n5X i
+end
+if eq c 77
+n5Gdp li gi
+gi = add gi 1
+else
+n5Attn li ai pos
+ai = add ai 1
+end
+n5Norm2 li 0
+n5Write li true
+end
+if or moe eq c 45
+z = n5Lay li nFRead
+n5Read
+z = n5Lay li nFNorm
+n5Rms 3072
+if moe
+for i ulong N5_DIM
+put n5In i get n5X i
+end
+n5Moe li
+else
+n5Dense li
+end
+n5Norm2 li 1
+n5Write li false
+end
+end
+if want
+z = n5Top nReadout
+n5Read
+z = n5Top nNorm
+n5Rms 3072
+z = n5Top nOut
+n5Gemv N5_VOCAB 3072
+end
+end
+
+note Print the five best tokens with natural-log probabilities; return the best one.
+fn n5Best pos ulong to uint
+ids = new uint 5 0
+vs = new f32 5 -1.0e30
+for i ulong N5_VOCAB
+v = get n5Y i
+if gt v get vs 4
+k = ulong 4
+while gt k 0 bound 5
+if ge get vs sub k 1 v
+break
+end
+put vs k get vs sub k 1
+put ids k get ids sub k 1
+k = sub k 1
+end
+put vs k v
+put ids k uint i
+end
+end
+mx = get vs 0
+sm = 0.0f64
+for i ulong N5_VOCAB
+sm = add sm mb_exp_f64 f64 sub get n5Y i mx
+end
+ls = nm_ln_f64 sm
+n5Str 1 n5TPos
+n5PutU 1 pos
+n5Str 1 n5TTop
+for k ulong 5
+n5Str 1 n5TSp
+n5PutU 1 ulong get ids k
+n5Str 1 n5Qd
+n5PutF 1 sub f64 sub get vs k mx ls
+end
+n5Str 1 n5TNl
+ret get ids 0
+end
+
+fn n5OpenAll dir view uchar * to bool
+n = len dir
+for i ulong n bound 400
+put n5Path i get dir i
+end
+for i ulong len n5F1
+put n5Path add n i get n5F1 i
+end
+m = add n len n5F1
+for i ulong len n5F2
+put n5Path add add m 1 i get n5F2 i
+end
+t = add add m 1 len n5F2
+for s ulong 4
+put n5Path m uchar add 49 s
+fd = fopen n5Path 0 t 0 0
+if lt fd 0
+ret false
+end
+put n5Fd s int fd
+if not n5IndexShard s
+ret false
+end
+end
+ret true
+end
+
+fn n5Num1 s view uchar * to ulong
+v = ulong 0
+for i ulong len s
+v = add mul v 10 ulong sub get s i 48
+end
+ret v
+end
+
+fn n5IdsIn s view uchar * to void
+v = ulong 0
+n = ulong 0
+for i ulong len s bound 65536
+c = get s i
+if eq c 44
+put n5Ids n uint v
+n = add n 1
+v = 0
+else
+v = add mul v 10 ulong sub c 48
+end
+end
+put n5Ids n uint v
+put n5IdN 0 add n 1
+end
+

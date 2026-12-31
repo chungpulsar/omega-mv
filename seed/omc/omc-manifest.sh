@@ -88,6 +88,9 @@ FIXED_PATHS=(
   "seed/omc/gate-corpus.sh"
   "seed/omc/gate_diff.om"
   "seed/omc/gate_enc.om"
+  "seed/omc/gate_speed.om"
+  "seed/omc/gate_speed_linux.om"
+  "seed/omc/gate_speed_macos.om"
   "seed/qualification/om2/gate.om"
   "seed/omc/contracts/contracts.cases"
   "seed/omc/gate-range.sh"
@@ -100,10 +103,20 @@ FIXED_PATHS=(
   "seed/omc/tests/float/lit_round.want"
   "om/gpu/engine/build_qwen4_nvrm.sh"
   "seed/omc/gate-regalloc.sh"
+  "seed/omc/gate-scrub-calls.sh"
   "seed/omc/gate-recursion.sh"
   "seed/omc/gate-params8.sh"
   "seed/omc/gate-global-view.sh"
   "seed/omc/gate-contracts-v2.sh"
+  "seed/omc/gate-inline-float.sh"
+  "seed/omc/gate-inline-cond.sh"
+  "seed/omc/gate-flag-loop.sh"
+  "seed/omc/gate-ensures-result.sh"
+  "seed/omc/gate-cross.sh"
+  "seed/omc/gate_cross.om"
+  "seed/omc/gate_vec.om"
+  "seed/omc/gate_checks.om"
+  "seed/omc/tests/cross/list"
   "seed/omc/gate-macos-lib.sh"
   "seed/omc/gate-pools.sh"
   "bench/aien_crucible/gate_crucible.sh"
@@ -217,16 +230,30 @@ is_monitored_prefix() {
     seed/omc/gate-corpus.sh|\
     seed/omc/gate_diff.om|\
     seed/omc/gate_enc.om|\
+    seed/omc/gate_speed.om|\
+    seed/omc/gate_speed_linux.om|\
+    seed/omc/gate_speed_macos.om|\
     seed/qualification/om2/gate.om|\
     seed/omc/gate-range.sh|\
     seed/omc/gate-simd.sh|\
     seed/omc/gate-avx2.sh|\
     seed/omc/gate-fma.sh|\
     seed/omc/gate-regalloc.sh|\
+    seed/omc/gate-scrub-calls.sh|\
     seed/omc/gate-recursion.sh|\
     seed/omc/gate-params8.sh|\
     seed/omc/gate-global-view.sh|\
     seed/omc/gate-contracts-v2.sh|\
+    seed/omc/gate-inline-float.sh|\
+    seed/omc/gate-inline-cond.sh|\
+    seed/omc/gate-flag-loop.sh|\
+    seed/omc/gate-ensures-result.sh|\
+    seed/omc/gate-cross.sh|\
+    seed/omc/gate_cross.om|\
+    seed/omc/gate_vec.om|\
+    seed/omc/gate_checks.om|\
+    seed/omc/tests/cross/*|\
+    seed/host/tests/*|\
     seed/omc/gate-macos-lib.sh|\
     seed/omc/gate-pools.sh|\
     bench/aien_crucible/gate_crucible.sh|\

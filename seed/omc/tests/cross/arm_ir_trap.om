@@ -1,0 +1,7 @@
+ir
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note ir: one word too many after trap is error 5, not 4
+fn f a ulong to ulong
+trap 3 4
+end

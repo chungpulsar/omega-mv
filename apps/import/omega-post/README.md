@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # How `apps/omega-post/` came from `omega-post` (2026-12-23)
 
-- Source: `omega-post` (`interplane:omega-post`) `HEAD` `5cce283aef69632381ce0e47e937027405d51501`
+- Source: `omega-post` (`drakestapleton/omega-post`) `HEAD` `5cce283aef69632381ce0e47e937027405d51501`
 - Kept pure-Omega files: `28` `.om` + `0` native `.evp`/`.omev2` (first-party files now use MIT).
 - Standalone `seed/out/omc` 2x deterministic compile: `2/28` (remaining `.om` are composed library/module fragments).
 - `omega-inspector scan --strict`: `19/28` CLEAN.

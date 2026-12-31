@@ -1,0 +1,15 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note fma on x86-64 with an inline call as an operand was refused or used the wrong operand
+fn two x f32 to f32 inline
+if gt x f32 1.0
+ret f32 2.0
+end
+ret f32 0.5
+end
+fn main to int
+a = f32 3.0
+b = fma two a two f32 0.0 fma a a two a
+ret int b
+end

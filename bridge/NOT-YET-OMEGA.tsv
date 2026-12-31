@@ -1,4 +1,4 @@
-# generated from canonical Interplane git ls-tree for layer 'bridge'; do not edit by hand
+# generated from canonical git ls-tree for layer 'bridge'; do not edit by hand
 # lists non-Omega first-party files (outside evidence/ and vendor/) that stayed upstream pending rewrite
 repo	commit	path	kind	class	reason
 omega-bridge	1e24af598fb2	.crumb	none	retired	retired crumb metadata (DRA-97); history only

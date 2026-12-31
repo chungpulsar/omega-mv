@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # Positive production case for OWNER receipts (spec/one-layer-receipts.md section 11, omega#446):
-# one receipt signed on Drake's YubiKey (owner root, PIV slot 9c) must be accepted by
+# one receipt signed on Drake's hardware signing key (owner root) must be accepted by
 # `checker2 receipt verify --production`, and its tampered copies refused.
 #
 # Fixtures (tests/checker2/fixtures/owner-receipt, PROVENANCE.txt):
 #   a01.ir, a01.code            program and executable bytes of aienos osc_unit/vectors/a01_valid_min.unit
 #   a01.owner-draft.rcpt        `receipt issue --owner-draft` output: OWNER class, all-zero signature
-#   a01.owner-draft.tbs         `receipt tbs` output: the 65 bytes the YubiKey signs
-#   a01.owner.sig               the 64-byte Ed25519 signature made on the YubiKey (Drake)
+#   a01.owner-draft.tbs         `receipt tbs` output: the 65 bytes the hardware key signs
+#   a01.owner.sig               the 64-byte Ed25519 signature made on the hardware key (Drake)
 #   a01.owner.rcpt              `receipt attach` output: the signed receipt
 # Checks: the draft and the message are rebuilt by this checker2 and must be byte-identical (a changed
 # checker identity changes them, and the signed receipt must then be made again); the signed receipt is
@@ -33,7 +33,7 @@ cmp -s "$W/draft.rcpt" "$F/a01.owner-draft.rcpt" || bad "owner draft is not byte
 cmp -s "$W/tbs" "$F/a01.owner-draft.tbs" || bad "signed message is not byte-identical to the committed one"
 
 if [ ! -f "$F/a01.owner.rcpt" ] || [ ! -f "$F/a01.owner.sig" ]; then
-    echo "owner_receipt: OWNER-RECEIPT PENDING: no YubiKey-signed receipt committed yet (~/bin/owner-sign-receipt-test.sh)"
+    echo "owner_receipt: OWNER-RECEIPT PENDING: no owner-signed receipt committed yet (~/bin/owner-sign-receipt-test.sh)"
     exit 1
 fi
 [ "$(wc -c <"$F/a01.owner.rcpt")" = 416 ] || bad "signed receipt is not 416 bytes"

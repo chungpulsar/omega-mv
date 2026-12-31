@@ -6,8 +6,8 @@ This document pins the Evidentia `OMEV02` native proof toolchain used to author 
 
 ## 1. Pinned Upstream Source & Digests
 
-- **Canonical Repository:** `https://interplane.io/drakestapleton/omega-evidentia.git`
-  (Note: the GitHub mirror `https://github.com/drakestapleton/omega-evidentia` is at `7a69d1e8a1a80deb6d86009e2df32048809ce78e`, prior to commit `61ed15d6327b2b7d549f6ea6c8b55175175ea467` which added native `.evp` authoring to `evidentia_store.om` and `--no-axioms`/`--require-root` policy flags to `evidentia_kernel_v2.om`. Cloning or fetching `interplane/main` brings in `61ed15d` plus Rumble M0..M8.)
+- **Canonical Repository:** `https://github.com/drakestapleton/omega-evidentia.git`
+  (Note: the GitHub mirror `https://github.com/drakestapleton/omega-evidentia` is at `7a69d1e8a1a80deb6d86009e2df32048809ce78e`, prior to commit `61ed15d6327b2b7d549f6ea6c8b55175175ea467` which added native `.evp` authoring to `evidentia_store.om` and `--no-axioms`/`--require-root` policy flags to `evidentia_kernel_v2.om`. Cloning or fetching `forge/main` brings in `61ed15d` plus Rumble M0..M8.)
 - **Pinned Commit (`main`):** `69181258a07e7c653faab8c334f6f02946bd114d`
 - **Local Scratch Checkout (gitignored):** `build/verified/prover/omega-evidentia`
 - **Host Compiler (`omega-mv`):**
@@ -85,7 +85,7 @@ set -euo pipefail
 mkdir -p build/verified/prover/bin build/verified/prover/a64 build/verified/prover/x86_src
 
 # 1. Fetch pinned canonical omega-evidentia commit (never inside tracked paths)
-git clone https://interplane.io/drakestapleton/omega-evidentia.git \
+git clone https://github.com/drakestapleton/omega-evidentia.git \
   build/verified/prover/omega-evidentia
 git -C build/verified/prover/omega-evidentia checkout 69181258a07e7c653faab8c334f6f02946bd114d
 

@@ -355,6 +355,8 @@ global uf_spec_buf uchar *
 global uf_spec_len ulong 1
 
 global uf_tkind uchar *
+global uf_dew_slots ulong *
+global uf_dew_size ulong 1
 global uf_tpos ulong *
 global uf_tlen ulong *
 global uf_tline uint *
@@ -547,6 +549,7 @@ global uf_go_shifts ulong 1
 global uf_go_wrap ulong 1
 global uf_go_main_ty ulong 1
 global uf_rs_decl_ret ulong 1
+global uf_dew_decl_ret ulong 1
 global uf_thm_tok uint 256
 global uf_thm_cnt ulong 1
 global uf_cs_wrap_dep ulong 1
@@ -747,6 +750,9 @@ text uf_kw_requires "requires"
 text uf_kw_returns "returns"
 text uf_kw_prove "prove"
 text uf_kw_recursive "recursive"
+global uf_dew_resources ulong 1
+text uf_dw_enter "dwframe = dwmark\n"
+text uf_dw_leave "dwleave dwframe "
 text uf_kw_spawn "spawn"
 text uf_kw_array "Array"
 text uf_ty_dew_u64 "|U64|USize|"
@@ -1147,6 +1153,8 @@ text uf_ed_ln_range "Int literal outside the signed 64-bit range"
 text uf_ed_c_range "decimal literal outside the signed 64-bit range, use a U suffix for unsigned values"
 text uf_ed_flt_bit "bitwise or modulo operation on float"
 text uf_ed_rs_path "unsupported Rust path operator ::"
+text uf_ed_dew_path "Dew methods require the explicit --dew-backend compiler"
+text uf_ed_dew_ret "Dew return type differs from declared type"
 text uf_ed_rs_macro "unsupported Rust macro invocation"
 text uf_ed_rs_main "Rust unit fn main() requires explicit -> i32 return"
 text uf_ed_rs_tail "unsupported Rust tail expression (use explicit return)"
@@ -2820,7 +2828,11 @@ fn uf_lex_op1 u_p ulong u_ln ulong to ulong
   end
   if eq u_c 58
     if eq u_c2 58
-      uf_fail_d UF_ERR_UNSUP u_ln 0 uf_ed_rs_path
+      if eq get uf_st 3 UF_LANG_DEW
+        uf_fail_d UF_ERR_UNSUP u_ln 0 uf_ed_dew_path
+      else
+        uf_fail_d UF_ERR_UNSUP u_ln 0 uf_ed_rs_path
+      end
       ret add u_p 2
     end
     if eq u_c2 61
@@ -8782,8 +8794,154 @@ fn uf_py_try_bi_ident u_vf ulong to bool
   ret false
 end
 
+note Dew module constants point to immutable literal tokens. Index before parsing
+note functions so files can refer to constants declared later in the manifest.
+
+fn uf_dew_slot u_tok ulong to ulong
+  u_cap = get uf_dew_size 0
+  u_h = ulong 0
+  for u_j ulong uf_tl u_tok
+    u_h = add mul u_h 31 uf_byte add uf_tp u_tok u_j
+  end
+  u_i = rem u_h u_cap
+  for u_probe ulong u_cap
+    u_key = get uf_dew_slots u_i
+    if eq u_key 0
+      ret u_i
+    end
+    if uf_tok_same u_key u_tok
+      ret u_i
+    end
+    u_i = rem add u_i 1 u_cap
+  end
+  uf_fail_cur UF_ERR_CAP
+  ret 0
+end
+
+fn uf_dew_const_ty u_name ulong to ulong
+  u_tok = add u_name 2
+  if uf_in_tbl uf_ty_dew_u32 uf_tp u_tok uf_tl u_tok
+    ret UF_T_UINT
+  end
+  if uf_in_tbl uf_ty_dew_u64 uf_tp u_tok uf_tl u_tok
+    ret UF_T_ULONG
+  end
+  ret UF_T_UNKNOWN
+end
+
+fn uf_dew_const_valid u_num ulong u_ty ulong to bool
+  if uf_num_is_float u_num
+    ret false
+  end
+  u_sfx = uf_dew_num_ty u_num
+  if and ne u_sfx UF_T_UNKNOWN ne u_sfx u_ty
+    ret false
+  end
+  u_max = sub ulong 0 1
+  if eq u_ty UF_T_UINT
+    u_max = ulong 4294967295
+  end
+  u_base = ulong 10
+  u_p = uf_tp u_num
+  u_i = ulong 0
+  if and ge uf_tl u_num 2 eq uf_byte u_p 48
+    u_tag = or uf_byte add u_p 1 32
+    if eq u_tag 120
+      u_base = 16
+    end
+    if eq u_tag 98
+      u_base = 2
+    end
+    if eq u_tag 111
+      u_base = 8
+    end
+    if ne u_base 10
+      u_i = 2
+    end
+  end
+  u_acc = ulong 0
+  while lt u_i uf_tl u_num bound 4294967295
+    u_c = uf_byte add u_p u_i
+    u_i = add u_i 1
+    if eq u_c 95
+      continue
+    end
+    u_d = uf_hex_val u_c
+    if ge u_d u_base
+      ret ne u_sfx UF_T_UNKNOWN
+    end
+    if gt u_acc div sub u_max u_d u_base
+      ret false
+    end
+    u_acc = add mul u_acc u_base u_d
+  end
+  ret true
+end
+
+fn uf_dew_index to void
+  u_n = get uf_st 10
+  u_count = ulong 0
+  for u_i ulong u_n
+    if uf_tok_eq u_i uf_kw_const
+      u_count = add u_count 1
+    end
+  end
+  u_cap = add 1 mul 2 u_count
+  put uf_dew_size 0 u_cap
+  if gt u_cap len uf_dew_slots
+    u_r = enlarge uf_dew_slots u_cap
+    if lt u_r 0
+      uf_fail_cur UF_ERR_CAP
+      ret
+    end
+  end
+  for u_j ulong u_cap
+    put uf_dew_slots u_j 0
+  end
+  u_depth = ulong 0
+  for u_k ulong u_n
+    u_kind = uf_tk u_k
+    if eq u_kind UF_TK_LBRACE
+      u_depth = add u_depth 1
+    end
+    if and eq u_kind UF_TK_RBRACE gt u_depth 0
+      u_depth = sub u_depth 1
+    end
+    if or ne u_depth 0 not uf_tok_eq u_k uf_kw_const
+      continue
+    end
+    u_id = add u_k 1
+    u_val = add u_k 5
+    u_ty = uf_dew_const_ty u_id
+    u_end = uf_tk add u_k 6
+    u_ok = and eq uf_tk u_id UF_TK_IDENT eq uf_tk add u_k 2 UF_TK_COLON
+    u_ok = and u_ok and ne u_ty UF_T_UNKNOWN eq uf_tk add u_k 4 UF_TK_ASSIGN
+    u_ok = and u_ok or eq u_end UF_TK_NL or eq u_end UF_TK_SEMI eq u_end UF_TK_EOF
+    if or not u_ok ne uf_tk u_val UF_TK_NUM
+      put uf_st 11 u_k
+      uf_fail_cur UF_ERR_SYNTAX
+      ret
+    end
+    u_slot = uf_dew_slot u_id
+    if or ne get uf_dew_slots u_slot 0 not uf_dew_const_valid u_val u_ty
+      put uf_st 11 u_id
+      uf_fail_cur UF_ERR_UNSUP
+      ret
+    end
+    put uf_dew_slots u_slot u_id
+  end
+end
 fn uf_e_handle_ident to ulong
   u_id = uf_take
+  if eq get uf_st 3 UF_LANG_DEW
+    u_def = get uf_dew_slots uf_dew_slot u_id
+    if and ne u_def 0 eq uf_var_find u_id 0
+      u_cn = uf_mk_node UF_N_NUM add u_def 4 0 0
+      uf_set_nty u_cn uf_dew_const_ty u_def
+      uf_e_push_val u_cn
+      ret 1
+    end
+  end
   if uf_is_banned_tok u_id
     uf_fail UF_ERR_UNSUP ulong get uf_tline u_id
     ret 0
@@ -12926,6 +13084,15 @@ fn uf_rs_bad_ret u_dst ulong u_src ulong to bool
 end
 
 fn uf_emit_ret u_e ulong to void
+  note Check the source type before converting the entry point to process status.
+  if eq get uf_st 3 UF_LANG_DEW
+    u_decl = get uf_dew_decl_ret 0
+    u_src = uf_node_ty u_e
+    if or and eq u_src UF_T_UNKNOWN not uf_is_int_ty u_decl and ne u_src UF_T_UNKNOWN ne u_src u_decl
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_ret
+      ret
+    end
+  end
   if eq get uf_st 3 UF_LANG_RUST
     if uf_rs_bad_ret get uf_rs_decl_ret 0 uf_rs_check_ty u_e
       ret
@@ -13000,6 +13167,9 @@ fn uf_emit_ret u_e ulong to void
   end
   put uf_py_fn_st 1 1
   uf_os uf_s_ret
+  if ne get uf_dew_resources 0 0
+    uf_os uf_dw_leave
+  end
   uf_emit_expr u_r
   uf_onl
 end
@@ -15355,6 +15525,30 @@ fn uf_rs_init_if u_ty ulong to ulong
   ret u_n
 end
 
+fn uf_dew_shadow_param u_lg ulong u_v ulong u_vty ulong u_e ulong u_is_mut ulong to bool
+  note At function entry a parameter shadow with the same type reuses the
+  note slot. Identity init omits the copy; other inits emit one assignment.
+  if and eq u_lg UF_LANG_DEW eq get uf_cur_scope 0 1
+    u_ref = uf_var_find u_v
+    if ne u_ref 0
+      u_old = sub u_ref 1
+      if and eq get uf_var_scope u_old 0 eq ulong get uf_var_ty u_old u_vty
+        u_ety = uf_node_ty u_e
+        if or and eq u_ety UF_T_UNKNOWN not uf_is_int_ty u_vty and ne u_ety UF_T_UNKNOWN ne u_ety u_vty
+          ret false
+        end
+        put uf_var_scope u_old 1
+        put uf_var_mut u_old uchar u_is_mut
+        if not and eq ulong get uf_nkind u_e UF_N_IDENT eq ulong get uf_nb u_e u_ref
+          uf_emit_assign_slot u_old u_vty u_e
+        end
+        ret true
+      end
+    end
+  end
+  ret false
+end
+
 fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
   u_lg = get uf_st 3
   u_is_mut = ulong 1
@@ -15464,6 +15658,10 @@ fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
     u_inferred = eq u_vty UF_T_UNKNOWN
     if eq u_vty UF_T_UNKNOWN
       u_vty = uf_infer_binding u_e
+    end
+    if uf_dew_shadow_param u_lg u_v u_vty u_e u_is_mut
+      uf_end_simple_stmt
+      ret
     end
     u_sl = uf_var_decl u_v u_vty u_is_mut u_forbid_dup
     if eq get uf_st 3 UF_LANG_RUST
@@ -17787,6 +17985,9 @@ fn uf_parse_fn_params u_allow_anon bool to ulong
       uf_fail UF_ERR_UNSUP ulong get uf_tline u_pt
       ret 0
     end
+    if eq u_lg UF_LANG_DEW
+      u_pmut = 0
+    end
     u_psl = uf_var_decl u_pt u_ty u_pmut true
     if eq u_psl 255
       ret 0
@@ -18345,7 +18546,9 @@ end
 
 fn uf_prescan_fns to void
   put uf_rng_seq 0 0
-  put uf_st 15 0
+  if eq get uf_dew_resources 0 0
+    put uf_st 15 0
+  end
   u_n = get uf_st 10
   u_i = ulong 0
   u_is_lean = eq get uf_ls_flags 4 1
@@ -23655,6 +23858,12 @@ fn uf_parse_one_fn to void
   if u_is_lean
     put uf_lean_decl_ret 0 u_rty
   end
+  if eq u_lg UF_LANG_DEW
+    put uf_dew_decl_ret 0 u_rty
+    if and u_is_main eq u_rty UF_T_ULONG
+      u_rty = UF_T_INT
+    end
+  end
   note Preserve Rust's declared result before converting main to a process status.
   if eq u_lg UF_LANG_RUST
     put uf_rs_decl_ret 0 u_rty
@@ -23693,6 +23902,13 @@ fn uf_parse_one_fn to void
     if not uf_open_block_hdr UF_BLK_FN
       ret
     end
+    if ne get uf_dew_resources 0 0
+      if ne u_rty UF_T_UINT
+        uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_unsup
+        ret
+      end
+      uf_os uf_dw_enter
+    end
     uf_parse_fn_body
   end
   if uf_ok
@@ -23701,6 +23917,12 @@ fn uf_parse_one_fn to void
 end
 
 fn uf_parse_top to void
+  if eq get uf_st 3 UF_LANG_DEW
+    uf_dew_index
+    if not uf_ok
+      ret
+    end
+  end
   if eq get uf_ls_flags 4 1
     u_want_evp = eq get uf_cfg 1 UF_LEAN_EVP
     if not u_want_evp
@@ -23769,6 +23991,10 @@ fn uf_parse_top to void
     if ne u_k UF_TK_IDENT
       uf_fail_cur UF_ERR_SYNTAX
       ret
+    end
+    if and eq get uf_st 3 UF_LANG_DEW uf_tok_eq get uf_st 11 uf_kw_const
+      put uf_st 11 add get uf_st 11 6
+      continue
     end
     if uf_tok_eq get uf_st 11 uf_kw_typedef
       if eq get uf_ls_flags 2 UF_TY_C

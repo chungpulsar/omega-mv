@@ -1,0 +1,364 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/omkeep/omkeep.om: command line for Omkeep, the local model keeper.
+note The server is apps/om-route (Ollama-compatible /api routes); this program only speaks HTTP to it.
+note
+note   omkeep [-p PORT] list                 configured models and whether each is loaded
+note   omkeep [-p PORT] ps                   loaded models
+note   omkeep [-p PORT] run MODEL PROMPT     load if needed, stream the answer
+note   omkeep [-p PORT] stop MODEL           unload now (keep_alive 0)
+
+global g_sa uchar 16
+global g_req uchar 65536
+global g_n ulong 8
+note g_n: 0=request length, 1=port, 2=line length, 3=printed, 4=status seen, 5=status ok, 6=items
+global g_arg uchar 32768
+global g_rx uchar 65536
+global g_line uchar 131072
+global g_one uchar 4
+
+text t_usage "usage: omkeep [-p PORT] list | ps | run MODEL PROMPT | stop MODEL\n"
+text t_noconn "omkeep: cannot reach the server on 127.0.0.1\n"
+text t_fail "omkeep: request failed\n"
+text t_list "list"
+text t_ps "ps"
+text t_run "run"
+text t_stop "stop"
+text t_p "-p"
+text h_tags "GET /api/tags HTTP/1.1\nHost: 127.0.0.1\nConnection: close\n\n"
+text h_ps "GET /api/ps HTTP/1.1\nHost: 127.0.0.1\nConnection: close\n\n"
+text h_post "POST /api/generate HTTP/1.1\nHost: 127.0.0.1\nContent-Type: application/json\nConnection: close\nContent-Length: "
+text h_nl2 "\n\n"
+text j_model "{\"model\":\""
+text j_prompt "\",\"prompt\":\""
+text j_end "\"}"
+text j_stop "\",\"keep_alive\":0}"
+text k_name "\"name\":\""
+text k_loaded "\"loaded\":true"
+text k_resp "\"response\":\""
+text t_loaded "  (loaded)"
+text t_nl "\n"
+
+fn say t view uchar * to void
+w = write 1 t 0 len t
+end
+
+fn die t view uchar * to void
+w = write 2 t 0 len t
+end
+
+fn put_c c uchar to void
+n = get g_n 0
+if lt n 65535
+put g_req n c
+put g_n 0 add n 1
+end
+end
+
+note Templates carry newlines only in HTTP headers, which go on the wire as CR LF
+fn put_t t view uchar * to void
+for i ulong len t bound 4096
+if eq get t i 10
+put_c 13
+end
+put_c get t i
+end
+end
+
+note Append command line argument i, JSON-escaped
+fn put_arg i ulong to void
+r = argread i g_arg 0 32766
+if gt r 0
+for j ulong ulong r bound 32768
+c = get g_arg j
+if or eq c 34 eq c 92
+put_c 92
+put_c c
+else
+if eq c 10
+put_c 92
+put_c 110
+else
+if lt c 32
+put_c 32
+else
+put_c c
+end
+end
+end
+end
+end
+end
+
+fn arg_is i ulong t view uchar * to bool
+r = argread i g_arg 0 64
+if ne ulong r len t
+ret false
+end
+for j ulong len t bound 64
+if ne get g_arg j get t j
+ret false
+end
+end
+ret true
+end
+
+fn put_dec v ulong to void
+if ge v 10
+put_dec div v 10
+end
+put_c uchar add 48 rem v 10
+end
+
+note Build the POST: body first at a scratch offset, then header, so Content-Length is exact
+fn post_generate model ulong prompt ulong stop bool to void
+put g_n 0 0
+put_t j_model
+put_arg model
+if stop
+put_t j_stop
+else
+put_t j_prompt
+put_arg prompt
+put_t j_end
+end
+blen = get g_n 0
+for i ulong blen bound 65536
+put g_line i get g_req i
+end
+put g_n 0 0
+put_t h_post
+put_dec blen
+put_t h_nl2
+for i ulong blen bound 65536
+put_c get g_line i
+end
+end
+
+fn dial to int
+fd = socknew 2 524289 0
+if lt fd 0
+ret int -1
+end
+port = get g_n 1
+put g_sa 0 2
+put g_sa 1 0
+put g_sa 2 uchar and shr port 8 255
+put g_sa 3 uchar and port 255
+put g_sa 4 127
+put g_sa 5 0
+put g_sa 6 0
+put g_sa 7 1
+r = connect int fd g_sa 0 16
+if ne r 0
+z = fclose int fd
+ret int -1
+end
+ret int fd
+end
+
+fn line_find from ulong key view uchar * to ulong
+n = get g_n 2
+kn = len key
+p = from
+while lt add p kn add n 1 bound 131072
+hit = true
+for j ulong kn bound 64
+if ne get g_line add p j get key j
+hit = false
+break
+end
+end
+if hit
+ret add p kn
+end
+p = add p 1
+end
+ret 131072
+end
+
+fn out_byte c uchar to void
+put g_one 0 c
+w = write 1 g_one 0 1
+end
+
+note Print the JSON string that starts at p, undoing the escapes
+fn print_jstr p ulong to void
+n = get g_n 2
+q = p
+while lt q n bound 131072
+c = get g_line q
+if eq c 34
+break
+end
+if and eq c 92 lt add q 1 n
+e = get g_line add q 1
+if eq e 110
+out_byte 10
+else
+if eq e 116
+out_byte 9
+else
+if eq e 114
+out_byte 13
+else
+if eq e 117
+out_byte 92
+out_byte 117
+else
+out_byte e
+end
+end
+end
+end
+q = add q 2
+else
+out_byte c
+q = add q 1
+end
+end
+end
+
+note mode 0 = generate stream, 1 = model list, 2 = acknowledgement only
+fn handle_line mode ulong to void
+if eq get g_n 4 0
+put g_n 4 1
+n = get g_n 2
+if ge n 12
+if eq get g_line 9 50
+put g_n 5 1
+end
+end
+ret
+end
+if eq mode 0
+p = line_find 0 k_resp
+if lt p 131072
+print_jstr p
+put g_n 3 1
+end
+end
+if eq mode 1
+p = line_find 0 k_name
+for it ulong 64
+if ge p 131072
+break
+end
+n = get g_n 2
+q = p
+while lt q n bound 131072
+c = get g_line q
+if eq c 34
+break
+end
+out_byte c
+q = add q 1
+end
+next = line_find q k_name
+on = line_find q k_loaded
+if lt on next
+say t_loaded
+end
+say t_nl
+p = next
+end
+end
+end
+
+fn exchange mode ulong to int
+fd = dial
+if lt fd 0
+die t_noconn
+ret 1
+end
+w = send fd g_req 0 get g_n 0 16384
+if lt w 0
+die t_fail
+ret 1
+end
+put g_n 2 0
+for it ulong 1000000000
+k = recv fd g_rx 0 65536 0
+if le k 0
+break
+end
+for i ulong ulong k bound 65537
+c = get g_rx i
+if eq c 10
+handle_line mode
+put g_n 2 0
+else
+ln = get g_n 2
+if and ne c 13 lt ln 131072
+put g_line ln c
+put g_n 2 add ln 1
+end
+end
+end
+end
+if gt get g_n 2 0
+handle_line mode
+end
+z = fclose fd
+if eq get g_n 3 1
+say t_nl
+end
+if eq get g_n 5 0
+die t_fail
+ret 1
+end
+ret 0
+end
+
+fn main to int
+put g_n 1 11434
+a = ulong 1
+if lt argcnt 2
+die t_usage
+ret 2
+end
+if arg_is a t_p
+if lt argcnt 4
+die t_usage
+ret 2
+end
+r = argread 2 g_arg 0 8
+if le r 0
+die t_usage
+ret 2
+end
+v = ulong 0
+for j ulong ulong r bound 8
+c = get g_arg j
+if or lt c 48 gt c 57
+die t_usage
+ret 2
+end
+v = add mul v 10 ulong sub c 48
+end
+put g_n 1 v
+a = ulong 3
+end
+have = sub ulong argcnt a
+if and arg_is a t_list eq have 1
+put g_n 0 0
+put_t h_tags
+ret exchange 1
+end
+if and arg_is a t_ps eq have 1
+put g_n 0 0
+put_t h_ps
+ret exchange 1
+end
+if and arg_is a t_run eq have 3
+post_generate add a 1 add a 2 false
+ret exchange 0
+end
+if and arg_is a t_stop eq have 2
+post_generate add a 1 0 true
+ret exchange 2
+end
+die t_usage
+ret 2
+end

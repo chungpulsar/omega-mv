@@ -142,8 +142,8 @@ note  63 = has_tier (0/1 for --tier <docs|core|compiler|release>)
 note  64 = tier_id (UC_TIER_*)
 note  65 = has_repo (0/1 for --repo <dir>)
 note  66 = repo_len (length of path in uc_repo)
-note  67 = has_in_file (0/1 for positional .dew input file)
-note  68 = in_file_len (length of path in uc_in_file)
+note  67 = Dew input count, indices in uc_dew_args
+note  68 = reserved
 note  69 = has_build_os (0/1 for --build-os <profile|list>)
 note  70 = build_os_len (length of profile name in uc_os)
 note  71 = has_disk_img (0/1 for --disk-img)
@@ -166,6 +166,7 @@ global uc_os uchar 64
 global uc_lspec uchar 1024
 global uc_repo uchar 1024
 global uc_in_file uchar 1024
+global uc_dew_args ulong *
 global uc_arg uchar 1024
 global uc_pkg uchar 64
 global uc_bin uchar 64
@@ -177,6 +178,10 @@ global uc_bf_alen ulong 16
 
 text uc_f_target "--target"
 text uc_f_mode "--mode"
+text udw_flag "--dew-backend"
+text udw_x86 "x86linux"
+text udw_arm "a64linux"
+text udw_usage "omc: use --mode dew --dew-backend /absolute/path/to/dewdrop --target x86linux|a64linux [file.dew ...] > module.o\n"
 text uc_f_out "--out"
 text uc_f_cache "--cache"
 text uc_f_chip "--chip"
@@ -328,7 +333,6 @@ text uc_e_tb_mix "omc: --tarball cannot be combined with standalone tool flags o
 text uc_e_tier "omc: invalid or missing --tier value (expected docs|core|compiler|release)\n"
 text uc_e_repo "omc: missing or invalid --repo directory\n"
 text uc_e_aegis_req "omc: --tier and --repo require --aegis-gate\n"
-text uc_e_in_dup "omc: multiple input files specified\n"
 text uc_e_in_mix "omc: positional .dew input conflicts with --mode, --lang-spec, or --print-langs\n"
 text uc_e_bpkg "omc: missing or invalid --blood-pkg path\n"
 text uc_e_bpkg_mode "omc: --blood-pkg requires --mode blood\n"
@@ -602,14 +606,6 @@ fn uc_is_dew_file u_l ulong to bool
     ret false
   end
   ret true
-end
-
-fn uc_store_in_file u_l ulong to void
-  for u_i ulong u_l bound 1024
-    put uc_in_file u_i get uc_arg u_i
-  end
-  put uc_st 67 1
-  put uc_st 68 u_l
 end
 
 fn uc_store_out u_l ulong to void
@@ -1613,7 +1609,7 @@ fn uc_parse to ulong
   put uc_st 8 u_ac
   u_i = ulong 1
   u_saw_mod = ulong 0
-  while lt u_i u_ac bound 256
+  while lt u_i u_ac bound 9223372036854775807
     u_l0 = argread u_i uc_arg 0 1024
     if le u_l0 0
       ret uc_fail uc_e_arg
@@ -1683,10 +1679,15 @@ fn uc_parse to ulong
       ret uc_parse_subflags add u_i 1 u_ac
     end
     if uc_is_dew_file u_l
-      if ne get uc_st 67 0
-        ret uc_fail uc_e_in_dup
+      u_count = get uc_st 67
+      if eq u_count 0
+        u_alloc = enlarge uc_dew_args u_ac
+        if lt u_alloc 0
+          ret uc_fail uc_e_arg
+        end
       end
-      uc_store_in_file u_l
+      put uc_dew_args u_count u_i
+      put uc_st 67 add u_count 1
       u_i = add u_i 1
       continue
     end

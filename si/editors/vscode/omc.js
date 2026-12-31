@@ -1,5 +1,5 @@
 'use strict';
-// Runs omc (drakestapleton/omega-mv (Interplane)) on a buffer: a check for diagnostics, and `om2 fmt` for formatting.
+// Runs omc (drakestapleton/omega-mv (Forge)) on a buffer: a check for diagnostics, and `om2 fmt` for formatting.
 // No VS Code dependency, so test/omc.test.js exercises it with a real omc in CI.
 const { spawn } = require('child_process');
 const fs = require('fs');

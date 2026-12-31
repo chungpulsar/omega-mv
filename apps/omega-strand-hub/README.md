@@ -2,11 +2,11 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # Omega Helix Strand Exchange & Clip Studio (`om-strand-hub`)
 
-Pure seeded-Omega (`om2`) zero-JS HTTP server implementing the **Interplane Open-Source Helix Strand Exchange** and **Strand Clip Editor (`spclip`)**. Compiles with `seed/out/omc` into a single static AArch64 Linux ELF (~202 KiB, zero telemetry).
+Pure seeded-Omega (`om2`) zero-JS HTTP server implementing the **Forge Open-Source Helix Strand Exchange** and **Strand Clip Editor (`spclip`)**. Compiles with `seed/out/omc` into a single static AArch64 Linux ELF (~202 KiB, zero telemetry).
 
 ## Architecture & Security Boundaries
 
-- **Zero JavaScript / Strict CSP:** Standard HTML `<form method="POST">` + dedicated external stylesheet (`/strands/hub.css`), zero `<script>` tags, zero inline styles — compatible with `interplane.io`'s `script-src 'none'; style-src 'self'` CSP.
+- **Zero JavaScript / Strict CSP:** Standard HTML `<form method="POST">` + dedicated external stylesheet (`/strands/hub.css`), zero `<script>` tags, zero inline styles — compatible with `the forge site`'s `script-src 'none'; style-src 'self'` CSP.
 - **Open-Source Default, Extensible Schema:** Upload UI defaults to `Apache-2.0` (`MIT`, `CC-BY-4.0`, `CC0-1.0`, `BSD-3-Clause`, `AGPL-3.0-only` selectable) while persisting extensible named metadata columns (`license`, `terms`, `provenance`, `parent_trunk`, `author`, `filename`, `description`, `downloads`, `uploaded_ns`) in versioned `omega.strand_hub.v1` / `omega.spclip_hub.v1` ledgers.
 - **Bounded Upload Containment:** Requires explicit numeric `Content-Length`, refuses `Transfer-Encoding: chunked` request smuggling (`400`), enforces configurable upload ceiling (default `32 MiB`, overridable via `argv[3]`, immediate `413` before writing disk), handles `Expect: 100-continue` cleanly, and streams payloads in O(1) 64 KiB chunks.
 - **Fail-Closed `OLLMSP01` Cryptographic Verification:** Before storing any blob or catalog entry, every upload is verified byte-for-byte against the exact `train/omega-llm/native/spec.om` `OLLMSP01` format:
@@ -66,7 +66,7 @@ chmod +x /tmp/om-strand-hub /tmp/strand-hub-gate
 
 Expected output: `STRAND_HUB_GATE pass=52 fail=0` (49 without optional real `.sp` pack arguments), exit `0`.
 
-## Suggested Nginx Route Wiring (`/etc/nginx/sites-enabled/interplane.io`)
+## Suggested Nginx Route Wiring (`/etc/nginx/sites-enabled/forge-site`)
 
 Place alongside the `/omega/compile/` proxy block (operator-applied; not auto-modified by this package):
 

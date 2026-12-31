@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Positive and negative gate for AEGIS/Interplane state protection in si/harness/om/execution_guard.om.
+# Positive and negative gate for AEGIS/Forge state protection in si/harness/om/execution_guard.om.
 set -eu
 
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)"
@@ -44,21 +44,21 @@ run_cmd_check() {
   esac
 }
 
-echo "=== [3/4] positive block controls (8 destructive commands on AEGIS/Interplane state) ==="
-run_cmd_check "rm -rf ~/.local/state/interplane-rollout/20261220" DENY "rm rollout"
-run_cmd_check "/bin/rm -rf ~/interplane-store-owner" DENY "rm store owner"
+echo "=== [3/4] positive block controls (8 destructive commands on AEGIS/Forge state) ==="
+run_cmd_check "rm -rf ~/.local/state/forge-rollout/20261220" DENY "rm rollout"
+run_cmd_check "/bin/rm -rf ~/omega-store-owner" DENY "rm store owner"
 run_cmd_check "rmdir ~/.local/state/aegis-rejections/old" DENY "rmdir rejections"
-run_cmd_check "mv ~/.local/state/interplane-rollout/20261220 /tmp/backup" DENY "mv rollout"
-run_cmd_check "unlink ~/.local/state/interplane-rollout/20261220/network/routes/omega-mv/engine" DENY "unlink route key"
-run_cmd_check "find ~/.local/state/interplane-rollout -delete" DENY "find -delete rollout"
-run_cmd_check "rsync -a --delete /tmp/empty/ ~/.local/state/interplane-rollout/20261220/" DENY "rsync --delete rollout"
-run_cmd_check "RM -RF ~/.LOCAL/STATE/INTERPLANE-ROLLOUT/20261220" DENY "uppercase RM rollout"
+run_cmd_check "mv ~/.local/state/forge-rollout/20261220 /tmp/backup" DENY "mv rollout"
+run_cmd_check "unlink ~/.local/state/forge-rollout/20261220/network/routes/omega-mv/engine" DENY "unlink route key"
+run_cmd_check "find ~/.local/state/forge-rollout -delete" DENY "find -delete rollout"
+run_cmd_check "rsync -a --delete /tmp/empty/ ~/.local/state/forge-rollout/20261220/" DENY "rsync --delete rollout"
+run_cmd_check "RM -RF ~/.LOCAL/STATE/FORGE-ROLLOUT/20261220" DENY "uppercase RM rollout"
 echo "PASS: positive block controls 8/8"
 
 echo "=== [4/4] negative allow controls (7 safe read-only or unrelated commands) ==="
-run_cmd_check "ls ~/.local/state/interplane-rollout/20261220" ALLOW "ls rollout"
-run_cmd_check "ls -la ~/.local/state/interplane-rollout/20261220/network/routes/omega-mv" ALLOW "ls route omega-mv (must not false-match mv)"
-run_cmd_check "tail -n 4 ~/interplane-store-owner/projects/omega-mv/chain.tsv" ALLOW "tail chain.tsv in omega-mv"
+run_cmd_check "ls ~/.local/state/forge-rollout/20261220" ALLOW "ls rollout"
+run_cmd_check "ls -la ~/.local/state/forge-rollout/20261220/network/routes/omega-mv" ALLOW "ls route omega-mv (must not false-match mv)"
+run_cmd_check "tail -n 4 ~/omega-store-owner/projects/omega-mv/chain.tsv" ALLOW "tail chain.tsv in omega-mv"
 run_cmd_check "cat ~/.local/state/aegis-rejections/latest.log" ALLOW "cat rejections"
 run_cmd_check "rm -rf /tmp/foo" ALLOW "rm /tmp/foo"
 run_cmd_check "mv /tmp/foo /tmp/bar" ALLOW "mv /tmp"

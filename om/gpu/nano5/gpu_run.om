@@ -1,0 +1,1287 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Mistral 5 Nano on the GB10 GPU, straight through the kernel driver: no CUDA library is loaded.
+note Composes after model_ref.om (checkpoint reader), nvrm/context.om, blackwell/launch.om and emit_sm121.om.
+
+const G5_PKT ulong 8388608
+const G5_SLAB ulong 1879048192
+
+global g5Slab long 64
+global g5SlabPos ulong 64
+global g5SlabN ulong 1
+global g5Cb long 4
+global g5Qm long 4
+global g5Fresh uchar 4
+global g5Bank ulong 1
+global g5Aside uchar 1
+global g5Pkt long 1
+global g5Spare long 1
+global g5Idle0 ulong 1
+global g5Ready ulong 1
+global g5ReadyN ulong 1
+global g5PktPos ulong 1
+global g5First uchar 1
+global g5Dirty uchar 1
+global g5Launch ulong 1
+global g5Bind uint 64
+global g5BindN ulong 1
+global g5Err ulong 1
+global g5Io uchar 16777216
+global g5HitS ulong 1
+global g5HitO ulong 1
+global g5Work long 1
+global g5InM long 1
+global g5StM long 1
+global g5HiM long 1
+global g5KvM long 1
+global g5Exp ulong 72
+global g5Mat ulong 1152
+global g5F ulong 1152
+global g5G f32 1152
+global g5Gf f32 1152
+global g5Prof uchar 1
+global g5Ns ulong 64
+global g5Cnt ulong 64
+global g5TmpM long 1
+global g5RegT ulong 1
+global g5Lim ulong 1
+global g5SoPos ulong 1
+global g5HeadVa ulong 1
+global g5NormVa ulong 1
+global g5NsWait ulong 1
+
+const O_S ulong 0
+const O_SHORT ulong 9216
+const O_IN ulong 12288
+const O_INQ ulong 15360
+const O_RAW ulong 18432
+const O_COUT ulong 36992
+const O_CORE ulong 53888
+const O_GY ulong 55424
+const O_U1 ulong 56960
+const O_U2 ulong 60032
+const O_ZERO ulong 63104
+const O_LOG ulong 66176
+const O_LAT ulong 66688
+const O_IDS ulong 67456
+const O_WTS ulong 67520
+const O_LATQ ulong 67584
+const O_W1Y ulong 68352
+const O_W2X ulong 109312
+const O_W2Y ulong 150272
+const O_LATN ulong 157952
+const O_SHY ulong 158720
+const O_SHQ ulong 171008
+const O_QKV ulong 183296
+const O_ATT ulong 187904
+const O_ATTQ ulong 192000
+const O_KVIN ulong 196096
+const O_SCORE ulong 196608
+const O_LOGITS ulong 229376
+const O_LCOL ulong 491520
+const O_LVAL ulong 533760
+const O_LCNT ulong 576000
+const O_PART ulong 576128
+const O_TOP ulong 585344
+const O_END ulong 585472
+
+
+fn g5Fail code ulong to bool
+put g5Err 0 code
+ret false
+end
+
+fn g5Stop code ulong to void
+n5Str 2 n5TErr
+n5PutU 2 code
+n5Str 2 n5TNl
+rc = nvmclose
+exit 1
+end
+
+note First-fit space in the weight slabs, 256-byte aligned. Returns the GPU address.
+fn g5Alloc bytes ulong to ulong
+need = mul div add bytes 255 256 256
+n = get g5SlabN 0
+for i ulong n bound 64
+p = get g5SlabPos i
+if le add p need G5_SLAB
+put g5SlabPos i add p need
+put g5HitS 0 i
+put g5HitO 0 p
+ret add mapaddr get g5Slab i p
+end
+end
+m = nvalloc G5_SLAB true
+if le m 0
+g5Stop 40
+end
+put g5Slab n m
+put g5SlabPos n need
+put g5SlabN 0 add n 1
+put g5HitS 0 n
+put g5HitO 0 0
+ret mapaddr m
+end
+
+fn g5UpW off ulong n ulong to void
+w = mapwrite get g5Slab get g5HitS 0 add get g5HitO 0 off n5W 0 n
+if ne w long n
+g5Stop 41
+end
+end
+
+fn g5UpIo off ulong n ulong to void
+w = mapwrite get g5Slab get g5HitS 0 add get g5HitO 0 off g5Io 0 n
+if ne w long n
+g5Stop 42
+end
+end
+
+fn g5IoF i ulong v f32 to void
+b = bitcast uint v
+p = mul i 4
+put g5Io p uchar and b 255
+put g5Io add p 1 uchar and shr b 8 255
+put g5Io add p 2 uchar and shr b 16 255
+put g5Io add p 3 uchar shr b 24
+end
+
+note Copy the current tensor's raw bytes to offset off of the last allocation.
+fn g5Copy off ulong n ulong to void
+fd = get n5Fd get n5CurSh 0
+base = get n5CurOff 0
+d = ulong 0
+while lt d n bound 4096
+c = sub n d
+if gt c 16777216
+c = 16777216
+end
+n5Need n5PreadAll fd add base d 0 c
+g5UpW add off d c
+d = add d c
+end
+end
+
+note Upload n BF16 values of the current tensor as f32.
+fn g5Vec n ulong to ulong
+n5LoadV 0 n
+for i ulong n bound 16384
+g5IoF i get n5V i
+end
+a = g5Room 18528 3072
+g5UpIo 0 mul n 4
+ret a
+end
+
+note Pack a fake-quantised BF16 matrix to E4M3 bytes at offset wo and exponent bytes at g5SoPos of the last allocation.
+fn g5Pack li ulong nm view uchar * qs view uchar * rows ulong cols ulong wo ulong to void
+so = get g5SoPos 0
+nb = div cols 32
+sn = mul rows nb
+n5Scales li qs sn
+for i ulong sn bound 1179648
+put g5Io i get n5ScE i
+end
+g5UpIo so sn
+z = n5Lay li nm
+fd = get n5Fd get n5CurSh 0
+base = get n5CurOff 0
+rb = mul cols 2
+per = div 16777216 rb
+r = ulong 0
+while lt r rows bound 65536
+n = sub rows r
+if gt n per
+n = per
+end
+n5Need n5PreadAll fd add base mul r rb 0 mul n rb
+q = ulong 0
+sp = mul r nb
+for b ulong mul n nb bound 1048576
+e = uint get n5ScE add sp b
+for i ulong 32
+h = or uint get n5W mul q 2 shl uint get n5W add mul q 2 1 8
+o = n5E8 and h 0x7fff e
+put g5Io q uchar or o shl shr h 15 7
+q = add q 1
+end
+end
+g5UpIo add wo mul r cols q
+r = add r n
+end
+end
+
+note Pack the current BF16 tensor (rows x cols, first row r0 of total) into the 12-bit planes of the last allocation:
+note sign and mantissa bytes, 4-bit exponents under the block's largest, one exponent byte per 32 values.
+note Only values below 2^-14 of their block's largest lose bits, and those are rounded to nearest even.
+fn g5Twelve r0 ulong rows ulong cols ulong total ulong to void
+fd = get n5Fd get n5CurSh 0
+base = get n5CurOff 0
+rb = mul cols 2
+per = div 8388608 rb
+pe = mul total cols
+ps = add pe div pe 2
+r = ulong 0
+while lt r rows bound 262144
+n = sub rows r
+if gt n per
+n = per
+end
+cnt = mul n cols
+n5Need n5PreadAll fd add base mul r rb 0 mul n rb
+for b ulong div cnt 32 bound 262144
+p = mul b 64
+mx = uint 0
+for i ulong 32
+h = and or uint get n5W add p mul i 2 shl uint get n5W add add p mul i 2 1 8 0x7f80
+if gt h mx
+mx = h
+end
+end
+mx = shr mx 7
+put g5Io add 12582912 b uchar add mx 112
+nib = uint 0
+for i ulong 32
+q = add p mul i 2
+h = or uint get n5W q shl uint get n5W add q 1 8
+x = and shr h 7 255
+c = and h 127
+if gt add x 15 mx
+c = or c shl sub add x 15 mx 7
+else
+d = sub sub mx x 14
+c = or c 128
+if gt d 8
+c = 0
+else
+c = shr add add c sub shl uint 1 sub d 1 1 and shr c d 1 d
+end
+if eq x 0
+c = 0
+end
+end
+put g5Io add mul b 32 i uchar or and c 127 shl shr h 15 7
+if eq rem i 2 0
+nib = shr c 7
+else
+put g5Io add 8388608 add mul b 16 div i 2 uchar or nib shl shr c 7 4
+end
+end
+end
+at0 = mul add r0 r cols
+g5UpIo at0 cnt
+g5UpAt 8388608 add pe div at0 2 div cnt 2
+g5UpAt 12582912 add ps div at0 32 div cnt 32
+r = add r n
+end
+end
+
+fn g5UpAt a ulong off ulong n ulong to void
+w = mapwrite get g5Slab get g5HitS 0 add get g5HitO 0 off g5Io a n
+if ne w long n
+g5Stop 46
+end
+end
+
+fn g5Room rows ulong cols ulong to ulong
+ret g5Alloc add div mul mul rows cols 3 2 div mul rows cols 32
+end
+
+fn g5PktReset to void
+put g5PktPos 0 0
+put g5First 0 1
+for i ulong 4
+put g5Fresh i 1
+end
+put g5Bank 0 0
+put gbmem 1 get g5Cb 0
+put gbmem 2 get g5Qm 0
+put g5Launch 0 0
+end
+
+fn g5Wait ns ulong to bool
+t0 = monons
+while lt ulong sub monons t0 ns bound 100000000
+if eq mapget get gbmem 3 16 4 1179010630
+put nvret 0 get nvput 0
+ret true
+end
+if eq get g5Prof 0 0
+r = sleepns long 5000
+end
+end
+ret false
+end
+
+note Close the packet being recorded with the two completion marks.
+fn g5Seal to ulong
+put gbused 0 0
+gbflush
+mark = mapaddr get gbmem 3
+gbrel mark 1145324612
+gbflush
+gbrel add mark 16 1179010630
+tn = get gbused 0
+tp = get g5PktPos 0
+if gt add tp tn G5_PKT
+g5Stop 21
+end
+w = mapwrite get g5Pkt 0 tp gbcmd 0 tn
+if ne w long tn
+g5Stop 22
+end
+g5PktReset
+ret add tp tn
+end
+
+fn g5Kick pkt long bytes ulong to void
+r = mapset get g5Qm 0 8192 4 0
+r = mapset get gbmem 3 0 4 0
+r = mapset get gbmem 3 16 4 0
+if not nvsend pkt 0 uint div bytes 4
+g5Stop 23
+end
+end
+
+fn g5Done to void
+if not g5Wait 30000000000
+g5Stop 24
+end
+if ne mapget get gbmem 3 0 4 1145324612
+g5Stop 25
+end
+if ne mapget get g5Qm 0 8192 4 6
+g5Stop 26
+end
+end
+
+fn g5Flush to bool
+if eq get g5Launch 0 0
+g5PktReset
+ret true
+end
+n = g5Seal
+g5Kick get g5Pkt 0 n
+g5Done
+ret true
+end
+
+note Let the next launch run beside the one after it: no wait for idle in between. Each has its own constant and launch pages.
+fn g5Side to void
+put g5Aside 0 1
+end
+
+fn g5Rec cb ulong words ulong to bool
+b = get g5Bank 0
+put gbused 0 0
+if ne get g5First 0 0
+gbsetup
+put g5First 0 0
+end
+if ne get g5Dirty 0 0
+gbmth 0 40 4
+gbemit 0
+gbemit 0
+gbemit 0
+gbemit 2281701376
+put g5Dirty 0 0
+end
+if ne get g5Fresh b 0
+gbdma cb 224
+for j ulong 224
+gbemit get gbcb j
+end
+put g5Fresh b 0
+else
+gbdma add cb 848 11
+for j ulong 11
+gbemit get gbcb add 212 j
+end
+end
+gbdma add cb 896 uint words
+for j ulong words bound 64
+gbemit get g5Bind j
+end
+q = mapaddr get gbmem 2
+gbinline q false
+gbdma add q 8192 1
+gbemit 1
+gbinline add q 4096 true
+if and ne get g5Aside 0 0 lt b 3
+put g5Bank 0 add b 1
+else
+gbrel add mapaddr get gbmem 3 32 6
+put g5Bank 0 0
+end
+put g5Aside 0 0
+put g5BindN 0 0
+n = get gbused 0
+p = get g5PktPos 0
+if gt add p n G5_PKT
+ret g5Fail 20
+end
+w = mapwrite get g5Pkt 0 p gbcmd 0 n
+if ne w long n
+ret g5Fail 22
+end
+put g5PktPos 0 add p n
+put g5Launch 0 add get g5Launch 0 1
+ret true
+end
+
+fn g5W v uint to void
+i = get g5BindN 0
+put g5Bind i v
+put g5BindN 0 add i 1
+end
+
+fn g5P va ulong to void
+g5W gblo va
+g5W gbhi va
+end
+
+fn g5Fl v f32 to void
+g5W bitcast uint v
+end
+
+fn g5Go k ulong gx ulong gy ulong to void
+put gbmem 1 get g5Cb get g5Bank 0
+put gbmem 2 get g5Qm get g5Bank 0
+gbqmd 1
+bx = get g5Block k
+a = add mapaddr get g5MCode 0 get g5Entry k
+put gbq1 32 gblo shr a 4
+put gbq1 33 or uint and shr a 36 2097151 20971520
+put gbq1 59 gblo shr a 8
+put gbq1 34 or uint 65536 bx
+rg = get g5Regs k
+if and gt get g5RegT 0 0 le k K_HEAD
+rg = uint get g5RegT 0
+end
+put gbq1 35 or uint 131073 shl rg 8
+sm = ulong get g5Smem k
+s7 = ulong 8
+if ne sm 0
+s7 = div add sm 127 128
+end
+put gbq1 36 uint or 78923776 s7
+put gbq1 37 0
+put gbq1 39 uint gx
+put gbq1 40 uint gy
+put gbq1 41 1
+put gbcb 216 bx
+put gbcb 220 uint gx
+put gbcb 221 uint gy
+put gbcb 222 1
+cb = mapaddr get gbmem 1
+words = get g5BindN 0
+endva = add cb add 896 mul words 4
+put gbcb 212 gbhi endva
+put gbcb 213 gblo endva
+if not g5Rec cb words
+g5Stop get g5Err 0
+end
+if and ne get g5Prof 0 0 eq get g5Bank 0 0
+t0 = monons
+if not g5Flush
+g5Stop get g5Err 0
+end
+put g5Ns k add get g5Ns k ulong sub monons t0
+put g5Cnt k add get g5Cnt k 1
+end
+end
+
+note GPU address of a float offset in the work area
+fn g5A o ulong to ulong
+ret add mapaddr get g5Work 0 mul o 4
+end
+
+fn g5New bytes ulong to long
+m = nvalloc bytes true
+if le m 0
+g5Stop 43
+end
+ret m
+end
+
+fn g5ZeroMap va ulong floats ulong to void
+g5P va
+g5Go K_ZERO div add floats 255 256 1
+end
+
+note Slots of g5F per layer: 0 attn norm, 1 ffn norm, 2 short norm, 3 o_norm, 4 conv weights, 5 tables, 6 router bias, 7 latent norm
+note Slots of g5Mat per layer: 0 mixer BF16 or qkv FP8, 1 its scales, 2 wo BF16 or FP8, 3 scales, 4 w1, 5 scales, 6 w2, 7 scales, 8 gate, 9 down, 10 up
+note Slots of g5G per layer: 0..2 short read, 3..5 attn read, 6..8 attn gain, 9..11 attn keep, 12.. unused; ffn at +16*72 is kept in the second half
+
+fn g5GainRead li ulong slot ulong ffn bool to void
+n5LoadV 0 3
+for s ulong 3
+v = mb_sigmoid_f32 get n5V s
+if ffn
+put g5Gf add add mul li 16 slot s v
+else
+put g5G add add mul li 16 slot s v
+end
+end
+end
+
+fn g5GainWrite li ulong ffn bool to void
+if ffn
+z = n5Lay li nFWrite
+else
+z = n5Lay li nAWrite
+end
+n5LoadV 0 3
+w0 = mul 2.0f32 mb_sigmoid_f32 get n5V 0
+w1 = mul 2.0f32 mb_sigmoid_f32 get n5V 1
+w2 = mul 2.0f32 mb_sigmoid_f32 get n5V 2
+if ffn
+z = n5Lay li nFRet
+else
+z = n5Lay li nARet
+end
+n5LoadV 0 3
+k0 = sub 1.0f32 mul 0.1f32 mb_sigmoid_f32 neg get n5V 0
+k1 = sub 1.0f32 mul 0.1f32 mb_sigmoid_f32 neg get n5V 1
+k2 = sub 1.0f32 mul 0.1f32 mb_sigmoid_f32 neg get n5V 2
+b = add mul li 16 6
+if ffn
+put g5Gf b w0
+put g5Gf add b 1 w1
+put g5Gf add b 2 w2
+put g5Gf add b 3 k0
+put g5Gf add b 4 k1
+put g5Gf add b 5 k2
+else
+put g5G b w0
+put g5G add b 1 w1
+put g5G add b 2 w2
+put g5G add b 3 k0
+put g5G add b 4 k1
+put g5G add b 5 k2
+end
+end
+
+fn g5LoadMem li ulong to void
+f = mul li 16
+a = g5Room 18528 3072
+z = n5Lay li nAWq
+g5Twelve 0 3072 3072 18528
+z = n5Lay li nAWk
+g5Twelve 3072 9216 3072 18528
+z = n5Lay li nAWv
+g5Twelve 12288 4608 3072 18528
+z = n5Lay li nAGate
+g5Twelve 16896 1536 3072 18528
+z = n5Lay li nABeta
+g5Twelve 18432 72 3072 18528
+z = n5Lay li nADecay
+g5Twelve 18504 24 3072 18528
+put g5Mat f a
+a = g5Room 3072 1536
+z = n5Lay li nAWo
+g5Twelve 0 3072 1536 3072
+put g5Mat add f 2 a
+z = n5Lay li nAOn
+put g5F add f 3 g5Vec 1536
+note convolution weights, four per channel, q then k then v
+a = g5Alloc 270336
+z = n5Lay li nAQc
+n5LoadV 0 12288
+for i ulong 12288
+g5IoF i get n5V i
+end
+g5UpIo 0 49152
+z = n5Lay li nAKc
+for h ulong 3
+n5LoadV mul h 12288 12288
+for i ulong 12288
+g5IoF i get n5V i
+end
+g5UpIo add 49152 mul h 49152 49152
+end
+z = n5Lay li nAVc
+for h ulong 2
+n5LoadV mul h 9216 9216
+for i ulong 9216
+g5IoF i get n5V i
+end
+g5UpIo add 196608 mul h 36864 36864
+end
+put g5F add f 4 a
+a = g5Alloc 192
+z = n5Lay li nAAlog
+n5LoadV 0 24
+for i ulong 24
+g5IoF i f32 mb_exp_f64 f64 get n5V i
+end
+z = n5Lay li nADt
+n5LoadV 0 24
+for i ulong 24
+g5IoF add 24 i get n5V i
+end
+g5UpIo 0 192
+put g5F add f 5 a
+end
+
+fn g5LoadAttn li ulong to void
+f = mul li 16
+a = g5Alloc 14598144
+put g5SoPos 0 14155776
+g5Pack li nAWq qAWq 4096 3072 0
+put g5SoPos 0 14548992
+g5Pack li nAWk qAWk 256 3072 12582912
+put g5SoPos 0 14573568
+g5Pack li nAWv qAWv 256 3072 13369344
+put g5Mat f a
+put g5Mat add f 1 add a 14155776
+a = g5Alloc 12976128
+put g5SoPos 0 12582912
+g5Pack li nAWo qAWo 3072 4096 0
+put g5Mat add f 2 a
+put g5Mat add f 3 add a 12582912
+end
+
+fn g5LoadMoe li ulong to void
+f = mul li 16
+a = g5Alloc mul 512 N5_EXP_STRIDE
+put g5Exp li a
+for e ulong 512
+ex = add mul li 512 e
+n5Need n5PreadAll get n5Fd ulong get n5ESh ex get n5EOff ex 0 N5_EXP_STRIDE
+g5UpW mul e N5_EXP_STRIDE N5_EXP_STRIDE
+end
+a = g5Alloc 12976128
+put g5SoPos 0 12582912
+g5Pack li nSW1 qSW1 4096 3072 0
+put g5Mat add f 4 a
+put g5Mat add f 5 add a 12582912
+a = g5Alloc 12976128
+put g5SoPos 0 12582912
+g5Pack li nSW2 qSW2 3072 4096 0
+put g5Mat add f 6 a
+put g5Mat add f 7 add a 12582912
+a = g5Room 1280 3072
+z = n5Lay li nGate
+g5Twelve 0 512 3072 1280
+put g5Mat add f 8 a
+z = n5Lay li nDown
+g5Twelve 512 768 3072 1280
+a = g5Alloc 4718592
+z = n5Lay li nUp
+g5Copy 0 4718592
+put g5Mat add f 10 a
+a = g5Alloc 2048
+z = n5Lay li nBias
+g5Copy 0 2048
+put g5F add f 6 a
+z = n5Lay li nRNorm
+put g5F add f 7 g5Vec 768
+z = n5Lay li nCNorm
+put g5F add f 2 g5Vec 3072
+z = n5Lay li nCRead
+g5GainRead li 0 false
+end
+
+fn g5LoadDense li ulong to void
+f = mul li 16
+a = g5Alloc 38928384
+put g5SoPos 0 37748736
+g5Pack li nFW1 qFW1 12288 3072 0
+put g5Mat add f 4 a
+put g5Mat add f 5 add a 37748736
+a = g5Alloc 38928384
+put g5SoPos 0 37748736
+g5Pack li nFW2 qFW2 3072 12288 0
+put g5Mat add f 6 a
+put g5Mat add f 7 add a 37748736
+end
+
+note Turn a matrix (rows x cols, unit 4 or 8 bits) in place on the GPU so that columns become contiguous.
+fn g5Turn k ulong va ulong tmp ulong rows ulong cols ulong to void
+tile = ulong 4
+if eq k K_TURN4
+tile = 8
+end
+g5P va
+g5P tmp
+g5W uint rows
+g5W uint cols
+g5Go k div add div cols tile 255 256 div rows tile
+end
+
+fn g5Back tmp ulong va ulong bytes ulong to void
+g5P tmp
+g5P va
+g5W uint div bytes 16
+g5Go K_COPY div add div bytes 16 255 256 1
+end
+
+note One flush per batch keeps the launch packet small.
+fn g5TurnExperts li ulong to void
+t = mapaddr get g5TmpM 0
+for e ulong 512
+va = add get g5Exp li mul e N5_EXP_STRIDE
+g5Turn K_TURN4 add va N5_W2_W t 768 4096
+g5Turn K_TURN8 add va N5_W2_SC add t 1572864 768 128
+g5Back t add va N5_W2_W 1671168
+if eq rem e 32 31
+if not g5Flush
+g5Stop get g5Err 0
+end
+end
+end
+end
+
+fn g5TurnW2 li ulong cols ulong to void
+f = mul li 16
+t = mapaddr get g5TmpM 0
+wv = get g5Mat add f 6
+sv = get g5Mat add f 7
+g5Turn K_TURN8 wv t 3072 cols
+g5Back t wv mul 3072 cols
+g5Turn K_TURN8 sv t 3072 div cols 32
+g5Back t sv mul 96 cols
+if not g5Flush
+g5Stop get g5Err 0
+end
+end
+
+fn g5IsMoe li ulong to bool
+if ge add li 1 N5_LAYERS
+ret false
+end
+ret eq get n5Pat add li 1 69
+end
+
+fn g5Load to void
+for li ulong N5_LAYERS
+if ge li get g5Lim 0
+continue
+end
+c = get n5Pat li
+if eq c 69
+continue
+end
+moe = g5IsMoe li
+f = mul li 16
+if moe
+g5LoadMoe li
+g5TurnExperts li
+g5TurnW2 li 4096
+end
+if ne c 45
+if eq c 77
+g5LoadMem li
+else
+g5LoadAttn li
+end
+z = n5Lay li nARead
+g5GainRead li 3 false
+g5GainWrite li false
+z = n5Lay li nANorm
+put g5F f g5Vec 3072
+else
+g5LoadDense li
+g5TurnW2 li 12288
+end
+if or moe eq c 45
+z = n5Lay li nFRead
+g5GainRead li 3 true
+g5GainWrite li true
+z = n5Lay li nFNorm
+put g5F add f 1 g5Vec 3072
+end
+end
+if lt get g5Lim 0 N5_LAYERS
+ret
+end
+a = g5Room N5_VOCAB 3072
+z = n5Top nOut
+g5Twelve 0 N5_VOCAB 3072 N5_VOCAB
+put g5HeadVa 0 a
+z = n5Top nNorm
+put g5NormVa 0 g5Vec 3072
+z = n5Top nReadout
+g5GainRead 71 0 false
+end
+
+fn g5Reset to void
+g5ZeroMap mapaddr get g5StM 0 6291456
+g5ZeroMap mapaddr get g5HiM 0 1622016
+g5ZeroMap g5A 0 O_END
+if not g5Flush
+g5Stop get g5Err 0
+end
+end
+
+fn g5Open to void
+if not gbopen 1
+g5Stop 5
+end
+put g5Pkt 0 nvalloc G5_PKT false
+put g5Spare 0 nvalloc G5_PKT false
+if or le get g5Pkt 0 0 le get g5Spare 0 0
+g5Stop 6
+end
+if not g5EmitAll
+g5Stop 7
+end
+m = nvalloc mul div add get g5CodePos 0 4095 4096 4096 false
+if le m 0
+g5Stop 8
+end
+put g5MCode 0 m
+if not g5EmitAll
+g5Stop 9
+end
+put g5Dirty 0 1
+put g5Cb 0 get gbmem 1
+put g5Qm 0 get gbmem 2
+for i ulong 3
+m1 = nvalloc 4096 false
+m2 = nvalloc 65536 false
+if or le m1 0 le m2 0
+g5Stop 47
+end
+put g5Cb add i 1 m1
+put g5Qm add i 1 m2
+end
+put g5Work 0 g5New mul O_END 4
+m = nvalloc 12288 false
+if le m 0
+g5Stop 45
+end
+put g5InM 0 m
+put g5StM 0 g5New 25165824
+put g5HiM 0 g5New 6488064
+put g5KvM 0 g5New 33554432
+put g5TmpM 0 g5New 37748736
+g5PktReset
+g5Reset
+end
+
+fn g5Bf k ulong x ulong w ulong y ulong rows ulong to void
+g5P g5A x
+g5P w
+g5P g5A y
+g5Go k div rows 32 1
+end
+
+fn g5B12 k ulong x ulong w ulong y ulong rows ulong cols ulong to void
+n = mul rows cols
+g5P g5A x
+g5P w
+g5P add w n
+g5P add w div mul n 3 2
+g5P g5A y
+g5Go k div rows 16 1
+end
+
+fn g5Fp8 k ulong x ulong li ulong slot ulong y ulong rows ulong to void
+g5P g5A x
+g5P get g5Mat add mul li 16 slot
+g5P get g5Mat add add mul li 16 slot 1
+g5P g5A y
+g5Go k div rows 16 1
+end
+
+fn g5Q k ulong x ulong y ulong n ulong to void
+g5P g5A x
+g5P g5A y
+g5Go k div n 256 1
+end
+
+fn g5Mix li ulong slot ulong ffn bool wVa ulong y ulong to void
+g5P g5A O_S
+g5P wVa
+g5P g5A y
+for s ulong 3
+i = add add mul li 16 slot s
+if ffn
+g5Fl get g5Gf i
+else
+g5Fl get g5G i
+end
+end
+if eq y O_INQ
+g5Go K_MIXQ 1 1
+else
+g5Go K_MIX 1 1
+end
+end
+
+fn g5Put li ulong ffn bool u2 ulong to void
+g5P g5A O_S
+g5P g5A O_U1
+g5P g5A u2
+for s ulong 6
+i = add add mul li 16 6 s
+if ffn
+g5Fl get g5Gf i
+else
+g5Fl get g5G i
+end
+end
+g5Go K_WRITE 12 1
+end
+
+fn g5List x ulong n ulong to void
+g5P g5A x
+g5P g5A O_LCOL
+g5P g5A O_LVAL
+g5P g5A O_LCNT
+g5Go K_PACK div n 4096 1
+end
+
+fn g5Sp8 k ulong li ulong y ulong parts ulong to void
+g5P g5A O_LCOL
+g5P g5A O_LVAL
+g5P g5A O_LCNT
+g5P get g5Mat add mul li 16 6
+g5P get g5Mat add mul li 16 7
+g5P g5A y
+g5Go k 12 parts
+end
+
+fn g5Expert k ulong x ulong li ulong y ulong wo ulong so ulong xs ulong rows ulong to void
+g5P g5A x
+g5P get g5Exp li
+g5P g5A O_IDS
+g5P g5A y
+g5W uint wo
+g5W uint so
+g5W uint xs
+g5W uint rows
+g5Go k div rows 16 10
+end
+
+note Step k of the gated-memory path, from the normalised read O_IN to the stream write. False when the path is over.
+fn g5MemStep li ulong g ulong k ulong to bool
+f = mul li 16
+if eq k 0
+g5B12 K_T3072 O_IN get g5Mat f O_RAW 18528 3072
+end
+if eq k 1
+g5P g5A O_RAW
+g5P get g5F add f 4
+g5P add mapaddr get g5HiM 0 mul g 202752
+g5P g5A O_COUT
+g5Go K_CONV 66 1
+end
+if eq k 2
+g5P g5A O_COUT
+g5Go K_UNIT 12 1
+end
+if eq k 3
+g5P add mapaddr get g5StM 0 mul g 786432
+g5P g5A O_COUT
+g5P g5A add O_RAW 18432
+g5P get g5F add f 5
+g5P g5A O_CORE
+g5Go K_DELTA 8 24
+end
+if eq k 4
+g5P g5A O_CORE
+g5P g5A add O_RAW 16896
+g5P get g5F add f 3
+g5P g5A O_GY
+g5Go K_GATE 3 1
+end
+if eq k 5
+g5B12 K_T1536 O_GY get g5Mat add f 2 O_U1 3072 1536
+end
+ret lt k 6
+end
+
+note Step k of the attention path, from the quantised read O_INQ.
+fn g5AttStep li ulong g ulong pos ulong k ulong to bool
+kv = add mapaddr get g5KvM 0 mul g 4194304
+nt = add pos 1
+if eq k 0
+g5Fp8 K_FP8A O_INQ li 0 O_QKV 4608
+end
+if eq k 1
+g5P g5A add O_QKV 4096
+g5P add kv mul pos 2048
+g5Go K_KVPUT 1 1
+end
+if eq k 2
+g5P g5A O_QKV
+g5P kv
+g5P g5A O_SCORE
+g5W uint nt
+g5Go K_SCORE div add nt 7 8 16
+end
+if eq k 3
+g5P g5A O_SCORE
+g5P kv
+g5P g5A O_ATT
+g5W uint nt
+g5Go K_ATTEND 16 1
+end
+if eq k 4
+g5Q K_QUANT O_ATT O_ATTQ 4096
+end
+if eq k 5
+g5Fp8 K_FP8B O_ATTQ li 2 O_U1 3072
+end
+ret lt k 6
+end
+
+note Step k of the routed experts, from the shortcut read O_SHORT to O_U2.
+fn g5ExpStep li ulong k ulong to bool
+f = mul li 16
+if eq k 0
+g5B12 K_THEAD O_SHORT get g5Mat add f 8 O_LOG 1280 3072
+end
+if eq k 1
+g5P g5A O_LOG
+g5P get g5F add f 6
+g5P g5A O_IDS
+g5P g5A O_WTS
+g5Go K_ROUTE 1 1
+end
+if eq k 2
+g5Q K_QUANT O_LAT O_LATQ 768
+end
+if eq k 3
+g5Expert K_FP4A O_LATQ li O_W1Y 0 N5_W1_SC 0 4096
+end
+if eq k 4
+g5Q K_RELUQ O_W1Y O_W2X 40960
+end
+if eq k 5
+g5List O_W2X 40960
+end
+if eq k 6
+g5P g5A O_LCOL
+g5P g5A O_LVAL
+g5P g5A O_LCNT
+g5P get g5Exp li
+g5P g5A O_IDS
+g5P g5A O_W2Y
+g5Go K_SP4 3 10
+end
+if eq k 7
+g5P g5A O_W2Y
+g5P g5A O_WTS
+g5P get g5F add f 7
+g5P g5A O_LATN
+g5Go K_LATENT 1 1
+end
+if eq k 8
+g5Bf K_BF768 O_LATN get g5Mat add f 10 O_U2 3072
+end
+ret lt k 9
+end
+
+note Step k of the shared expert or the dense feed-forward, from the streams to O_U1.
+fn g5FfnStep li ulong moe bool k ulong to bool
+if eq k 0
+g5Mix li 3 true get g5F add mul li 16 1 O_INQ
+end
+if eq k 1
+if moe
+g5Fp8 K_FP8A O_INQ li 4 O_SHY 4096
+else
+g5Fp8 K_FP8A O_INQ li 4 O_SHY 12288
+end
+end
+if eq k 2
+if moe
+g5Q K_RELUQ O_SHY O_SHQ 4096
+else
+g5Q K_RELUQ O_SHY O_SHQ 12288
+end
+end
+if eq k 3
+if moe
+g5List O_SHQ 4096
+else
+g5List O_SHQ 12288
+end
+end
+if eq k 4
+if moe
+g5Sp8 K_SP8 li O_U1 1
+else
+g5Sp8 K_SP8R li O_PART 3
+g5P g5A O_PART
+g5P g5A O_U1
+g5Go K_SUM3 12 1
+end
+end
+ret lt k 5
+end
+
+fn g5TraceU li ulong tag ulong u2 bool to void
+if eq get n5Trace 0 0
+ret
+end
+if not g5Flush
+g5Stop get g5Err 0
+end
+for i ulong 3072
+b = uint mapget get g5Work 0 mul add O_U1 i 4 4
+v = bitcast f32 b
+if u2
+b2 = uint mapget get g5Work 0 mul add O_U2 i 4 4
+v = n5R16 add v bitcast f32 b2
+end
+put n5Upd i v
+end
+n5Norm2 li tag
+end
+
+note Record every launch of one token. Only the position matters; the token itself arrives through g5InM.
+fn g5Record pos ulong want bool to void
+g5P mapaddr get g5InM 0
+g5P g5A O_S
+g5Go K_EMBED 12 1
+gi = ulong 0
+ai = ulong 0
+for li ulong N5_LAYERS
+if ge li get g5Lim 0
+continue
+end
+c = get n5Pat li
+if eq c 69
+continue
+end
+moe = g5IsMoe li
+f = mul li 16
+if ne c 45
+if moe
+g5Side
+g5Mix li 0 false get g5F add f 2 O_SHORT
+end
+if eq c 77
+g5Mix li 3 false get g5F f O_IN
+else
+g5Mix li 3 false get g5F f O_INQ
+end
+note The memory or attention path, then the shared expert, run beside the routed experts: the experts read the streams
+note as they were before this layer wrote to them.
+for k ulong 12
+if and moe lt k 9
+g5Side
+end
+if lt k 6
+if eq c 77
+z = g5MemStep li gi k
+else
+z = g5AttStep li ai pos k
+end
+else
+if eq k 6
+g5Put li false O_ZERO
+else
+if moe
+z = g5FfnStep li true sub k 7
+end
+end
+end
+if and moe lt k 9
+z = g5ExpStep li k
+end
+if eq k 5
+g5TraceU li 0 false
+end
+end
+if eq c 77
+gi = add gi 1
+else
+ai = add ai 1
+end
+if moe
+g5TraceU li 1 true
+g5Put li true O_U2
+end
+else
+for k ulong 5
+z = g5FfnStep li false k
+end
+g5TraceU li 1 false
+g5Put li true O_ZERO
+end
+end
+if and want ge get g5Lim 0 N5_LAYERS
+g5Mix 71 0 false get g5NormVa 0 O_IN
+g5B12 K_THEAD O_IN get g5HeadVa 0 O_LOGITS N5_VOCAB 3072
+g5P g5A O_LOGITS
+g5P g5A O_TOP
+g5Go K_TOP 64 1
+end
+end
+
+note Run one token. While the GPU works on it, the CPU records the packet for the next position.
+fn g5Step id uint pos ulong want bool to void
+z = n5Top nEmb
+n5LoadV mul ulong id 3072 3072
+for i ulong N5_DIM
+g5IoF i get n5V i
+end
+w = mapwrite get g5InM 0 0 g5Io 0 12288
+if ne w 12288
+g5Stop 44
+end
+if or ne get n5Trace 0 0 ne get g5Prof 0 0
+g5Record pos want
+if not g5Flush
+g5Stop get g5Err 0
+end
+ret
+end
+if ne get g5Ready 0 add pos 1
+g5PktReset
+g5Record pos want
+put g5ReadyN 0 g5Seal
+end
+now1 = get g5Pkt 0
+g5Kick now1 get g5ReadyN 0
+put g5Pkt 0 get g5Spare 0
+put g5Spare 0 now1
+put g5Ready 0 0
+if lt add pos 1 N5_MAXT
+g5Record add pos 1 want
+put g5ReadyN 0 g5Seal
+put g5Ready 0 add pos 2
+end
+t1 = monons
+g5Done
+put g5Idle0 0 add get g5Idle0 0 ulong sub monons t1
+end
+
+fn g5Logits to void
+r = mapread get g5Work 0 mul O_LOGITS 4 g5Io 0 1048576
+for i ulong N5_VOCAB
+p = mul i 4
+put n5Y i bitcast f32 or or uint get g5Io p shl uint get g5Io add p 1 8 or shl uint get g5Io add p 2 16 shl uint get g5Io add p 3 24
+end
+end
+
+fn g5Float i ulong to f32
+p = mul i 4
+ret bitcast f32 or or uint get g5Io p shl uint get g5Io add p 1 8 or shl uint get g5Io add p 2 16 shl uint get g5Io add p 3 24
+end
+
+note The word with the largest logit, the smallest number on a tie: the GPU leaves one maximum per 4096 logits.
+fn g5Pick to uint
+r = mapread get g5Work 0 mul O_TOP 4 g5Io 0 256
+b = ulong 0
+for i ulong 64
+if gt g5Float i g5Float b
+b = i
+end
+end
+mx = g5Float b
+r = mapread get g5Work 0 mul add O_LOGITS mul b 4096 4 g5Io 0 16384
+for i ulong 4096
+if eq g5Float i mx
+ret uint add mul b 4096 i
+end
+end
+ret 0
+end

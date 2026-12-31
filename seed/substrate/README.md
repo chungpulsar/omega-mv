@@ -59,5 +59,5 @@ chmod +x /tmp/sv_mac && codesign -s - -f /tmp/sv_mac
 ```
 
 Public repository links:
-- https://interplane.io/drakestapleton/omega-mv
+- https://github.com/drakestapleton/omega-mv
 - https://github.com/drakestapleton/omega-mv

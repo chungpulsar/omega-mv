@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note om/pages/omega_resolve.om: Visitor local entry daemon for Interplane Pages.
+note om/pages/omega_resolve.om: Visitor local entry daemon for Forge Pages.
 note Composed after sha2.om, hkdf.om, chacha.om, x25519.om, ed25519.om, ed_sign.om, wire_cell.om, l2_raw.om, common.om.
 note Resolves om://<org>/<app> against a verified ORG-CHARTER v1 page= binding (checking app Ed25519 pubkey).
 note Opens end-to-end encrypted circuit through omega-relay (verifying Ed25519 key & sig; fail-closed on forgery).
@@ -28,7 +28,7 @@ text pv_m_ready "RESOLVE_READY omnet_port="
 text pv_m_pport " proxy_port="
 text pv_m_done "RESOLVE_DONE reqs="
 text pv_m_forged "ERR_FORGED_KEY"
-text pv_m_err_t "Interplane Pages Error"
+text pv_m_err_t "Forge Pages Error"
 text pv_m_bad_b "Invalid request or unverified charter binding."
 text pv_m_forg_b "FAIL_CLOSED: ERR_FORGED_KEY (publisher Ed25519 key/signature mismatch)"
 text pv_m_off_b "Offline and signed-Git fallback verification failed."
@@ -950,7 +950,7 @@ end
 if ne pg_tcp_recv_exact cfd sbuf add hlen 2 5000 0
 ret
 end
-note Extract first DNS label (<app> from <app>.<org>.interplane.om or <app>.om); fail closed if >= 48 bytes
+note Extract first DNS label (<app> from <app>.<org>.forge.om or <app>.om); fail closed if >= 48 bytes
 alen = ulong 0
 while lt alen hlen bound 64
 if eq get sbuf alen 46

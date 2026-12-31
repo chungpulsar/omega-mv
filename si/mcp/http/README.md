@@ -8,7 +8,7 @@ over HTTPS and asks it to sign in. `omega-mcp-http` is that web front, written i
 rest of the stack.
 
 ```
-claude.ai ──HTTPS──> nginx (interplane.io, TLS) ──HTTP, loopback──> omega-mcp-http :18494
+claude.ai ──HTTPS──> nginx (the forge site, TLS) ──HTTP, loopback──> omega-mcp-http :18494
                                                                          │ one message
                                                                          ▼
                                                      omega-mcp (stdio, bwrap + prlimit per tool call)
@@ -59,7 +59,7 @@ These steps change the Spark, nginx and claude.ai, so they're yours to run.
 
 1. **Build it.** Use the build step above and copy `omega-mcp-http` to
    `~/.local/bin/`. Build the stdio `omega-mcp` as before. Its `build.sh` and `data/` stayed in
-   the upstream repository on interplane.io.
+   the upstream repository on the forge site.
 2. **Make the client secret and passphrase, and keep only their hashes.**
    ```sh
    head -c 32 /dev/urandom | base64 | tr -d '+/=' ; echo   # the client secret: save it in your password manager
@@ -77,8 +77,8 @@ These steps change the Spark, nginx and claude.ai, so they're yours to run.
      >/tmp/omega-mcp-http.log 2>&1 </dev/null
    curl -s http://127.0.0.1:18494/health        # {"ok":true}
    ```
-5. **Route it through nginx.** Add these lines to the `interplane.io` server block in
-   `/etc/nginx/sites-enabled/interplane.io`, then `sudo nginx -t && sudo systemctl reload nginx`
+5. **Route it through nginx.** Add these lines to the `the forge site` server block in
+   `/etc/nginx/sites-enabled/forge-site`, then `sudo nginx -t && sudo systemctl reload nginx`
    (or however you reload it now). First make sure the site doesn't already use these paths.
    ```nginx
        # omega-mcp-http (pure .om, 127.0.0.1:18494): Claude connector
@@ -99,16 +99,16 @@ These steps change the Spark, nginx and claude.ai, so they're yours to run.
    proxy_send_timeout 60s;
    proxy_read_timeout 240s;
    ```
-   Then check from outside: `curl -si https://interplane.io/mcp -d '{}'` must answer
+   Then check from outside: `curl -si https://github.com/drakestapleton -d '{}'` must answer
    `401` with a `WWW-Authenticate: Bearer resource_metadata=...` header.
 6. **Add the connector in claude.ai.** Go to Settings > Connectors > Add custom connector.
-   Name it Omega MCP and set the URL to `https://interplane.io/mcp`. Under Advanced settings,
+   Name it Omega MCP and set the URL to `https://github.com/drakestapleton`. Under Advanced settings,
    enter the client ID (`claude-omega-mcp`) and the client secret from step 2. Press Connect.
    Your browser opens the Omega MCP page. Enter the passphrase and press Allow. claude.ai should
    then list the tools `compile`, `run`, `explain_error` and `lookup`.
 
-If you'd rather give the connector its own name such as `mcp.interplane.io`, set `public_url` to
-it, proxy the whole host to `127.0.0.1:18494`, and use `https://mcp.interplane.io/mcp` in step 6.
+If you'd rather give the connector its own name such as `mcp.forge.example`, set `public_url` to
+it, proxy the whole host to `127.0.0.1:18494`, and use `https://mcp.forge.example/mcp` in step 6.
 
 ## What it does not do yet
 

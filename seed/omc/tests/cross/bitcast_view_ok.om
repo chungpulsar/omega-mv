@@ -1,0 +1,16 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the control for bitcast_view: the same shape, and right
+fn f a view uchar * x long to uchar
+n = long len a
+if lt x n
+v = bitcast ulong x
+ret get a v
+end
+ret 1
+end
+fn main to int
+t = new uchar 16 9
+ret int f t 4
+end

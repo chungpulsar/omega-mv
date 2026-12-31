@@ -51,7 +51,7 @@ text rct_rid " receipt_id="
 fn d2env to void
 n = envcnt
 i = ulong 0
-while lt i ulong n
+while lt i ulong n bound 999999
 k = envread i a_eb 0 131072
 if eq k long len d2flag
 ok = true
@@ -123,7 +123,7 @@ end
 j = rem get d2size 0 64
 put ds_blk j 128
 j = add j 1
-while lt j 64
+while lt j 64 bound 999999
 put ds_blk j 0
 j = add j 1
 end
@@ -196,10 +196,10 @@ end
 
 fn d2mean code ulong to void
 i = ulong 0
-while lt i len d2means
+while lt i len d2means bound 999999
 id = ulong 0
 more = true
-while and more lt i len d2means
+while and more lt i len d2means bound 999999
 c = get d2means i
 i = add i 1
 if eq c 124
@@ -209,7 +209,7 @@ id = add mul id 10 sub ulong c 48
 end
 end
 more = true
-while and more lt i len d2means
+while and more lt i len d2means bound 999999
 c = get d2means i
 i = add i 1
 if eq c 10
@@ -228,10 +228,10 @@ end
 
 fn d2reason to void
 i = ulong 0
-while lt i len d2sites
+while lt i len d2sites bound 999999
 id = ulong 0
 more = true
-while and more lt i len d2sites
+while and more lt i len d2sites bound 999999
 c = get d2sites i
 i = add i 1
 if eq c 124
@@ -241,7 +241,7 @@ id = add mul id 10 sub ulong c 48
 end
 end
 more = true
-while and more lt i len d2sites
+while and more lt i len d2sites bound 999999
 c = get d2sites i
 i = add i 1
 if eq c 10
@@ -265,7 +265,7 @@ b = get tkb 0
 if and gt get inlen 0 0 and lt a b le b get inlen 0
 mputw 67531640676411 6
 i = a
-while and lt i b lt sub i a 64
+while and lt i b lt sub i a 64 bound 999999
 ch = a_ib i
 if and ge ch 32 le ch 126
 mputb ch
@@ -447,7 +447,7 @@ end
 if eq c 244
 ret 64
 end
-if or eq c 178 ge c 251
+if or eq c 178 ge c 250
 ret 128
 end
 if or and ge c 121 le c 122 and ge c 136 le c 137
@@ -501,7 +501,7 @@ sz = get rc_sz 0
 j = rem sz 64
 put ds_blk j 128
 j = add j 1
-while lt j 64
+while lt j 64 bound 999999
 put ds_blk j 0
 j = add j 1
 end
@@ -527,9 +527,9 @@ fn rc_body_str p ulong e ulong to ulong
 rc_sha_b 34
 q = add p 1
 sgo = true
-while sgo
+while sgo bound 999999
 m = ulong 0
-while and sgo lt m 999999
+while and sgo lt m 999999 bound 999999
 if ge q e
 sgo = false
 else
@@ -556,9 +556,9 @@ end
 fn rc_body_tok p ulong e ulong to ulong
 q = p
 tgo = true
-while tgo
+while tgo bound 999999
 m = ulong 0
-while and tgo lt m 999999
+while and tgo lt m 999999 bound 999999
 if ge q e
 tgo = false
 else
@@ -592,9 +592,9 @@ e = get inlen 0
 p = ulong 0
 ht = ulong 0
 go = true
-while go
+while go bound 999999
 m = ulong 0
-while and go lt m 999999
+while and go lt m 999999 bound 999999
 if ge p e
 go = false
 else
@@ -648,9 +648,9 @@ nfv = get nf 0
 rc_sha_u64 nfv
 f = ulong 0
 go = true
-while go
+while go bound 999999
 m = ulong 0
-while and go lt m 999999
+while and go lt m 999999 bound 999999
 if ge f nfv
 go = false
 else
@@ -659,7 +659,7 @@ rc_sha_b a_gu 23 f
 np = ulong a_gu 24 f
 rc_sha_b uchar np
 j = ulong 0
-while lt j np
+while lt j np bound 999999
 px = add mul f 8 j
 rc_sha_b a_gu 35 px
 rc_sha_b a_gu 37 px
@@ -723,9 +723,9 @@ rc_sha_init
 i = st
 e = get oc 0
 go = true
-while go
+while go bound 999999
 m = ulong 0
-while and go lt m 999999
+while and go lt m 999999 bound 999999
 if ge i e
 go = false
 else
@@ -747,17 +747,7 @@ mputh and shr v mul sub 7 i 8 255
 end
 end
 
-fn rc_emit st ulong to void
-if eq get rcmode 0 0
-ret
-end
-d2finish
-rc_body_hash
-rc_sig_hash
-rc_con_hash
-rc_pid_hash
-rc_out_hash st
-put mc 0 0
+fn rc_emit_ids to void
 for i ulong len rct_hdr
 mputb get rct_hdr i
 end
@@ -801,6 +791,9 @@ end
 for i ulong len rct_ob
 mputb get rct_ob i
 end
+end
+
+fn rc_emit_meta st ulong to void
 mputn sub get oc 0 st
 for i ulong len rct_cs
 mputb get rct_cs i
@@ -839,10 +832,9 @@ mputn get rc_cnt 0
 for i ulong len rct_ew
 mputb get rct_ew i
 end
-rc_putw64 get rc_w 3
-rc_putw64 get rc_w 2
-rc_putw64 get rc_w 1
-rc_putw64 get rc_w 0
+end
+
+fn rc_emit_rid to void
 plen = get mc 0
 rc_sha_init
 for i ulong len rcdom_r
@@ -865,4 +857,25 @@ end
 mputb 10
 w = write 2 msg 0 get mc 0
 end
+
+fn rc_emit st ulong to void
+if eq get rcmode 0 0
+ret
+end
+d2finish
+rc_body_hash
+rc_sig_hash
+rc_con_hash
+rc_pid_hash
+rc_out_hash st
+put mc 0 0
+rc_emit_ids
+rc_emit_meta st
+rc_putw64 get rc_w 3
+rc_putw64 get rc_w 2
+rc_putw64 get rc_w 1
+rc_putw64 get rc_w 0
+rc_emit_rid
+end
+
 

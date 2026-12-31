@@ -23,6 +23,10 @@ Total in `train/`: **272 `.om` files** on disk (195 imported across 168 history-
 
 Total in `train/`: **259 `.om` files** on disk (195 imported across 168 history-preserving commits, plus 15 Omega LLM docs (130 commits), additional native `train/omega-llm/` (69 `.om` total) and `train/blas/` (2 `.om` total) files, `train/forge/` (39 `.om`), and `train/units-gate.om`; 1730 non-`.om` first-party files from the imported repos stayed upstream and are listed in [`train/NOT-YET-OMEGA.tsv`](NOT-YET-OMEGA.tsv)).
 
+The R45 message contract, its vocabulary and the translator tests came in on 2026-12-29 from `aien-train` `main`
+(`c0a0b4c5`), so both suites run here: `OUT=DIR sh train/aien-train/tests/omegese45/contract/run-contract.sh` and
+`sh train/aien-train/tests/omegese45/translator/run-translator.sh`.
+
 ## One compiler
 
 The [memory compiler](forge/memc/README.md) is part of Rung 6. Its

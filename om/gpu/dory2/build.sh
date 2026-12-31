@@ -10,7 +10,7 @@ ROOT=$(CDPATH= cd -- "$DIR/../../.." && pwd)
 OMC="${OMC:-$ROOT/seed/out/omc}"
 mkdir -p "$(dirname "$OUT")"
 # spec.om supplies the program mode. Keep only its leading OM-2 directive.
-sed '1b; /^om2$/d' "$DIR/spec.om" "$DIR/safetensors.om" "$DIR/tokenizer.om" "$DIR/cpu_ref.om" "$DIR/tests/m1_gate.om" \
+sed -e 1b -e '/^om2$/d' "$DIR/spec.om" "$DIR/safetensors.om" "$DIR/tokenizer.om" "$DIR/cpu_ref.om" "$DIR/tests/m1_gate.om" \
   | timeout --kill-after=10s 120s "$OMC" --out "$OUT"
 chmod 755 "$OUT"
 echo "BUILT $OUT"

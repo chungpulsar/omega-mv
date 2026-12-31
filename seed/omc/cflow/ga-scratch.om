@@ -1,0 +1,48 @@
+om2
+note SPDX-License-Identifier: MIT
+note A second array changes the low half of the address. Skipping the reload
+note after the branch, call or loop back edge reads a different value.
+note Fill the five pinned slots and exceed the ADD immediate reach of each base.
+global pad1 uint 4
+global pad2 uint 4
+global pad3 uint 4
+global pad4 uint 4
+global pad5 uint 1025
+global left uint 32
+global right uint 32
+fn check to int
+for i ulong 32
+a = get left i
+b = get left i
+c = get right i
+d = get left i
+if ne add add a b add c d 26
+ret 1
+end
+if eq and i 1 0
+put right i get right i
+end
+if ne get left i 5
+ret 2
+end
+x = other i
+if ne add x get left i 16
+ret 3
+end
+put right i x
+end
+ret 0
+end
+fn main to int
+for i ulong 32
+put left i 5
+put right i 11
+end
+ret check
+end
+fn other i ulong to uint
+if ge i 32
+ret 0
+end
+ret get right i
+end

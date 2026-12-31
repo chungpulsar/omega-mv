@@ -1,0 +1,573 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure Seeded OM-2 CPU f64 reference oracle for small-model forward+backward verification.
+note Supports up to V<=64, T<=32, D<=64, H<=8, F<=128, L<=4, B<=16 (R<=256, P<=32768).
+
+global refW f64 32768
+global refG f64 32768
+global refX uint 256
+global refY uint 256
+global refH f64 49152
+global refA f64 32768
+global refS1 f64 1024
+global refQ f64 32768
+global refK f64 32768
+global refU f64 32768
+global refPA f64 65536
+global refO f64 32768
+global refHmid f64 32768
+global refBn f64 32768
+global refS2 f64 1024
+global refFp f64 65536
+global refRl f64 65536
+global refSf f64 256
+global refZ f64 16384
+global refLog f64 16384
+global refDh f64 16384
+global refDh2 f64 16384
+global refDa f64 16384
+global refDq f64 16384
+global refDk f64 16384
+global refDu f64 16384
+global refDo f64 16384
+global refDs f64 16384
+global refDf f64 32768
+global refDrl f64 32768
+global refDlog f64 16384
+
+fn refExp x f64 to f64
+if lt x neg f64 700.0
+ret 0.0
+end
+if gt x 700.0
+ret 1.0e300
+end
+ln2 = f64 0.6931471805599453
+invLn2 = f64 1.4426950408889634
+kf = mul x invLn2
+k = long kf
+if lt kf 0.0
+k = sub k 1
+end
+r = sub x mul f64 k ln2
+s = f64 1.0
+t = f64 1.0
+for i ulong 18
+t = div mul t r f64 add i 1
+s = add s t
+end
+if gt k 0
+for i ulong ulong k bound 1024
+s = mul s 2.0
+end
+else
+if lt k 0
+for i ulong ulong neg k bound 1024
+s = mul s 0.5
+end
+end
+end
+ret s
+end
+
+fn refLogFn x f64 to f64
+if le x 0.0
+ret neg f64 1.0e300
+end
+ln2 = f64 0.6931471805599453
+m = x
+k = long 0
+while ge m 2.0 bound 1024
+m = mul m 0.5
+k = add k 1
+end
+while lt m 1.0 bound 1024
+m = mul m 2.0
+k = sub k 1
+end
+y = div sub m 1.0 add m 1.0
+y2 = mul y y
+s = f64 0.0
+p = y
+for i ulong 20
+s = add s div p f64 add mul 2 i 1
+p = mul p y2
+end
+ret add mul f64 k ln2 mul 2.0 s
+end
+
+note Run exact CPU f64 forward + backward on refW/refX/refY using current cf* layout.
+note Populates refG[0..P-1] and returns exact global mean cross-entropy loss.
+fn refFwdBwd to f64
+v = get cfV 0
+t = get cfT 0
+d = get cfD 0
+h = get cfH 0
+f = get cfF 0
+l = get cfL 0
+b = get cfB 0
+lv = get cfLV 0
+r = mul b t
+e = div d h
+lstr = get cfLStr 0
+wpeOff = get cfWpeOff 0
+layOff = get cfLayOff 0
+gfOff = get cfGfOff 0
+p = get cfP 0
+invSqrtE = div 1.0 ckSqrt f64 e
+
+for i ulong p bound 32768
+put refG i 0.0
+end
+
+note Embedding forward: refH[0, row, j] = wte[x[row], j] + wpe[row%T, j]
+for row ulong r bound 256
+tok = ulong get refX row
+pos = rem row t
+for j ulong d bound 64
+put refH add mul row d j add get refW add mul tok d j get refW add wpeOff add mul pos d j
+end
+end
+
+note Transformer layers forward
+for li ulong lv bound 4
+pl = ckOlp li
+lpBase = add layOff mul pl lstr
+g1o = add lpBase ckOffG1
+wqo = add lpBase ckOffWq
+wko = add lpBase ckOffWk
+wvo = add lpBase ckOffWv
+woo = add lpBase ckOffWo
+g2o = add lpBase ckOffG2
+w1o = add lpBase ckOffW1
+w2o = add lpBase ckOffW2
+hInOff = mul li mul r d
+hOutOff = mul add li 1 mul r d
+aOff = mul li mul r d
+sOff = mul li r
+fOff = mul li mul r f
+paOff = mul li mul mul b h mul t t
+
+note RMSNorm 1
+for row ulong r bound 256
+ss = f64 0.0
+for j ulong d bound 64
+xv = get refH add hInOff add mul row d j
+ss = add ss mul xv xv
+end
+sc = ckSqrt add div ss f64 d 1.0e-5
+put refS1 add sOff row sc
+for j ulong d bound 64
+xv = get refH add hInOff add mul row d j
+put refA add aOff add mul row d j mul div xv sc get refW add g1o j
+end
+end
+
+note Q, K, U projections
+for row ulong r bound 256
+for j ulong d bound 64
+sq = f64 0.0
+sk = f64 0.0
+su = f64 0.0
+for k ulong d bound 64
+av = get refA add aOff add mul row d k
+sq = add sq mul av get refW add wqo add mul k d j
+sk = add sk mul av get refW add wko add mul k d j
+su = add su mul av get refW add wvo add mul k d j
+end
+idx = add aOff add mul row d j
+put refQ idx sq
+put refK idx sk
+put refU idx su
+end
+end
+
+note Causal multi-head attention forward
+for bi ulong b bound 16
+for hi ulong h bound 8
+bh = add mul bi h hi
+for ti ulong t bound 32
+rowT = add mul bi t ti
+mx = neg f64 1.0e300
+for ji ulong add ti 1 bound 32
+rowJ = add mul bi t ji
+dot = f64 0.0
+for ei ulong e bound 64
+col = add mul hi e ei
+dot = add dot mul get refQ add aOff add mul rowT d col get refK add aOff add mul rowJ d col
+end
+sc = mul dot invSqrtE
+put refPA add paOff add mul add mul bh t ti t ji sc
+if gt sc mx
+mx = sc
+end
+end
+se = f64 0.0
+for ji ulong add ti 1 bound 32
+idxP = add paOff add mul add mul bh t ti t ji
+ev = refExp sub get refPA idxP mx
+put refPA idxP ev
+se = add se ev
+end
+for ji ulong add ti 1 bound 32
+idxP = add paOff add mul add mul bh t ti t ji
+put refPA idxP div get refPA idxP se
+end
+for ji ulong sub t add ti 1 bound 32
+put refPA add paOff add mul add mul bh t ti t add add ti 1 ji 0.0
+end
+for ei ulong e bound 64
+col = add mul hi e ei
+acc = f64 0.0
+for ji ulong add ti 1 bound 32
+rowJ = add mul bi t ji
+pv = get refPA add paOff add mul add mul bh t ti t ji
+acc = add acc mul pv get refU add aOff add mul rowJ d col
+end
+put refO add aOff add mul rowT d col acc
+end
+end
+end
+end
+
+note Hmid = H[l] + O @ Wo
+for row ulong r bound 256
+for j ulong d bound 64
+acc = get refH add hInOff add mul row d j
+for k ulong d bound 64
+acc = add acc mul get refO add aOff add mul row d k get refW add woo add mul k d j
+end
+put refHmid add aOff add mul row d j acc
+end
+end
+
+note RMSNorm 2
+for row ulong r bound 256
+ss = f64 0.0
+for j ulong d bound 64
+xv = get refHmid add aOff add mul row d j
+ss = add ss mul xv xv
+end
+sc = ckSqrt add div ss f64 d 1.0e-5
+put refS2 add sOff row sc
+for j ulong d bound 64
+xv = get refHmid add aOff add mul row d j
+put refBn add aOff add mul row d j mul div xv sc get refW add g2o j
+end
+end
+
+note FFN: Fp = Bn @ W1, Rl = ReLU(Fp), H[l+1] = Hmid + Rl @ W2
+for row ulong r bound 256
+for j ulong f bound 128
+acc = f64 0.0
+for k ulong d bound 64
+acc = add acc mul get refBn add aOff add mul row d k get refW add w1o add mul k f j
+end
+put refFp add fOff add mul row f j acc
+rv = acc
+if lt rv 0.0
+rv = f64 0.0
+end
+put refRl add fOff add mul row f j rv
+end
+end
+for row ulong r bound 256
+for j ulong d bound 64
+acc = get refHmid add aOff add mul row d j
+for k ulong f bound 128
+acc = add acc mul get refRl add fOff add mul row f k get refW add w2o add mul k d j
+end
+put refH add hOutOff add mul row d j acc
+end
+end
+end
+
+note Final RMSNorm + Logits + Cross-Entropy
+hfOff = mul lv mul r d
+for row ulong r bound 256
+ss = f64 0.0
+for j ulong d bound 64
+xv = get refH add hfOff add mul row d j
+ss = add ss mul xv xv
+end
+sc = ckSqrt add div ss f64 d 1.0e-5
+put refSf row sc
+for j ulong d bound 64
+xv = get refH add hfOff add mul row d j
+put refZ add mul row d j mul div xv sc get refW add gfOff j
+end
+end
+
+totalLoss = f64 0.0
+invR = div 1.0 f64 r
+for row ulong r bound 256
+mx = neg f64 1.0e300
+for vi ulong v bound 64
+acc = f64 0.0
+for k ulong d bound 64
+acc = add acc mul get refZ add mul row d k get refW add mul vi d k
+end
+put refLog add mul row v vi acc
+if gt acc mx
+mx = acc
+end
+end
+se = f64 0.0
+for vi ulong v bound 64
+ev = refExp sub get refLog add mul row v vi mx
+put refDlog add mul row v vi ev
+se = add se ev
+end
+yi = ulong get refY row
+ly = get refLog add mul row v yi
+totalLoss = add totalLoss sub refLogFn se sub ly mx
+for vi ulong v bound 64
+pr = div get refDlog add mul row v vi se
+if eq vi yi
+pr = sub pr 1.0
+end
+put refDlog add mul row v vi mul pr invR
+end
+end
+
+note Backward: Head
+for row ulong r bound 256
+for k ulong d bound 64
+acc = f64 0.0
+for vi ulong v bound 64
+acc = add acc mul get refDlog add mul row v vi get refW add mul vi d k
+end
+put refDa add mul row d k acc
+end
+end
+for vi ulong v bound 64
+for k ulong d bound 64
+acc = f64 0.0
+for row ulong r bound 256
+acc = add acc mul get refDlog add mul row v vi get refZ add mul row d k
+end
+put refG add mul vi d k add get refG add mul vi d k acc
+end
+end
+
+note Final RMSNorm backward -> refDh
+for row ulong r bound 256
+sc = get refSf row
+c = f64 0.0
+for j ulong d bound 64
+xv = get refH add hfOff add mul row d j
+dy = get refDa add mul row d j
+gv = get refW add gfOff j
+c = add c mul mul dy gv xv
+put refG add gfOff j add get refG add gfOff j mul dy div xv sc
+end
+c = div c mul f64 d mul sc sc
+for j ulong d bound 64
+xv = get refH add hfOff add mul row d j
+dy = get refDa add mul row d j
+gv = get refW add gfOff j
+put refDh add mul row d j div sub mul dy gv mul c xv sc
+end
+end
+
+note Backward through layers lv-1 .. 0
+for stepL ulong lv bound 4
+li = sub sub lv 1 stepL
+pl = ckOlp li
+lpBase = add layOff mul pl lstr
+g1o = add lpBase ckOffG1
+wqo = add lpBase ckOffWq
+wko = add lpBase ckOffWk
+wvo = add lpBase ckOffWv
+woo = add lpBase ckOffWo
+g2o = add lpBase ckOffG2
+w1o = add lpBase ckOffW1
+w2o = add lpBase ckOffW2
+hInOff = mul li mul r d
+aOff = mul li mul r d
+sOff = mul li r
+fOff = mul li mul r f
+paOff = mul li mul mul b h mul t t
+
+note MLP backward: dRl = Dh @ W2^T, dW2 += Rl^T @ Dh
+for row ulong r bound 256
+for k ulong f bound 128
+acc = f64 0.0
+for j ulong d bound 64
+acc = add acc mul get refDh add mul row d j get refW add w2o add mul k d j
+end
+put refDrl add mul row f k acc
+end
+end
+for k ulong f bound 128
+for j ulong d bound 64
+acc = f64 0.0
+for row ulong r bound 256
+acc = add acc mul get refRl add fOff add mul row f k get refDh add mul row d j
+end
+put refG add w2o add mul k d j add get refG add w2o add mul k d j acc
+end
+end
+for i ulong mul r f bound 32768
+if gt get refFp add fOff i 0.0
+put refDf i get refDrl i
+else
+put refDf i 0.0
+end
+end
+for row ulong r bound 256
+for k ulong d bound 64
+acc = f64 0.0
+for j ulong f bound 128
+acc = add acc mul get refDf add mul row f j get refW add w1o add mul k f j
+end
+put refDa add mul row d k acc
+end
+end
+for k ulong d bound 64
+for j ulong f bound 128
+acc = f64 0.0
+for row ulong r bound 256
+acc = add acc mul get refBn add aOff add mul row d k get refDf add mul row f j
+end
+put refG add w1o add mul k f j add get refG add w1o add mul k f j acc
+end
+end
+note RMSNorm 2 backward + residual add -> refDh2 (= dHmid)
+for row ulong r bound 256
+sc = get refS2 add sOff row
+c = f64 0.0
+for j ulong d bound 64
+xv = get refHmid add aOff add mul row d j
+dy = get refDa add mul row d j
+gv = get refW add g2o j
+c = add c mul mul dy gv xv
+put refG add g2o j add get refG add g2o j mul dy div xv sc
+end
+c = div c mul f64 d mul sc sc
+for j ulong d bound 64
+xv = get refHmid add aOff add mul row d j
+dy = get refDa add mul row d j
+gv = get refW add g2o j
+put refDh2 add mul row d j add get refDh add mul row d j div sub mul dy gv mul c xv sc
+end
+end
+
+note Attention backward: dO = dHmid @ Wo^T, dWo += O^T @ dHmid
+for row ulong r bound 256
+for k ulong d bound 64
+acc = f64 0.0
+for j ulong d bound 64
+acc = add acc mul get refDh2 add mul row d j get refW add woo add mul k d j
+end
+put refDo add mul row d k acc
+end
+end
+for k ulong d bound 64
+for j ulong d bound 64
+acc = f64 0.0
+for row ulong r bound 256
+acc = add acc mul get refO add aOff add mul row d k get refDh2 add mul row d j
+end
+put refG add woo add mul k d j add get refG add woo add mul k d j acc
+end
+end
+
+for i ulong mul r d bound 16384
+put refDq i 0.0
+put refDk i 0.0
+put refDu i 0.0
+end
+for bi ulong b bound 16
+for hi ulong h bound 8
+bh = add mul bi h hi
+for ti ulong t bound 32
+rowT = add mul bi t ti
+dotOut = f64 0.0
+for ei ulong e bound 64
+col = add mul hi e ei
+dotOut = add dotOut mul get refDo add mul rowT d col get refO add aOff add mul rowT d col
+end
+for ji ulong add ti 1 bound 32
+rowJ = add mul bi t ji
+dp = f64 0.0
+for ei ulong e bound 64
+col = add mul hi e ei
+dp = add dp mul get refDo add mul rowT d col get refU add aOff add mul rowJ d col
+end
+pv = get refPA add paOff add mul add mul bh t ti t ji
+ds = mul mul sub dp dotOut pv invSqrtE
+for ei ulong e bound 64
+col = add mul hi e ei
+put refDq add mul rowT d col add get refDq add mul rowT d col mul ds get refK add aOff add mul rowJ d col
+put refDk add mul rowJ d col add get refDk add mul rowJ d col mul ds get refQ add aOff add mul rowT d col
+put refDu add mul rowJ d col add get refDu add mul rowJ d col mul pv get refDo add mul rowT d col
+end
+end
+end
+end
+end
+
+note dA = dQ@Wq^T + dK@Wk^T + dU@Wv^T, and dWq/dWk/dWv += A^T @ dQ/dK/dU
+for row ulong r bound 256
+for k ulong d bound 64
+acc = f64 0.0
+for j ulong d bound 64
+acc = add acc mul get refDq add mul row d j get refW add wqo add mul k d j
+acc = add acc mul get refDk add mul row d j get refW add wko add mul k d j
+acc = add acc mul get refDu add mul row d j get refW add wvo add mul k d j
+end
+put refDa add mul row d k acc
+end
+end
+for k ulong d bound 64
+for j ulong d bound 64
+sq = f64 0.0
+sk = f64 0.0
+su = f64 0.0
+for row ulong r bound 256
+av = get refA add aOff add mul row d k
+sq = add sq mul av get refDq add mul row d j
+sk = add sk mul av get refDk add mul row d j
+su = add su mul av get refDu add mul row d j
+end
+put refG add wqo add mul k d j add get refG add wqo add mul k d j sq
+put refG add wko add mul k d j add get refG add wko add mul k d j sk
+put refG add wvo add mul k d j add get refG add wvo add mul k d j su
+end
+end
+
+note RMSNorm 1 backward + residual add -> refDh (= dH[l])
+for row ulong r bound 256
+sc = get refS1 add sOff row
+c = f64 0.0
+for j ulong d bound 64
+xv = get refH add hInOff add mul row d j
+dy = get refDa add mul row d j
+gv = get refW add g1o j
+c = add c mul mul dy gv xv
+put refG add g1o j add get refG add g1o j mul dy div xv sc
+end
+c = div c mul f64 d mul sc sc
+for j ulong d bound 64
+xv = get refH add hInOff add mul row d j
+dy = get refDa add mul row d j
+gv = get refW add g1o j
+put refDh add mul row d j add get refDh2 add mul row d j div sub mul dy gv mul c xv sc
+end
+end
+end
+
+note Embedding backward: dwte[x[row], j] += refDh[row, j], dwpe[row%T, j] += refDh[row, j]
+for row ulong r bound 256
+tok = ulong get refX row
+pos = rem row t
+for j ulong d bound 64
+dv = get refDh add mul row d j
+put refG add mul tok d j add get refG add mul tok d j dv
+put refG add wpeOff add mul pos d j add get refG add wpeOff add mul pos d j dv
+end
+end
+
+ret mul totalLoss invR
+end

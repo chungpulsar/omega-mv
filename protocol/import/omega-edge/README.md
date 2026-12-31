@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # How `protocol/edge/` came from `omega-edge` (2026-12-23)
 
-- Source: `omega-edge` (`interplane:omega-edge`) `HEAD` `43f2c0ecb864f7d9208f32d6574e1761f1242651`
+- Source: `omega-edge` (`drakestapleton/omega-edge`) `HEAD` `43f2c0ecb864f7d9208f32d6574e1761f1242651`
 - Kept pure-Omega files: `46` `.om` + `0` native `.evp`/`.omev2` (first-party files now use MIT).
 - Standalone `seed/out/omc` 2x deterministic compile: `4/46` (remaining `.om` are composed library/module fragments).
 - `omega-inspector scan --strict`: `43/46` CLEAN.

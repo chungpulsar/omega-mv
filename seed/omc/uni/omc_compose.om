@@ -73,16 +73,26 @@ text t_hdr_host "om2 stack256 oom\n"
 text t_mode_core "omc-core"
 text t_mode_host "omc-host"
 text t_mode_og "omgc-core"
+text t_mode_linuxonly "raw-linux"
+text t_mode_nonlinux "raw-nonlinux"
 text t_mode_a64only "raw-a64linux"
 text t_mode_elsehost "raw-other"
-text t_fn_val "fn ir_valb "
+text t_fn_val "fn ir_val_step "
 text t_fn_val_new "fn omc_ir_valb_orig "
+text t_fn_val_stub "fn ir_valb "
+text t_fn_val_stub_new "fn omc_ir_valb_unused "
+text t_call_val_step "ir_val_step d e"
+text t_call_val_step_new "ir_valb d e\n"
 text t_fn_stmtcall "fn ir_stmtcall "
 text t_fn_stmtcall_new "fn omc_ir_stmtcall_orig "
 text t_fn_stmt "fn ir_stmt to ulong"
 text t_fn_stmt_new "fn omc_ir_stmt_orig to ulong\n"
 text t_og_param "ty = ulong get irf_pt add mul j 6 i"
 text t_og_expect "ogv_expect j i\n"
+text t_og_param0 "ty = ulong get irf_pt mul j 6"
+text t_og_expect0 "ogv_expect j 0\n"
+text t_og_paramn "nty = ulong get irf_pt add mul j 6 ni"
+text t_og_expectn "ogv_expect j ni\n"
 text t_og_note_op "put ir_obl n get ir_cur 0"
 text t_og_track "ogv_note_op n\n"
 text t_og_emit_op "op = ulong get ir_ok i"
@@ -110,7 +120,9 @@ text t_og_device "if or eq c 247 eq c 248\nret 32\nend\n"
 note Keep the seed and public OSC1IR unchanged. Only source compilation can
 note enable software FMA or create private RV64 math operations.
 text t_og_fma "if eq c 227"
-text t_og_xfma "if and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\n"
+text t_og_xfma "if and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\nif osf_is_hw_fma3\nput fpo 0 0\nend\n"
+text t_og_fmastep "if eq k 19"
+text t_og_xfmastep "if and ge k 19 le k 21\nif osf_step k a0 a1 a2\nret\nend\nend\n"
 text t_og_ir_math "if or and ge c 91 le c 94 eq c 227"
 text t_og_wfma "if and eq c 227 osf_is_wasm\nosf_ir dst\nret\nend\n"
 text t_og_ir_w32 "if eq op 32"
@@ -263,7 +275,7 @@ text e_usage "omc_compose: usage: omc_compose [--manifest <path>] [--target <id>
 text e_bad_arg "omc_compose: unknown or malformed argument\n"
 text e_bad_tgt "omc_compose: invalid --target (expected a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text e_open_man "omc_compose: cannot read manifest\n"
-text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME|zsource:NAME|zasset:NAME|aegis-linux|aegis-macos|aegis-efi <path>)\n"
+text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|raw-linux|raw-nonlinux|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME|zsource:NAME|zasset:NAME|aegis-linux|aegis-macos|aegis-efi <path>)\n"
 text e_omz_chk "omc_compose: OMZ1 roundtrip self-check failed\n"
 text e_bad_cat "omc_compose: missing or invalid CLI declarations\n"
 text e_empty_man "omc_compose: manifest contains zero units\n"
@@ -1155,6 +1167,16 @@ fn emit_omgc_line ls ulong lend ulong to void
     out_push 10
     ret
   end
+  if src_starts ls lend t_fn_val_stub
+    out_push_txt t_fn_val_stub_new
+    emit_omc_tokens add ls len t_fn_val_stub lend
+    out_push 10
+    ret
+  end
+  if src_eq ls n t_call_val_step
+    out_push_txt t_call_val_step_new
+    ret
+  end
   if src_starts ls lend t_fn_stmtcall
     put g_og_hooks 9 add get g_og_hooks 9 1
     out_push_txt t_fn_stmtcall_new
@@ -1179,6 +1201,17 @@ fn emit_omgc_line ls ulong lend ulong to void
     put g_og_hooks 10 add get g_og_hooks 10 1
     emit_omc_line ls lend
     out_push_txt t_og_expect
+    ret
+  end
+  if src_eq ls n t_og_param0
+    put g_og_hooks 10 add get g_og_hooks 10 1
+    emit_omc_line ls lend
+    out_push_txt t_og_expect0
+    ret
+  end
+  if src_eq ls n t_og_paramn
+    emit_omc_line ls lend
+    out_push_txt t_og_expectn
     ret
   end
   if src_eq ls n t_og_line_disp
@@ -1242,6 +1275,10 @@ fn emit_omgc_line ls ulong lend ulong to void
     emit_omc_line ls lend
     out_push_txt t_og_xfma
     ret
+  end
+  if src_eq ls n t_og_fmastep
+    put g_og_hooks 4 add get g_og_hooks 4 1
+    out_push_txt t_og_xfmastep
   end
   if src_eq ls n t_og_ir_math
     put g_og_hooks 5 add get g_og_hooks 5 1
@@ -1529,8 +1566,8 @@ fn process_unit mode ulong to void
     emit_site_codes
     for k ulong len g_og_hooks
       expected = ulong 1
-      if or eq k 10 eq k 11
-        note Two argument parsers and two instruction writers.
+      if or eq k 4 or eq k 10 eq k 11
+        note The fma word and its steps, two argument parsers and two instruction writers.
         expected = 2
       end
       if ne get g_og_hooks k expected
@@ -2145,6 +2182,13 @@ fn run_manifest to int
     end
     if man_eq m0 ml t_mode_example
       mode = ulong 9
+    end
+    if or man_eq m0 ml t_mode_linuxonly man_eq m0 ml t_mode_nonlinux
+      u_linux = or eq get g_has_tgt 0 0 or tgt_is t_tgt_a64linux tgt_is t_tgt_x86linux
+      if ne u_linux man_eq m0 ml t_mode_linuxonly
+        continue
+      end
+      mode = ulong 0
     end
     if man_eq m0 ml t_mode_a64only
       if not or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux

@@ -34,5 +34,5 @@ vvp /tmp/sim.vvp +BIN=seed/substrate/m2_multi_isa/seed0_rv64i.bin +IN=seed/subst
 ```
 
 Public repository links:
-- https://interplane.io/drakestapleton/omega-mv
+- https://github.com/drakestapleton/omega-mv
 - https://github.com/drakestapleton/omega-mv

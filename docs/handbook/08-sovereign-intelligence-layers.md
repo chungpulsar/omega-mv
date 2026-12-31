@@ -27,7 +27,7 @@ Beyond the compiler (`seed/`) and GPU layer (`gpu/`), `omega-mv` integrates the 
 
 ## 8.3 `protocol/`: Security Networking, Wire Protocols & Coordination (`34` Gated Units)
 
-- **Networking & Identity:** `protocol/omnet/` (Omega networking stack), `protocol/interplane/` (Interplane forge/strand exchange protocols), `protocol/rad-id-sync/` (Radicle identity anchor & quorum validator), `om/tls/` (pure-Omega TLS 1.3 client with ChaCha20-Poly1305, AES-GCM, X25519, P-256/RSA, and X.509 path validation).
+- **Networking & Identity:** `protocol/omnet/` (Omega networking stack), `protocol/forge/` (forge/strand exchange protocols), `protocol/rad-id-sync/` (Radicle identity anchor & quorum validator), `om/tls/` (pure-Omega TLS 1.3 client with ChaCha20-Poly1305, AES-GCM, X25519, P-256/RSA, and X.509 path validation).
 - **Synapse Coordination (`protocol/synapse/`):** Pure-Omega multi-agent coordination suite (`map`, `board`, `claims`, `pulse`, `mcp`, `core` changeset/DAG/lease/SHA-256 ledger).
 - **Bundle & Consent Protocols:** `protocol/uor-gpu/` (pure-Omega UOR/Prism GPU bundle verifier with historical Lean 4 policy model `UorGpuWorld.lean`) and `protocol/open-humanity/` (opt-in peer assistance protocol, personal data firewall, and `AITR` v1 consent/export codec).
 - **Compact Agent Wire Protocols (`tools/trit/`, `tools/codebook/`):** Trinary Doctrine wake signals (`trit`, T-002) and signed 3-digit layered codebook (`ocb2:` HMAC-SHA256) with historical Lean 4 replay (`TritSignal.lean`, `CodebookProof.lean`; new proofs use Evidentia `OMEV02`).
@@ -54,7 +54,7 @@ Beyond the compiler (`seed/`) and GPU layer (`gpu/`), `omega-mv` integrates the 
 
 ## 8.6 `apps/`: User-Facing Systems & Frontier Pure-OM-2 Applications (`140` Gated Units)
 
-- **Web, Forge & Publishing:** `apps/interplane-forge/`, `apps/aienos-site/`, `apps/interplane-site/`, `apps/hop/`, `apps/omtex/`, `apps/om-mod/`, `apps/edge/`, `apps/translate/`, `apps/readings-window/`, `apps/lean-opt/`.
+- **Web, Forge & Publishing:** `apps/omega-forge/`, `apps/aienos-site/`, `apps/forge-site/`, `apps/hop/`, `apps/omtex/`, `apps/om-mod/`, `apps/edge/`, `apps/translate/`, `apps/readings-window/`, `apps/lean-opt/`.
 - **Frontier Pure-OM-2 Engines:** Standalone zero-dependency cryptographic, formal, and compute engines compiled by `seed/out/omc` (Evidentia `OMEV02` for new proofs; historical Lean 4 modules preserved for mandatory replay):
   - `omega-fhe`: CRT-NTT Ring-LWE BFV homomorphic encryption.
   - `omega-zk`: Goldilocks-field ZK-STARK / FRI prover & verifier.
@@ -69,6 +69,6 @@ Beyond the compiler (`seed/`) and GPU layer (`gpu/`), `omega-mv` integrates the 
 
 ## 8.7 `si/`: Front Door, Tooling, Ledger & Editors (`503` Gated Units)
 
-- **Master Ledger (`si/STACK.tsv`):** Canonical index of every SI repository, Radicle/Interplane ID, commit hash, and integration status.
+- **Master Ledger (`si/STACK.tsv`):** Canonical index of every SI repository, Radicle/Forge ID, commit hash, and integration status.
 - **Developer & Agent Tooling:** `si/mcp/` (Omega MCP server), `si/harness/` & `si/aien-harness/` (workflow/eval gates), `si/inquisitor/` (code gatekeeper & secrets scanner), `si/agent-archive/` (hash-chained provenance archive), `si/harvester/`.
 - **Corpus, Packaging & Editors:** `si/rosetta/` (367-file Rosetta corpus), `si/benchmarks/`, `si/architecture/`, `si/receipts/`, `si/packages/` (including deterministic Homebrew formula generation), `si/editors/tree-sitter/`, `si/editors/vscode/`.

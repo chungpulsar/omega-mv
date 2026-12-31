@@ -10,7 +10,7 @@ description: "Build and run pure seeded OM-2 droids, encode and replay Helix OMG
 2. **Zero TinyStories:** Never route droids to Spark `:18097` (`hop-omega-chat`, `ollm-ck02-v4096`) or TinyStories `.ck` checkpoints (`omega-v2.ck`).
 3. **Non-English droid internals:** Droid-to-droid messages and Tier-1 local reasoning stay in Omegese (`T-002` Trinary + signed `ocb2:` 3-digit codebook, `R45` wire), native `.om` `omg` AST token streams (`ollm omg pack/decode/samp`), and binary capsules (`ORESSD01`, `OMCAPS01`, `OMTN01`, `OMBTJ01`). Translate to English only at the outer human boundary (`q36-35b` via `omega-router` `:18090`, or human UI).
 4. **`OMCG01` Write Policy:**
-   - **Docs/checksums/hygiene:** Auto-heal with reversible `OMBTJ01` undo journal; land Interplane-first.
+   - **Docs/checksums/hygiene:** Auto-heal with reversible `OMBTJ01` undo journal; land GitHub-first.
    - **`.om` code edits:** Stage an isolated `droid/*` candidate for required review. Do not open or push a routine PR or push main. Follow [native landing](../../docs/NATIVE-LANDING.md).
    - Submit finished work as codex/submit-* or droid/submit-* in the enrolled Spark workspace repository. AEGIS 5 checks the exact head locally. Keep drafts on other branches. Preserve all required verification and review. Confirm pickup in the receiver pending or verified record for that head. Mac-only commits are invisible. The omega-fleet codex/land-* and droid/land-* lane is restricted to eligible documentation.
    - **`spark-mail` (`:18092`):** Read `~/.local/share/sovereign/mail/inbox/*.json` via `fopen`/`getdnts` and write `drafts/droid-draft-*.json` with `"requires_human_send": true` only. Never write `sent/` or hit SMTP `:2525`.
@@ -76,7 +76,7 @@ Record the Helix revision, executable digest, checkpoint and strand digests when
 - **Live `fleetd` HTTP API (`:18500`):**
   - Canonical state/cascade JSON: `GET /api/v1/graph` (unmatched paths like `/api/droids` or `/api/v1/state` fall back to SPA `index.html`).
   - Actions: `POST /api/v1/droids/patrol`, `POST /api/v1/droids/mail-triage`, `POST /api/v1/droids/crystallize`.
-- **Loopback `:18098` vs LAN `:18098`:** `omega-router` and `fleetd` probe `127.0.0.1:18098` for CPU `omega-llm-15.8m-om2.ck` (`cpu_up: 0` until a loopback CPU server binds there; `open-humanity`'s `beacon` binds `192.168.1.108:18098` only).
+- **Loopback `:18098` vs LAN `:18098`:** `omega-router` and `fleetd` probe `127.0.0.1:18098` for CPU `omega-llm-15.8m-om2.ck` (`cpu_up: 0` until a loopback CPU server binds there; `open-humanity`'s `beacon` binds the Spark's LAN address on `:18098` only).
 - **Mac `launchd`:** `~/Library/LaunchAgents/dev.aien.omega-droid-patrol.plist` -> `~/.local/bin/omega-droid-patrol`.
 - **Principia Discovery Monitor Droid.** Check the [intake and release rules](../omega-principia-collider/references/discovery-board.md) before enqueueing. Supply the reviewed Evidentia OMEV02 source and root using `evp=` and `proof_root=`. Keep previews and incompatible jobs off the queue.
 - **Gates:**

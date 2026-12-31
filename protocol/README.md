@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # protocol: security networking, wire protocols and Synapse coordination of Sovereign Intelligence (SI)
 
-Mirrors [gpu/README.md](../gpu/README.md) for the protocol, networking and coordination layer (`omnet`, `aien-protocols-mv`, `interplane-mv`, `synapse-map`, `synapse-board`, `synapse-claims`, `synapse-pulse`, `synapse-mcp`, plus pure-Omega conversions of `rad-id-sync`, `open-humanity`, and `synapse`).
+Mirrors [gpu/README.md](../gpu/README.md) for the protocol, networking and coordination layer (`omnet`, `aien-protocols-mv`, `forge-mv`, `synapse-map`, `synapse-board`, `synapse-claims`, `synapse-pulse`, `synapse-mcp`, plus pure-Omega conversions of `rad-id-sync`, `open-humanity`, and `synapse`).
 
 Everything under `protocol/` is pure seeded Omega (`.om`) built by `omega-mv`'s own `seed/out/omc`, plus provenance records (`protocol/import/`) and tables listing what compiles and what remains non-Omega upstream (`protocol/NOT-YET-OMEGA.tsv`). **Only pure Omega lives here.**
 
@@ -12,7 +12,7 @@ Everything under `protocol/` is pure seeded Omega (`.om`) built by `omega-mv`'s 
 | --- | --- | --- | ---: | ---: | ---: |
 | `protocol/omnet/` | `omnet` (`rad:z2Q1eD3rqPUGnsxnhd4dDzFDMQqu`) | `b8128f2dfff6` | 47 | 11 | 143 |
 | `protocol/aien-protocols/` | `aien-protocols-mv` (`rad:zzxgxYRc5tw6VwYXkQNLC2hqKkfb`) | `6d71e81b5c84` | 3 | 2 | 1046 |
-| `protocol/interplane/` | `interplane-mv` (`rad:zNhNbqYvgSBEHBq9vvE8xpbcBzGa`) | `0a468827d3e4` | 3 | 10 | 4544 |
+| `protocol/forge/` | `forge-mv` (`rad:zNhNbqYvgSBEHBq9vvE8xpbcBzGa`) | `0a468827d3e4` | 3 | 10 | 4544 |
 | `protocol/synapse/map/` | `synapse-map` (`rad:z3p7NNQByiXZGsJC4cCifdTybaajY`) | `945934bb3277` | 10 | 2 | 22 |
 | `protocol/synapse/board/` | `synapse-board` (`rad:z4GbvxiCiGHVJdjHjodUSBkjSYKxw`) | `7564cafa9ec1` | 7 | 5 | 16 |
 | `protocol/synapse/claims/` | `synapse-claims` (`rad:z49HbHSymTiZKMLfpMKRHJcuq2NQv`) | `27b8023f1fe5` | 7 | 5 | 15 |
@@ -24,7 +24,7 @@ Everything under `protocol/` is pure seeded Omega (`.om`) built by `omega-mv`'s 
 | `protocol/crumb-spec/` | `crumb-spec` (legacy ledger verifier; workflow `.crumb` retired per DRA-97) | archived | 2 | converted | 28 |
 | `protocol/uor-gpu/` | native `omega-mv` (UOR/Prism GPU bundle verifier & CLI) | native | 9 | native | 0 |
 
-Total in `protocol/`: **129 `.om` files** on disk (82 imported across 42 history-preserving commits, plus converted/native files across `rad-id-sync/`, `open-humanity/`, `synapse/core/`, `aien-protocols/` (13 total), `interplane/` (12 total, incl. v0.3.0 conformance & AIEN adapter), `crumb-spec/` (2), `uor-gpu/` (9), and `protocol/units-gate.om`; non-`.om` upstream files for the imported repos are listed in [`protocol/NOT-YET-OMEGA.tsv`](NOT-YET-OMEGA.tsv)).
+Total in `protocol/`: **129 `.om` files** on disk (82 imported across 42 history-preserving commits, plus converted/native files across `rad-id-sync/`, `open-humanity/`, `synapse/core/`, `aien-protocols/` (13 total), `forge/` (12 total, incl. v0.3.0 conformance & AIEN adapter), `crumb-spec/` (2), `uor-gpu/` (9), and `protocol/units-gate.om`; non-`.om` upstream files for the imported repos are listed in [`protocol/NOT-YET-OMEGA.tsv`](NOT-YET-OMEGA.tsv)).
 
 ## One compiler
 

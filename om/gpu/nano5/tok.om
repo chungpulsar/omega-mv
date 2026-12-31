@@ -1,0 +1,528 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Words to token numbers and back for Mistral 5 Nano (tekken.json, version v15), at the real size.
+note Splits text like the file's pattern, then merges bytes lowest rank first (tiktoken rules).
+note Classes outside ASCII come from the Omega Unicode tables, which do not record upper or lower case:
+note a non-ASCII letter counts as both, so a case change inside such a word does not split it.
+note gpu/tile/model/tekken_v15.om holds 512 words and is a test fixture, so it cannot load this file.
+
+const N5K_VOCAB ulong 261144
+const N5K_SPECIAL ulong 1000
+const N5K_LINE ulong 65536
+
+global n5kArena uchar 16777216
+global n5kOff uint 262144
+global n5kLen uint 262144
+global n5kSlot uint 1048576
+global n5kUsed ulong 1
+global n5kBlock uchar 65536
+global n5kAt ulong 1
+global n5kHave ulong 1
+global n5kFd int 1
+global n5kStr uchar 8192
+global n5kStrN ulong 1
+global n5kIn uchar 65536
+global n5kInN ulong 1
+global n5kCls uchar 65536
+global n5kPos uint 65537
+global n5kCut uint 65537
+global n5kIds uint 65536
+global n5kN ulong 1
+
+text n5kTFile "/tekken.json"
+text n5kTRank "rank"
+text n5kTBytes "token_bytes"
+text n5kTThink "[THINK]"
+text n5kTEndThink "[/THINK]"
+
+fn n5kByte to int
+if ge get n5kAt 0 get n5kHave 0
+got = read get n5kFd 0 n5kBlock 0 65536
+if le got 0
+ret -1
+end
+put n5kHave 0 ulong got
+put n5kAt 0 0
+end
+i = get n5kAt 0
+put n5kAt 0 add i 1
+ret int get n5kBlock i
+end
+
+note The next character that is not blank, or -1.
+fn n5kSolid to int
+while true bound 100000000
+c = n5kByte
+if and and ne c 32 ne c 10 and ne c 13 ne c 9
+ret c
+end
+end
+ret -1
+end
+
+note Reads the rest of a JSON string into n5kStr. Returns false at end of file.
+fn n5kString to bool
+n = ulong 0
+while true bound 100000000
+c = n5kByte
+if lt c 0
+ret false
+end
+if eq c 34
+put n5kStrN 0 n
+ret true
+end
+if eq c 92
+c = n5kByte
+if lt c 0
+ret false
+end
+end
+if lt n 8192
+put n5kStr n uchar c
+end
+n = add n 1
+end
+ret false
+end
+
+fn n5kIsRank to bool
+if ne get n5kStrN 0 len n5kTRank
+ret false
+end
+for i ulong len n5kTRank
+if ne get n5kStr i get n5kTRank i
+ret false
+end
+end
+ret true
+end
+
+fn n5kIsBytes to bool
+if ne get n5kStrN 0 len n5kTBytes
+ret false
+end
+for i ulong len n5kTBytes
+if ne get n5kStr i get n5kTBytes i
+ret false
+end
+end
+ret true
+end
+
+fn n5kSix c uchar to ulong
+if and ge c 65 le c 90
+ret ulong sub c 65
+end
+if and ge c 97 le c 122
+ret ulong sub c 71
+end
+if and ge c 48 le c 57
+ret ulong add c 4
+end
+if eq c 43
+ret 62
+end
+if eq c 47
+ret 63
+end
+ret 64
+end
+
+note Decodes the base64 in n5kStr onto the end of the arena and files it under rank r.
+fn n5kStore r ulong to bool
+n = get n5kStrN 0
+if or gt n 8192 ge r N5K_VOCAB
+ret false
+end
+if ne get n5kLen r 0
+ret false
+end
+start = get n5kUsed 0
+wAt = start
+acc = ulong 0
+bits = ulong 0
+for i ulong n bound 8192
+c = get n5kStr i
+if eq c 61
+break
+end
+v = n5kSix c
+if or eq v 64 ge wAt 16777216
+ret false
+end
+acc = and or shl acc 6 v 16383
+bits = add bits 6
+if ge bits 8
+bits = sub bits 8
+put n5kArena wAt uchar and shr acc bits 255
+wAt = add wAt 1
+end
+end
+if eq wAt start
+ret false
+end
+put n5kUsed 0 wAt
+put n5kOff r uint start
+put n5kLen r uint sub wAt start
+h = ulong 14695981039346656037
+for i ulong sub wAt start bound 8192
+h = mul xor h ulong get n5kArena add start i 1099511628211
+end
+s = shr h 44
+while ne get n5kSlot s 0 bound 1048576
+s = and add s 1 1048575
+end
+put n5kSlot s uint add r 1
+ret true
+end
+
+note Loads MODEL_DIR/tekken.json. True only when all 261144 words arrived exactly once.
+fn n5kLoad dir view uchar * to bool
+n = len dir
+if gt n 400
+ret false
+end
+for i ulong n bound 400
+put n5Path i get dir i
+end
+for i ulong len n5kTFile
+put n5Path add n i get n5kTFile i
+end
+fd = fopen n5Path 0 add n len n5kTFile 0 0
+if lt fd 0
+ret false
+end
+put n5kFd 0 int fd
+kind = ulong 0
+rank = ulong 0
+count = ulong 0
+c = n5kByte
+while ge c 0 bound 200000000
+if eq c 34
+if not n5kString
+ret false
+end
+c = n5kSolid
+if eq c 58
+kind = 0
+if n5kIsRank
+kind = 1
+end
+if n5kIsBytes
+kind = 2
+end
+c = n5kSolid
+else
+if eq kind 2
+if not n5kStore rank
+ret false
+end
+count = add count 1
+end
+kind = 0
+end
+continue
+end
+if and eq kind 1 and ge c 48 le c 57
+rank = 0
+while and ge c 48 le c 57 bound 20
+rank = add mul rank 10 ulong sub c 48
+c = n5kByte
+end
+kind = 0
+continue
+end
+kind = 0
+c = n5kByte
+end
+ret eq count N5K_VOCAB
+end
+
+note Rank of the word made of the n input bytes at s, or N5K_VOCAB.
+fn n5kFind s ulong n ulong to ulong
+h = ulong 14695981039346656037
+for i ulong n bound 65536
+h = mul xor h ulong get n5kIn add s i 1099511628211
+end
+slot = shr h 44
+while true bound 1048576
+v = get n5kSlot slot
+if eq v 0
+ret N5K_VOCAB
+end
+r = ulong sub v 1
+if eq ulong get n5kLen r n
+off = ulong get n5kOff r
+same = true
+for i ulong n bound 8192
+if ne get n5kArena add off i get n5kIn add s i
+same = false
+break
+end
+end
+if same
+ret r
+end
+end
+slot = and add slot 1 1048575
+end
+ret N5K_VOCAB
+end
+
+note Class bits: 1 may start a word (upper), 2 may continue (lower), 4 letter or number, 8 number,
+note 16 space, 32 line break.
+fn n5kClass cp ulong to uchar
+if lt cp 128
+if and ge cp 65 le cp 90
+ret 5
+end
+if and ge cp 97 le cp 122
+ret 6
+end
+if and ge cp 48 le cp 57
+ret 12
+end
+if or eq cp 10 eq cp 13
+ret 48
+end
+if or eq cp 32 or or eq cp 9 eq cp 11 eq cp 12
+ret 16
+end
+ret 0
+end
+k = get uclass cp
+if eq k 1
+ret 7
+end
+if eq k 2
+ret 3
+end
+if eq k 3
+ret 12
+end
+if eq k 4
+ret 16
+end
+ret 0
+end
+
+note End of the run of characters from p that carry any of the bits.
+fn n5kRun p ulong n ulong bits uchar to ulong
+q = p
+while lt q n bound 65537
+if eq and get n5kCls q bits 0
+break
+end
+q = add q 1
+end
+ret q
+end
+
+note End of the run of characters from p that are not space, letter or number.
+fn n5kOther p ulong n ulong to ulong
+q = p
+while lt q n bound 65537
+if ne and get n5kCls q 20 0
+break
+end
+q = add q 1
+end
+ret q
+end
+
+note Upper* Lower+ from q, or 0 when there is none.
+fn n5kWord q ulong n ulong to ulong
+k = n5kRun q n 1
+while true bound 65537
+if lt k n
+if ne and get n5kCls k 2 0
+ret n5kRun k n 2
+end
+end
+if le k q
+ret 0
+end
+k = sub k 1
+end
+ret 0
+end
+
+note End of the piece that starts at character p.
+fn n5kNext p ulong n ulong to ulong
+c = get n5kCls p
+pre = eq and c 36 0
+q = add p 1
+if and pre lt q n
+e = n5kWord q n
+if ne e 0
+ret e
+end
+end
+e2 = n5kWord p n
+if ne e2 0
+ret e2
+end
+if and pre lt q n
+if ne and get n5kCls q 1 0
+u = n5kRun q n 1
+ret n5kRun u n 2
+end
+end
+if ne and c 1 0
+u2 = n5kRun p n 1
+ret n5kRun u2 n 2
+end
+if ne and c 8 0
+d = sub n5kRun p n 8 p
+ret add p add rem sub d 1 3 1
+end
+s = p
+if and eq get n5kIn ulong get n5kPos p 32 lt q n
+if eq and get n5kCls q 20 0
+s = q
+end
+end
+if eq and get n5kCls s 20 0
+o = n5kOther s n
+while lt o n bound 65537
+slash = eq get n5kIn ulong get n5kPos o 47
+if and not slash eq and get n5kCls o 32 0
+break
+end
+o = add o 1
+end
+ret o
+end
+w = n5kRun p n 16
+last = ulong 0
+i = p
+while lt i w bound 65537
+if ne and get n5kCls i 32 0
+last = add i 1
+end
+i = add i 1
+end
+if ne last 0
+ret last
+end
+if and lt w n ge sub w p 2
+ret sub w 1
+end
+if gt w p
+ret w
+end
+ret q
+end
+
+fn n5kPush id ulong to void
+k = get n5kN 0
+if lt k 65536
+put n5kIds k uint id
+put n5kN 0 add k 1
+end
+end
+
+note Appends the token numbers of the input bytes s .. e.
+fn n5kMerge s ulong e ulong to void
+n = sub e s
+whole = n5kFind s n
+if lt whole N5K_VOCAB
+n5kPush add N5K_SPECIAL whole
+ret
+end
+for i ulong add n 1 bound 65537
+put n5kCut i uint add s i
+end
+m = n
+while gt m 1 bound 65537
+best = N5K_VOCAB
+wAt = ulong 0
+for i ulong sub m 1 bound 65536
+a = ulong get n5kCut i
+r = n5kFind a sub ulong get n5kCut add i 2 a
+if lt r best
+best = r
+wAt = i
+end
+end
+if eq best N5K_VOCAB
+break
+end
+j = add wAt 1
+while lt j m bound 65537
+put n5kCut j get n5kCut add j 1
+j = add j 1
+end
+m = sub m 1
+end
+for i ulong m bound 65536
+a2 = ulong get n5kCut i
+n5kPush add N5K_SPECIAL n5kFind a2 sub ulong get n5kCut add i 1 a2
+end
+end
+
+note Appends the token numbers of n5kIn[0 .. n5kInN] to n5kIds.
+fn n5kEncode to void
+total = get n5kInN 0
+wAt = ulong 0
+chars = ulong 0
+while lt wAt total bound 65537
+b = ulong get n5kIn wAt
+size = ulong 1
+cp = b
+if and ge b 192 lt b 224
+size = 2
+cp = and b 31
+end
+if and ge b 224 lt b 240
+size = 3
+cp = and b 15
+end
+if and ge b 240 lt b 248
+size = 4
+cp = and b 7
+end
+if gt add wAt size total
+size = 1
+cp = b
+end
+k = ulong 1
+while lt k size bound 4
+cp = or shl cp 6 and ulong get n5kIn add wAt k 63
+k = add k 1
+end
+if ge cp 1114112
+cp = 0
+end
+put n5kPos chars uint wAt
+put n5kCls chars n5kClass cp
+chars = add chars 1
+wAt = add wAt size
+end
+put n5kPos chars uint total
+p = ulong 0
+while lt p chars bound 65537
+end_ = n5kNext p chars
+n5kMerge ulong get n5kPos p ulong get n5kPos end_
+p = end_
+end
+end
+
+note Writes the bytes of one token. Control tokens print nothing.
+fn n5kPrint id ulong to void
+if lt id N5K_SPECIAL
+if eq id 34
+w = write 1 n5kTThink 0 len n5kTThink
+end
+if eq id 35
+w2 = write 1 n5kTEndThink 0 len n5kTEndThink
+end
+ret
+end
+r = sub id N5K_SPECIAL
+if ge r N5K_VOCAB
+ret
+end
+w3 = write 1 n5kArena ulong get n5kOff r ulong get n5kLen r
+end

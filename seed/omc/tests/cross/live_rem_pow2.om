@@ -1,0 +1,17 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Arm: a signed rem by a power of two with 8 live values
+fn main to int
+a = ulong 1
+b = ulong 1
+c = ulong 1
+d = ulong 1
+e = ulong 1
+f = ulong 1
+g = ulong 1
+i = ulong 1
+if and eq rem i 2 1 eq rem i 2 1
+ret 1
+end
+ret int add a add b add c add d add e add f g
+end

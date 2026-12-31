@@ -76,7 +76,7 @@ commit pinned below for the additional M2 and RTL checks.
 
 Needs AArch64 Linux (Raspberry Pi 4/5, Ampere, Graviton, arm64 Linux VM, DGX Spark) or x86-64 Linux / WSL 2, with `git`, `sh`, `awk`, `sed`, `tar`, and coreutils. No root, no network after the clone, no compiler.
 
-Get a copy of the project from its page, <https://interplane.io/drakestapleton/omega-mv> (the page shows how), then:
+Get a copy of the project from its page, <https://github.com/drakestapleton/omega-mv> (the page shows how), then:
 
 ```sh
 cd omega-mv
