@@ -1234,6 +1234,7 @@ fn umx_reset_omc_state to void
   put xtarget 0 0
   put xmac 0 0
   put xefa 0 0
+  put xaie 0 0
   put progmode 0 0
   put irnf 0 0
   put irrlen 0 0

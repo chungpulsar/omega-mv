@@ -89,7 +89,7 @@ printf 'take tiny %s\r\n' "$H_TINY" > "$V/bad_crlf.list"
 cat > "$V/bad_num.list" <<EOF
 take seedA0 $H_SEEDA0
 take page.a0 $H_PAGEA0
-run seedA0 page.a0 > a0 work 9999999 bytes 448
+run seedA0 page.a0 > a0 work 99999999 bytes 448
 EOF
 
 cat > "$V/bad_same.list" <<EOF
@@ -267,7 +267,7 @@ check_case bad_fails "VISOR FAIL line 3: no such step" "VISOR PASS|PANIC" "4-wor
 check_case bad_fails_real "VISOR FAIL line 3: the program ran to its end, but had to fail" "VISOR PASS|PANIC" "fails on clean-exit program"
 check_case bad_nonart "VISOR FAIL line 2: the program's signature or form was refused" "VISOR PASS|PANIC" "run non-artifact"
 check_case bad_crlf "VISOR FAIL line 1: no boot object has that fingerprint" "VISOR PASS|PANIC" "CRLF line ending"
-check_case bad_num "VISOR FAIL line 3: not a number, or too large" "VISOR PASS|PANIC" "work 9999999"
+check_case bad_num "VISOR FAIL line 3: not a number, or too large" "VISOR PASS|PANIC" "work 99999999"
 check_case bad_same "VISOR FAIL line 3: the fingerprints are not as required" "VISOR PASS|PANIC" "same on distinct objects"
 check_case bad_upper_hex "VISOR FAIL line 1: no boot object has that fingerprint" "VISOR PASS|PANIC" "uppercase hex fingerprint"
 check_case bad_unknown "VISOR FAIL line 2: no such name" "VISOR PASS|PANIC" "unknown name in run"

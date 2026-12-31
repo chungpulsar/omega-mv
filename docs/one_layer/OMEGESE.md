@@ -470,6 +470,13 @@ keeps the x86efi contract and compiles to a call of the program's own `fn efirt`
 (`seed/a64efi/efirt.om`); the firmware words `fwcall`, `fwld`, `fwst`, `fwsys`, `fwadr` and `fwop` exist
 under this target only. See [the a64efi design and evidence](../A64-EFI.md).
 
+An initial line `target aienux` makes a program for the Aienux kernel, run by [Visor](../../aienux/visor/README.md).
+The output is an Aienux artifact with an empty signature block; `aienux/visor/sign.om` fills it in. Only whole programs
+are accepted. `read 0` reads the object the program was given, `write 1` adds to its output (at most 8,388,608 bytes),
+and `write 2` prints on the console. `argcnt`, `argread`, `envcnt` and `envread` see an empty list. Every other host
+word is error 25. A nonzero exit code or a trap makes the step fail with that code. The program gets no vector or
+floating-point registers from the kernel: a program that uses them compiles, and is stopped when it reaches them.
+
 ### 9.2 Functions and calls
 
 - `fn` may appear many times. A names pass reads every signature before any code is written, so a call

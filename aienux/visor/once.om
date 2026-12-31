@@ -1,0 +1,61 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note aienux/visor/once.om: copies its input and drops every line that is exactly `om2` after the first such line, so
+note source files that each start with it can be joined into one program. Exit code 2: too much input.
+global on_in uchar 8388608
+
+fn main to int
+n = ulong 0
+go = true
+while and go lt n 8388608 bound 8388608
+g = read 0 on_in n sub 8388608 n
+if gt g 0
+n = add n ulong g
+else
+go = false
+end
+end
+if go
+ret 2
+end
+seen = false
+i = ulong 0
+o = ulong 0
+while lt i n bound 8388608
+e = i
+while lt e n bound 8388608
+if eq get on_in e 10
+break
+end
+e = add e 1
+end
+if lt e n
+e = add e 1
+end
+drop = false
+if and eq sub e i 4 lt add i 3 n
+if and eq get on_in i 111 and eq get on_in add i 1 109 and eq get on_in add i 2 50 eq get on_in add i 3 10
+drop = seen
+seen = true
+end
+end
+if not drop
+while lt i e bound 8388608
+put on_in o get on_in i
+o = add o 1
+i = add i 1
+end
+end
+i = e
+end
+w = ulong 0
+while lt w o bound 8388608
+g = write 1 on_in w sub o w
+if le g 0
+ret 3
+end
+w = add w ulong g
+end
+ret 0
+end

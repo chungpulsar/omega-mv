@@ -64,13 +64,16 @@ const ART_VALID_RIGHTS ulong 63
 note Resource envelope constants (resource.rs)
 const ART_RESOURCE_ENVELOPE_SIZE ulong 48
 const ART_PAGE_SIZE ulong 4096
-const ART_MAX_CODE_PAGES ulong 64
-const ART_MAX_DATA_PAGES ulong 64
+note Code: all that a payload can hold (8 MiB). Data: 256 MiB. The Omega compiler, as an Aienux program, uses about
+note 508 code pages and 20,400 data pages.
+const ART_MAX_CODE_PAGES ulong 2048
+const ART_MAX_DATA_PAGES ulong 65536
 const ART_MAX_STACK_PAGES ulong 16
 const ART_MAX_IPC_MESSAGES ulong 1024
 const ART_MAX_IPC_BYTES ulong 1048576
-const ART_MAX_CPU_TICKS ulong 1000000000
-const ART_MAX_ELAPSED_TICKS ulong 1000000000
+note 2^40 ticks: 18 minutes on a 1 GHz clock.
+const ART_MAX_CPU_TICKS ulong 1099511627776
+const ART_MAX_ELAPSED_TICKS ulong 1099511627776
 const ART_MAX_SYSCALLS ulong 65536
 
 note Signature and trust tier constants (signature.rs)

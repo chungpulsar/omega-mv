@@ -1,0 +1,76 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note aienux/visor/sign.om: reads a program made with `target aienux`, fills in its signature block and writes it out.
+note Test key only (RFC 8032 TEST 1), public to everyone: it shows where a program came from to nobody.
+note It runs on Aienux and on Linux alike. After: om2, sha2.om, sha512.om, ed25519.om, artifact.om.
+note Exit codes: 2 no input or too much, 3 not an unsigned program, 4 the kernel's own checker refuses the result.
+global sg_buf uchar 8388608
+
+fn sg_key seed edit uchar 32 to void
+note 9d61b19deffd5a60 ba844af492ec2cc4 4449c5697b326919 703bac031cae7f60
+w = new ulong 4 0
+put w 0 0x605afdef9db1619d
+put w 1 0xc42cec92f44a84ba
+put w 2 0x1969327b69c54944
+put w 3 0x607fae1c03ac3b70
+for i ulong 32
+put seed i uchar and shr get w shr i 3 mul and i 7 8 255
+end
+end
+
+fn main to int
+n = ulong 0
+go = true
+while and go lt n 8388608 bound 8388608
+g = read 0 sg_buf n sub 8388608 n
+if gt g 0
+n = add n ulong g
+else
+go = false
+end
+end
+if or lt n 340 go
+ret 2
+end
+so = art_get_u32_le part sg_buf 0 n 64
+if ne add so 100 n
+ret 3
+end
+if ne art_parse part sg_buf 0 n ART_OK
+ret 3
+end
+if not art_all_zero part sg_buf 0 n add so 4 96
+ret 3
+end
+id = new uchar 32 0
+art_id_from_unsigned_bytes part sg_buf 0 so id
+msg = new uchar 61 0
+art_signature_message id msg
+seed = new uchar 32 0
+sg_key seed
+sg = new uchar 64 0
+art_ed25519_sign seed msg sg
+pk = new uchar 32 0
+art_seed0b_test_pubkey pk
+fp = new uchar 32 0
+art_signer_fingerprint pk fp
+for k ulong 32
+put sg_buf add add so 4 k get fp k
+end
+for k ulong 64
+put sg_buf add add so 36 k get sg k
+end
+if or ne art_anchors_add_seed0b_test ART_OK ne art_verify part sg_buf 0 n ART_OK
+ret 4
+end
+o = ulong 0
+while lt o n bound 8388608
+g = write 1 sg_buf o sub n o
+if le g 0
+ret 5
+end
+o = add o ulong g
+end
+ret 0
+end
