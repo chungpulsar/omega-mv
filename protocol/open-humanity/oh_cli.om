@@ -6,7 +6,7 @@ note Compose after: om/om2.om om/lib.om om/sha256.om om/sha512.om om/ed25519.om 
 text oc_m_ohrl "OHRL01"
 text oc_dom_ohrl "OHRL01-RELAY-V1"
 text oc_hex "0123456789abcdef"
-text oc_usage "usage: oh-cli <identity|teach|ask|listen|fetch|quarantine|status> ...\n"
+text oc_usage "usage: oh-cli <identity|teach|ask|listen|fetch|quarantine|status> ...\n       oh-cli acp RELAY_IP PORT KEY_FILE TOPIC [WAIT_SECONDS]  (peer help inside an editor)\n"
 text oc_c_id "identity"
 text oc_c_teach "teach"
 text oc_c_ask "ask"
@@ -14,6 +14,7 @@ text oc_c_listen "listen"
 text oc_c_fetch "fetch"
 text oc_c_quar "quarantine"
 text oc_c_stat "status"
+text oc_c_acp "acp"
 
 text oc_p_pem "-----BEGIN "
 text oc_p_tok "Bearer "
@@ -35,6 +36,7 @@ text oc_o_st7 " uptime_s="
 text oc_nl "\n"
 
 const OC_HDR ulong 144
+const OC_PATIENCE long 10000000000
 
 global oc_sa uchar 16
 global oc_arg uchar 512
@@ -331,7 +333,7 @@ fn oc_sign_frame op uchar rmode uchar plen ulong to void
 end
 
 fn oc_dial_and_xchg ip ulong port ulong flen ulong to ulong
-  fd = socknew 2 1 0
+  fd = socknew 2 2049 0
   if lt fd 0
     ret 90
   end
@@ -343,7 +345,12 @@ fn oc_dial_and_xchg ip ulong port ulong flen ulong to ulong
   put oc_sa 5 uchar and shr ip 16 255
   put oc_sa 6 uchar and shr ip 8 255
   put oc_sa 7 uchar and ip 255
-  if ne connect int fd oc_sa 0 16 0
+  k = connect int fd oc_sa 0 16
+  if and ne k 0 ne k -115
+    ig = fclose int fd
+    ret 91
+  end
+  if le waitio int fd 4 OC_PATIENCE 0
     ig = fclose int fd
     ret 91
   end
@@ -358,6 +365,7 @@ fn oc_dial_and_xchg ip ulong port ulong flen ulong to ulong
   end
   off = 0
   while lt off 3 bound 32
+    ready = waitio int fd 1 OC_PATIENCE
     r = recv int fd oc_rsp off sub 3 off 0
     if le r 0
       ig = fclose int fd
@@ -373,6 +381,7 @@ fn oc_dial_and_xchg ip ulong port ulong flen ulong to ulong
   end
   off = 0
   while lt off rlen bound 128
+    ready = waitio int fd 1 OC_PATIENCE
     r = recv int fd oc_rsp add 3 off sub rlen off 0
     if le r 0
       ig = fclose int fd
@@ -430,6 +439,9 @@ fn oc_cmd_eq idx ulong cid ulong to ulong
   if eq cid 6
     wl = len oc_c_stat
   end
+  if eq cid 7
+    wl = len oc_c_acp
+  end
   if ne ulong n wl
     ret 0
   end
@@ -455,6 +467,9 @@ fn oc_cmd_eq idx ulong cid ulong to ulong
     end
     if eq cid 6
       wc = get oc_c_stat i
+    end
+    if eq cid 7
+      wc = get oc_c_acp i
     end
     if ne get oc_arg i wc
       ret 0
@@ -569,6 +584,23 @@ fn oc_prep_ask_hashes to ulong
   ret 0
 end
 
+fn oc_send_ask req_id ulong rmode ulong to ulong
+  for i ulong 32
+    put oc_frm add 48 i 0
+  end
+  if eq rmode 1
+    put oc_frm 48 0xde
+    put oc_frm 49 0xad
+  end
+  oc_put_u64le_f OC_HDR req_id
+  for i ulong 32
+    put oc_frm add 152 i get oc_h1 i
+    put oc_frm add 184 i get oc_h2 i
+  end
+  oc_sign_frame 1 uchar rmode 72
+  ret oc_dial_and_xchg get oc_cfg 0 get oc_cfg 1 216
+end
+
 fn oc_do_ask ac ulong to int
   put oc_cfg 0 oc_parse_ipv4 2
   put oc_cfg 1 oc_parse_u64 3
@@ -586,20 +618,7 @@ fn oc_do_ask ac ulong to int
   if ne hrc 0
     ret int hrc
   end
-  for i ulong 32
-    put oc_frm add 48 i 0
-  end
-  if eq rmode 1
-    put oc_frm 48 0xde
-    put oc_frm 49 0xad
-  end
-  oc_put_u64le_f OC_HDR 42
-  for i ulong 32
-    put oc_frm add 152 i get oc_h1 i
-    put oc_frm add 184 i get oc_h2 i
-  end
-  oc_sign_frame 1 uchar rmode 72
-  rc = oc_dial_and_xchg get oc_cfg 0 get oc_cfg 1 216
+  rc = oc_send_ask 42 rmode
   if ne rc 0
     ret int rc
   end
@@ -757,6 +776,33 @@ fn oc_decrypt_verify req_id ulong slen ulong to ulong
   ret 0
 end
 
+note Leaves the answer in oc_tmp1 and its length in oc_cfg 3. An answer is at most 480 bytes.
+fn oc_fetch_once req_id ulong tamper ulong to ulong
+  for i ulong 32
+    put oc_frm add 48 i 0
+  end
+  oc_put_u64le_f OC_HDR req_id
+  oc_sign_frame 4 0 8
+  rc = oc_dial_and_xchg get oc_cfg 0 get oc_cfg 1 152
+  if ne rc 0
+    ret rc
+  end
+  rlen = get oc_cfg 3
+  if or lt rlen 217 gt rlen 696
+    ret 61
+  end
+  clen = sub rlen 184
+  slen = sub clen 32
+  for i ulong clen
+    put oc_tmp1 i get oc_rsp add 187 i
+  end
+  if eq tamper 1
+    put oc_tmp1 0 xor get oc_tmp1 0 1
+  end
+  put oc_cfg 3 slen
+  ret oc_decrypt_verify req_id slen
+end
+
 fn oc_do_fetch ac ulong to int
   put oc_cfg 0 oc_parse_ipv4 2
   put oc_cfg 1 oc_parse_u64 3
@@ -768,30 +814,11 @@ fn oc_do_fetch ac ulong to int
   if ge ac 7
     tamper = oc_parse_u64 6
   end
-  for i ulong 32
-    put oc_frm add 48 i 0
-  end
-  oc_put_u64le_f OC_HDR get oc_cfg 2
-  oc_sign_frame 4 0 8
-  rc = oc_dial_and_xchg get oc_cfg 0 get oc_cfg 1 152
+  rc = oc_fetch_once get oc_cfg 2 tamper
   if ne rc 0
     ret int rc
   end
-  rlen = get oc_cfg 3
-  if lt rlen 217
-    ret 61
-  end
-  clen = sub rlen 184
-  slen = sub clen 32
-  for i ulong clen
-    put oc_tmp1 i get oc_rsp add 187 i
-  end
-  if eq tamper 1
-    put oc_tmp1 0 xor get oc_tmp1 0 1
-  end
-  if ne oc_decrypt_verify get oc_cfg 2 slen 0
-    ret 61
-  end
+  slen = get oc_cfg 3
   r1 = write 1 oc_o_fetch 0 len oc_o_fetch
   r2 = write 1 oc_tmp1 0 slen
   r3 = write 1 oc_nl 0 len oc_nl
@@ -895,6 +922,9 @@ fn main to int
   end
   if eq oc_cmd_eq 1 6 1
     ret oc_do_status
+  end
+  if eq oc_cmd_eq 1 7 1
+    ret oa_run ulong ac
   end
   r = write 2 oc_usage 0 len oc_usage
   ret 64
