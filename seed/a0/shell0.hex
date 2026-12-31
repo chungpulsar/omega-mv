@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# shell0.hex: the first Aienux shell. 53 words, 212 bytes. You type digits, it makes the bytes and runs them.
+# Every 8 hex digits make one word, lowest byte first: the language of seed0.hex and seedA0.hex.
+#   !  run what was typed, then start over        =  stop and show the bytes
+#   #  comment to the end of the line             any other key  take back
+# It can type itself: its own page is a page it reads.
+# Aienux enters with x2 = work space, all zero, and other registers zero. The kernel keeps registers over a call.
+# x5 = 1 in a comment, x6 = writing place, x7 = word, x9 = digits in it.
+# Instruction bits: Arm Architecture Reference Manual, DDI 0487.
+aa0203e6  # [0]  mov x6, x2       writing place = start of the work space
+# next key
+d2800068  # [1]  mov x8, #3       Aienux: wait for a key
+d4000001  # [2]  svc #0           the key is in x0
+d2800088  # [3]  mov x8, #4       Aienux: show a character
+d4000001  # [4]  svc #0           the same key, so you see what you typed
+350002c5  # [5]  cbnz w5, [27]   inside a comment
+7100801f  # [6]  cmp w0, #32      blank
+54ffff49  # [7]  b.ls [1]
+71008c1f  # [8]  cmp w0, #35      '#'
+540002c0  # [9]  b.eq [31]
+7100841f  # [10] cmp w0, #33      '!'
+540002c0  # [11] b.eq [33]
+7100f41f  # [12] cmp w0, #61      '='
+54000480  # [13] b.eq [49]
+5100c00b  # [14] sub w11, w0, #48 '0'
+7100297f  # [15] cmp w11, #10
+540000a3  # [16] b.lo [21]
+5101840b  # [17] sub w11, w0, #97 'a'
+7100197f  # [18] cmp w11, #6
+540002a2  # [19] b.hs [40]     any other key: take back
+1100296b  # [20] add w11, w11, #10
+# a digit
+2a071167  # [21] orr w7, w11, w7, lsl #4
+11000529  # [22] add w9, w9, #1
+72000929  # [23] ands w9, w9, #7
+54fffd21  # [24] b.ne [1]
+b80044c7  # [25] str w7, [x6], #4 eight digits: one word, lowest byte first
+17ffffe7  # [26] b [1]
+# a comment runs to the end of the line
+7100381f  # [27] cmp w0, #14      Enter is 10 or 13
+54fffca2  # [28] b.hs [1]
+52800005  # [29] mov w5, #0
+17ffffe3  # [30] b [1]
+52800025  # [31] mov w5, #1
+17ffffe1  # [32] b [1]
+# '!' run what was typed, then start over
+350000e9  # [33] cbnz w9, [40]  a word is cut short
+aa0203e0  # [34] mov x0, x2       from the start
+cb0200c1  # [35] sub x1, x6, x2   this many bytes
+d28000a8  # [36] mov x8, #5       Aienux: run these bytes
+d4000001  # [37] svc #0
+aa0203e6  # [38] mov x6, x2
+17ffffda  # [39] b [1]
+# take back: the digits of an unfinished word, or else the last whole word. Shows '?'
+35000089  # [40] cbnz w9, [44]
+eb0200df  # [41] cmp x6, x2
+54000040  # [42] b.eq [44]
+d10010c6  # [43] sub x6, x6, #4
+52800009  # [44] mov w9, #0
+d28007e0  # [45] mov x0, #63      '?'
+d2800088  # [46] mov x8, #4
+d4000001  # [47] svc #0
+17ffffd1  # [48] b [1]
+# '=' stop, and report how many bytes were typed
+35fffee9  # [49] cbnz w9, [40]
+cb0200c0  # [50] sub x0, x6, x2
+d2800048  # [51] mov x8, #2       Aienux: end
+d4000001  # [52] svc #0

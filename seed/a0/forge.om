@@ -2,6 +2,7 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note seed/a0/forge.om: make or attack a signed Aienux program, on Linux. Test key only (RFC 8032 TEST 1).
 note stdin 'F', code length as 4 bytes, code, data: writes the signed program.
+note stdin 'C', the number of system calls allowed as 4 bytes, then as after 'F'. 'F' allows one call.
 note stdin 'S', first bit and last bit as 4 bytes each, a signed program: flips each bit in turn, asks the
 note kernel's own checker, and prints how many were refused and how many were accepted.
 note After: om2, sha2.om, sha512.om, ed25519.om, artifact.om.
@@ -45,9 +46,9 @@ put seed add i 24 uchar and shr d mul i 8 255
 end
 end
 
-fn fforge n ulong to int
-cl = art_get_u32_le part fg_in 0 64 1
-dl = sub sub n 5 cl
+fn fforge n ulong h ulong calls ulong to int
+cl = art_get_u32_le part fg_in 0 64 h
+dl = sub sub n add h 4 cl
 pay = add cl dl
 tot = add 340 pay
 if gt tot 131072
@@ -83,10 +84,10 @@ fg_w4 196 div add dl 4095 4096
 fg_w4 200 1
 fg_w4 216 100000000
 fg_w4 224 100000000
-fg_w4 232 1
+fg_w4 232 calls
 i = ulong 0
 while lt i pay bound 131072
-put fg_out add 240 i get fg_in add 5 i
+put fg_out add 240 i get fg_in add add h 4 i
 i = add i 1
 end
 so = add 240 pay
@@ -166,7 +167,10 @@ if ne art_anchors_add_seed0b_test ART_OK
 ret 6
 end
 if eq get fg_in 0 70
-ret fforge n
+ret fforge n 1 1
+end
+if eq get fg_in 0 67
+ret fforge n 5 art_get_u32_le part fg_in 0 64 1
 end
 if eq get fg_in 0 83
 ret fsweep n

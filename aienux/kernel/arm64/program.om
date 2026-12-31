@@ -3,7 +3,9 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note aienux/kernel/arm64/program.om: start one signed Aienux program (ADR 0014) and take its result.
 note Before the firmware is left, pg_load reads the .AIEN files. In the kernel, pg_run_all checks each
 note signature, gives the program its own code, data and stack pages, runs it at EL0 with interrupts on
-note and a clock limit, then clears and unmaps its pages. The only system call today is exit (2).
+note and a clock limit, then clears and unmaps its pages. System calls, number in x8:
+note 2 end with x0. 3 wait for a key, given in x0. 4 show the character in x0. 5 run the x1 bytes at x0 as a new
+note program: its result comes back in x0. A file may make only as many calls as its signed limit says.
 note Needs: artifact.om and its hashes, fwops.om, uart.om, frames.om, mmu.om, door_words.om.
 
 const PG_MAX ulong 12
@@ -15,7 +17,14 @@ const PG_ENDS_CLOCK ulong 2
 global pg_buf uchar 786432
 global pg_len ulong 12
 global pg_name uchar 64
-global pg_ctx uchar 512
+global pg_ctx uchar 1536
+note How the program in level d ended: 4 d: 0 ended itself, 1 clock, 2 fault, 3 a call that does not exist, 4 too many
+note calls; then its x0, ESR or call number; the fault address.
+global pg_end ulong 12
+note pg_calls: calls left at each level. A started program may make as many as the file that began it all.
+global pg_calls ulong 3
+const PG_LEVELS ulong 3
+const PG_KID_DATA ulong 4
 global pg_door ulong 1
 
 text pg_dir "\\EFI\\AIENOS\\ARTIFACTS\\P"
@@ -29,6 +38,10 @@ text pg_t5 " far=0x"
 text pg_t6 " bad_call=0x"
 text pg_t7 "\nMEMORY "
 text pg_t8 " us="
+text pg_ta " stopped=calls"
+text pg_tb "\nSTARTED level="
+text pg_tc " bytes="
+text pg_td "\nENDED level="
 text pg_t9 "\nPROGRAMS_DONE count="
 
 note The file name of slot i: P00.AIEN to P11.AIEN. Returns its length in pg_name.
@@ -171,7 +184,207 @@ i = add i 1
 end
 end
 
+note Show how level d ended and the first bytes of its data.
+fn pg_tell d ulong data ulong n ulong to void
+how = get pg_end mul d 4
+v = get pg_end add mul d 4 1
+if eq how 0
+uart_puts pg_t2
+uart_puthex v
+end
+if eq how 1
+uart_puts pg_t3
+end
+if eq how 2
+uart_puts pg_t4
+uart_puthex v
+uart_puts pg_t5
+uart_puthex get pg_end add mul d 4 2
+end
+if eq how 3
+uart_puts pg_t6
+uart_puthex v
+end
+if eq how 4
+uart_puts pg_ta
+end
+uart_puts pg_t8
+uart_putdec get pg_end add mul d 4 3
+if gt n 1024
+n = 1024
+end
+pg_dump data n
+end
+
+fn pg_show c ulong to void
+if or eq c 13 eq c 10
+uart_puts u_nl
+ret
+end
+if and ge c 32 lt c 127
+uart_putc c
+end
+end
+
+note pg_go: run the program whose pages are code (cp pages), data (dp), stk (sp1), from `entry`, with dlen bytes of data,
+note for at most lim clock ticks of its own running; time spent waiting for a key is not counted. Its pages are mapped
+note only while it runs: a program it starts sees neither them nor the starter's.
+fn pg_go d ulong pages view ulong 8 entry ulong dlen ulong lim ulong to void
+code = get pages 0
+cp = get pages 1
+data = get pages 2
+dp = get pages 3
+stk = get pages 4
+sp1 = get pages 5
+dva = add PG_VA mul add cp 1 MMU_PAGE
+sva = add dva mul add dp 1 MMU_PAGE
+note Lowest bits 0x703: page, normal memory, inner shareable, used. 0xc0 program read only,
+note 0x40 program read and write. Bit 53: the kernel never executes it. Bit 54: nor does the program.
+cb = or 0x7c3 shl ulong 1 53
+db = or 0x743 shl ulong 3 53
+ok = pg_map PG_VA code cp cb
+ok = and ok pg_map dva data dp db
+ok = and ok pg_map sva stk sp1 db
+if not ok
+trap 14
+end
+c = fwadr pg_ctx mul d 512 512
+i = ulong 0
+while lt i 64 bound 64
+x = fwst add c mul i 8 8 0
+i = add i 1
+end
+top = sub add sva mul sp1 MMU_PAGE 16
+x = fwst c 8 top
+x = fwst add c 16 8 dva
+x = fwst add c 24 8 dlen
+x = fwst add c 248 8 top
+x = fwst add c 256 8 add PG_VA entry
+note Program level, only the clock interrupt can come in.
+x = fwst add c 264 8 0x340
+e = mul d 4
+put pg_calls d get art_res 8
+us = ulong 0
+go = true
+while go bound 9223372036854775807
+arm64_syswr SYSREG_CNTP_TVAL_EL0 lim
+arm64_syswr SYSREG_CNTP_CTL_EL0 1
+t0 = arm64_time_us
+x = fwcall PG_DOOR_VA c 0 0 0 0 0
+us = add us sub arm64_time_us t0
+lim = and arm64_sysrd SYSREG_CNTP_TVAL_EL0 0xffffffff
+arm64_syswr SYSREG_CNTP_CTL_EL0 2
+arm64_isb
+how = fwld add c 288 8
+esr = fwld add c 272 8
+a0 = fwld c 8
+nr = fwld add c 64 8
+if or eq how PG_ENDS_CLOCK ge lim 0x80000000
+put pg_end e 1
+go = false
+else
+if or ne how PG_ENDS_CALL ne esr 0x56000000
+put pg_end e 2
+put pg_end add e 1 esr
+put pg_end add e 2 fwld add c 280 8
+go = false
+else
+if eq get pg_calls d 0
+put pg_end e 4
+go = false
+else
+put pg_calls d sub get pg_calls d 1
+if eq nr 2
+put pg_end e 0
+put pg_end add e 1 a0
+go = false
+else
+if eq nr 3
+x = fwst c 8 uart_getc
+else
+if eq nr 4
+pg_show and a0 0xff
+else
+if eq nr 5
+note Run bytes from the program's own data. Too deep, not whole words, or not its data: the answer is all ones.
+n = fwld add c 8 8
+r = ulong 0xffffffffffffffff
+off = sub a0 dva
+room = mul dp MMU_PAGE
+if and and lt add d 1 PG_LEVELS le off room and gt n 0 le n sub room off
+if eq and or n off 3 0
+ok = pg_map PG_VA 0 cp 0
+ok = pg_map dva 0 dp 0
+ok = pg_map sva 0 sp1 0
+r = pg_kid add d 1 add data off n lim
+ok = pg_map PG_VA code cp cb
+ok = and ok pg_map dva data dp db
+ok = and ok pg_map sva stk sp1 db
+if not ok
+trap 14
+end
+end
+end
+x = fwst c 8 r
+else
+put pg_end e 3
+put pg_end add e 1 nr
+go = false
+end
+end
+end
+end
+end
+end
+end
+end
+put pg_end add e 3 us
+ok = pg_map PG_VA 0 cp 0
+ok = pg_map dva 0 dp 0
+ok = pg_map sva 0 sp1 0
+end
+
+note pg_kid: the n bytes at pa become a program of level d, with zeroed data and no rights of its own. Its pages are
+note cleared and given back when it ends. Gives its x0, or all ones when it was stopped.
+fn pg_kid d ulong pa ulong n ulong lim ulong to ulong
+cp = div add n 4095 4096
+all = add cp add PG_KID_DATA 1
+code = frames_alloc all MMU_PAGE FR_PA_40BIT_LIMIT
+if eq code 0
+ret 0xffffffffffffffff
+end
+pg_zero code all
+pg_copy code pa n
+arm64_dc_civac_range code mul cp MMU_PAGE
+x = fwop FWOP_IC_IALLU 0 0 0
+arm64_dsb_ish
+g = new ulong 8 0
+put g 0 code
+put g 1 cp
+put g 2 add code mul cp MMU_PAGE
+put g 3 PG_KID_DATA
+put g 4 add get g 2 mul PG_KID_DATA MMU_PAGE
+put g 5 1
+uart_puts pg_tb
+uart_putdec d
+uart_puts pg_tc
+uart_putdec n
+uart_puts u_nl
+pg_go d view g 0 mul PG_KID_DATA MMU_PAGE lim
+uart_puts pg_td
+uart_putdec d
+pg_tell d get g 2 1024
+uart_puts u_nl
+pg_zero code all
+back = frames_add code add code mul all MMU_PAGE
+if eq get pg_end mul d 4 0
+ret get pg_end add mul d 4 1
+end
+ret 0xffffffffffffffff
+end
+
 fn pg_run src ulong to void
+g = new ulong 8 0
 cp = get art_res 0
 dp = get art_res 1
 sp1 = get art_res 2
@@ -190,71 +403,18 @@ pg_copy data add pay get art_sections 3 get art_sections 9
 arm64_dc_civac_range code mul cp MMU_PAGE
 x = fwop FWOP_IC_IALLU 0 0 0
 arm64_dsb_ish
-note Lowest bits 0x703: page, normal memory, inner shareable, used. 0xc0 program read only,
-note 0x40 program read and write. Bit 53: the kernel never executes it. Bit 54: nor does the program.
-dva = add PG_VA mul add cp 1 MMU_PAGE
-sva = add dva mul add dp 1 MMU_PAGE
-ok = pg_map PG_VA code cp or 0x7c3 shl ulong 1 53
-ok = and ok pg_map dva data dp or 0x743 shl ulong 3 53
-ok = and ok pg_map sva stk sp1 or 0x743 shl ulong 3 53
-if not ok
-trap 14
-end
-c = fwadr pg_ctx 0 512
-i = ulong 0
-while lt i 64 bound 64
-x = fwst add c mul i 8 8 0
-i = add i 1
-end
-top = sub add sva mul sp1 MMU_PAGE 16
-x = fwst c 8 top
-x = fwst add c 16 8 dva
-x = fwst add c 24 8 get art_sections 10
-x = fwst add c 248 8 top
-x = fwst add c 256 8 add PG_VA get art_meta 2
-note Program level, only the clock interrupt can come in.
-x = fwst add c 264 8 0x340
+put g 0 code
+put g 1 cp
+put g 2 data
+put g 3 dp
+put g 4 stk
+put g 5 sp1
 lim = get art_res 6
 if lt get art_res 7 lim
 lim = get art_res 7
 end
-arm64_syswr SYSREG_CNTP_TVAL_EL0 lim
-arm64_syswr SYSREG_CNTP_CTL_EL0 1
-t0 = arm64_time_us
-x = fwcall PG_DOOR_VA c 0 0 0 0 0
-t1 = arm64_time_us
-arm64_syswr SYSREG_CNTP_CTL_EL0 2
-arm64_isb
-how = fwld add c 288 8
-esr = fwld add c 272 8
-if eq how PG_ENDS_CLOCK
-uart_puts pg_t3
-else
-if and eq how PG_ENDS_CALL eq esr 0x56000000
-if eq fwld add c 64 8 2
-uart_puts pg_t2
-uart_puthex fwld c 8
-else
-uart_puts pg_t6
-uart_puthex fwld add c 64 8
-end
-else
-uart_puts pg_t4
-uart_puthex esr
-uart_puts pg_t5
-uart_puthex fwld add c 280 8
-end
-end
-uart_puts pg_t8
-uart_putdec sub t1 t0
-n = get art_sections 10
-if gt n 1024
-n = 1024
-end
-pg_dump data n
-ok = pg_map PG_VA 0 cp 0
-ok = pg_map dva 0 dp 0
-ok = pg_map sva 0 sp1 0
+pg_go 0 view g get art_meta 2 get art_sections 10 lim
+pg_tell 0 data get art_sections 10
 pg_zero code cp
 pg_zero data dp
 pg_zero stk sp1

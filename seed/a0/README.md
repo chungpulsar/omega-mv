@@ -11,6 +11,21 @@ File layout: the 448 bytes, 1,024 zero bytes of work space, this page as text, t
 Exit value: 448 when it built itself. 1 for a bad character, 2 for a word cut short. For any other page it is a
 64-bit running sum of the words: add the word, then rotate right by 57.
 
+## The shell
+
+`shell0.hex` is a handwritten page of 53 words, 212 bytes: the first Aienux shell. You type digits, it makes the bytes
+and runs them. It reads the same language as `seed0.hex`, so the original page can be typed into it unchanged.
+
+- `!` runs what was typed, then the shell starts over. `=` stops and shows the bytes.
+- `#` starts a comment. Any other key takes back the unfinished word, or else the last whole word, and shows `?`.
+
+The kernel gives it three calls: wait for a key (3), show a character (4) and run these bytes (5). A program it starts
+has no rights of its own, its own cleared pages, and a clock limit. Up to three programs can be open inside each other.
+
+`sh seed/a0/shell.sh TEST_OUT hand` gives you the keyboard. `sh seed/a0/shell.sh TEST_OUT` sends the keys from a script
+and checks the results. Verified on 2026-12-31 (UTC), emulated: shell0 was typed into itself, and that typed copy built
+`seed0` (408 bytes) and `hex1` (776 bytes) byte for byte. Physical hardware: `NOT_RUN`. Typed by a person: `NOT_RUN`.
+
 ## Test
 
 `sh seed/a0/test.sh OUT_DIR` grows the seed assembler from 408 bytes, builds the Omega Aienux kernel, boots it in QEMU
@@ -38,7 +53,9 @@ stopped the clock and hung the machine. `door.s` now closes it before every prog
 
 - The signature is computed by a program with a public test key. It cannot be written by hand.
 - The kernel image is compiled on Linux. QEMU and its firmware are C programs.
-- One system call exists: exit. The kernel prints the first 1,024 bytes of a program's data when it ends.
+- shell0 itself is started from a signed file made on Linux. The bytes typed into it are not signed: whoever holds the
+  keyboard decides what runs.
+- Four system calls exist: exit, wait for a key, show a character, run bytes. The kernel prints the first 1,024 bytes of a program's data when it ends.
 - Programs run one at a time. Capability requests are read but grant nothing.
 - The kernel needs a GICv3 interrupt controller and ACPI tables. The Raspberry Pi 5 and the iMac need their own ports.
 - Linux refuses the file because of its format. That is a different system contract, not a lock against emulation.
