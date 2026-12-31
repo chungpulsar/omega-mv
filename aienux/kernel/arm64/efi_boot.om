@@ -2,7 +2,8 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note aienux/kernel/arm64/efi_boot.om: Pure-Omega Bare-Metal Aienux UEFI Boot Entry (Piece 1 / Slice A).
 note Concatenated after: target a64efi, om2, seed/a64efi/efirt.om, fwops.om, uart.om, frames.om,
-note acpi.om, mmu.om, gicv3.om, smp.om.
+note acpi.om, mmu.om, gicv3.om, smp.om, sha2.om, sha512.om, ed25519.om, artifact.om, door_words.om,
+note program.om (which starts signed programs from the boot volume).
 note Flow:
 note   1. Disable UEFI watchdog, find ACPI 2.0 RSDP via UEFI ConfigurationTable (efcfg)
 note   2. GetMemoryMap (64 KiB static buffer) + ExitBootServices retry loop (max 8 attempts)
@@ -174,6 +175,7 @@ uart_puts b_pass
 else
 uart_puts b_fail_sum
 end
+pg_run_all
 arm64_psci_reset get acpi_info 7
 i = ulong 0
 while lt i 9223372036854775807 bound 9223372036854775807
@@ -182,6 +184,7 @@ end
 end
 
 fn main to int
+pg_load
 if not efi_exit_boot_services
 ret 1
 end

@@ -1,0 +1,179 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/a0/forge.om: make or attack a signed Aienux program, on Linux. Test key only (RFC 8032 TEST 1).
+note stdin 'F', code length as 4 bytes, code, data: writes the signed program.
+note stdin 'C', the number of system calls allowed as 4 bytes, then as after 'F'. 'F' allows one call.
+note stdin 'S', first bit and last bit as 4 bytes each, a signed program: flips each bit in turn, asks the
+note kernel's own checker, and prints how many were refused and how many were accepted.
+note After: om2, sha2.om, sha512.om, ed25519.om, artifact.om.
+global fg_in uchar 131072
+global fg_out uchar 131072
+global fg_num uchar 32
+text f_ref " refused "
+text f_acc " accepted "
+text f_nl "\n"
+
+fn fg_w4 o ulong v ulong to void
+for i ulong 4
+put fg_out add o i uchar and shr v mul i 8 255
+end
+end
+
+fn fg_dec v ulong to void
+p = ulong 32
+x = v
+while gt x 9 bound 24
+p = sub p 1
+put fg_num p uchar add rem x 10 48
+x = div x 10
+end
+p = sub p 1
+put fg_num p uchar add x 48
+w = write 1 fg_num p sub 32 p
+end
+
+fn fg_key seed edit uchar 32 to void
+note 9d61b19deffd5a60 ba844af492ec2cc4 4449c5697b326919 703bac031cae7f60
+a = ulong 0x605afdef9db1619d
+b = ulong 0xc42cec92f44a84ba
+c = ulong 0x1969327b69c54944
+d = ulong 0x607fae1c03ac3b70
+for i ulong 8
+put seed i uchar and shr a mul i 8 255
+put seed add i 8 uchar and shr b mul i 8 255
+put seed add i 16 uchar and shr c mul i 8 255
+put seed add i 24 uchar and shr d mul i 8 255
+end
+end
+
+fn fforge n ulong h ulong calls ulong to int
+cl = art_get_u32_le part fg_in 0 64 h
+dl = sub sub n add h 4 cl
+pay = add cl dl
+tot = add 340 pay
+if gt tot 131072
+ret 2
+end
+for i ulong 7
+put fg_out i get art_magic_pfx i
+end
+fg_w4 8 0x800000
+fg_w4 12 0x10001
+fg_w4 20 tot
+fg_w4 24 128
+fg_w4 28 0x200002
+fg_w4 40 192
+fg_w4 44 0x300000
+fg_w4 48 192
+fg_w4 52 48
+fg_w4 56 240
+fg_w4 60 pay
+fg_w4 64 add 240 pay
+fg_w4 68 0x10064
+fg_w4 128 0x50001
+fg_w4 140 cl
+fg_w4 144 cl
+fg_w4 148 4096
+fg_w4 160 0x30002
+fg_w4 168 cl
+fg_w4 172 dl
+fg_w4 176 dl
+fg_w4 180 4096
+fg_w4 192 1
+fg_w4 196 div add dl 4095 4096
+fg_w4 200 1
+fg_w4 216 100000000
+fg_w4 224 100000000
+fg_w4 232 calls
+i = ulong 0
+while lt i pay bound 131072
+put fg_out add 240 i get fg_in add add h 4 i
+i = add i 1
+end
+so = add 240 pay
+id = new uchar 32 0
+art_id_from_unsigned_bytes part fg_out 0 so id
+msg = new uchar 61 0
+art_signature_message id msg
+seed = new uchar 32 0
+fg_key seed
+sg = new uchar 64 0
+art_ed25519_sign seed msg sg
+pk = new uchar 32 0
+art_seed0b_test_pubkey pk
+fp = new uchar 32 0
+art_signer_fingerprint pk fp
+put fg_out so 1
+for k ulong 32
+put fg_out add add so 4 k get fp k
+end
+for k ulong 64
+put fg_out add add so 36 k get sg k
+end
+if ne art_verify part fg_out 0 tot ART_OK
+ret 3
+end
+w = write 1 fg_out 0 tot
+ret 0
+end
+
+fn fsweep n ulong to int
+b0 = art_get_u32_le part fg_in 0 64 1
+b1 = art_get_u32_le part fg_in 0 64 5
+m = sub n 9
+if ne art_verify part fg_in 9 m ART_OK
+ret 4
+end
+r = ulong 0
+a = ulong 0
+b = b0
+while lt b b1 bound 1048576
+o = add 9 shr b 3
+v = uchar shl ulong 1 and b 7
+put fg_in o xor get fg_in o v
+if eq art_verify part fg_in 9 m ART_OK
+a = add a 1
+fg_dec b
+w = write 1 f_nl 0 1
+else
+r = add r 1
+end
+put fg_in o xor get fg_in o v
+b = add b 1
+end
+if ne art_verify part fg_in 9 m ART_OK
+ret 5
+end
+w = write 1 f_ref 0 len f_ref
+fg_dec r
+w = write 1 f_acc 0 len f_acc
+fg_dec a
+w = write 1 f_nl 0 1
+ret 0
+end
+
+fn main to int
+n = ulong 0
+go = true
+while go bound 131072
+g = read 0 fg_in n sub 131072 n
+if gt g 0
+n = add n ulong g
+else
+go = false
+end
+end
+if ne art_anchors_add_seed0b_test ART_OK
+ret 6
+end
+if eq get fg_in 0 70
+ret fforge n 1 1
+end
+if eq get fg_in 0 67
+ret fforge n 5 art_get_u32_le part fg_in 0 64 1
+end
+if eq get fg_in 0 83
+ret fsweep n
+end
+ret 2
+end

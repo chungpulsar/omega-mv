@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# floor.hex: 120 words, 480 bytes, typed into the seed. It stands where Linux stood: five requests and nothing more.
+# A program's output is kept and becomes the next program. The end key is byte 4.
+# asm2 counts on x23 and x24 being cleared at the start, as Linux does; the floor clears them.
+# The full compiler needs an argument count of 1, another habit from Linux; the floor gives it one.
+# floor: reached by Enter, and again each time a program ends: turn on the memory map and caches
+d2b4000a  # [12] mov x10, #0xa0000000
+eb0a00df  # [13] cmp x6, x10
+540003c2  # [14] b.cs 0xb0
+d2b00202  # [15] mov x2, #0x80100000
+d280e023  # [16] mov x3, #0x701
+f2c00023  # [17] movk x3, #0x1, lsl #32
+d2a80005  # [18] mov x5, #0x40000000
+8b050064  # [19] add x4, x3, x5
+a9001043  # [20] stp x3, x4, [x2]
+cb050463  # [21] sub x3, x3, x5, lsl #1
+d28080a4  # [22] mov x4, #0x405
+a9011043  # [23] stp x3, x4, [x2, #16]
+d5182002  # [24] msr ttbr0_el1, x2
+d2801fe3  # [25] mov x3, #0xff
+d518a203  # [26] msr mair_el1, x3
+d286a3c3  # [27] mov x3, #0x351e
+f2c00023  # [28] movk x3, #0x1, lsl #32
+d5182043  # [29] msr tcr_el1, x3
+d2b00003  # [30] mov x3, #0x80000000
+d518c003  # [31] msr vbar_el1, x3
+d2a00603  # [32] mov x3, #0x300000
+d5181043  # [33] msr cpacr_el1, x3
+d5381003  # [34] mrs x3, sctlr_el1
+d28200a4  # [35] mov x4, #0x1005
+aa040063  # [36] orr x3, x3, x4
+d5033f9f  # [37] dsb sy
+d5033fdf  # [38] isb
+d5181003  # [39] msr sctlr_el1, x3
+d5033fdf  # [40] isb
+d2b92001  # [41] mov x1, #0xc9000000
+aa0a03e6  # [42] mov x6, x10
+17ffffd7  # [43] b 0x8
+# run: copy the program to 0x400000, clear the memory after it, start it
+d2b02003  # [44] mov x3, #0x81000000
+d51bd063  # [45] msr tpidrro_el0, x3
+d518d08a  # [46] msr tpidr_el1, x10
+f9400d49  # [47] ldr x9, [x10, #24]
+d2aa0005  # [48] mov x5, #0x50000000
+d2a00800  # [49] mov x0, #0x400000
+b8404543  # [50] ldr w3, [x10], #4
+b9000003  # [51] str w3, [x0]
+d50b7b20  # [52] dc cvau, x0
+91001000  # [53] add x0, x0, #0x4
+eb06015f  # [54] cmp x10, x6
+54ffff63  # [55] b.cc 0xc8
+a8817c1f  # [56] stp xzr, xzr, [x0], #16
+eb05001f  # [57] cmp x0, x5
+54ffffc3  # [58] b.cc 0xe0
+d5033b9f  # [59] dsb ish
+d508751f  # [60] ic iallu
+d5033b9f  # [61] dsb ish
+d5033fdf  # [62] isb
+d10100bf  # [63] sub sp, x5, #0x40
+d2800023  # [64] mov x3, #0x1
+f90003e3  # [65] str x3, [sp]
+910083e3  # [66] add x3, sp, #0x20
+f90007e3  # [67] str x3, [sp, #8]
+d518411f  # [68] msr sp_el0, xzr
+d2800017  # [69] mov x23, #0x0
+d2800018  # [70] mov x24, #0x0
+d61f0120  # [71] br x9
+# call: a program asks for something: x8 = 63 read, 64 write, 93 end, 222 new memory, 216 more memory
+a9be0be1  # [72] stp x1, x2, [sp, #-32]!
+a90113e3  # [73] stp x3, x4, [sp, #16]
+f101751f  # [74] cmp x8, #0x5d
+54000420  # [75] b.eq 0x1b0
+54000468  # [76] b.hi 0x1bc
+d2b92004  # [77] mov x4, #0xc9000000
+d538d083  # [78] mrs x3, tpidr_el1
+8b020022  # [79] add x2, x1, x2
+f101011f  # [80] cmp x8, #0x40
+540001e0  # [81] b.eq 0x180
+d5384103  # [82] mrs x3, sp_el0
+b5000163  # [83] cbnz x3, 0x178
+# read: take keys until the count is reached or the end key (4) comes
+eb02003f  # [84] cmp x1, x2
+54000120  # [85] b.eq 0x178
+b9401880  # [86] ldr w0, [x4, #24]
+3727ffe0  # [87] tbnz w0, #4, 0x158
+b9400080  # [88] ldr w0, [x4]
+7100101f  # [89] cmp w0, #0x4
+54000060  # [90] b.eq 0x174
+38001420  # [91] strb w0, [x1], #1
+17fffff8  # [92] b 0x150
+# ended: the end key came: remember it, so every later read says nothing is left
+d5184104  # [93] msr sp_el0, x4
+d538d083  # [94] mrs x3, tpidr_el1
+14000009  # [95] b 0x1a0
+# write: show each byte and keep it: the output becomes the next program
+eb02003f  # [96] cmp x1, x2
+540000e0  # [97] b.eq 0x1a0
+b9401880  # [98] ldr w0, [x4, #24]
+372fffe0  # [99] tbnz w0, #5, 0x188
+38401420  # [100] ldrb w0, [x1], #1
+38001460  # [101] strb w0, [x3], #1
+b9000080  # [102] str w0, [x4]
+17fffff9  # [103] b 0x180
+# count: answer: how many bytes
+d518d083  # [104] msr tpidr_el1, x3
+f94003e3  # [105] ldr x3, [sp]
+cb030020  # [106] sub x0, x1, x3
+14000016  # [107] b 0x204
+# exit: a program that fails stops here for good; otherwise its output runs next
+b5000000  # [108] cbnz x0, 0x1b0
+d538d086  # [109] mrs x6, tpidr_el1
+17ffff9e  # [110] b 0x30
+# mem: memory at a fixed place is already there
+f103791f  # [111] cmp x8, #0xde
+54000081  # [112] b.ne 0x1d0
+b5000200  # [113] cbnz x0, 0x204
+aa0103e2  # [114] mov x2, x1
+d2800001  # [115] mov x1, #0x0
+# move: new cleared memory, with the old contents
+d53bd063  # [116] mrs x3, tpidrro_el0
+8b020062  # [117] add x2, x3, x2
+d51bd062  # [118] msr tpidrro_el0, x2
+aa0303e4  # [119] mov x4, x3
+f800849f  # [120] str xzr, [x4], #8
+eb02009f  # [121] cmp x4, x2
+54ffffc3  # [122] b.cc 0x1e0
+b40000a1  # [123] cbz x1, 0x200
+d1002021  # [124] sub x1, x1, #0x8
+f8616804  # [125] ldr x4, [x0, x1]
+f8216864  # [126] str x4, [x3, x1]
+17fffffc  # [127] b 0x1ec
+aa0303e0  # [128] mov x0, x3
+# done: back to the program
+a94113e3  # [129] ldp x3, x4, [sp, #16]
+a8c20be1  # [130] ldp x1, x2, [sp], #32
+d69f03e0  # [131] eret
