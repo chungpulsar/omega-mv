@@ -1179,6 +1179,8 @@ Non-byte arrays and mismatched scalar types are error 7.
 | `setpgid pid pgid` | Set a process's group (0 = self/own pid). |
 | `umask mask` | Set the file-mode mask; return the previous mask. |
 | `fseek fd offset whence` | Seek and return the resulting signed file offset. |
+| `fcopy in to n` | Keyword id 218, AArch64 and x86linux: Linux `copy_file_range` (285 / 326). Copies up to `n` bytes from `in`'s own offset to `to`'s own offset inside the kernel and moves both offsets; both offset pointers are NULL, so no address leaves the program. Returns the bytes copied (may be fewer than `n`), 0 at the end of `in`, or -errno. File systems with shared blocks (XFS, Btrfs) share whole blocks when both offsets are aligned. |
+| `fspace fd mode off n` | Keyword id 219, AArch64 and x86linux: Linux `fallocate` (47 / 285). `mode` 0 reserves, 3 punches a hole, 8 cuts a range out, 32 inserts a range; 8 and 32 need `off` and `n` to be multiples of the file system's block size. Returns 0 or -errno (-95 where the file system cannot). |
 | `ftrunc fd length` | Set an open descriptor's length (Linux `ftruncate`). |
 | `truncate A off n length` | Set a checked path's length (Linux `truncate`). |
 | `unlink A off n` | Remove the named file. |
