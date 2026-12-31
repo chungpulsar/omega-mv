@@ -1,0 +1,61 @@
+om2
+note 20 values held over a call that reaches a scrub two calls down, in functions written later
+fn top a ulong to ulong
+v0 = mul a 3
+v1 = mul a 4
+v2 = mul a 5
+v3 = mul a 6
+v4 = mul a 7
+v5 = mul a 8
+v6 = mul a 9
+v7 = mul a 10
+v8 = mul a 11
+v9 = mul a 12
+v10 = mul a 13
+v11 = mul a 14
+v12 = mul a 15
+v13 = mul a 16
+v14 = mul a 17
+v15 = mul a 18
+v16 = mul a 19
+v17 = mul a 20
+v18 = mul a 21
+v19 = mul a 22
+s = mid a
+s = add s v0
+s = add s v1
+s = add s v2
+s = add s v3
+s = add s v4
+s = add s v5
+s = add s v6
+s = add s v7
+s = add s v8
+s = add s v9
+s = add s v10
+s = add s v11
+s = add s v12
+s = add s v13
+s = add s v14
+s = add s v15
+s = add s v16
+s = add s v17
+s = add s v18
+s = add s v19
+ret s
+end
+fn mid a ulong to ulong
+b = mul a 9
+c = wipe a
+ret add b c
+end
+fn wipe n ulong to ulong
+k = scrub 4096
+ret add n 1
+end
+fn main to int
+if eq top 100 26001
+ret 0
+end
+ret 1
+end
