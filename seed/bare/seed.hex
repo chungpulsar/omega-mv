@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# seed.hex: 12 words, 48 bytes. Place it at 0x800000e0 on a chip with nothing else running, serial port ready.
+# Typed digits are 0-9 and : ; < = > ? for ten to fifteen. Always 8 digits, then one Space or Enter.
+# x1 = serial port (PL011 at 0x09000000), x6 = writing place, x7 = word. Bits: Arm DDI 0487.
+# seed: 12 words. Everything after it is typed.
+d2a12001  # [0] mov x1, #0x9000000
+10000166  # [1] adr x6, 0x30
+# next: wait for a key, take it, show it
+b9401820  # [2] ldr w0, [x1, #24]
+3727ffe0  # [3] tbnz w0, #4, 0x8
+b9400020  # [4] ldr w0, [x1]
+b9000020  # [5] str w0, [x1]
+7100c000  # [6] subs w0, w0, #0x30
+54000063  # [7] b.cc 0x28
+2a071007  # [8] orr w7, w0, w7, lsl #4
+17fffff9  # [9] b 0x8
+# blank: Space ends a word. Enter ends the last word and runs what was typed (falls straight into floor).
+b80044c7  # [10] str w7, [x6], #4
+3607fee0  # [11] tbz w0, #0, 0x8
