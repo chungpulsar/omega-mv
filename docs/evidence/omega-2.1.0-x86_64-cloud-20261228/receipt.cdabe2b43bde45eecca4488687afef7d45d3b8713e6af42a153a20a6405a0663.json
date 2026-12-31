@@ -1,0 +1,114 @@
+{
+  "schema": "omega.x86_cloud_qualification.v1",
+  "verified_utc_date": "2026-12-28",
+  "release_version": "2.1.0",
+  "release_tag": "v2.1.0",
+  "release_url": "https://github.com/drakestapleton/omega-mv/releases/tag/v2.1.0",
+  "tag_object_sha": "8b7e9a4a1c1ed3273a86df4a0e18ca35b87111e1",
+  "commit_sha": "39892994061e82d1517ead0159bd6892e6dc3866",
+  "qualification_class": "CLOUD_X86_VM",
+  "virtualization_class": "VIRTUAL",
+  "is_physical_hardware": false,
+  "is_emulated": false,
+  "hardware_scope": "cpu-only",
+  "runtime": {
+    "uname_a": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+    "uname_sm": "Linux x86_64",
+    "os": "Ubuntu 24.04.5 LTS (Noble Numbat)",
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+    "cpu_family": 6,
+    "cpu_model_num": 63,
+    "vcpus": 4,
+    "cpu_isa_highlights": ["sse4_1", "sse4_2", "avx", "avx2", "fma", "aes", "bmi1", "bmi2", "f16c", "rdrand", "hypervisor"],
+    "avx512": false,
+    "systemd_detect_virt": "kvm",
+    "hypervisor_vendor": "KVM",
+    "virtualization_type": "full",
+    "dmi_sys_vendor": "Cloud Hypervisor",
+    "dmi_product_name": "cloud-hypervisor",
+    "dmi_bios_vendor": "cloud-hypervisor",
+    "qemu_x86_64_present": false
+  },
+  "candidate_assets": {
+    "omc_x86_64": {
+      "bytes": 13528196,
+      "sha256": "4c1254605bfaa87b101187375e3aa3365e5cc7d5243a711d95f9fe7d447e43d9",
+      "matches_repo_seed_out": true,
+      "elf_type": "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header"
+    },
+    "release_sha256sums": {
+      "bytes": 1871,
+      "sha256": "bf24cbc58c087525c8d18ff11c29b34119257838cacc8742638a29ae60a52a25",
+      "matches_repo_manifest": true,
+      "manifest_entries_ok": "20/20"
+    }
+  },
+  "suites": [
+    {
+      "name": "release_checksums_and_license",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "si/release-2.1/SHA256SUMS.txt 20/20 OK, seed/out/omc-x86_64.sha256 OK, check-license.sh PASS (610fb442...)"
+    },
+    {
+      "name": "test_release_gate_workload_linux_x86_64",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "hello compile=0 sha256=6b0066ca0921d3875f1a2bf8d87fdfc3894e7926fddf47f7346712bee8f50c14 PASS; err03_unknown_name compile=3 PASS"
+    },
+    {
+      "name": "test_release_gate_rust_stream_native",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "RUST_STREAM_NATIVE PASS x86linux (good rc=0, mutated rc=4, bad syntax rc=61 no output)"
+    },
+    {
+      "name": "test_release_gate_metadata_and_mutants",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "MIT composition + header controls PASS; RELEASE_GOVERNANCE_GATE PASS version=2.1.0 checks=26; RELEASE_GOVERNANCE_SELFTEST PASS positive=1 mutants=35/35"
+    },
+    {
+      "name": "test_seed_x86_full",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "SEED_X86 PASS scope=NATIVE_X86_64_VERIFIED host=Linux/x86_64 runner=native only=all layout=monorepo pass=28 neg=5 efi_ovmf=NOT_RUN(skipped) wall=100s; 328B cold-seed 3-host convergence bit-exact (omc=6e485286..., omc-macos=8b13549b..., omc-x86_64=4c125460..., PE32+=5e6e4ed7...)"
+    },
+    {
+      "name": "gate_agent_v1",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "GATE_AGENT_V1 PASS checks=10 host=Linux-x86_64 binary_bytes=13528196 agent_bytes=2471 approx_tokens=618 latency_ms=5 keywords=242 topics=17+35 errors=53 sites=797"
+    },
+    {
+      "name": "ci_x86_live_workloads",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "si/seed-challenge/test.om 27/27 PASS; AIEN Crucible golden=3/3 mutants=7/7; omgc-x86_64 NVFP4 SASS 5120B (aba576c8...); 5 lessons PASS; test-seed-a64.sh cross-arch refusal rc=3"
+    },
+    {
+      "name": "empty_dir_standalone_apps_os_uncol_blood_traps",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "131 apps; 5/5 outside Open Humanity app refusals rc=2; sym a64linux PASS + x86linux refusal rc=2; atlas x86linux PASS; --build-os host x86linux 34/34 SHA256SUMS OK; wasm/gfx1201/bar0/arch-verify PASS; 9/9 traps 101..107; 3/3 CLI refusals rc=2; 3/3 Lean negative refusals rc=61; UNCOL c/rust/go/zig/dew SEMANTIC_ID+exec parity on gcd (rc=21) and mix (rc=241); Blood positive rc=42 + .Net capability sealing refusal rc=61; empty-dir clean (1 entry)"
+    },
+    {
+      "name": "gate_simd_native_x86_64",
+      "verdict": "PASS",
+      "exit_code": 0,
+      "details": "GATE-SIMD PASS 18/18 natively on x86-64 without qemu-x86_64"
+    },
+    {
+      "name": "gate_avx2_native_x86_64",
+      "verdict": "FAIL",
+      "exit_code": 1,
+      "details": "10/10 functional, trap 103, and compile-refusal cases PASSED natively on Xeon AVX2+FMA3 (vmovdqu, vfmadd231ps, vfmadd231pd, vpmaddwd, vphaddd verified); step 4 x86_64-linux-gnu-objdump check FAILED on missing vzeroupper (c5 f8 77 count=0 in pos_avx2_float.bin)"
+    }
+  ],
+  "not_run": {
+    "physical_bare_metal_x86_64": "NOT_RUN (KVM cloud VM; not physical hardware)",
+    "gitlab_capture_linux_x86_64": "NOT_RUN (requires GitLab tag pipeline runner identity)",
+    "efi_ovmf_boot": "NOT_RUN (qemu-system-x86_64/OVMF/mtools absent)",
+    "physical_gpu_npu": "NOT_RUN (cpu-only cloud VM)"
+  }
+}
