@@ -511,6 +511,38 @@ for _req in "$REL_VER" "$REL_SERIES" "$REL_TAG" "$REL_NOTES" "$REL_SUMS" "$IMG0"
   fi
 done
 
+# Replay the release proofs with an Evidentia kernel built from this checkout.
+# A hash in CURRENT.tsv shows a proof file is unchanged, not that it holds.
+replay_proofs() {
+  if [ -n "$QEMU" ] || [ "$(uname -sm)" != "Linux aarch64" ]; then
+    if [ -n "$publish_head" ]; then
+      echo "FAIL evidentia replay needs a native Linux aarch64 host" >&2
+      exit 1
+    fi
+    echo "NOT_RUN evidentia replay (needs native Linux aarch64)"
+    return 0
+  fi
+  compile_host evidentia < "$ROOT/proofs/evidentia/src/evidentia_kernel_v2.om"
+  "$W/evidentia" --selftest > "$W/evidentia.selftest" ||
+    { echo "FAIL evidentia kernel selftest" >&2; exit 1; }
+  for proof in "$PROOF_OMEV2" seed/omc/proofs/rg_ubnd_sound.omev2; do
+    "$W/evidentia" --verify-v2 "$ROOT/$proof" --no-axioms > "$W/evidentia.out" ||
+      { cat "$W/evidentia.out"; echo "FAIL evidentia rejected $proof" >&2; exit 1; }
+    # Control: the same proof with its middle byte inverted must be refused.
+    mid=$(($(wc -c < "$ROOT/$proof") / 2))
+    old=$(od -An -tu1 -j "$mid" -N 1 "$ROOT/$proof")
+    cp "$ROOT/$proof" "$W/bad.omev2"
+    printf "\\$(printf '%03o' $((255 - old)))" |
+      dd of="$W/bad.omev2" bs=1 seek="$mid" conv=notrunc 2>/dev/null
+    if "$W/evidentia" --verify-v2 "$W/bad.omev2" --no-axioms > "$W/evidentia.bad" 2>&1; then
+      echo "FAIL evidentia accepted a corrupted copy of $proof" >&2
+      exit 1
+    fi
+    echo "PASS evidentia replay $proof (corrupted copy refused)"
+  done
+}
+replay_proofs
+
 REL_TAG_RE=$(printf '%s' "$REL_TAG" | sed 's/[.[\*^$()+?{|]/\\&/g')
 REL_SERIES_RE=$(printf '%s' "$REL_SERIES" | sed 's/[.[\*^$()+?{|]/\\&/g')
 
