@@ -50,7 +50,7 @@ law-id 13
 | ## Canonical MIT License Default (2026-12-26)
 | - First-party Omega, AienOS, and the forge software defaults to the MIT License (`SPDX-License-Identifier: MIT`, canonical root `LICENSE` SHA-256 `610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb` pinned in `docs/CANONICAL_LICENSE.sha256` and `om/law_gate.om`) going forward, with a single root `LICENSE` and accompanying `NOTICE` identifying MIT.
 | - Prior revisions retain the licenses under which they were originally published, and immutable evidence and archived release records remain verbatim.
-| - Trademark rights are reserved separately in `NOTICE` for Drake Stapleton's 9 marks.
+| - Trademark rights are reserved separately in `NOTICE` for Drake Stapleton's 7 marks.
 | - Third-party upstream mirrors and CC-BY-4.0 creative/research repositories listed in `LICENSE_EXCLUSIONS.tsv` retain their original upstream or Creative Commons terms untouched.
 end
 
@@ -277,6 +277,19 @@ boundary human
 | - Think forward. Turn an obstacle into a concrete engineering proposal: what is established by evidence, what assumption or design can change, what useful result that change could enable, and the smallest experiment that would test it. If one approach conflicts with physical reality, offer a different mechanism or configuration and explain its tradeoff. Do not stop at an unsupported "impossible" or a bare "we cannot do that."
 | - Keep ambition and evidence together. Mark proposed mechanisms as untested until verified, investigate unknowns, and distinguish physical limits from limits of the current implementation. Never invent feasibility, measurements or success.
 | - Be accountable for time and cost. Each substantive work turn should deliver evidence gathered, uncertainty reduced, a change built or a concrete obstacle moved. State the practical result and the next useful action; avoid repeated promises, circular research and status without progress.
+end
+
+rule build-it-in-omega
+date 2026-12-29
+for all
+order 171
+boundary human
+| ## If Omega cannot do it yet, build it in Omega (Drake, 2026-12-29)
+| Drake: "please make this your new rule, if there isn't something you can do with omega, you are to BUILD / ENGINEER something NEW in omega!"
+| - A missing instruction, target, library or tool is work to do: design it, build it in pure seeded Omega, and test it with a control that fails.
+| - Do not switch to another language or framework, work around the gap, or report it as a limit and stop.
+| - Look first for an existing or submitted Omega solution, then build what is still missing.
+| - Infinite loop counter (Drake, 2026-12-31: "keep it and just put an infinite loop counter on it"): count every try at the missing thing, including tries at further gaps that building it turns up. At 5 tries without it working, stop and report what is missing, what was tried and what you recommend (a worker reports to the main agent, the main agent tells Drake).
 end
 
 rule no-silent-dependency

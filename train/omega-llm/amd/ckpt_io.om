@@ -1,0 +1,815 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Fast 4 MiB buffered OLLMCK01/02/03 checkpoint I/O, .tok dataset loader, deterministic PRNG,
+note FNV-1a 64 checksums, CLI helpers, and CPU f64 reference forward/backward oracle.
+
+const CK_MAGIC1 ulong 3544415659172318287
+const CK_MAGIC2 ulong 3616473253210246223
+const CK_MAGIC3 ulong 3688530847248174159
+const CK_FNV_BASIS ulong 14695981039346656037
+const CK_FNV_PRIME ulong 1099511628211
+const CK_IO_BYTES ulong 4194304
+const CK_IO_F64 ulong 524288
+
+note Model configuration and layout offsets (in floats / parameters)
+global cfV ulong 1
+global cfT ulong 1
+global cfD ulong 1
+global cfH ulong 1
+global cfF ulong 1
+global cfL ulong 1
+global cfB ulong 1
+global cfSeed ulong 1
+global cfStep ulong 1
+global cfTotal ulong 1
+global cfLr f64 1
+global cfG ulong 1
+global cfLP ulong 1
+global cfLC ulong 1
+global cfNP ulong 1
+global cfLV ulong 1
+global cfP ulong 1
+global cfLStr ulong 1
+global cfWpeOff ulong 1
+global cfLayOff ulong 1
+global cfGfOff ulong 1
+global cfCkVer ulong 1
+global cfCkFnv ulong 1
+global cfCkPath uchar 512
+global cfCkPathN ulong 1
+
+note 4 MiB I/O staging buffer + f32 conversion scratch (524288 f32 = 2 MiB)
+global ckIoBuf uchar 4194304
+global ckF32Buf uchar 2097152
+global ckHdr uchar 160
+global ckNumBuf uchar 32
+
+note Loaded .tok dataset buffer (allocated via mapnew so any size works with zero hard cap)
+global dsMap long 1
+global dsTokens ulong 1
+global dsBytes ulong 1
+
+text ckTErrOpen "error: cannot open file\n"
+text ckTErrMagic "error: bad OLLMCK magic\n"
+text ckTErrTrunc "error: truncated checkpoint or dataset\n"
+text ckTErrCrc "error: checkpoint FNV-1a checksum mismatch\n"
+text ckTErrCfg "error: invalid model configuration (require E=D/H<=64, T<=2048, D%H==0)\n"
+text ckTErrTok "error: token id out of vocabulary range [0, V)\n"
+text ckTErrShort "error: dataset shorter than T+1 tokens\n"
+text ckTErrWrite "error: checkpoint write failed\n"
+
+fn ckWriteStr fd int s view uchar * to void
+k = write fd s 0 len s
+end
+
+fn ckWriteU fd int v ulong to void
+p = ulong 24
+x = v
+while or eq p 24 gt x 0 bound 24
+p = sub p 1
+put ckNumBuf p uchar add 48 rem x 10
+x = div x 10
+end
+k = write fd ckNumBuf p sub 24 p
+end
+
+fn ckWriteI fd int v long to void
+if lt v 0
+put ckNumBuf 0 45
+k = write fd ckNumBuf 0 1
+ckWriteU fd ulong neg v
+else
+ckWriteU fd ulong v
+end
+end
+
+fn ckWriteHex fd int v ulong to void
+for i ulong 16
+nib = and shr v mul sub 15 i 4 15
+if lt nib 10
+put ckNumBuf i uchar add 48 nib
+else
+put ckNumBuf i uchar add 87 nib
+end
+end
+k = write fd ckNumBuf 0 16
+end
+
+fn ckWriteNl fd int to void
+put ckNumBuf 0 10
+k = write fd ckNumBuf 0 1
+end
+
+fn ckParseU s view uchar * n ulong to ulong
+v = ulong 0
+for i ulong n bound 32
+c = get s i
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+end
+ret v
+end
+
+fn ckStrEq a view uchar * na ulong b view uchar * to bool
+if ne na len b
+ret false
+end
+for i ulong na bound 128
+if ne get a i get b i
+ret false
+end
+end
+ret true
+end
+
+note SplitMix64 matching train/omega-llm/native/data.om exactly
+fn ckSmx z ulong to ulong
+x = add z 11400714819323198485
+x = mul xor x shr x 30 13787848793156543929
+x = mul xor x shr x 27 10723151780598845931
+ret xor x shr x 31
+end
+
+note Looped-core layer mapping matching train/omega-llm/native/model.om (olp)
+fn ckOlp l ulong to ulong
+lp = get cfLP 0
+lc = get cfLC 0
+np = get cfNP 0
+if or le np 1 lt l lp
+ret l
+end
+coreEnd = add lp mul lc np
+if lt l coreEnd
+ret add lp rem sub l lp lc
+end
+ret sub l mul lc sub np 1
+end
+
+fn ckSetupLayout to bool
+v = get cfV 0
+t = get cfT 0
+d = get cfD 0
+h = get cfH 0
+f = get cfF 0
+l = get cfL 0
+b = get cfB 0
+if or or eq v 0 eq t 0 or eq d 0 eq h 0
+ret false
+end
+if or or eq f 0 eq l 0 eq b 0
+ret false
+end
+if ne rem d h 0
+ret false
+end
+e = div d h
+if or gt e 64 gt t 2048
+ret false
+end
+lp = get cfLP 0
+lc = get cfLC 0
+np = get cfNP 0
+if eq np 0
+np = 1
+put cfNP 0 1
+end
+if eq lc 0
+lc = l
+put cfLC 0 l
+end
+if gt add lp lc l
+ret false
+end
+lv = add l mul lc sub np 1
+lstr = add add mul 4 mul d d mul 2 mul d f mul 2 d
+wpeOff = mul v d
+layOff = add wpeOff mul t d
+gfOff = add layOff mul l lstr
+p = add gfOff d
+put cfLV 0 lv
+put cfLStr 0 lstr
+put cfWpeOff 0 wpeOff
+put cfLayOff 0 layOff
+put cfGfOff 0 gfOff
+put cfP 0 p
+ret true
+end
+
+note Offsets inside a parameter layer (relative to layOff + pl * lstr)
+fn ckOffG1 to ulong
+ret 0
+end
+fn ckOffWq to ulong
+ret get cfD 0
+end
+fn ckOffWk to ulong
+d = get cfD 0
+ret add d mul d d
+end
+fn ckOffWv to ulong
+d = get cfD 0
+ret add d mul 2 mul d d
+end
+fn ckOffWo to ulong
+d = get cfD 0
+ret add d mul 3 mul d d
+end
+fn ckOffG2 to ulong
+d = get cfD 0
+ret add d mul 4 mul d d
+end
+fn ckOffW1 to ulong
+d = get cfD 0
+ret add mul 2 d mul 4 mul d d
+end
+fn ckOffW2 to ulong
+d = get cfD 0
+f = get cfF 0
+ret add add mul 2 d mul 4 mul d d mul d f
+end
+
+fn ckGetU64 b view uchar * off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get b add off i mul i 8
+end
+ret v
+end
+
+fn ckPutHdrU64 off ulong v ulong to void
+for i ulong 8
+put ckHdr add off i uchar and shr v mul i 8 255
+end
+end
+
+fn ckPutIoU64 off ulong v ulong to void
+for i ulong 8
+put ckIoBuf add off i uchar and shr v mul i 8 255
+end
+end
+
+fn ckGetU32 b view uchar * off ulong to uint
+ret or or uint get b off shl uint get b add off 1 8 or shl uint get b add off 2 16 shl uint get b add off 3 24
+end
+
+fn ckPutF32U32 off ulong v uint to void
+put ckF32Buf off uchar and v 255
+put ckF32Buf add off 1 uchar and shr v 8 255
+put ckF32Buf add off 2 uchar and shr v 16 255
+put ckF32Buf add off 3 uchar shr v 24
+end
+
+fn ckPutIoU32 off ulong v uint to void
+put ckIoBuf off uchar and v 255
+put ckIoBuf add off 1 uchar and shr v 8 255
+put ckIoBuf add off 2 uchar and shr v 16 255
+put ckIoBuf add off 3 uchar shr v 24
+end
+
+fn ckReadHdrExact fd int n ulong to bool
+got = ulong 0
+while lt got n bound 1000000
+r = read fd ckHdr got sub n got
+if le r 0
+ret false
+end
+got = add got ulong r
+end
+ret true
+end
+
+fn ckReadIoExact fd int n ulong to bool
+got = ulong 0
+while lt got n bound 1000000
+r = read fd ckIoBuf got sub n got
+if le r 0
+ret false
+end
+got = add got ulong r
+end
+ret true
+end
+
+fn ckWriteExact fd int src view uchar * n ulong to bool
+sent = ulong 0
+while lt sent n bound 1000000
+r = write fd src sent sub n sent
+if le r 0
+ret false
+end
+sent = add sent ulong r
+end
+ret true
+end
+
+fn ckFnvStep h ulong b view uchar * n ulong to ulong
+x = h
+for i ulong n bound 4194304
+x = mul xor x ulong get b i CK_FNV_PRIME
+end
+ret x
+end
+
+note Parse OLLMCK01/02/03 header from path; leaves file closed and populates cf*.
+note Returns header byte length (112, 120, or 144) or 0 on error.
+fn ckReadHeader path view uchar * pathN ulong to ulong
+fd = fopen path 0 pathN 0 0
+if lt fd 0
+ckWriteStr 2 ckTErrOpen
+ret 0
+end
+if not ckReadHdrExact int fd 112
+z = fclose int fd
+ckWriteStr 2 ckTErrTrunc
+ret 0
+end
+mg = ckGetU64 ckHdr 0
+ver = ulong 0
+hlen = ulong 0
+if eq mg CK_MAGIC1
+ver = 1
+hlen = 112
+else
+if eq mg CK_MAGIC2
+ver = 2
+hlen = 120
+else
+if eq mg CK_MAGIC3
+ver = 3
+hlen = 144
+else
+z = fclose int fd
+ckWriteStr 2 ckTErrMagic
+ret 0
+end
+end
+end
+if gt hlen 112
+extra = sub hlen 112
+got = ulong 0
+while lt got extra bound 64
+r = read int fd ckHdr add 112 got sub extra got
+if le r 0
+z = fclose int fd
+ckWriteStr 2 ckTErrTrunc
+ret 0
+end
+got = add got ulong r
+end
+end
+z = fclose int fd
+put cfCkVer 0 ver
+put cfV 0 ckGetU64 ckHdr 8
+put cfT 0 ckGetU64 ckHdr 16
+put cfD 0 ckGetU64 ckHdr 24
+put cfH 0 ckGetU64 ckHdr 32
+put cfF 0 ckGetU64 ckHdr 40
+put cfL 0 ckGetU64 ckHdr 48
+put cfB 0 ckGetU64 ckHdr 56
+put cfSeed 0 ckGetU64 ckHdr 64
+put cfStep 0 ckGetU64 ckHdr 72
+put cfTotal 0 ckGetU64 ckHdr 80
+put cfLr 0 bitcast f64 ckGetU64 ckHdr 88
+pHdr = ckGetU64 ckHdr 96
+if eq ver 1
+put cfG 0 0
+put cfLP 0 0
+put cfLC 0 get cfL 0
+put cfNP 0 1
+put cfCkFnv 0 ckGetU64 ckHdr 104
+else
+if eq ver 2
+put cfG 0 ckGetU64 ckHdr 104
+put cfLP 0 0
+put cfLC 0 get cfL 0
+put cfNP 0 1
+put cfCkFnv 0 ckGetU64 ckHdr 112
+else
+put cfG 0 ckGetU64 ckHdr 104
+put cfLP 0 ckGetU64 ckHdr 112
+put cfLC 0 ckGetU64 ckHdr 120
+put cfNP 0 ckGetU64 ckHdr 128
+put cfCkFnv 0 ckGetU64 ckHdr 136
+end
+end
+if not ckSetupLayout
+ckWriteStr 2 ckTErrCfg
+ret 0
+end
+if ne pHdr get cfP 0
+ckWriteStr 2 ckTErrCfg
+ret 0
+end
+ret hlen
+end
+
+note Stream checkpoint payload (3*P f64 LE -> f32) directly into GPU handles (wH, mH, vH)
+note using 4 MiB buffers while verifying FNV-1a 64 checksum!
+note If verifyOnly is true, wH/mH/vH are ignored (used for host unit tests & negative controls).
+fn ckLoadIntoGpu path view uchar * pathN ulong wH long mH long vH long verifyOnly bool to bool
+hlen = ckReadHeader path pathN
+if eq hlen 0
+ret false
+end
+fd = fopen path 0 pathN 0 0
+if lt fd 0
+ckWriteStr 2 ckTErrOpen
+ret false
+end
+if not ckReadHdrExact int fd hlen
+z = fclose int fd
+ckWriteStr 2 ckTErrTrunc
+ret false
+end
+p = get cfP 0
+fnv = CK_FNV_BASIS
+for seg ulong 3
+remE = p
+elemOff = ulong 0
+dstH = wH
+if eq seg 1
+dstH = mH
+else
+if eq seg 2
+dstH = vH
+end
+end
+while gt remE 0 bound 4096
+cnt = remE
+if gt cnt CK_IO_F64
+cnt = CK_IO_F64
+end
+nb = mul cnt 8
+if not ckReadIoExact int fd nb
+z = fclose int fd
+ckWriteStr 2 ckTErrTrunc
+ret false
+end
+fnv = ckFnvStep fnv ckIoBuf nb
+if not verifyOnly
+for i ulong cnt bound 524288
+bits = ckGetU64 ckIoBuf mul i 8
+fv = f32 bitcast f64 bits
+fb = bitcast uint fv
+ckPutF32U32 mul i 4 fb
+end
+wr = mapwrite dstH mul elemOff 4 ckF32Buf 0 mul cnt 4
+if ne wr long mul cnt 4
+z = fclose int fd
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+end
+elemOff = add elemOff cnt
+remE = sub remE cnt
+end
+end
+note Reject trailing bytes by checking for EOF
+extraR = read int fd ckHdr 0 1
+z = fclose int fd
+if ne extraR 0
+ckWriteStr 2 ckTErrTrunc
+ret false
+end
+if ne fnv get cfCkFnv 0
+ckWriteStr 2 ckTErrCrc
+ret false
+end
+ret true
+end
+
+note Fast 4 MiB buffered OLLMCK03 saver from GPU handles (wH, mH, vH) -> atomic tmp + rename.
+note Writes f32 -> f64 LE and computes exact FNV-1a 64 in one pass, then patches header FNV.
+fn ckSaveFromGpu path view uchar * pathN ulong wH long mH long vH long to bool
+p = get cfP 0
+fd = fopen path 0 pathN 577 420
+if lt fd 0
+ckWriteStr 2 ckTErrOpen
+ret false
+end
+ckPutHdrU64 0 CK_MAGIC3
+ckPutHdrU64 8 get cfV 0
+ckPutHdrU64 16 get cfT 0
+ckPutHdrU64 24 get cfD 0
+ckPutHdrU64 32 get cfH 0
+ckPutHdrU64 40 get cfF 0
+ckPutHdrU64 48 get cfL 0
+ckPutHdrU64 56 get cfB 0
+ckPutHdrU64 64 get cfSeed 0
+ckPutHdrU64 72 get cfStep 0
+ckPutHdrU64 80 get cfTotal 0
+ckPutHdrU64 88 bitcast ulong get cfLr 0
+ckPutHdrU64 96 p
+ckPutHdrU64 104 get cfG 0
+ckPutHdrU64 112 get cfLP 0
+ckPutHdrU64 120 get cfLC 0
+ckPutHdrU64 128 get cfNP 0
+ckPutHdrU64 136 0
+if not ckWriteExact int fd ckHdr 144
+z = fclose int fd
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+fnv = CK_FNV_BASIS
+for seg ulong 3
+remE = p
+elemOff = ulong 0
+srcH = wH
+if eq seg 1
+srcH = mH
+else
+if eq seg 2
+srcH = vH
+end
+end
+while gt remE 0 bound 4096
+cnt = remE
+if gt cnt CK_IO_F64
+cnt = CK_IO_F64
+end
+rd = mapread srcH mul elemOff 4 ckF32Buf 0 mul cnt 4
+if ne rd long mul cnt 4
+z = fclose int fd
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+for i ulong cnt bound 524288
+fb = ckGetU32 ckF32Buf mul i 4
+dv = f64 bitcast f32 fb
+ckPutIoU64 mul i 8 bitcast ulong dv
+end
+nb = mul cnt 8
+fnv = ckFnvStep fnv ckIoBuf nb
+if not ckWriteExact int fd ckIoBuf nb
+z = fclose int fd
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+elemOff = add elemOff cnt
+remE = sub remE cnt
+end
+end
+z = fclose int fd
+note Patch FNV-1a 64 at offset 136 using open RDWR (2) without O_TRUNC
+fd2 = fopen path 0 pathN 2 0
+if lt fd2 0
+ckWriteStr 2 ckTErrOpen
+ret false
+end
+ckPutHdrU64 136 fnv
+if not ckWriteExact int fd2 ckHdr 144
+z = fclose int fd2
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+z = fclose int fd2
+put cfCkFnv 0 fnv
+ret true
+end
+
+note Create a fresh deterministic OLLMCK03 checkpoint on disk (matching init in train/omega-llm/native).
+fn ckInitFile path view uchar * pathN ulong to bool
+if not ckSetupLayout
+ckWriteStr 2 ckTErrCfg
+ret false
+end
+p = get cfP 0
+d = get cfD 0
+f = get cfF 0
+lstr = get cfLStr 0
+layOff = get cfLayOff 0
+gfOff = get cfGfOff 0
+seed = get cfSeed 0
+fd = fopen path 0 pathN 577 420
+if lt fd 0
+ckWriteStr 2 ckTErrOpen
+ret false
+end
+ckPutHdrU64 0 CK_MAGIC3
+ckPutHdrU64 8 get cfV 0
+ckPutHdrU64 16 get cfT 0
+ckPutHdrU64 24 d
+ckPutHdrU64 32 get cfH 0
+ckPutHdrU64 40 f
+ckPutHdrU64 48 get cfL 0
+ckPutHdrU64 56 get cfB 0
+ckPutHdrU64 64 seed
+ckPutHdrU64 72 0
+ckPutHdrU64 80 get cfTotal 0
+ckPutHdrU64 88 bitcast ulong get cfLr 0
+ckPutHdrU64 96 p
+ckPutHdrU64 104 get cfG 0
+ckPutHdrU64 112 get cfLP 0
+ckPutHdrU64 120 get cfLC 0
+ckPutHdrU64 128 get cfNP 0
+ckPutHdrU64 136 0
+if not ckWriteExact int fd ckHdr 144
+z = fclose int fd
+ret false
+end
+fnv = CK_FNV_BASIS
+note Segment 0: weights (g1, g2, gf = 1.0; all other params uniform in [-0.02, 0.02])
+remE = p
+idx0 = ulong 0
+while gt remE 0 bound 4096
+cnt = remE
+if gt cnt CK_IO_F64
+cnt = CK_IO_F64
+end
+for i ulong cnt bound 524288
+g = add idx0 i
+isOne = false
+if ge g gfOff
+isOne = true
+else
+if ge g layOff
+off = rem sub g layOff lstr
+if or lt off d and ge off add d mul 4 mul d d lt off add mul 2 d mul 4 mul d d
+isOne = true
+end
+end
+end
+val = f64 1.0
+if not isOne
+u = ckSmx xor seed g
+note Map u64 -> [-0.02, 0.02]
+r01 = div f64 shr u 11 9007199254740992.0
+val = mul sub mul 2.0 r01 1.0 0.02
+end
+ckPutIoU64 mul i 8 bitcast ulong val
+end
+nb = mul cnt 8
+fnv = ckFnvStep fnv ckIoBuf nb
+if not ckWriteExact int fd ckIoBuf nb
+z = fclose int fd
+ret false
+end
+idx0 = add idx0 cnt
+remE = sub remE cnt
+end
+note Segments 1 & 2: m = 0, v = 0
+for i ulong CK_IO_BYTES
+put ckIoBuf i 0
+end
+for seg ulong 2
+remE = p
+while gt remE 0 bound 4096
+cnt = remE
+if gt cnt CK_IO_F64
+cnt = CK_IO_F64
+end
+nb = mul cnt 8
+fnv = ckFnvStep fnv ckIoBuf nb
+if not ckWriteExact int fd ckIoBuf nb
+z = fclose int fd
+ret false
+end
+remE = sub remE cnt
+end
+end
+z = fclose int fd
+fd2 = fopen path 0 pathN 2 0
+if lt fd2 0
+ret false
+end
+ckPutHdrU64 136 fnv
+ok = ckWriteExact int fd2 ckHdr 144
+z = fclose int fd2
+put cfCkFnv 0 fnv
+ret ok
+end
+
+note Load binary uint16 LE .tok dataset into an mmap buffer and validate all tokens < V.
+fn ckLoadTok path view uchar * pathN ulong vLim ulong tLen ulong to bool
+fd = fopen path 0 pathN 0 0
+if lt fd 0
+ckWriteStr 2 ckTErrOpen
+ret false
+end
+note Probe file length via buffered read into expandable or two-pass count
+totalB = ulong 0
+while true bound 100000
+r = read int fd ckIoBuf 0 CK_IO_BYTES
+if lt r 0
+z = fclose int fd
+ckWriteStr 2 ckTErrTrunc
+ret false
+end
+if eq r 0
+break
+end
+totalB = add totalB ulong r
+end
+z = fclose int fd
+if or eq totalB 0 ne rem totalB 2 0
+ckWriteStr 2 ckTErrTrunc
+ret false
+end
+nTok = div totalB 2
+if lt nTok add tLen 1
+ckWriteStr 2 ckTErrShort
+ret false
+end
+mapSz = mul div add totalB 4095 4096 4096
+mh = mapnew -1 0 mapSz 3 34
+if lt mh 0
+ret false
+end
+fd2 = fopen path 0 pathN 0 0
+if lt fd2 0
+z = mapdrop mh
+ret false
+end
+off = ulong 0
+while lt off totalB bound 100000
+r = read int fd2 ckIoBuf 0 CK_IO_BYTES
+if le r 0
+z = fclose int fd2
+z = mapdrop mh
+ckWriteStr 2 ckTErrTrunc
+ret false
+end
+nPairs = div ulong r 2
+for i ulong nPairs bound 2097152
+tok = or ulong get ckIoBuf mul i 2 shl ulong get ckIoBuf add mul i 2 1 8
+if ge tok vLim
+z = fclose int fd2
+z = mapdrop mh
+ckWriteStr 2 ckTErrTok
+ret false
+end
+end
+wr = mapwrite mh off ckIoBuf 0 ulong r
+if ne wr r
+z = fclose int fd2
+z = mapdrop mh
+ret false
+end
+off = add off ulong r
+end
+z = fclose int fd2
+put dsMap 0 mh
+put dsTokens 0 nTok
+put dsBytes 0 totalB
+ret true
+end
+
+fn ckTokAt idx ulong to uint
+base = mul and idx 18446744073709551614 2
+w = mapget get dsMap 0 base 4
+if eq and idx 1 1
+ret uint and shr w 16 65535
+end
+ret uint and w 65535
+end
+
+note Compute scheduled LR (f64) matching train/omega-llm/native/adam.om exactly
+fn ckLrAt step ulong to f64
+lr = get cfLr 0
+tot = get cfTotal 0
+if lt step 100
+ret div mul lr f64 add step 1 100.0
+end
+if ge step tot
+ret mul lr 0.1
+end
+den = ulong 1
+if gt tot 100
+den = sub tot 100
+end
+prog = div f64 sub step 100 f64 den
+ret mul lr sub 1.0 mul 0.9 prog
+end
+
+note Simple f64 sqrt (Newton) and pow(base, exp) for Adam bias correction (works identically on host & x86)
+fn ckSqrt x f64 to f64
+if le x 0.0
+ret 0.0
+end
+g = x
+if gt g 1.0
+g = div g 2.0
+else
+g = f64 1.0
+end
+for i ulong 60
+g = mul 0.5 add g div x g
+end
+ret g
+end
+
+fn ckPow base f64 exp ulong to f64
+res = f64 1.0
+b = base
+e = exp
+while gt e 0 bound 64
+if eq and e 1 1
+res = mul res b
+end
+b = mul b b
+e = shr e 1
+end
+ret res
+end

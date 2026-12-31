@@ -1,0 +1,172 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Words in, words out for nano5:
+note   nano5 MODEL_DIR ask "question" [MAX_TOKENS]   one answer
+note   nano5 MODEL_DIR chat                          load once, then one question per line
+note   nano5 MODEL_DIR tok "text"                    token numbers only, no model or GPU
+note   nano5 MODEL_DIR untok ID,ID,...               text of token numbers, no model or GPU
+note The chat layout is <s>[INST]question[/INST], with no reasoning setting. Greedy choice only.
+
+global n5kSay uchar 1
+
+text n5kTUse "usage: nano5 MODEL_DIR ask TEXT [MAX_TOKENS] | chat | tok TEXT | untok ID,ID,...\n"
+text n5kTNoTok "cannot read tekken.json\n"
+text n5kTReady "ready. type a question and press Enter. Ctrl-D ends.\n"
+text n5kTPrompt "> "
+text n5kTFull "the conversation has reached 2048 tokens. start chat again.\n"
+text n5kTLong "question too long\n"
+text n5kTStat " tokens, tokens per second "
+
+fn n5kTake s view uchar * to void
+n = len s
+if gt n 65536
+n = 65536
+end
+for i ulong n bound 65536
+put n5kIn i get s i
+end
+put n5kInN 0 n
+end
+
+note One line from the keyboard into n5kIn. False at end of input.
+fn n5kLine to bool
+n = ulong 0
+while true bound 100000000
+got = read 0 n5kBlock 0 1
+if le got 0
+put n5kInN 0 n
+ret gt n 0
+end
+c = get n5kBlock 0
+if eq c 10
+put n5kInN 0 n
+ret true
+end
+if lt n 65536
+put n5kIn n c
+n = add n 1
+end
+end
+ret false
+end
+
+note Feeds the question after position pos, prints the answer, returns the next free position.
+note A later turn first closes the previous answer with </s>.
+fn n5kTurn pos ulong max ulong to ulong
+put n5kN 0 0
+if eq pos 0
+n5kPush 1
+else
+n5kPush 2
+end
+n5kPush 3
+n5kEncode
+n5kPush 4
+np = get n5kN 0
+if ge add pos np N5_MAXT
+n5Str 2 n5kTFull
+ret N5_MAXT
+end
+p = pos
+for i ulong np bound 2048
+g5Step get n5kIds i p true
+p = add p 1
+end
+nx = g5Pick
+made = ulong 0
+t0 = monons
+while lt made max bound 2048
+if or eq nx 2 ge p N5_MAXT
+break
+end
+n5kPrint ulong nx
+g5Step nx p true
+p = add p 1
+made = add made 1
+nx = g5Pick
+end
+busy = ulong sub monons t0
+n5Str 1 n5TNl
+if and gt made 0 gt busy 0
+n5PutU 2 made
+n5Str 2 n5kTStat
+n5PutF 2 div mul f64 made 1.0e9f64 f64 busy
+n5Str 2 n5TNl
+end
+ret p
+end
+
+note Entry for the word commands. cmd is the first letter of argument 2.
+fn n5kMain cmd uint to int
+if not n5kLoad argview 1
+n5Str 2 n5kTNoTok
+ret 1
+end
+unicodeinit
+chat = eq cmd 99
+if not chat
+if lt argcnt 4
+n5Str 2 n5kTUse
+ret 2
+end
+end
+if eq cmd 116
+n5kTake argview 3
+put n5kN 0 0
+n5kEncode
+for i ulong get n5kN 0 bound 65536
+n5PutU 1 ulong get n5kIds i
+n5Str 1 n5TSp
+end
+n5Str 1 n5TNl
+ret 0
+end
+if eq cmd 117
+n5IdsIn argview 3
+for i ulong get n5IdN 0 bound 2048
+n5kPrint ulong get n5Ids i
+end
+ret 0
+end
+if not or chat eq cmd 97
+n5Str 2 n5kTUse
+ret 2
+end
+max = ulong 512
+if and not chat gt argcnt 4
+max = n5Num1 argview 4
+end
+if not n5OpenAll argview 1
+n5Str 2 n5TOpen
+ret 1
+end
+t0 = monons
+put g5Lim 0 N5_LAYERS
+g5Open
+g5Load
+n5Str 2 n5TLoad
+n5PutU 2 div ulong sub monons t0 1000000
+n5Str 2 n5TNl
+if chat
+n5Str 2 n5kTReady
+pos = ulong 0
+while lt pos N5_MAXT bound 100000
+n5Str 2 n5kTPrompt
+if not n5kLine
+break
+end
+if eq get n5kInN 0 0
+continue
+end
+pos = n5kTurn pos max
+end
+else
+n5kTake argview 3
+p2 = n5kTurn 0 max
+if eq p2 0
+n5Str 2 n5kTLong
+end
+end
+rc = nvmclose
+ret 0
+end

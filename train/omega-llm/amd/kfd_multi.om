@@ -1,0 +1,717 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure Seeded OM-2 Multi-GPU AMD KFD runtime for gfx942 (Instinct MI300X / CDNA3).
+note Zero ROCm, zero HIP, zero RCCL. Supports 1..8 physical GPUs (XGMI P2P with GTT host-ring
+note fallback) plus single-GPU multi-rank loopback (2..8 independent AQL queues on GPU 0).
+
+const KFD_MAX_RANKS ulong 8
+const KFD_RING ulong 4096
+const KFD_BATCH_MAX ulong 1024
+const KFD_VRAM uint 0xa0000001
+const KFD_CODE uint 0xe0000001
+const KFD_HOST uint 0xa6000002
+const KFD_ARGS uint 0xa4000002
+const KFD_RINGF uint 0xe6000002
+
+const KFD_COMM_SINGLE ulong 0
+const KFD_COMM_LOOPBACK ulong 1
+const KFD_COMM_XGMI_P2P ulong 2
+const KFD_COMM_GTT_RING ulong 3
+
+global kmKfdFd int 1
+global kmRenFd int 8
+global kmDevN ulong 1
+global kmUsedDevs ulong 1
+global kmWorld ulong 1
+global kmLoopback ulong 1
+global kmCommMode ulong 1
+global kmOpenDone ulong 1
+
+note Per-discovered physical GPU metadata (up to 8 gfx942 GPUs)
+global kmDevNode ulong 8
+global kmDevGpu ulong 8
+global kmDevMin ulong 8
+global kmDevSimd ulong 8
+global kmDevCu ulong 8
+global kmDevArr ulong 8
+global kmDevEng ulong 8
+global kmDevXcc ulong 8
+global kmDevWave ulong 8
+global kmDevVramMb ulong 8
+global kmDevXgmi ulong 8
+global kmAp ulong 16
+
+note Per-rank state (up to 8 ranks; each rank has its own AQL queue and staging)
+global kmRankDev ulong 8
+global kmRankGpu ulong 8
+global kmQRing long 8
+global kmQAqo long 8
+global kmQDone long 8
+global kmQArgs long 8
+global kmQArea long 8
+global kmQIdle long 8
+global kmBell long 8
+global kmBellOff ulong 8
+global kmSent ulong 8
+global kmN ulong 8
+global kmBindN ulong 8
+global kmRankId uchar 32
+global kmAllIds uchar 32
+global kmPk uchar 524288
+global kmKa uchar 524288
+
+note Scratch buffers for ioctls and sysfs parsing
+global kmH uchar 96
+global kmPath uchar 256
+global kmFile uchar 8192
+global kmFileN ulong 1
+global kmZeroBuf uchar 262144
+
+text kmTNode "/sys/class/kfd/kfd/topology/nodes/"
+text kmTProp "/properties"
+text kmTGid "/gpu_id"
+text kmTMem "/mem_banks/"
+text kmTLink "/io_links/"
+text kmTRen "/dev/dri/renderD"
+text kmTKfd "/dev/kfd"
+text kmTErr "AMD KFD error "
+text kmTAt " at step "
+text kmTNoGpu "no AMD gfx942 GPU found\n"
+text kmTTooMany "requested GPU/rank count exceeds available devices or limit\n"
+text kmTWait "AMD GPU queue timed out after 60 seconds\n"
+text kmPGfx "gfx_target_version"
+text kmPMin "drm_render_minor"
+text kmPSimd "simd_count"
+text kmPCu "simd_per_cu"
+text kmPArr "array_count"
+text kmPEng "simd_arrays_per_engine"
+text kmPXcc "num_xcc"
+text kmPWave "max_waves_per_simd"
+text kmPHeap "heap_type"
+text kmPSize "size_in_bytes"
+text kmPLType "type"
+
+fn kmSayU fd int v ulong to void
+b = new uchar 24 0
+p = ulong 24
+x = v
+while or eq p 24 gt x 0 bound 24
+p = sub p 1
+put b p uchar add 48 rem x 10
+x = div x 10
+end
+k = write fd b p sub 24 p
+end
+
+fn kmOk r long wh ulong to long
+if lt r 0
+k = write 2 kmTErr 0 len kmTErr
+kmSayU 2 ulong neg r
+k = write 2 kmTAt 0 len kmTAt
+kmSayU 2 wh
+put kmFile 0 10
+k = write 2 kmFile 0 1
+exit 1
+end
+ret r
+end
+
+fn kmZeroH to void
+for i ulong 96
+put kmH i 0
+end
+end
+
+fn kmSet off ulong width ulong v ulong to void
+for i ulong width
+put kmH add off i uchar and shr v mul i 8 255
+end
+end
+
+fn kmGet off ulong width ulong to ulong
+v = ulong 0
+for i ulong width
+v = or v shl ulong get kmH add off i mul i 8
+end
+ret v
+end
+
+fn kmAddS p ulong s view uchar * to ulong
+for i ulong len s bound 200
+put kmPath add p i get s i
+end
+ret add p len s
+end
+
+fn kmAddBuf p ulong b view uchar * n ulong to ulong
+for i ulong n bound 200
+put kmPath add p i get b i
+end
+ret add p n
+end
+
+fn kmAddNum p ulong v ulong to ulong
+q = p
+if ge v 100
+put kmPath q uchar add 48 div v 100
+q = add q 1
+end
+if ge v 10
+put kmPath q uchar add 48 rem div v 10 10
+q = add q 1
+end
+put kmPath q uchar add 48 rem v 10
+ret add q 1
+end
+
+fn kmReadPath n ulong to bool
+fd = fopen kmPath 0 n 0 0
+if lt fd 0
+ret false
+end
+got = ulong 0
+while lt got 8192 bound 8192
+r = read int fd kmFile got sub 8192 got
+if le r 0
+break
+end
+got = add got ulong r
+end
+k = fclose int fd
+put kmFileN 0 got
+ret gt got 0
+end
+
+fn kmNumAt p ulong to ulong
+q = p
+v = ulong 0
+while lt q get kmFileN 0 bound 8192
+c = get kmFile q
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+q = add q 1
+end
+ret v
+end
+
+fn kmKey s view uchar * to ulong
+p = ulong 0
+n = get kmFileN 0
+m = len s
+while lt add p m n bound 8192
+hit = eq get kmFile add p m 32
+if hit
+for i ulong m bound 100
+if ne get kmFile add p i get s i
+hit = false
+break
+end
+end
+end
+if hit
+ret kmNumAt add add p m 1
+end
+while and lt p sub n 1 ne get kmFile p 10 bound 8192
+p = add p 1
+end
+p = add p 1
+end
+ret 0
+end
+
+note Discover all gfx942 GPUs under a KFD topology nodes root (live sysfs or synthetic test dir).
+fn kmDiscover root view uchar * rootLen ulong to ulong
+put kmDevN 0 0
+for nd ulong 64
+p = kmAddBuf 0 root rootLen
+if and gt p 0 ne get kmPath sub p 1 47
+put kmPath p 47
+p = add p 1
+end
+p = kmAddNum p nd
+if not kmReadPath kmAddS p kmTGid
+continue
+end
+id = kmNumAt 0
+if eq id 0
+continue
+end
+if not kmReadPath kmAddS p kmTProp
+continue
+end
+if ne kmKey kmPGfx 90402
+continue
+end
+g = get kmDevN 0
+if ge g KFD_MAX_RANKS
+break
+end
+put kmDevNode g nd
+put kmDevGpu g id
+put kmDevMin g kmKey kmPMin
+put kmDevSimd g kmKey kmPSimd
+put kmDevCu g kmKey kmPCu
+put kmDevArr g kmKey kmPArr
+put kmDevEng g kmKey kmPEng
+put kmDevXcc g kmKey kmPXcc
+put kmDevWave g kmKey kmPWave
+note Sum FB_PUBLIC (1) + FB_PRIVATE (2) memory banks in MiB
+vramMb = ulong 0
+for mb ulong 8
+pm = kmAddS kmAddNum kmAddS p kmTMem mb kmTProp
+if kmReadPath pm
+ht = kmKey kmPHeap
+if or eq ht 1 eq ht 2
+vramMb = add vramMb shr kmKey kmPSize 20
+end
+end
+end
+put kmDevVramMb g vramMb
+note Count XGMI P2P io_links (type == 11)
+xgmi = ulong 0
+for lk ulong 16
+pl = kmAddS kmAddNum kmAddS p kmTLink lk kmTProp
+if kmReadPath pl
+if eq kmKey kmPLType 11
+xgmi = add xgmi 1
+end
+end
+end
+put kmDevXgmi g xgmi
+put kmDevN 0 add g 1
+end
+ret get kmDevN 0
+end
+
+fn kmUp n ulong a ulong to ulong
+ret mul div add n sub a 1 a a
+end
+
+fn kmFillZero h long bytes ulong to void
+d = ulong 0
+while lt d bytes bound 65536
+n = sub bytes d
+if gt n 262144
+n = 262144
+end
+r = kmOk mapwrite h d kmZeroBuf 0 n 5
+d = add d n
+end
+end
+
+fn kmAllocOnDev dev ulong bytes ulong flags uint to long
+sz = kmUp bytes 4096
+h = kmOk kfdres sz 1
+gpu = get kmDevGpu dev
+kmZeroH
+kmSet 8 8 sz
+kmSet 32 4 gpu
+kmSet 36 4 ulong flags
+r = kmOk kfdctl get kmKfdFd 0 3223866134 kmH 0 40 h 2
+kh = kmGet 16 8
+moff = kmGet 24 8
+for i ulong 4
+put kmRankId i uchar and shr gpu mul i 8 255
+end
+kmZeroH
+kmSet 0 8 kh
+kmSet 16 4 1
+r = kmOk kfdctl get kmKfdFd 0 3222817560 kmH 0 24 kmRankId 0 4 3
+r = kmOk mapbind h get kmRenFd dev moff 3 4
+ret h
+end
+
+note Allocate memory owned by rank r (mapped to rank r's GPU and CPU-visible).
+fn kmAlloc r ulong bytes ulong flags uint to long
+ret kmAllocOnDev get kmRankDev r bytes flags
+end
+
+note Allocate memory on rank r's GPU and map it into ALL participating GPUs (XGMI P2P).
+note If peer mapping is rejected by hardware/topology, falls back to local mapping and sets GTT_RING.
+fn kmAllocPeer r ulong bytes ulong flags uint to long
+dev = get kmRankDev r
+used = get kmUsedDevs 0
+if le used 1
+ret kmAllocOnDev dev bytes flags
+end
+sz = kmUp bytes 4096
+h = kmOk kfdres sz 1
+gpu = get kmDevGpu dev
+kmZeroH
+kmSet 8 8 sz
+kmSet 32 4 gpu
+kmSet 36 4 ulong flags
+r0 = kmOk kfdctl get kmKfdFd 0 3223866134 kmH 0 40 h 20
+kh = kmGet 16 8
+moff = kmGet 24 8
+kmZeroH
+kmSet 0 8 kh
+kmSet 16 4 used
+mp = kfdctl get kmKfdFd 0 3222817560 kmH 0 24 kmAllIds 0 mul used 4
+okN = kmGet 20 4
+if and ge mp 0 eq okN used
+if ne get kmCommMode 0 KFD_COMM_GTT_RING
+put kmCommMode 0 KFD_COMM_XGMI_P2P
+end
+else
+put kmCommMode 0 KFD_COMM_GTT_RING
+for i ulong 4
+put kmRankId i uchar and shr gpu mul i 8 255
+end
+kmZeroH
+kmSet 0 8 kh
+kmSet 16 4 1
+r1 = kmOk kfdctl get kmKfdFd 0 3222817560 kmH 0 24 kmRankId 0 4 21
+end
+r2 = kmOk mapbind h get kmRenFd dev moff 3 22
+ret h
+end
+
+note Allocate coherent host GTT memory mapped into ALL participating GPUs (for peer tables & GTT ring).
+fn kmAllocSharedGtt bytes ulong to long
+used = get kmUsedDevs 0
+sz = kmUp bytes 4096
+h = kmOk kfdres sz 1
+gpu = get kmDevGpu 0
+kmZeroH
+kmSet 8 8 sz
+kmSet 32 4 gpu
+kmSet 36 4 ulong KFD_HOST
+r0 = kmOk kfdctl get kmKfdFd 0 3223866134 kmH 0 40 h 23
+kh = kmGet 16 8
+moff = kmGet 24 8
+kmZeroH
+kmSet 0 8 kh
+kmSet 16 4 used
+r1 = kmOk kfdctl get kmKfdFd 0 3222817560 kmH 0 24 kmAllIds 0 mul used 4 24
+r2 = kmOk mapbind h get kmRenFd 0 moff 3 25
+ret h
+end
+
+fn kmQueryApertures to void
+kmZeroH
+r = kmOk kfdctl get kmKfdFd 0 3222293268 kmH 0 16 kmRankId 0 0 6
+n = kmGet 8 4
+h = kmOk mapnew -1 0 4096 3 34 6
+kmZeroH
+kmSet 8 4 n
+r = kmOk kfdctl get kmKfdFd 0 3222293268 kmH 0 16 h 0 4096 7
+n = kmGet 8 4
+used = get kmUsedDevs 0
+for i ulong n bound 64
+b = mul i 56
+gid = mapget h add b 48 4
+for d ulong used bound 8
+if eq gid get kmDevGpu d
+put kmAp mul d 2 shr mapget h b 8 32
+put kmAp add mul d 2 1 shr mapget h add b 16 8 32
+end
+end
+end
+r = mapdrop h
+end
+
+fn kmQueueRank r ulong to void
+d = get kmRankDev r
+xcc = get kmDevXcc d
+if eq xcc 0
+xcc = 1
+end
+cu = div div get kmDevSimd d get kmDevCu d xcc
+waves = mul cu 40
+most = mul div div get kmDevArr d get kmDevEng d get kmDevEng d 512
+if lt most waves
+waves = most
+end
+ctl = kmUp add 40 add mul waves 8 8 4096
+wg = kmUp mul cu add add ulong 0x80000 0x4000 add ulong 0x10000 0x1000 4096
+save = add ctl wg
+dbg = kmUp mul waves 32 64
+ring = kmAlloc r mul KFD_RING 64 KFD_RINGF
+idle = kmAlloc r 4096 KFD_HOST
+aqo = kmAlloc r 4096 KFD_HOST
+area = kmAlloc r mul add save dbg xcc 0xe4000002
+done = kmAlloc r 4096 KFD_HOST
+args = kmAlloc r mul KFD_RING 64 KFD_ARGS
+put kmQRing r ring
+put kmQAqo r aqo
+put kmQDone r done
+put kmQArgs r args
+put kmQArea r area
+put kmQIdle r idle
+kmFillZero ring mul KFD_RING 64
+kmFillZero idle 4096
+kmFillZero aqo 4096
+kmFillZero area mul add save dbg xcc
+kmFillZero done 4096
+z = mapset idle 0 8 1
+z = mapset aqo 4 4 1
+z = mapset aqo 8 8 mapaddr ring
+z = mapset aqo 24 4 KFD_RING
+z = mapset aqo 32 8 18446744073709551615
+z = mapset aqo 64 4 get kmAp mul d 2
+z = mapset aqo 68 4 get kmAp add mul d 2 1
+z = mapset aqo 72 4 sub div get kmDevSimd d get kmDevCu d 1
+z = mapset aqo 76 4 sub mul get kmDevWave d get kmDevCu d 1
+z = mapset aqo 136 4 128
+z = mapset aqo 180 4 2
+z = mapset aqo 192 8 mapaddr idle
+z = mapset done 0 8 1
+z = mapset done 8 8 0
+for i ulong xcc bound 64
+p = mul i save
+z = mapset area add p 16 4 mul sub xcc i save
+z = mapset area add p 20 4 mul dbg xcc
+end
+for i ulong KFD_RING
+z = mapset ring mul i 64 4 1
+end
+kmZeroH
+kmSet 32 4 mul KFD_RING 64
+kmSet 36 4 get kmDevGpu d
+kmSet 40 4 2
+kmSet 44 4 100
+kmSet 48 4 7
+kmSet 80 4 save
+kmSet 84 4 ctl
+z = kmOk kfdctl get kmKfdFd 0 3227011842 kmH 0 88 ring aqo aqo long 0 area 8
+z = mapset aqo 32 8 kmGet 52 4
+bo = kmGet 24 8
+put kmBellOff r rem bo 8192
+put kmBell r kmOk kfdmap get kmKfdFd 0 sub bo rem bo 8192 8192 9
+put kmSent r 0
+put kmN r 0
+put kmBindN r 0
+end
+
+note Open KFD for physical multi-GPU (reqRanks == 0, reqGpus = 1..8 or 99=all)
+note or single-GPU multi-rank loopback (reqRanks = 1..8 on GPU 0).
+fn kmOpen reqGpus ulong reqRanks ulong to void
+nDev = kmDiscover kmTNode len kmTNode
+if eq nDev 0
+k = write 2 kmTNoGpu 0 len kmTNoGpu
+exit 1
+end
+world = ulong 1
+used = ulong 1
+loop = ulong 0
+if gt reqRanks 0
+if gt reqRanks KFD_MAX_RANKS
+k = write 2 kmTTooMany 0 len kmTTooMany
+exit 1
+end
+world = reqRanks
+used = 1
+if gt world 1
+loop = 1
+end
+else
+world = reqGpus
+if eq world 0
+world = 1
+end
+if eq world 99
+world = nDev
+end
+if or gt world nDev gt world KFD_MAX_RANKS
+k = write 2 kmTTooMany 0 len kmTTooMany
+exit 1
+end
+used = world
+loop = 0
+end
+put kmWorld 0 world
+put kmUsedDevs 0 used
+put kmLoopback 0 loop
+if eq world 1
+put kmCommMode 0 KFD_COMM_SINGLE
+else
+if eq loop 1
+put kmCommMode 0 KFD_COMM_LOOPBACK
+else
+put kmCommMode 0 KFD_COMM_XGMI_P2P
+end
+end
+for r ulong world bound 8
+d = r
+if eq loop 1
+d = 0
+end
+put kmRankDev r d
+put kmRankGpu r get kmDevGpu d
+end
+for d ulong used bound 8
+gid = get kmDevGpu d
+for j ulong 4
+put kmAllIds add mul d 4 j uchar and shr gid mul j 8 255
+end
+end
+n = kmAddS 0 kmTKfd
+put kmKfdFd 0 int kmOk fopen kmPath 0 n 2 0 10
+for d ulong used bound 8
+nr = kmAddNum kmAddS 0 kmTRen get kmDevMin d
+rfd = int kmOk fopen kmPath 0 nr 2 0 11
+put kmRenFd d rfd
+kmZeroH
+kmSet 0 4 ulong rfd
+kmSet 4 4 get kmDevGpu d
+z = kmOk kfdctl get kmKfdFd 0 1074285333 kmH 0 8 12
+end
+kmQueryApertures
+for r ulong world bound 8
+kmQueueRank r
+end
+put kmOpenDone 0 1
+end
+
+fn kmP4 r ulong off ulong v ulong to void
+base = add mul r 65536 off
+put kmPk base uchar and v 255
+put kmPk add base 1 uchar and shr v 8 255
+put kmPk add base 2 uchar and shr v 16 255
+put kmPk add base 3 uchar and shr v 24 255
+end
+
+fn kmP8 r ulong off ulong v ulong to void
+kmP4 r off and v 0xffffffff
+kmP4 r add off 4 shr v 32
+end
+
+fn kmW r ulong v uint to void
+i = add add mul r 65536 mul get kmN r 64 mul get kmBindN r 4
+put kmKa i uchar and v 255
+put kmKa add i 1 uchar and shr v 8 255
+put kmKa add i 2 uchar and shr v 16 255
+put kmKa add i 3 uchar shr v 24
+put kmBindN r add get kmBindN r 1
+end
+
+fn kmP r ulong va ulong to void
+kmW r uint and va 0xffffffff
+kmW r uint shr va 32
+end
+
+fn kmFl r ulong v f32 to void
+kmW r bitcast uint v
+end
+
+fn kmPart r ulong h long isPk bool n ulong to void
+s0 = rem get kmSent r KFD_RING
+m = sub KFD_RING s0
+if gt m n
+m = n
+end
+rBase = mul r 65536
+if isPk
+z = kmOk mapwrite h mul s0 64 kmPk rBase mul m 64 13
+if lt m n
+z = kmOk mapwrite h 0 kmPk add rBase mul m 64 mul sub n m 64 13
+end
+else
+z = kmOk mapwrite h mul s0 64 kmKa rBase mul m 64 13
+if lt m n
+z = kmOk mapwrite h 0 kmKa add rBase mul m 64 mul sub n m 64 13
+end
+end
+end
+
+note Kick all queued launches on rank r asynchronously.
+fn kmKickRank r ulong to void
+n = get kmN r
+if eq n 0
+ret
+end
+l = mul sub n 1 64
+kmP4 r l 0x00021302
+kmP8 r add l 56 mapaddr get kmQDone r
+z = mapset get kmQDone r 8 8 1
+if gt n 1
+kmP4 r 0 0x00020d02
+else
+kmP4 r 0 0x00021502
+end
+kmPart r get kmQArgs r false n
+kmPart r get kmQRing r true n
+cpufence
+sent = add get kmSent r n
+z = mapset get kmQAqo r 56 8 sent
+cpufence
+z = mapset get kmBell r get kmBellOff r 8 sub sent 1
+put kmSent r sent
+put kmN r 0
+end
+
+note Wait for rank r's kicked batch to finish.
+fn kmWaitRank r ulong to void
+t0 = monons
+while ne mapget get kmQDone r 8 8 0 bound 20000000000
+cpurelax
+if gt sub monons t0 60000000000
+k = write 2 kmTWait 0 len kmTWait
+exit 1
+end
+end
+cpufence
+end
+
+note Queue one kernel dispatch on rank r; flushes automatically if local staging reaches 900.
+fn kmLaunch r ulong codeVa ulong lds ulong wg ulong gx ulong gy ulong wait bool to void
+put kmBindN r 0
+i = get kmN r
+p = mul i 64
+hd = ulong 0x00020a02
+if wait
+hd = ulong 0x00020b02
+end
+kmP4 r p hd
+kmP4 r add p 4 or wg 65536
+kmP4 r add p 8 1
+kmP4 r add p 12 mul gx wg
+kmP4 r add p 16 gy
+kmP4 r add p 20 1
+kmP4 r add p 24 0
+kmP4 r add p 28 lds
+kmP8 r add p 32 codeVa
+slot = rem add get kmSent r i KFD_RING
+kmP8 r add p 40 add mapaddr get kmQArgs r mul slot 64
+kmP8 r add p 48 0
+kmP8 r add p 56 0
+put kmN r add i 1
+if ge get kmN r 900
+kmKickRank r
+kmWaitRank r
+end
+end
+
+fn kmKickAll to void
+w = get kmWorld 0
+for r ulong w bound 8
+kmKickRank r
+end
+end
+
+fn kmWaitAll to void
+w = get kmWorld 0
+for r ulong w bound 8
+kmWaitRank r
+end
+end
+
+fn kmSyncRank r ulong to void
+kmKickRank r
+kmWaitRank r
+end
+
+fn kmClose to void
+if eq get kmOpenDone 0 0
+ret
+end
+used = get kmUsedDevs 0
+for d ulong used bound 8
+z = fclose get kmRenFd d
+end
+z = fclose get kmKfdFd 0
+put kmOpenDone 0 0
+end

@@ -8,6 +8,8 @@
 #   3. gate_enc.om    (note enc: tag check + compiled AArch64 probe word checks)
 #   4. core compiler suites (gate-range, gate-simd, gate-avx2, gate-fma, gate-regalloc,
 #      gate-recursion, gate-params8, gate-global-view, gate-contracts-v2, gate-inline-float,
+#      gate-inline-cond, gate-flag-loop, gate-ensures-result,
+#      gate-cross (the same programs through the x86-64 and the Arm compiler: both must give the known answer),
 #      gate-macos-lib on Darwin)
 #   5. AIEN Crucible (gate_crucible.sh golden 3/3 + 7/7 mutants, plus 64 MiB timing check;
 #      required fail-closed; fails on a >5% regression unless CRUCIBLE_ALLOW_REGRESS=1).
@@ -259,11 +261,16 @@ if [ "$OS" = "Linux" ]; then
     seed/omc/gate-simd-tier1.sh \
     seed/omc/gate-fma.sh \
     seed/omc/gate-regalloc.sh \
+    seed/omc/gate-scrub-calls.sh \
     seed/omc/gate-recursion.sh \
     seed/omc/gate-params8.sh \
     seed/omc/gate-global-view.sh \
     seed/omc/gate-contracts-v2.sh \
-    seed/omc/gate-inline-float.sh
+    seed/omc/gate-inline-float.sh \
+    seed/omc/gate-inline-cond.sh \
+    seed/omc/gate-flag-loop.sh \
+    seed/omc/gate-ensures-result.sh \
+    seed/omc/gate-cross.sh
   do
     sh "$g" "$OMC"
   done

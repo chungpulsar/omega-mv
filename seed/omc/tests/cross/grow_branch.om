@@ -1,0 +1,19 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note an enlarge in a branch that did not run says nothing about the length of the array
+global p ulong *
+fn f c ulong to ulong
+y = long 0
+if eq c 1
+y = enlarge p 10
+end
+if eq y 0
+ret get p 5
+end
+ret 1
+end
+fn main to int
+z = enlarge p 3
+ret int f 0
+end

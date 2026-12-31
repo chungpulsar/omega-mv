@@ -164,6 +164,11 @@ text uapp_sym_target "omc: Symphony requires a64linux\n"
 text uapp_n_omega_cg "omega-cg"
 text uapp_omega_cg_line "  omega-cg            rustc-codegen-omega Pure-OM-2 backend (a64linux, a64macos)\n"
 text uapp_e_omega_cg "omc: omega-cg requires a64linux or a64macos\n"
+text uapp_n_gguf_tok "gguf-tok"
+text uapp_n_glm54_serve "glm54-serve"
+text uapp_e_gguf_tok "omc: gguf-tok requires a64linux, x86linux, or a64macos\n"
+text uapp_e_glm54_serve "omc: glm54-serve requires a64linux or x86linux\n"
+text uapp_glm54_lines "  gguf-tok            Pure Seeded OM-2 GGUF v3 GPT-2/GLM byte-level BPE tokenizer CLI\n  glm54-serve         Pure Seeded OM-2 GLM-5.4 MI300X/MI325X/MI355X KFD engine and OpenAI HTTP/SSE server\n"
 text uapp_n_fw_server "fleet-watch-server"
 text uapp_n_fw_agent "fleet-watch-agent"
 text uapp_n_fw_keygen "fleet-watch-keygen"
@@ -1611,7 +1616,11 @@ fn uapp_run_list to int
   if ne u_rc3 0
     ret u_rc3
   end
-  ret uapp_write_all uapp_omega_cg_line
+  u_rc4 = uapp_write_all uapp_omega_cg_line
+  if ne u_rc4 0
+    ret u_rc4
+  end
+  ret uapp_write_all uapp_glm54_lines
 end
 
 fn uapp_assemble_id u_id ulong u_tid ulong to bool
@@ -1742,6 +1751,32 @@ fn uapp_run to int
     uapp_push_om2 uapp_u_ocg_ops
     uapp_push_om2 uapp_u_ocg_obj
     uapp_push_om2 uapp_u_ocg_main
+    put ud_st 2 0
+    put ud_st 3 1
+    ret rz_omc_main
+  end
+  if uapp_name_eq uapp_n_gguf_tok
+    u_target = get uc_st 0
+    if and ne u_target UC_TGT_NONE and ne u_target UC_TGT_A64LINUX and ne u_target UC_TGT_X86LINUX ne u_target UC_TGT_A64MACOS
+      u_err = write 2 uapp_e_gguf_tok 0 len uapp_e_gguf_tok
+      ret 2
+    end
+    put ud_st 1 0
+    ud_push_cli_target
+    uapp_push_raw uapp_u_gguf_tok
+    put ud_st 2 0
+    put ud_st 3 1
+    ret rz_omc_main
+  end
+  if uapp_name_eq uapp_n_glm54_serve
+    u_target = get uc_st 0
+    if and ne u_target UC_TGT_NONE and ne u_target UC_TGT_A64LINUX ne u_target UC_TGT_X86LINUX
+      u_err = write 2 uapp_e_glm54_serve 0 len uapp_e_glm54_serve
+      ret 2
+    end
+    put ud_st 1 0
+    ud_push_cli_target
+    uapp_push_raw uapp_u_glm54_serve
     put ud_st 2 0
     put ud_st 3 1
     ret rz_omc_main

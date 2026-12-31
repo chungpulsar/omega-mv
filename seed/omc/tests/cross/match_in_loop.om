@@ -1,0 +1,28 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a match in a loop must not hide the change of the index after it
+global g ulong 8
+global h ulong 8
+fn f n ulong k ulong to ulong
+i = ulong 0
+x = ulong 0
+while lt i n
+put g i 7
+match k
+case 0
+x = 1
+case 1
+x = 2
+end
+i = add i 3
+end
+ret add i x
+end
+fn main to int
+r = f 10 0
+if ne get h 1 0
+ret 9
+end
+ret 42
+end

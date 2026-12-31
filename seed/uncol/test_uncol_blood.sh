@@ -244,11 +244,61 @@ pass "2a --mode blood --emit-om2 ($(wc -l < "$TMP/features.om2") lines)"
 chmod +x "$TMP/features.bin"
 "$TMP/features.bin" > "$TMP/features.out" 2>"$TMP/features.err" \
   || fail "2b features.bin exited nonzero: $(cat "$TMP/features.err")"
-EXPECTED_FEAT='acc=18 sum=8 col=Green lit=a~b"c\d qv=55 w0=305419896'
+EXPECTED_FEAT='acc=18 sum=8 col=Color.Green lit=a~b"c\d qv=55 w0=305419896'
 ACTUAL_FEAT=$(cat "$TMP/features.out")
 [ "$ACTUAL_FEAT" = "$EXPECTED_FEAT" ] \
   || fail "2b feature output mismatch: got '$ACTUAL_FEAT', expected '$EXPECTED_FEAT'"
 pass "2b Blood 0.0.22 native AArch64 feature suite exact parity ($ACTUAL_FEAT)"
+
+# ---------------------------------------------------------------------------
+# Stage 2c: Value semantics against the output of Blood 0.0.28's own compiler
+#           (seed/uncol/blood_semantics.txt; a "may" case may be refused, never wrong)
+# ---------------------------------------------------------------------------
+SEM_FILE="$ROOT/seed/uncol/blood_semantics.txt"
+mkdir "$TMP/sem"
+awk -v d="$TMP/sem" '
+  /^\/\/# / {
+    if (f != "") { close(f) }
+    n = $2; print n, $3, $4 > (d "/list"); f = d "/" n ".blood"; part = 1
+    print "namespace t" > f; next
+  }
+  part == 0 { next }
+  part == 1 && $0 == "//>" {
+    print "\nfn p(s: str) needs { std.sys.Stdio } {" > f
+    print "    let _ = try { std.sys.Stdio.write_out(\"$s\\n\")? } catch { _ => () }\n}\n" > f
+    print "pub fn main() -> u8 {\n    provide { std.sys.Host } { run() }\n    0\n}\n" > f
+    print "fn run() needs { std.sys.Stdio } {" > f
+    part = 2; next
+  }
+  part == 2 && $0 == "//<" { print "}" > f; close(f); f = d "/" n ".want"; printf "" > f; part = 3; next }
+  { print > f }
+' "$SEM_FILE"
+SEM_OK=0
+SEM_REF=0
+while read -r sname smode sexit; do
+  rc=0
+  "$OMC" --mode blood --target a64linux --out "$TMP/sem/$sname.bin" "$TMP/sem/$sname.blood" 2>"$TMP/sem/$sname.err" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    [ "$rc" -eq 61 ] || fail "2c $sname: compiler exited $rc: $(cat "$TMP/sem/$sname.err")"
+    [ "$smode" = may ] || fail "2c $sname: refused: $(cat "$TMP/sem/$sname.err")"
+    SEM_REF=$((SEM_REF + 1))
+    continue
+  fi
+  chmod +x "$TMP/sem/$sname.bin"
+  rc=0
+  { "$TMP/sem/$sname.bin" > "$TMP/sem/$sname.got"; } 2>/dev/null || rc=$?
+  if [ "$sexit" = trap ]; then
+    [ "$rc" -ge 100 ] || fail "2c $sname: expected a trap, got exit $rc"
+  else
+    [ "$rc" -eq 0 ] || fail "2c $sname: exited $rc"
+  fi
+  cmp -s "$TMP/sem/$sname.got" "$TMP/sem/$sname.want" \
+    || fail "2c $sname: wrong output: got '$(head -c 300 "$TMP/sem/$sname.got")', Blood prints '$(head -c 300 "$TMP/sem/$sname.want")'"
+  rm -f "$TMP/sem/$sname.bin"
+  SEM_OK=$((SEM_OK + 1))
+done < "$TMP/sem/list"
+[ "$SEM_OK" -ge 306 ] || fail "2c only $SEM_OK cases ran"
+pass "2c value semantics: $SEM_OK programs print exactly what Blood 0.0.28 prints, $SEM_REF refused, 0 wrong"
 
 # ---------------------------------------------------------------------------
 # Stage 3: Compile-time zero-.Net capability sealing (negative + positive)
@@ -317,10 +367,16 @@ rc=0
 grep -q "capability .Net is not granted" "$TMP/n3.err" || fail "3c missing .Net diagnostic"
 NEG_CNT=$((NEG_CNT + 1))
 
+# With .Net granted the seal must open. The network library itself is not lowered, so the call is
+# then refused as unsupported (it used to compile to a call that silently did nothing).
+rc=0
 "$OMC" --mode blood --blood-pkg "$TMP/pkg_withnet.blood" "$TMP/use_net_ok.blood" --emit-om2 \
-  > "$TMP/p1.out" 2>"$TMP/p1.err" || fail "3d expected accept when .Net is in caps: $(cat "$TMP/p1.err")"
-[ -s "$TMP/p1.out" ] || fail "3d expected non-empty OM-2 when .Net is granted"
-pass "3a-3d compile-time .Net sealing (3/3 refused rc=61 incl. comment/string spoof + 1/1 granted)"
+  > "$TMP/p1.out" 2>"$TMP/p1.err" || rc=$?
+[ "$rc" -eq 61 ] || fail "3d expected rc=61 for the unlowered std.sys.Net call, got $rc"
+[ ! -s "$TMP/p1.out" ] || fail "3d expected empty stdout for the unlowered std.sys.Net call"
+if grep -q "capability .Net is not granted" "$TMP/p1.err"; then fail "3d .Net refused although granted"; fi
+NEG_CNT=$((NEG_CNT + 1))
+pass "3a-3d compile-time .Net sealing (3/3 refused rc=61 incl. comment/string spoof + 1/1 seal opened by the grant)"
 
 # ---------------------------------------------------------------------------
 # Stage 3b: Static access safety (live_view, use_after_move, read-only param)
@@ -638,19 +694,21 @@ if [ -n "$BCPP_DIR" ] && [ -d "$BCPP_DIR/src" ] && [ -f "$BCPP_DIR/src/package.b
   MAC_SZ=$(wc -c < "$TMP/omega_blood_1" | tr -d ' ')
   MAC_MAG=$(od -An -tx1 -N 4 "$TMP/omega_blood_1" | tr -d ' \n')
   [ "$MAC_MAG" = "cffaedfe" ] || fail "5b bad Mach-O magic: $MAC_MAG"
-  [ "$MAC_SZ" -lt 335000 ] || fail "5b Mach-O size $MAC_SZ >= 335000 B cap (blood_cpp baseline 667030)"
+  # 330,432 B before value semantics were checked; overflow checks on signed and narrow integers, value
+  # copies and exact float text cost two 16 KiB pages.
+  [ "$MAC_SZ" -lt 365000 ] || fail "5b Mach-O size $MAC_SZ >= 365000 B cap (blood_cpp baseline 667030)"
 
   # Zero network framework / BSD socket imports in emitted Mach-O
   if grep -aEq 'CFNetwork|Network\.framework|NSURLSession|libcurl|getaddrinfo' "$TMP/omega_blood_1"; then
     fail "5c unexpected network symbol/framework string in omega_blood Mach-O"
   fi
-  pass "5b-5c full unmodified blood.cpp Mach-O arm64 deterministic (${MAC_SZ} B < 335000 B vs 667030 B ref, sha256=${SHA1}, zero network symbols)"
+  pass "5b-5c full unmodified blood.cpp Mach-O arm64 deterministic (${MAC_SZ} B < 365000 B vs 667030 B ref, sha256=${SHA1}, zero network symbols)"
 else
   printf 'NOTE [blood] 5 skipped: BLOOD_CPP_DIR (%s) not present on this host\n' "$BCPP_DIR"
 fi
 
 # ---------------------------------------------------------------------------
-# Stage 6: Rule 24 Mutation Self-Check (4 plausible compiler mutants in $TMP)
+# Stage 6: Rule 24 Mutation Self-Check (15 plausible compiler mutants in $TMP)
 # ---------------------------------------------------------------------------
 cat > "$TMP/mut_drv.om" <<'EOF'
 fn main to int
@@ -722,6 +780,15 @@ build_mut_drv() {
 
 MUT_KILLED=0
 
+# Does a mutant driver get semantics case $2 wrong (refusing it counts as caught)?
+sem_mutant_caught() {
+  "$1" "$TMP/sem/$2.blood" > "$TMP/ms.om2" 2>/dev/null || return 0
+  "$OMC" < "$TMP/ms.om2" > "$TMP/ms.bin" 2>/dev/null || return 0
+  chmod +x "$TMP/ms.bin"
+  "$TMP/ms.bin" > "$TMP/ms.out" 2>/dev/null || return 0
+  ! cmp -s "$TMP/ms.out" "$TMP/sem/$2.want"
+}
+
 # Mutant M1: Bypass .Net sealing in bf_audit_net_caps
 awk '
   /^fn bf_audit_net_caps to void$/ { in_fn=1; print; next }
@@ -732,7 +799,7 @@ cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m1.om" && fail "6 M1 sed/awk h
 build_mut_drv "$TMP/bf_m1.om" "$TMP/drv_m1"
 rc_m1=0
 "$TMP/drv_m1" --pkg "$TMP/pkg_nonet.blood" "$TMP/use_sys_net.blood" > "$TMP/m1.out" 2>"$TMP/m1.err" || rc_m1=$?
-[ "$rc_m1" -ne 61 ] || fail "6 M1 mutant unexpectedly still refused .Net"
+if grep -q "capability .Net is not granted" "$TMP/m1.err"; then fail "6 M1 mutant unexpectedly still refused .Net"; fi
 MUT_KILLED=$((MUT_KILLED + 1))
 
 # Mutant M2: Break BF_N_SLICE lowering for buf[a..b]
@@ -789,9 +856,9 @@ MUT_KILLED=$((MUT_KILLED + 1))
 
 # Mutant M4: Break @derive(Copy) value-copy isolation on mutated Copy struct
 awk '
-  /^fn bf_emit_copy_if_needed / { in_fn=1; print; next }
-  in_fn && /if and ne get bf_st_copy b_sid 0 ne get bf_st_mut b_sid 0/ {
-    print "    if false"
+  /^fn bf_needs_copy / { in_fn=1; print; next }
+  in_fn && /if ne get bf_st_mut b_a 0/ {
+    print "        if false"
     in_fn=0
     next
   }
@@ -799,20 +866,8 @@ awk '
 ' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m4.om"
 cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m4.om" && fail "6 M4 awk had no effect"
 build_mut_drv "$TMP/bf_m4.om" "$TMP/drv_m4"
-m4_caught=0
-if "$TMP/drv_m4" "$TMP/features.blood" > "$TMP/m4.om2" 2>"$TMP/m4.err"; then
-  if "$OMC" < "$TMP/m4.om2" > "$TMP/m4.bin" 2>"$TMP/m4c.err"; then
-    chmod +x "$TMP/m4.bin"
-    if ! "$TMP/m4.bin" > "$TMP/m4.out" 2>"$TMP/m4r.err" || [ "$(cat "$TMP/m4.out")" != "$EXPECTED_FEAT" ]; then
-      m4_caught=1
-    fi
-  else
-    m4_caught=1
-  fi
-else
-  m4_caught=1
-fi
-[ "$m4_caught" -eq 1 ] || fail "6 M4 (broken @derive(Copy) isolation) SURVIVED feature suite!"
+sem_mutant_caught "$TMP/drv_m4" struct_field_copy && m4_caught=1 || m4_caught=0
+[ "$m4_caught" -eq 1 ] || fail "6 M4 (broken @derive(Copy) isolation) SURVIVED the semantics cases!"
 MUT_KILLED=$((MUT_KILLED + 1))
 
 # Mutant M5: Break explicit br_w header-zero initialization invariant in br_seq_new
@@ -969,6 +1024,17 @@ rc_m14=0
 [ "$rc_m14" -ne 61 ] || fail "6 M14 mutant unexpectedly still refused f2_vec_imm_mut"
 MUT_KILLED=$((MUT_KILLED + 1))
 
-pass "6 Rule 24 mutation self-check (${MUT_KILLED}/14 mutants caught: M1..M5 core, M6 stale-view, M7 use-after-move, M8 ro-param, M9 trait-impl, M10 multi-trait-dispatch, M11 double-mut-alias, M12 loop-cont, M13 recv-move, M14 imm-mut-alias)"
+# Mutant M15: `let r = place` shares storage although r is changed later
+awk '
+  /^fn bf_let_share / { in_fn=1; print; next }
+  in_fn && /if not bf_mutates_name/ { print "  if true"; in_fn=0; next }
+  { print }
+' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m15.om"
+cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m15.om" && fail "6 M15 awk had no effect"
+build_mut_drv "$TMP/bf_m15.om" "$TMP/drv_m15"
+sem_mutant_caught "$TMP/drv_m15" pl_elem_str || fail "6 M15 (shared let) SURVIVED the semantics cases!"
+MUT_KILLED=$((MUT_KILLED + 1))
 
-printf 'BLOOD_GATE PASS checks=%d neg_controls=%d mutants_caught=%d/14\n' "$PASS_CNT" "$NEG_CNT" "$MUT_KILLED"
+pass "6 Rule 24 mutation self-check (${MUT_KILLED}/15 mutants caught: M1..M5 core, M6 stale-view, M7 use-after-move, M8 ro-param, M9 trait-impl, M10 multi-trait-dispatch, M11 double-mut-alias, M12 loop-cont, M13 recv-move, M14 imm-mut-alias, M15 shared-let)"
+
+printf 'BLOOD_GATE PASS checks=%d neg_controls=%d mutants_caught=%d/15\n' "$PASS_CNT" "$NEG_CNT" "$MUT_KILLED"

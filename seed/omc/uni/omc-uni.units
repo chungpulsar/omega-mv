@@ -681,6 +681,8 @@ zsource:uapp_u_ocg_neon apps/rustc-codegen-omega/om/om_neon.om
 zsource:uapp_u_ocg_ops apps/rustc-codegen-omega/om/om_lower_ops.om
 zsource:uapp_u_ocg_obj apps/rustc-codegen-omega/om/om_obj.om
 zsource:uapp_u_ocg_main apps/rustc-codegen-omega/om/om_main.om
+zsource:uapp_u_gguf_tok om/gpu/glm54/gguf_tok_app.om
+zsource:uapp_u_glm54_serve om/gpu/glm54/glm54_serve_app.om
 raw seed/omc/uni/uni_apps.om
 source:osf_lib seed/omc/uni/soft_fma.om
 raw seed/omc/uni/soft_route.om

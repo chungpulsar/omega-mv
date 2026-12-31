@@ -30,7 +30,7 @@ Every SiteHub release must pass **both** the Omega verifier (`build/verify --sou
   - **Crisp HiDPI `<canvas>` rendering:** Size 2D canvas backing stores to `Math.round(cssW * Math.min(window.devicePixelRatio || 1, 3))` via `ResizeObserver` + `resize` + `ctx.setTransform(backW / W, 0, 0, backH / H, 0, 0)` (gating `getBoundingClientRect()` behind a `needResize` flag to avoid per-frame layout thrash), and prefer opaque frame clears + crisp full-opacity orbs over translucent fade-clears (`rgba(..., 0.28)`) or low-alpha blur halos.
   - **Regenerating `om/allen-page/` from macOS:** Stage `om/allen-page/`, `public/js/allen.js`, and Spark's `om/hive-page/{omc,omc.sha256}` to a temp dir on Spark (`aarch64`), run `OMEGA_ACCEPT_CHANGE=1 sh om/allen-page/check.sh && sh om/allen-page/check.sh`, copy back `public/js/allen.js` + `om/allen-page/allen.js.sha256`, then verify with `node --check public/js/allen.js` and `cargo test --manifest-path crates/site-builder/Cargo.toml components::allen`.
 - **Canonical palette tokens in `public/assets/allen.css`:** Use only `:root` tokens from `site-tokens.css` (`--bg-base`, `--bg-surface`, `--bg-card`, `--border-subtle`, `--border-strong`, `--text-primary`, `--text-secondary`, `--text-muted`, `--accent-blue`, `--btn-primary-bg`, `--btn-primary-ink`, `--strand-a/b/c`): not homepage-only `fftokens` aliases (`--bg-secondary`, `--border`, `--accent-fill`). Never add `#` hex literals, `@import`, `url()`, or non-compositor transitions.
-- **Audience wording ("users only, never customers"):** Drake has **users only, nothing for sale**. Never write `"customer"`, `"customers"`, `"pricing"`, or commercial SaaS framing in `aienos.com` / `the forge site` copy or UX flows.
+- **Audience wording ("users only, never customers"):** Drake has **users only, nothing for sale**. Never write `"customer"`, `"customers"`, `"pricing"`, or commercial SaaS framing in `aienos.com` / `omegese.com` copy or UX flows.
 - **Microsecond spelling (`us` pronoun trap):** Never abbreviate microseconds as `"us"` in `aienos.com` copy: the first-person singular verifier flags `"us"` as a plural pronoun. Write `"microseconds"`.
 - **`8-verify-omega` `V5` (`vforbid`) comparative wording:** Never use `"faster than"`, `"x faster"`, `"beats "`, `"beat the"`, `"llama.cpp"`, `"vllm"`, or `"ollama"` in `aienos.com` copy: report raw measured numbers and `"Nx ratio"` instead.
 - **`9-verify-rust` (`machines::comparison_errors`) inline source rule:** Every sentence or table row stating a cross-system comparison must contain **both** an ISO date (`YYYY-MM-DD`) **and** an `https://github.com/drakestapleton/<repo>.git` URL inside that **exact same sentence** (no `. ` period breaking the metric from its date/URL).
@@ -66,7 +66,7 @@ Every SiteHub release must pass **both** the Omega verifier (`build/verify --sou
   sudo install -m 0755 /tmp/aien-chat.new /opt/allen-chat/aien-chat.tmp
   sudo mv -f /opt/allen-chat/aien-chat.tmp /opt/allen-chat/aien-chat
   sudo systemctl restart allen-chat.service
-  systemctl is-active allen-chat.service && curl -fsS http://100.64.0.2:18110/aien/api/presence
+  systemctl is-active allen-chat.service && curl -fsS http://192.0.2.10:18110/aien/api/presence
   ```
 
 ## 4. SiteHub Publish & Live HTTPS Verification

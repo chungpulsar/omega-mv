@@ -70,5 +70,5 @@ read [gsp-firmware-580-173-02.md](./references/gsp-firmware-580-173-02.md). Summ
   - Hardware security: `paca`, `pacg` (Pointer Authentication), `bti` (Branch Target ID), `dit` (Data-Independent Timing), `sb`
 - **Verified `spark-b87b` Peripherals & Hardware Monitors (`lspci -nnk`, `lsusb`, `/sys/bus/event_source`):**
   - Monitors & hypervisor: `15× smmuv3_pmcg_*`, `arm_spe_0`, `armv8_pmuv3_{0,1}`, `/dev/kvm`, `/dev/vhost-{net,vsock}`
-  - Security & resilience: `/dev/hwrng` (`arm_smccc_trng`), `/dev/watchdog0` (`sbsa_gwdt`), YubiKey 4/5 (`1050:0407`, Bus 005), CyberPower `PR1500LCDRT2U` UPS (`0764:0601`, Bus 001)
+  - Security & resilience: `/dev/hwrng` (`arm_smccc_trng`), `/dev/watchdog0` (`sbsa_gwdt`), a USB security key (Bus 005), CyberPower `PR1500LCDRT2U` UPS (`0764:0601`, Bus 001)
   - NICs & storage: Realtek `RTL8127` 10GbE (`10ec:8127`, `enP7s7`), unused MediaTek `MT7925E` Wi-Fi 7 + BT 5.4 (`14c3:7925`, `wlP9s9` currently `DOWN`), Samsung 4 TB NVMe (`144d:a810`, `/dev/nvme0`), HDMI Audio / Tensilica HiFi DSPs. Note: **no `mlx5` ConnectX-7 PCI function** currently enumerates in `lspci` on `spark-b87b`.

@@ -10,6 +10,7 @@ writes its own SM121 machine code and talks to the kernel driver directly. It lo
 | `model_ref.om`, `cpu_main.om` | Checkpoint reader and CPU reference |
 | `emit_sm121.om` | The GPU kernels, emitted as machine code |
 | `gpu_run.om`, `gpu_main.om` | Loader, launches, forward pass, command line |
+| `tok.om`, `words.om` | Tokenizer, and the `ask`, `chat`, `tok`, `untok` commands |
 | `build.sh`, `check.sh` | Build both programs; check words and repeatability |
 | `results-2026-12-30.tsv` | Every timed run behind the tables below |
 
@@ -19,7 +20,26 @@ OUT_DIR/nano5 MODEL_DIR 1,2599,9056,1398,10188,1460 40
 bash om/gpu/nano5/check.sh OUT_DIR/nano5 MODEL_DIR
 ```
 
-Prompts are token numbers: there is no tokenizer here yet.
+That form takes token numbers. To type words and read words:
+
+```sh
+OUT_DIR/nano5 MODEL_DIR ask "What is the capital of Australia?"   # one answer
+OUT_DIR/nano5 MODEL_DIR chat                                      # load once, one question per line
+OUT_DIR/nano5 MODEL_DIR tok "text"                                # token numbers only, no GPU
+OUT_DIR/nano5 MODEL_DIR untok 21424,1044,7451,1033                # back to text, no GPU
+```
+
+`tok.om` reads the model's `tekken.json`. Verified on 2026-12-30 (UTC): 1,757 strings (fixed edge cases,
+random mixes and these docs) gave the same token numbers as spark.cu `a4fce372002b`'s tokenizer and decoded
+back to the same bytes. Outside ASCII the Omega tables do not record letter case, so a case change inside
+such a word may split differently from the reference; none of the tested strings did.
+A question is sent as `<s>[INST]question[/INST]` with no reasoning setting. A conversation holds 2,048
+tokens in total. The model writes its reasoning between `[THINK]` and `[/THINK]` before the answer.
+
+Verified on 2026-12-30 (UTC) on one GB10, binary `97150159d866`: one `chat` session answered five questions
+(a capital, a product, a question about the first question, a French translation, a Python function) correctly
+at 29 to 32 tokens per second, one `ask` answer was correct, and the 40 recorded tokens of `check.sh` matched.
+The ten layer repeats of `check.sh` were `NOT_RUN` for this binary.
 
 ## Speed against spark.cu
 
@@ -57,7 +77,7 @@ This engine has no smaller-weight mode and no speculation: `NOT_RUN`. spark.cu a
 - **Weights are near-exact, not exact.** The large BF16 matrices are stored in 12 bits: sign, 7 mantissa bits and a
   4-bit exponent under the largest of each 32 values. About 2 in 10,000 of those weights, all of them thousands of
   times smaller than their neighbours, are rounded to the nearest value that fits.
-- **Against the CPU reference.** We fed the text each engine wrote for two prompts to the CPU reference. Over about
+- **Against the CPU reference.** The text each engine wrote for two prompts was fed to the CPU reference. Over about
   120 generated tokens of spark.cu's text, this engine's first choice differed from the reference in 5 places
   and spark.cu's in 4. Every one was a close call: the reference's lead was under 0.42 in log probability.
 - **Against spark.cu.** The 40-token check prompt and the quicksort prompt match token for token. The steam engine
@@ -73,7 +93,7 @@ other GPU is `NOT_RUN`. The CPU reference takes about ten seconds per token.
 ## Credit
 
 - [spark.cu](https://github.com/andginja/spark.cu) by André Ginja (MIT) is the baseline in the tables above, and
-  its public source helped us understand how this model runs on this chip. No code was copied from it.
+  its public source helped explain how this model runs on this chip. No code was copied from it.
 - The maths follow Mistral's published reference (Apache-2.0). No code was copied from it.
 - The model is Mistral's, under the Mistral 5 Ecosystem Open-Weight License. It is not included here.
 

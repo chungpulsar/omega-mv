@@ -1,0 +1,15 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the count of a for loop read again each round after the variable behind it changed
+fn f p9 ulong to ulong inline
+n = ulong 0
+for k ulong and p9 7 bound 1000
+p9 = k
+n = add n 1
+end
+ret n
+end
+fn main to int
+ret int f 7
+end

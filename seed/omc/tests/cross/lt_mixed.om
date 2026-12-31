@@ -1,0 +1,16 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the same for a comparison
+fn f a ulong n ulong to int
+if lt a n
+if lt bitcast long a bitcast long n
+ret 9
+end
+ret 4
+end
+ret 3
+end
+fn main to int
+ret f 5 18446744073709551600
+end

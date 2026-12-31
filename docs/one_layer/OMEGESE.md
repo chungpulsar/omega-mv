@@ -530,7 +530,7 @@ under this target only. See [the a64efi design and evidence](../A64-EFI.md).
   Program mode only (error 9). (s.6 echo, bytecopy, s.7) A run-time pool, `global NAME T *` (omc only,
   section 9.15), is the one array whose length is set while the program runs.
 - `text NAME "bytes"`: a read-only array of uchar holding the bytes between the quotes, with its
-  length; `\n` is 10, `\t` is 9, `\\` is 92, `\"` is 34; any other escape, or a quote missing its end,
+  length; `\n` is 10, `\r` is 13, `\t` is 9, `\\` is 92, `\"` is 34; any other escape, or a quote missing its end,
   is error 22. An empty text `""` is a sized array of length 0: `len` is 0, a number index is error 21,
   a run-time index or `part`/`write` past 0 traps 3, and as a `view` argument its count is 0. Program
   mode only. (s.7)
@@ -546,6 +546,7 @@ under this target only. See [the a64efi design and evidence](../A64-EFI.md).
   references in one function are always distinct storage, and no write is ever seen through another
   name. (s.7)
 - `get A i` reads element i; `put A i v` reads i, then v, then writes. `len A` is A's length as a ulong.
+- In an OM-2 unit, `get T A i` and `put T A i v` with T `ushort`, `uint` or `ulong` and A an array of `uchar` read and write 2, 4 or 8 bytes from i on, lowest first. All of them must lie inside the array (trap 3). `vload` and `vstore` take a vector of any lane type from an array of `uchar`; the index then counts bytes.
   A number index must be inside A when om4 reads it (error 21); any other index is checked when it runs
   and traps 3 when it is not below the length (a negative signed index traps too). There is no word that
   turns an array into an address or adds to one. (s.5 fm8, s.6 t_bounds, s.7)
@@ -1776,7 +1777,9 @@ section 11.1. `om2` and `om2 debug` check contracts. `om2 release` erases their
 runtime evaluation after the same syntax, scope, type and purity checks.
 `om2 diag debug` and `om2 diag release` combine the policy with diagnostic
 records. `om2 fmt` keeps its existing canonical profile and checks contracts.
-OM-1 does not reserve any new words. No environment variable selects policy.
+OM-1 does not reserve any new words, and it has no contracts. A line that starts with `requires`, `ensures` or
+`invariant` in a file without `om2` on its first line is refused with error 30, because the rule would never be
+checked. A name or function you gave one of those words keeps working. No environment variable selects policy.
 
 ```
 om2

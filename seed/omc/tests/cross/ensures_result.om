@@ -1,0 +1,14 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note an ensures line that works on result changed the value returned
+fn f p ulong to bool
+ensures or result not result
+ret 1
+end
+fn main to int
+if f 2
+ret 1
+end
+ret 2
+end

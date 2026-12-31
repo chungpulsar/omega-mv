@@ -1,0 +1,13 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The rule always holds, but reading it shifts by 127: trap 7, as in any other line.
+fn g a ulong to ulong
+requires le shr ulong 7 a ulong 9
+ret 1
+end
+
+fn main to int
+x = g 127
+ret 0
+end

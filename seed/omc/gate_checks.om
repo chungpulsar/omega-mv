@@ -1,0 +1,1005 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/gate_checks.om: random OM-2 programs without a known answer, for part 5 of gate-cross.sh.
+note Kind 0 is about safety checks: indexes, conversions, shifts, divisions and growing arrays under branches, loops and
+note changes of type. gate-cross.sh builds each one twice, with the compiler as it is and with one that never removes a
+note check, and the two programs must do the same, traps included.
+note Kind 1 keeps many values alive in deep expressions. It must build on both chips and do the same on both.
+note Usage: gate_checks OUT_DIR FIRST_SEED COUNT KIND      writes c<seed>.om
+
+global ob uchar 1048576
+global ol ulong 1
+global rng ulong 1
+global ab uchar 4096
+global dg uchar 32
+note ---- variables: type (0 ulong 1 long 2 int 3 uint 4 uchar 5 ushort), name letter and number, 1: a loop owns it
+global vt uchar 256
+global vl uchar 256
+global vi ulong 256
+global vo uchar 256
+global vn ulong 1
+note ---- the next name, loops around, inside a match
+global nm ulong 1
+global lp ulong 1
+global mt ulong 1
+
+text t_ty "ulong  long   int    uint   uchar  ushort "
+text t_cm "lt le gt ge eq ne "
+text t_arr "t  u  a  ul "
+text t_om ".om"
+text t_c "/c"
+text t_usage "usage: gate_checks OUT_DIR FIRST_SEED COUNT KIND\n"
+text t_h "h = add mul h 31 "
+text t_end "end\n"
+text t_reth "ret h\n"
+text t_bnd " bound "
+text t_head "om2\nglobal t uchar 16\nglobal u ulong 9\nglobal p ulong *\nfn f a view uchar * ul edit ulong *"
+text t_head2 " to ulong\nh = ulong 7\n"
+text t_main "end\nfn main to int\nk = argcnt\nloc = new uchar 12 3\nlu = new ulong 10 5\nfor i ulong 16\nput t i uchar add i 1\nend\nz = enlarge p "
+text t_tail "ob = new uchar 8 0\ny = x\nfor i ulong 8\nput ob i uchar and y 255\ny = shr y 8\nend\nn = write 1 ob 0 8\nret 0\nend\n"
+text t_live "om2\nglobal g ulong 32\n"
+note three words called as statements, with names over 8 letters: a plain one, one with an array (never inline), one with a loop
+text t_plainw "fn plainstatement x ulong to void"
+text t_plainb "\nput g and x 15 add get g and x 15 1\nend\n"
+text t_arrayw "fn arraystatement x ulong to void"
+text t_arrayb "\nb = new ulong 40 3\nput b and x 31 5\nput g and x 15 add get g and x 15 get b 7\nend\n"
+text t_loopw "fn loopstatement x ulong y ulong to void"
+text t_loopb "\nlo = and x 7\nhi = add 8 and y 7\nwhile lt lo hi bound 16\na = get g lo\nput g lo get g hi\nput g hi and a 1023\nlo = add lo 1\nhi = sub hi 1\nend\nend\n"
+text t_livef "fn f to ulong\nh = ulong 7\n"
+text t_inl " inline"
+text t_plainc "plainstatement "
+text t_arrayc "arraystatement "
+text t_loopc "loopstatement "
+text t_live2 "ret h\nend\nfn main to int\nfor i ulong 32\nput g i rem mul add i 13 7919 100\nend\nx = f\n"
+text t_cast "bitcast "
+text t_ulong "ulong "
+text t_get "get "
+text t_add "add "
+text t_sub "sub "
+text t_mul "mul "
+text t_rem "rem "
+text t_div "div "
+text t_and "and "
+text t_shr "shr "
+text t_shl "shl "
+text t_one "ulong 1 "
+text t_or "or "
+text t_if "if "
+text t_else "else\n"
+text t_inc "= add "
+text t_dec "= sub "
+text t_is " = "
+text t_while "while "
+text t_for "for w"
+text t_match "match "
+text t_case "case "
+text t_grow "= enlarge p "
+text t_ifnz "if ne "
+text t_giveup "0\nret add h 77\nend\n"
+text t_set "= "
+text t_put "put "
+text t_arr_t "t "
+text t_low "uchar and h 255\n"
+text t_arr_u "u "
+text t_arr_ul "ul "
+text t_wrh "h\n"
+text t_getp "get p "
+text t_ifk "if eq k "
+text t_callf "x = f loc lu "
+text t_plus1 "add 1 and "
+text t_and7 "7 "
+text t_getg "get g and "
+text t_and15 "15 "
+text t_and3 "3 "
+text t_getg0 "get g "
+text t_putg "put g and "
+text t_slong "bitcast ulong long "
+
+fn rnd n ulong to ulong
+  s = add get rng 0 11400714819323198485
+  put rng 0 s
+  z = mul xor s shr s 30 13787848793156543929
+  z = mul xor z shr z 27 10723151780598845931
+  z = xor z shr z 31
+  ret rem shr z 8 n
+end
+
+fn pct n ulong to bool
+  ret lt rnd 100 n
+end
+
+fn stop n int to void
+  halt n
+end
+
+note ======== text
+fn pc c uchar to void
+  n = get ol 0
+  if ge n 1048000
+    stop 3
+  end
+  put ob n c
+  put ol 0 add n 1
+end
+
+fn ps s view uchar * to void
+  for i ulong len s
+    pc get s i
+  end
+end
+
+note word i of a table of words that are w wide, and a space
+fn pw s view uchar * i ulong w ulong to void
+  k = ulong 0
+  while lt k w bound 16
+    c = get s add mul i w k
+    if ne c 32
+      pc c
+    end
+    k = add k 1
+  end
+  pc 32
+end
+
+fn pu v ulong to void
+  i = ulong 32
+  x = v
+  more = true
+  while more bound 32
+    i = sub i 1
+    put dg and i 31 uchar add 48 rem x 10
+    x = div x 10
+    more = ne x 0
+  end
+  while lt i 32 bound 32
+    pc get dg and i 31
+    i = add i 1
+  end
+end
+
+fn pty t ulong to void
+  pw t_ty t 7
+end
+
+fn pvar i ulong to void
+  pc get vl i
+  pu get vi i
+  pc 32
+end
+
+note ======== variables
+fn addv c uchar t ulong held1 uchar to ulong
+  n = get vn 0
+  put vt n uchar t
+  put vl n c
+  m = add get nm 0 1
+  put nm 0 m
+  put vi n m
+  put vo n held1
+  put vn 0 add n 1
+  ret n
+end
+
+note a random variable of type t, or 255; mine 1: not one that a loop owns
+fn find t ulong mine bool to ulong
+  n = get vn 0
+  if eq n 0
+    ret 255
+  end
+  s = rnd n
+  for k ulong n bound 255
+    i = rem add s k n
+    if eq ulong get vt i t
+      if or not mine eq get vo i 0
+        ret i
+      end
+    end
+  end
+  ret 255
+end
+
+fn signd t ulong to bool
+  ret or eq t 1 eq t 2
+end
+
+fn wid t ulong to ulong
+  if le t 1
+    ret 64
+  end
+  if le t 3
+    ret 32
+  end
+  ret 8
+end
+
+fn anyt to ulong
+  k = rnd 7
+  if lt k 2
+    ret 0
+  end
+  if lt k 4
+    ret 1
+  end
+  ret sub k 2
+end
+
+note ======== numbers and expressions
+fn small to ulong
+  k = rnd 16
+  if lt k 10
+    ret k
+  end
+  match sub k 10
+  case 0
+    ret 12
+  case 1
+    ret 15
+  case 2
+    ret 16
+  case 3
+    ret 17
+  case 4
+    ret 31
+  end
+  ret 63
+end
+
+fn plit t ulong to void
+  if pct 70
+    if signd t
+      if pct 15
+        pc 45
+        pu add small 1
+        pc 32
+        ret
+      end
+    end
+    pu small
+    pc 32
+    ret
+  end
+  w = wid t
+  if signd t
+    w = sub w 1
+    if pct 50
+      pc 45
+      pu shr shl ulong 1 w rnd 3
+      pc 32
+      ret
+    end
+  end
+  m = ulong 18446744073709551615
+  m = shr m sub 64 w
+  if pct 50
+    pu shr m rnd 3
+  else
+    pu sub m rnd 17
+  end
+  pc 32
+end
+
+fn atom t ulong to void
+  i = find t false
+  if ne i 255
+    pvar i
+    ret
+  end
+  for u ulong 5
+    if and ne u t eq wid u wid t
+      j = find u false
+      if ne j 255
+        ps t_cast
+        pty t
+        pvar j
+        ret
+      end
+    end
+  end
+  pty t
+  plit t
+end
+
+fn arr to void
+  k = rnd 4
+  if or eq k 0 eq k 2
+    ps t_ulong
+  end
+  ps t_get
+  pw t_arr k 3
+end
+
+fn ex t ulong d ulong to void
+  k = rnd 100
+  if or eq d 0 lt k 25
+    atom t
+    ret
+  end
+  e = sub d 1
+  if lt k 45
+    if pct 50
+      ps t_add
+    else
+      ps t_sub
+    end
+    ex t e
+    pu rnd 20
+    pc 32
+    ret
+  end
+  if lt k 53
+    j = rnd 3
+    if eq j 0
+      ps t_add
+    end
+    if eq j 1
+      ps t_sub
+    end
+    if eq j 2
+      ps t_mul
+    end
+    ex t e
+    atom t
+    ret
+  end
+  if lt k 68
+    if pct 60
+      ps t_rem
+    else
+      ps t_div
+    end
+    ex t e
+    if lt k 61
+      pu add small 1
+      pc 32
+    else
+      atom t
+    end
+    ret
+  end
+  if lt k 74
+    ps t_and
+    ex t e
+    pu sub shl ulong 1 add 1 rnd 4 1
+    pc 32
+    ret
+  end
+  if lt k 80
+    if pct 66
+      ps t_shr
+    else
+      ps t_shl
+    end
+    ex t e
+    pu add 1 rnd 7
+    pc 32
+    ret
+  end
+  if lt k 92
+    u = anyt
+    j = find u false
+    if and ne j 255 ne u t
+      if and eq wid u wid t pct 70
+        ps t_cast
+      end
+      pty t
+      pvar j
+      ret
+    end
+  end
+  if and eq t 0 lt k 96
+    arr
+    j = find 0 false
+    if eq j 255
+      ps t_one
+    else
+      pvar j
+    end
+    ret
+  end
+  atom t
+end
+
+note an index: a variable, or a small expression around one
+fn idx to void
+  t = rnd 6
+  if ge t 4
+    t = sub t 4
+  end
+  i = find t false
+  if eq i 255
+    i = rnd get vn 0
+  end
+  if pct 25
+    ps t_add
+    pvar i
+    pu rnd 9
+    pc 32
+    ret
+  end
+  t = ulong get vt i
+  if pct 12
+    u = ulong 0
+    if eq t 0
+      u = ulong 1
+    end
+    if eq wid t 64
+      ps t_cast
+      pty u
+    end
+  end
+  pvar i
+end
+
+fn cmp to void
+  t = ulong rnd 5
+  pw t_cm rnd 6 3
+  i = find t false
+  if eq i 255
+    i = rnd get vn 0
+    t = ulong get vt i
+  end
+  if pct 25
+    ps t_sub
+    pvar i
+    pu rnd 9
+    pc 32
+  else
+    pvar i
+  end
+  if pct 50
+    plit t
+  else
+    atom t
+  end
+end
+
+fn cond to void
+  k = rnd 100
+  if ge k 78
+    if lt k 92
+      ps t_and
+    else
+      ps t_or
+    end
+    cmp
+  end
+  cmp
+end
+
+note ======== statements; true: the block cannot go on
+fn block d ulong n ulong to bool
+  keep = get vn 0
+  q = false
+  for i ulong n bound 16
+    if not q
+      q = stmt d
+    end
+  end
+  put vn 0 keep
+  ret q
+end
+
+fn nl to void
+  pc 10
+end
+
+fn s_if d ulong to bool
+  ps t_if
+  cond
+  nl
+  a = block sub d 1 add 1 rnd 3
+  b = false
+  if pct 40
+    ps t_else
+    b = block sub d 1 add 1 rnd 3
+  end
+  ps t_end
+  ret and a b
+end
+
+fn s_step v ulong up bool st ulong to void
+  pvar v
+  if up
+    ps t_inc
+  else
+    ps t_dec
+  end
+  pvar v
+  pu st
+  nl
+end
+
+fn s_while d ulong to bool
+  t = rnd 4
+  k = get nm 0
+  pc 119
+  pu add k 1
+  ps t_is
+  if pct 50
+    ex t 1
+  else
+    pty t
+    pu small
+  end
+  nl
+  v = addv 119 t 0
+  put lp 0 add get lp 0 1
+  up = pct 70
+  st = add 1 rnd 4
+  ps t_while
+  two = pct 20
+  if two
+    ps t_and
+  end
+  j = rnd 3
+  if not up
+    j = add 2 rnd 2
+  end
+  if and up eq j 2
+    j = ulong 5
+  end
+  pw t_cm j 3
+  pvar v
+  if pct 50
+    pu small
+    pc 32
+  else
+    atom t
+  end
+  if two
+    cmp
+  end
+  ps t_bnd
+  pu add 3 rnd 30
+  nl
+  first = pct 30
+  if first
+    s_step v up st
+  end
+  q = block sub d 1 add 1 rnd 3
+  if and not first not q
+    s_step v up st
+  end
+  ps t_end
+  put lp 0 sub get lp 0 1
+  ret false
+end
+
+fn s_for d ulong to bool
+  t = rnd 4
+  ps t_for
+  pu add get nm 0 1
+  pc 32
+  pty t
+  if pct 60
+    atom t
+    ps t_bnd
+    pu add 3 rnd 15
+  else
+    pu add 1 rnd 17
+  end
+  nl
+  keep = get vn 0
+  v = addv 119 t 1
+  put lp 0 add get lp 0 1
+  q = block sub d 1 add 1 rnd 3
+  put lp 0 sub get lp 0 1
+  put vn 0 keep
+  ps t_end
+  ret false
+end
+
+fn s_match d ulong to bool
+  i = find 0 false
+  if or eq i 255 ne get mt 0 0
+    ret false
+  end
+  put mt 0 1
+  ps t_match
+  pvar i
+  nl
+  for k ulong add 2 rnd 3 bound 8
+    ps t_case
+    pu k
+    nl
+    q = block sub d 1 add 1 rnd 2
+  end
+  ps t_end
+  put mt 0 0
+  ret false
+end
+
+fn s_grow to bool
+  i = find 1 true
+  if or eq i 255 pct 50
+    if ge get vn 0 13
+      ret false
+    end
+    i = addv 118 1 0
+  end
+  pvar i
+  ps t_grow
+  k = rnd 6
+  if eq k 5
+    pu shl ulong 1 61
+  else
+    pu mul 4 add k 1
+  end
+  nl
+  if pct 60
+    ps t_ifnz
+    pvar i
+    ps t_giveup
+  end
+  ret false
+end
+
+fn stmt d ulong to bool
+  k = rnd 1000
+  if lt k 220
+    t = anyt
+    i = find t true
+    if or eq i 255 pct 50
+      if ge get vn 0 13
+        ret false
+      end
+      n = add get nm 0 1
+      pc 118
+      pu n
+      ps t_is
+      ex t rnd 3
+      i = addv 118 t 0
+    else
+      pvar i
+      ps t_set
+      ex t rnd 3
+    end
+    nl
+    ret false
+  end
+  if lt k 360
+    ps t_h
+    arr
+    idx
+    nl
+    ret false
+  end
+  if lt k 420
+    ps t_put
+    j = rnd 3
+    if eq j 0
+      ps t_arr_t
+      idx
+      ps t_low
+      ret false
+    end
+    if eq j 1
+      ps t_arr_u
+    else
+      ps t_arr_ul
+    end
+    idx
+    ps t_wrh
+    ret false
+  end
+  if lt k 480
+    ps t_h
+    ps t_getp
+    idx
+    nl
+    ret false
+  end
+  if lt k 540
+    ret s_grow
+  end
+  if lt k 580
+    ps t_if
+    cond
+    nl
+    ps t_h
+    pu add 1 rnd 30
+    nl
+    ps t_end
+    ret false
+  end
+  if gt d 0
+    if lt k 800
+      ret s_if d
+    end
+    if and lt k 880 lt get lp 0 2
+      ret s_while d
+    end
+    if and lt k 950 lt get lp 0 2
+      ret s_for d
+    end
+    if lt k 975
+      ret s_match d
+    end
+  end
+  if and lt d 3 pct 60
+    ps t_reth
+    ret true
+  end
+  ret false
+end
+
+fn args0 n ulong to void
+  for i ulong n bound 16
+    pvar i
+    ps t_set
+    pty ulong get vt i
+    plit ulong get vt i
+    nl
+  end
+end
+
+fn checks to void
+  ps t_head
+  n = add 2 rnd 3
+  for i ulong n bound 4
+    v = addv 113 anyt 0
+    pc 32
+    pvar v
+    pty ulong get vt v
+  end
+  ps t_head2
+  top = block 3 add 3 rnd 6
+  if not top
+    ps t_reth
+  end
+  put vn 0 n
+  ps t_main
+  pu shl ulong 1 rnd 4
+  nl
+  args0 n
+  for j ulong 3
+    ps t_ifk
+    pu add j 2
+    nl
+    args0 n
+    ps t_end
+  end
+  ps t_callf
+  for i ulong n bound 4
+    pvar i
+  end
+  nl
+  ps t_tail
+end
+
+note ======== many live values
+fn deep t ulong d ulong to void
+  k = rnd 100
+  if or eq d 0 lt k 15
+    i = find t false
+    if and ne i 255 pct 80
+      pvar i
+      ret
+    end
+    i = rnd get vn 0
+    if ne ulong get vt i t
+      pty t
+    end
+    pvar i
+    ret
+  end
+  e = sub d 1
+  if lt k 45
+    if pct 50
+      ps t_add
+    else
+      if signd t
+        ps t_sub
+      else
+        ps t_add
+      end
+    end
+    deep t e
+    deep t e
+    ret
+  end
+  if lt k 52
+    ps t_mul
+    deep t e
+    pu add 3 mul 4 rnd 2
+    pc 32
+    ret
+  end
+  if lt k 72
+    if pct 66
+      ps t_rem
+    else
+      ps t_div
+    end
+    deep t e
+    pu add 2 rnd 99
+    pc 32
+    ret
+  end
+  if lt k 80
+    if pct 50
+      ps t_rem
+    else
+      ps t_div
+    end
+    deep t e
+    ps t_plus1
+    deep t 0
+    ps t_and7
+    ret
+  end
+  if lt k 90
+    if pct 60
+      ps t_shr
+    else
+      ps t_shl
+    end
+    deep t e
+    pu add 1 rnd 3
+    pc 32
+    ret
+  end
+  if eq t 0
+    ps t_getg
+    deep 0 e
+    ps t_and15
+    ret
+  end
+  ps t_shl
+  deep t e
+  ps t_and
+  deep t 0
+  ps t_and3
+end
+
+fn word1 w view uchar * b view uchar * to void
+  ps w
+  if pct 50
+    ps t_inl
+  end
+  ps b
+end
+
+fn stcall to void
+  k = rnd 3
+  if eq k 0
+    ps t_plainc
+  end
+  if eq k 1
+    ps t_arrayc
+  end
+  if eq k 2
+    ps t_loopc
+    deep 0 rnd 2
+  end
+  deep 0 rnd 2
+end
+
+fn live to void
+  ps t_live
+  word1 t_plainw t_plainb
+  ps t_arrayw
+  ps t_arrayb
+  word1 t_loopw t_loopb
+  ps t_livef
+  calls = pct 50
+  n = add 6 rnd 17
+  one = rnd 12
+  for i ulong n bound 32
+    t = one
+    if gt t 3
+      t = rnd 6
+    end
+    v = addv 118 t 0
+    pvar v
+    ps t_set
+    if ne t 0
+      pty t
+    end
+    ps t_getg0
+    pu i
+    nl
+  end
+  for j ulong add 2 rnd 5 bound 8
+    if and calls pct 30
+      stcall
+    else
+    if pct 65
+      v = rnd n
+      pvar v
+      ps t_set
+      deep ulong get vt v add 1 rnd 4
+    else
+      ps t_putg
+      deep 0 rnd 3
+      ps t_and15
+      deep 0 add 1 rnd 3
+    end
+    end
+    nl
+  end
+  for i ulong n bound 32
+    t = ulong get vt i
+    ps t_h
+    if ne t 0
+      if signd t
+        ps t_slong
+      else
+        ps t_ulong
+      end
+    end
+    pvar i
+    nl
+  end
+  ps t_live2
+  ps t_tail
+end
+
+note ======== files
+fn path s view uchar * n ulong to ulong
+  for i ulong len s
+    put ab add n i get s i
+  end
+  ret add n len s
+end
+
+fn argnum i ulong to ulong
+  n = argread i ab 3072 64
+  v = ulong 0
+  if gt n 0
+    for j ulong ulong n bound 64
+      c = get ab add 3072 j
+      if or lt c 48 gt c 57
+        stop 2
+      end
+      v = add mul v 10 ulong sub c 48
+    end
+  end
+  ret v
+end
+
+fn main to int
+  if ne argcnt 5
+    w = write 2 t_usage 0 len t_usage
+    ret 2
+  end
+  dl = argread 1 ab 0 3000
+  if le dl 0
+    ret 2
+  end
+  first = argnum 2
+  kind = argnum 4
+  for i ulong argnum 3 bound 100000
+    seed = add first i
+    put rng 0 mul seed 2654435769
+    put ol 0 0
+    pu seed
+    m = path t_c ulong dl
+    dn = get ol 0
+    for j ulong dn bound 32
+      put ab add m j get ob j
+    end
+    m = path t_om add m dn
+    put ol 0 0
+    put vn 0 0
+    put nm 0 0
+    put lp 0 0
+    put mt 0 0
+    if eq kind 0
+      checks
+    else
+      live
+    end
+    fd = fopen ab 0 m 577 420
+    if lt fd 0
+      ret 2
+    end
+    w = write int fd ob 0 get ol 0
+    c = fclose int fd
+    if ne w long get ol 0
+      ret 2
+    end
+  end
+  ret 0
+end

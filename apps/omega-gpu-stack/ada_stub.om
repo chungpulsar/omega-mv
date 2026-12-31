@@ -1,0 +1,7 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/omega-gpu-stack/ada_stub.om: rb_live for builds without the RTX 4090 engine. Opens no device.
+
+fn rb_live to int
+  ret 95
+end

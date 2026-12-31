@@ -39,7 +39,7 @@ Instead of direct machine-to-machine shells or forcing half-baked work through G
 | Node | Existing Transport | Key Prerequisite / Constraint |
 |---|---|---|
 | `spark` | Bazinga `:8850/udp`, `omega-revtun-home` (`6/8` `--fwd` slots used) | Host of the single-tester `forge` lane and loopback HTTPS bridge port (e.g., `4452`). |
-| `pi5` | LAN `omega-tunnel` (`OMTN01`) + Bazinga `:8850/udp` | Cortex-A76 is ARMv8.2-A **without `FEAT_DIT`** (verified: zero unconditional `dit` ops in `omega-tc`). Stage disposable worktrees/artifacts only on `/mnt/omega-sd` (117 GiB MicroSD) or `/tmp`, never USB root `/dev/sda2` (28 GiB). |
+| `pi5` | LAN `omega-tunnel` (`OMTN01`) + Bazinga `:8850/udp` | Cortex-A76 is ARMv8.2-A **without `FEAT_DIT`** (verified: zero unconditional `dit` ops in `omega-tc`). Stage disposable worktrees/artifacts only on the data disk or `/tmp`, never the small USB root disk. |
 | `macbook` | Bazinga `:8850/udp` + `OML301` LAN + `OMWH01` blind-relay wormhole | Native `omc-macos` (`a64macos`), Apple Silicon Mach-O fixpoint, and `codesign --verify`. |
 | `cloud-x86` | Replaceable outbound HTTPS TCP 443 boundary via `codex exec --cloud` (`omega-tc-cloud`; Spark installed CLI verified read-only at `codex-cli 0.180.0`, `>= 0.175.0`) | Saved environment ID and live Cloud service behavior remain **`UNVERIFIED` / `NOT_RUN`**; offline mocks only. |
 
@@ -62,4 +62,4 @@ None of the steps below have been executed. They require explicit owner approval
 2. **Dedicated HTTPS bridge subdomain & loopback port:** Allocate one unused `omega-revtun-home` forward slot (`6/8` currently used) to a dedicated subdomain terminating TLS 1.3 on Spark loopback (e.g., `127.0.0.1:4452`) via VPS L4 SNI passthrough, keeping all 6 public sites untouched.
 3. **Cloud domain allowlist:** Add that dedicated bridge domain to the active Cloud environment's allowed domains list.
 4. **Persistent node Ed25519 identities:** Provision per-node Ed25519 keys via Bazinga Dual-Root (`HOT_ROOT` + `COLD_GUARDIAN` revocation) and `atlas-vault` (never plaintext in repo or `.env`).
-5. **Loopback HTTPS adapter & fleet workers:** Add a Pure-OM-2 HTTPS/1.1 adapter in front of `omega-tc` (enforcing Ed25519 `KeyId` + `+/-60s` timestamp + nonce replay ring fail-closed before dispatch) and register local dispatchers on Spark (`forge` lane), Pi 5 (`/mnt/omega-sd`), and MacBook (`droid-patrol-macos`).
+5. **Loopback HTTPS adapter & fleet workers:** Add a Pure-OM-2 HTTPS/1.1 adapter in front of `omega-tc` (enforcing Ed25519 `KeyId` + `+/-60s` timestamp + nonce replay ring fail-closed before dispatch) and register local dispatchers on Spark (`forge` lane), Pi 5 (its data disk), and MacBook (`droid-patrol-macos`).

@@ -95,7 +95,7 @@ All public Sovereign Intelligence repositories are indexed in `omega-mv/si/STACK
 | `protocol/` | Networking & coordination | `34` | `omnet` networking, Forge, Synapse coordination (`map`, `board`, `claims`, `pulse`, `mcp`, `core`), `open-humanity`, `uor-gpu` bundle verifier. |
 | `train/` | Neural training & Omega LLM | `81` | `train/omega-llm/` (`ollm` training/inference + frozen 165-task coding benchmark), `dnn/`, `blas/`, `openaccel-lab/`. |
 | `bridge/` | Foreign interoperability | `176` | `omega-bridge` (ABI v2 bindings), `bridge/shlib/` (pure-Omega ELF shared library builder without `gcc`/`ld`), `bridge/cuda/`, `bridge/nvml/`, `ggml/`, `babel/`. |
-| `apps/` | User-facing & frontier apps | `131` | Forge, `aienos.com`/`the forge site` static generators, `hop`, `omtex`, plus frontier apps: `omega-fhe` (BFV), `omega-zk` (Goldilocks STARK), `omega-sat` (CDCL+DRAT), `omega-vsa`, `omega-ca`, `omega-chrono`, `omega-mindmesh`, `omega-morph`. |
+| `apps/` | User-facing & frontier apps | `131` | Forge, `aienos.com` and forge static generators, `hop`, `omtex`, plus frontier apps: `omega-fhe` (BFV), `omega-zk` (Goldilocks STARK), `omega-sat` (CDCL+DRAT), `omega-vsa`, `omega-ca`, `omega-chrono`, `omega-mindmesh`, `omega-morph`. |
 | `si/` | Front door & tooling | `501` | Master ledger (`STACK.tsv`), `omega-mcp`, `omega-harness`, `omega-rosetta`, `benchmarks/`, `architecture/`, `inquisitor/`, Tree-sitter/VS Code fixtures, Homebrew packaging. |
 
 ---

@@ -105,7 +105,7 @@ New proofs use Evidentia OMEV02. Keep native replay evidence and rejection contr
 - **Fail-closed `XID_DELTA=0` & non-tautological cross-repo gates:** Collect `XID0`/`XID1`/`dmesg_delta` via fail-closed `sudo -n dmesg` (asserting `DMESG_BASE > 0`, never swallowing `dmesg_restrict=1` errors with `|| true`). Cross-repo ABI gates must read the actual peer source file at runtime (failing closed if missing or any required constant is absent) and print `PASS` only after live hardware assertions succeed: never emit unconditional hardcoded `PASS` strings.
 
 ### Pre-Publish External URL HTTP 200 Gate
-- Before generating release notes, README evidence tables, or public announcements, run the URL verifier over every target Markdown/receipt file and verify **every** referenced external URL (including `the forge site` and GitHub mirror links) returns **HTTP 200**. Any 404/403/5xx/timeout fails closed (exit 1).
+- Before generating release notes, README evidence tables, or public announcements, run the URL verifier over every target Markdown/receipt file and verify **every** referenced external URL (including `omegese.com` and GitHub mirror links) returns **HTTP 200**. Any 404/403/5xx/timeout fails closed (exit 1).
 
 ## 3. CLI & Agent Tool Commands
 

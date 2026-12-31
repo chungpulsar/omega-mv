@@ -168,7 +168,7 @@ esac
 
 # Resolve live compiler pins from si/release/CURRENT.tsv.
 PIN_REL_VER=$(read_current_tsv release_version)
-printf '%s\n' "$PIN_REL_VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "invalid release_version in CURRENT.tsv"
+printf '%s\n' "$PIN_REL_VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$' || fail "invalid release_version in CURRENT.tsv"
 PIN_A64_SHA=$(read_current_tsv omc_a64_sha256)
 PIN_A64_BYTES=$(read_current_tsv omc_a64_bytes)
 PIN_MAC_SHA=$(read_current_tsv omc_macos_sha256)

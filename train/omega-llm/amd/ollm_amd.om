@@ -1,0 +1,1904 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Pure Seeded OM-2 Multi-GPU DDP + BF16/FP32 MFMA Trainer for AMD Instinct MI300X (gfx942).
+note Zero ROCm, zero HIP, zero RCCL, zero C/Python scaffolding.
+note Composes after kfd_multi.om, kernels.om, ckpt_io.om, ref_oracle.om.
+
+const OA_KERNELS ulong 22
+const K_ZERO ulong 0
+const K_COPY ulong 1
+const K_ADD2 ulong 2
+const K_ADD_IP ulong 3
+const K_GEMM_BF16 ulong 4
+const K_GEMM_F32 ulong 5
+const K_EMB_FWD ulong 6
+const K_EMB_BWD_WTE ulong 7
+const K_EMB_BWD_WPE ulong 8
+const K_RMS_FWD ulong 9
+const K_RMS_BWD ulong 10
+const K_COLSUM ulong 11
+const K_ATTN_FWD ulong 12
+const K_ATTN_BWD_DQ ulong 13
+const K_ATTN_BWD_DKDV ulong 14
+const K_RELU_FWD ulong 15
+const K_RELU_BWD ulong 16
+const K_CE_FWD_BWD ulong 17
+const K_GRAD_SQNORM ulong 18
+const K_ADAM_STEP ulong 19
+const K_ALLREDUCE_RS ulong 20
+const K_ALLREDUCE_AG ulong 21
+
+const GTT_CHUNK_FLOATS ulong 2097152
+const SQ_BLOCKS ulong 1024
+
+global oaLds ulong 32
+global oaWg ulong 32
+global oaDevCode long 8
+global oaRankCodeVa ulong 8
+global oaUseBf16 ulong 1
+global oaForceGttRing ulong 1
+
+note Per-rank GPU memory handles (up to 8 ranks)
+global oaModelAllocW ulong 1
+global rkW long 8
+global rkG long 8
+global rkM long 8
+global rkV long 8
+global rkAct long 8
+global rkScr long 8
+global rkHost long 8
+global oaOffX ulong 1
+global oaOffY ulong 1
+global oaOffLoss ulong 1
+global oaOffSq ulong 1
+global oaPeerTbl long 1
+global oaGttRing long 1
+global oaGttPeers long 1
+global oaSaveHost long 1
+
+note Local microbatch geometry and ACT/SCR offsets (in floats)
+global oaBLoc ulong 1
+global oaRLoc ulong 1
+global oaActFloats ulong 1
+global oaScrFloats ulong 1
+global oaLayActStr ulong 1
+global oaOffH ulong 1
+global oaOffLayAct ulong 1
+global oaOffSf ulong 1
+global oaOffZ ulong 1
+global oaOffLog ulong 1
+note Per-layer offsets relative to layer start in ACT
+global oaLA ulong 1
+global oaLS1 ulong 1
+global oaLQ ulong 1
+global oaLK ulong 1
+global oaLU ulong 1
+global oaLPA ulong 1
+global oaLO ulong 1
+global oaLHmid ulong 1
+global oaLBn ulong 1
+global oaLS2 ulong 1
+global oaLFp ulong 1
+global oaLRl ulong 1
+note Scratch offsets in SCR
+global oaSDh ulong 1
+global oaSDh2 ulong 1
+global oaSDa ulong 1
+global oaSDq ulong 1
+global oaSDk ulong 1
+global oaSDu ulong 1
+global oaSDo ulong 1
+global oaSDs ulong 1
+global oaSDf ulong 1
+global oaSDrl ulong 1
+global oaSDgTmp ulong 1
+global oaSDlog ulong 1
+
+note Step telemetry
+global oaLastLoss f64 1
+global oaLastGnorm f64 1
+global oaLastArNs ulong 1
+
+note CLI argument scratch
+global oaArg0 uchar 512
+global oaArg1 uchar 512
+global oaArg2 uchar 512
+global oaArg3 uchar 512
+global oaArgTmp uchar 512
+global oaSaveTmp uchar 520
+
+text oaTUsage "usage: ollm-amd <discover|info|init|check|eval|train> [args...]\n"
+text oaTBadDiv "error: global batch B must be divisible by world size W\n"
+text oaTDiscHdr "gpu_idx\tnode\tgpu_id\trenderD\txcc\tcus\tvram_mib\txgmi_links\n"
+text oaTCommSingle "SINGLE"
+text oaTCommLoop "LOCAL_LOOPBACK"
+text oaTCommXgmi "XGMI_P2P"
+text oaTCommGtt "GTT_HOST_RING"
+text oaTBf16 "BF16_MFMA"
+text oaTFp32 "FP32_MFMA"
+text oaTTab "\t"
+text oaTSpace " "
+text oaTCheckOk "OLLM_AMD_CHECK_PASS\n"
+text oaTCheckFail "OLLM_AMD_CHECK_FAIL\n"
+text oaTStep "step="
+text oaTLoss " loss_e6="
+text oaTGnorm " gnorm_e6="
+text oaTLr " lr_e6="
+text oaTMs " ms="
+text oaTArMs " ar_ms="
+text oaTTokS " tok_s="
+text oaTSaved "saved="
+text oaTSaveMs " save_ms="
+text oaTEvalLoss "eval_loss_e6="
+text oaTEvalWin " windows="
+text oaTEvalTok " tokens="
+text oaTEvalMs " ms="
+text oaTBanner "ollm-amd: world="
+text oaTBannerMode " comm="
+text oaTBannerPrec " prec="
+text oaTBannerBLoc " B_local="
+text oaTBannerP " P="
+text oaTInfoV "V="
+text oaTInfoT " T="
+text oaTInfoD " D="
+text oaTInfoH " H="
+text oaTInfoF " F="
+text oaTInfoL " L="
+text oaTInfoLV " LV="
+text oaTInfoB " B="
+text oaTInfoStep " step="
+text oaTInfoTot " total="
+text oaTInfoLr " lr_e6="
+text oaTInfoP " P="
+text oaTInfoFnv " fnv="
+text oaFDiscover "discover"
+text oaFInfo "info"
+text oaFInit "init"
+text oaFCheck "check"
+text oaFEval "eval"
+text oaFTrain "train"
+text oaOptBf16 "--bf16"
+text oaOptFp32 "--fp32"
+text oaOptGpus "--gpus"
+text oaOptRanks "--ranks"
+text oaOptLr "--lr"
+text oaOptGtt "--gtt-ring"
+text oaTChkGemm "check_gemm: PASS\n"
+text oaTChkModel "check_model_oracle: PASS\n"
+text oaTChkDdp "check_ddp_parity: PASS\n"
+text oaTChkDesc "check_descent_repeat: PASS\n"
+text oaTChkFail1 "check_gemm: FAIL\n"
+text oaTChkFail2 "check_model_oracle: FAIL\n"
+text oaTChkFail3 "check_ddp_parity: FAIL\n"
+text oaTChkFail4 "check_descent_repeat: FAIL\n"
+text oaTChkVal "  max_err_e6="
+text oaTChkLoss " loss_gpu_e6="
+text oaTChkRef " loss_ref_e6="
+text oaTChkDiff " rank_diff_e6="
+text oaTChkW1 " w1_diff_e6="
+
+fn oaHex c uchar to ulong
+if ge c 97
+ret sub ulong c 87
+end
+ret sub ulong c 48
+end
+
+fn oaRec32 p ulong to ulong
+ret or or ulong get ckIoBuf p shl ulong get ckIoBuf add p 1 8 or shl ulong get ckIoBuf add p 2 16 shl ulong get ckIoBuf add p 3 24
+end
+
+fn oaPut32 p ulong v ulong to void
+for i ulong 4
+put ckIoBuf add p i uchar and shr v mul i 8 255
+end
+end
+
+fn oaLoadKernels to void
+n = div len a5Blob 2
+for i ulong n bound 1048576
+put ckIoBuf add 4096 i uchar add mul oaHex get a5Blob mul i 2 16 oaHex get a5Blob add mul i 2 1
+end
+for k ulong OA_KERNELS
+t = add 4096 mul k 16
+ent = oaRec32 t
+put oaLds k oaRec32 add t 4
+vg = oaRec32 add t 8
+put oaWg k oaRec32 add t 12
+d = mul k 64
+for i ulong 64
+put ckIoBuf add d i 0
+end
+oaPut32 d get oaLds k
+oaPut32 add d 8 64
+oaPut32 add d 16 sub add 4096 ent d
+oaPut32 add d 44 sub div vg 4 1
+oaPut32 add d 48 or 0x00af0340 sub div vg 8 1
+oaPut32 add d 52 0x184
+oaPut32 add d 56 8
+end
+sz = add 4096 n
+used = get kmUsedDevs 0
+for dev ulong used bound 8
+m = kmAllocOnDev dev add sz 4096 KFD_CODE
+z = kmOk mapwrite m 0 ckIoBuf 0 sz 30
+put oaDevCode dev m
+end
+w = get kmWorld 0
+for r ulong w bound 8
+put oaRankCodeVa r mapaddr get oaDevCode get kmRankDev r
+end
+put oaSaveHost 0 kmAlloc 0 mul CK_IO_F64 4 KFD_HOST
+end
+
+fn oaGo r ulong k ulong gx ulong gy ulong to void
+kmLaunch r add get oaRankCodeVa r mul k 64 get oaLds k get oaWg k gx gy true
+end
+
+fn oaCeilDiv a ulong b ulong to ulong
+ret div add a sub b 1 b
+end
+
+fn oaVa h long floatOff ulong to ulong
+ret add mapaddr h mul floatOff 4
+end
+
+fn oaZero r ulong va ulong n ulong to void
+if eq n 0
+ret
+end
+kmP r va
+kmW r uint n
+oaGo r K_ZERO oaCeilDiv n 256 1
+end
+
+fn oaCopy r ulong src ulong dst ulong n ulong to void
+if eq n 0
+ret
+end
+kmP r src
+kmP r dst
+kmW r uint n
+oaGo r K_COPY oaCeilDiv n 256 1
+end
+
+fn oaAddIp r ulong dst ulong src ulong n ulong to void
+kmP r dst
+kmP r src
+kmW r uint n
+oaGo r K_ADD_IP oaCeilDiv n 256 1
+end
+
+fn oaGemm r ulong aVa ulong bVa ulong cVa ulong m ulong n ulong k ulong modeBeta ulong to void
+kmP r aVa
+kmP r bVa
+kmP r cVa
+kmW r uint m
+kmW r uint n
+kmW r uint k
+kmW r uint and modeBeta 255
+kmW r uint shr modeBeta 8
+kid = K_GEMM_F32
+if ne get oaUseBf16 0 0
+kid = K_GEMM_BF16
+end
+oaGo r kid oaCeilDiv n 64 oaCeilDiv m 64
+end
+
+fn oaEmbFwd r ulong xVa ulong wteVa ulong wpeVa ulong outVa ulong d ulong t ulong rows ulong to void
+kmP r xVa
+kmP r wteVa
+kmP r wpeVa
+kmP r outVa
+kmW r uint d
+kmW r uint t
+kmW r uint rows
+oaGo r K_EMB_FWD oaCeilDiv d 64 rows
+end
+
+fn oaEmbBwdWte r ulong xVa ulong dhVa ulong dwteVa ulong d ulong rows ulong to void
+kmP r xVa
+kmP r dhVa
+kmP r dwteVa
+kmW r uint d
+kmW r uint rows
+oaGo r K_EMB_BWD_WTE oaCeilDiv d 64 rows
+end
+
+fn oaEmbBwdWpe r ulong dhVa ulong dwpeVa ulong d ulong t ulong bLoc ulong to void
+kmP r dhVa
+kmP r dwpeVa
+kmW r uint d
+kmW r uint t
+kmW r uint bLoc
+oaGo r K_EMB_BWD_WPE oaCeilDiv d 64 t
+end
+
+fn oaRmsFwd r ulong vVa ulong gVa ulong yVa ulong sVa ulong d ulong rows ulong to void
+kmP r vVa
+kmP r gVa
+kmP r yVa
+kmP r sVa
+kmW r uint d
+kmW r uint rows
+oaGo r K_RMS_FWD rows 1
+end
+
+fn oaRmsBwd r ulong vVa ulong gVa ulong sVa ulong dyVa ulong dxVa ulong dgTmpVa ulong to void
+d = get cfD 0
+rows = get oaRLoc 0
+kmP r vVa
+kmP r gVa
+kmP r sVa
+kmP r dyVa
+kmP r dxVa
+kmP r dgTmpVa
+kmW r uint d
+kmW r uint rows
+oaGo r K_RMS_BWD rows 1
+end
+
+fn oaColsum r ulong srcVa ulong dstVa ulong d ulong rows ulong to void
+kmP r srcVa
+kmP r dstVa
+kmW r uint d
+kmW r uint rows
+oaGo r K_COLSUM oaCeilDiv d 64 32
+end
+
+fn oaAttnFwd r ulong qVa ulong kVa ulong uVa ulong oVa ulong paVa ulong to void
+t = get cfT 0
+d = get cfD 0
+h = get cfH 0
+bLoc = get oaBLoc 0
+kmP r qVa
+kmP r kVa
+kmP r uVa
+kmP r oVa
+kmP r paVa
+kmW r uint t
+kmW r uint d
+kmW r uint h
+oaGo r K_ATTN_FWD t mul bLoc h
+end
+
+fn oaAttnBwdDq r ulong kVa ulong uVa ulong oVa ulong doVa ulong paVa ulong dsVa ulong dqVa ulong to void
+t = get cfT 0
+d = get cfD 0
+h = get cfH 0
+bLoc = get oaBLoc 0
+kmP r kVa
+kmP r uVa
+kmP r oVa
+kmP r doVa
+kmP r paVa
+kmP r dsVa
+kmP r dqVa
+kmW r uint or t shl h 16
+kmW r uint d
+oaGo r K_ATTN_BWD_DQ t mul bLoc h
+end
+
+fn oaAttnBwdDkdv r ulong qVa ulong doVa ulong paVa ulong dsVa ulong dkVa ulong duVa ulong to void
+t = get cfT 0
+d = get cfD 0
+h = get cfH 0
+bLoc = get oaBLoc 0
+kmP r qVa
+kmP r doVa
+kmP r paVa
+kmP r dsVa
+kmP r dkVa
+kmP r duVa
+kmW r uint or t shl h 16
+kmW r uint d
+oaGo r K_ATTN_BWD_DKDV t mul bLoc h
+end
+
+fn oaReluFwd r ulong fpVa ulong rlVa ulong n ulong to void
+kmP r fpVa
+kmP r rlVa
+kmW r uint n
+oaGo r K_RELU_FWD oaCeilDiv n 256 1
+end
+
+fn oaReluBwd r ulong fpVa ulong drlVa ulong dfpVa ulong n ulong to void
+kmP r fpVa
+kmP r drlVa
+kmP r dfpVa
+kmW r uint n
+oaGo r K_RELU_BWD oaCeilDiv n 256 1
+end
+
+fn oaCeFwdBwd r ulong logVa ulong yVa ulong dlogVa ulong lossVa ulong v ulong rows ulong invRG f32 to void
+kmP r logVa
+kmP r yVa
+kmP r dlogVa
+kmP r lossVa
+kmW r uint v
+kmW r uint rows
+kmFl r invRG
+oaGo r K_CE_FWD_BWD rows 1
+end
+
+fn oaGradSqnorm r ulong gVa ulong outVa ulong p ulong to void
+kmP r gVa
+kmP r outVa
+kmW r uint p
+kmW r uint mul SQ_BLOCKS 256
+oaGo r K_GRAD_SQNORM SQ_BLOCKS 1
+end
+
+fn oaAdamStep r ulong clip f32 lrS f32 invBc1 f32 invBc2 f32 to void
+p = get cfP 0
+kmP r mapaddr get rkW r
+kmP r mapaddr get rkG r
+kmP r mapaddr get rkM r
+kmP r mapaddr get rkV r
+kmW r uint p
+kmFl r clip
+kmFl r lrS
+kmFl r invBc1
+kmFl r invBc2
+oaGo r K_ADAM_STEP oaCeilDiv p 256 1
+end
+
+fn oaAllreduceRs r ulong ptrsVa ulong dstVa ulong off ulong cnt ulong world ulong to void
+if eq cnt 0
+ret
+end
+kmP r ptrsVa
+kmP r dstVa
+kmW r uint off
+kmW r uint cnt
+kmW r uint world
+oaGo r K_ALLREDUCE_RS oaCeilDiv cnt 1024 1
+end
+
+fn oaAllreduceAg r ulong srcVa ulong dstVa ulong off ulong cnt ulong to void
+if eq cnt 0
+ret
+end
+kmP r srcVa
+kmP r dstVa
+kmW r uint off
+kmW r uint cnt
+oaGo r K_ALLREDUCE_AG oaCeilDiv cnt 1024 1
+end
+
+fn oaFreeModel to void
+put oaModelAllocW 0 0
+end
+
+note Compute ACT & SCR offsets and allocate all per-rank GPU buffers + peer table
+fn oaAllocModel to void
+oaFreeModel
+w = get kmWorld 0
+b = get cfB 0
+if ne rem b w 0
+ckWriteStr 2 oaTBadDiv
+exit 1
+end
+bLoc = div b w
+t = get cfT 0
+d = get cfD 0
+h = get cfH 0
+f = get cfF 0
+v = get cfV 0
+lv = get cfLV 0
+p = get cfP 0
+rLoc = mul bLoc t
+put oaBLoc 0 bLoc
+put oaRLoc 0 rLoc
+
+rd = mul rLoc d
+rf = mul rLoc f
+paSz = mul mul bLoc h mul t t
+
+note Per-layer ACT offsets
+off = ulong 0
+put oaLA 0 off
+off = add off rd
+put oaLS1 0 off
+off = add off rLoc
+put oaLQ 0 off
+off = add off rd
+put oaLK 0 off
+off = add off rd
+put oaLU 0 off
+off = add off rd
+put oaLPA 0 off
+off = add off paSz
+put oaLO 0 off
+off = add off rd
+put oaLHmid 0 off
+off = add off rd
+put oaLBn 0 off
+off = add off rd
+put oaLS2 0 off
+off = add off rLoc
+put oaLFp 0 off
+off = add off rf
+put oaLRl 0 off
+off = add off rf
+put oaLayActStr 0 off
+
+note Global ACT offsets
+ao = ulong 0
+put oaOffH 0 ao
+ao = add ao mul add lv 1 rd
+put oaOffLayAct 0 ao
+ao = add ao mul lv off
+put oaOffSf 0 ao
+ao = add ao rLoc
+put oaOffZ 0 ao
+ao = add ao rd
+put oaOffLog 0 ao
+ao = add ao mul rLoc v
+put oaActFloats 0 ao
+
+note Scratch offsets
+so = ulong 0
+put oaSDh 0 so
+so = add so rd
+put oaSDh2 0 so
+so = add so rd
+put oaSDa 0 so
+so = add so rd
+put oaSDq 0 so
+so = add so rd
+put oaSDk 0 so
+so = add so rd
+put oaSDu 0 so
+so = add so rd
+put oaSDo 0 so
+so = add so rd
+put oaSDs 0 so
+so = add so paSz
+put oaSDf 0 so
+so = add so rf
+put oaSDrl 0 so
+so = add so rf
+put oaSDgTmp 0 so
+so = add so rd
+put oaSDlog 0 so
+so = add so mul rLoc v
+put oaScrFloats 0 so
+
+ho = ulong 0
+put oaOffX 0 ho
+ho = add ho kmUp mul rLoc 4 256
+put oaOffY 0 ho
+ho = add ho kmUp mul rLoc 4 256
+put oaOffLoss 0 ho
+ho = add ho kmUp mul rLoc 4 256
+put oaOffSq 0 ho
+ho = add ho kmUp mul SQ_BLOCKS 4 256
+
+for r ulong w bound 8
+put rkW r kmAlloc r mul p 4 KFD_VRAM
+put rkG r kmAllocPeer r mul p 4 KFD_VRAM
+put rkM r kmAlloc r mul p 4 KFD_VRAM
+put rkV r kmAlloc r mul p 4 KFD_VRAM
+put rkAct r kmAlloc r mul ao 4 KFD_VRAM
+put rkScr r kmAlloc r mul so 4 KFD_VRAM
+put rkHost r kmAlloc r ho KFD_HOST
+end
+put oaModelAllocW 0 w
+
+pt = kmAllocSharedGtt 4096
+put oaPeerTbl 0 pt
+for r ulong w bound 8
+z = mapset pt mul r 8 8 mapaddr get rkG r
+end
+
+if or eq get kmCommMode 0 KFD_COMM_GTT_RING ne get oaForceGttRing 0 0
+if gt w 1
+put kmCommMode 0 KFD_COMM_GTT_RING
+gr = kmAllocSharedGtt mul mul w GTT_CHUNK_FLOATS 4
+gp = kmAllocSharedGtt 4096
+put oaGttRing 0 gr
+put oaGttPeers 0 gp
+for r ulong w bound 8
+z = mapset gp mul r 8 8 add mapaddr gr mul mul r GTT_CHUNK_FLOATS 4
+end
+end
+end
+end
+
+note Replicate weights, m, v from rank 0 to ranks 1..W-1
+fn oaBroadcastState to void
+w = get kmWorld 0
+p = get cfP 0
+if le w 1
+ret
+end
+remE = p
+elemOff = ulong 0
+while gt remE 0 bound 4096
+cnt = remE
+if gt cnt CK_IO_F64
+cnt = CK_IO_F64
+end
+nb = mul cnt 4
+z1 = mapread get rkW 0 mul elemOff 4 ckF32Buf 0 nb
+for r ulong sub w 1 bound 8
+z2 = mapwrite get rkW add r 1 mul elemOff 4 ckF32Buf 0 nb
+end
+z3 = mapread get rkM 0 mul elemOff 4 ckF32Buf 0 nb
+for r ulong sub w 1 bound 8
+z4 = mapwrite get rkM add r 1 mul elemOff 4 ckF32Buf 0 nb
+end
+z5 = mapread get rkV 0 mul elemOff 4 ckF32Buf 0 nb
+for r ulong sub w 1 bound 8
+z6 = mapwrite get rkV add r 1 mul elemOff 4 ckF32Buf 0 nb
+end
+elemOff = add elemOff cnt
+remE = sub remE cnt
+end
+end
+
+note Queue full Forward (+ optional Backward) pass on rank r
+fn oaQueueRankFwdBwd r ulong doBwd bool to void
+v = get cfV 0
+t = get cfT 0
+d = get cfD 0
+h = get cfH 0
+f = get cfF 0
+b = get cfB 0
+lv = get cfLV 0
+p = get cfP 0
+lstr = get cfLStr 0
+wpeOff = get cfWpeOff 0
+layOff = get cfLayOff 0
+gfOff = get cfGfOff 0
+bLoc = get oaBLoc 0
+rLoc = get oaRLoc 0
+rd = mul rLoc d
+rf = mul rLoc f
+laStr = get oaLayActStr 0
+
+wH = get rkW r
+gH = get rkG r
+actH = get rkAct r
+scrH = get rkScr r
+xVa = add mapaddr get rkHost r get oaOffX 0
+yVa = add mapaddr get rkHost r get oaOffY 0
+lossVa = add mapaddr get rkHost r get oaOffLoss 0
+
+h0Va = oaVa actH get oaOffH 0
+oaEmbFwd r xVa oaVa wH 0 oaVa wH wpeOff h0Va d t rLoc
+
+for li ulong lv bound 64
+pl = ckOlp li
+lpBase = add layOff mul pl lstr
+g1Va = oaVa wH add lpBase ckOffG1
+wqVa = oaVa wH add lpBase ckOffWq
+wkVa = oaVa wH add lpBase ckOffWk
+wvVa = oaVa wH add lpBase ckOffWv
+woVa = oaVa wH add lpBase ckOffWo
+g2Va = oaVa wH add lpBase ckOffG2
+w1Va = oaVa wH add lpBase ckOffW1
+w2Va = oaVa wH add lpBase ckOffW2
+
+hInVa = oaVa actH add get oaOffH 0 mul li rd
+hOutVa = oaVa actH add get oaOffH 0 mul add li 1 rd
+lb = add get oaOffLayAct 0 mul li laStr
+aVa = oaVa actH add lb get oaLA 0
+s1Va = oaVa actH add lb get oaLS1 0
+qVa = oaVa actH add lb get oaLQ 0
+kVa = oaVa actH add lb get oaLK 0
+uVa = oaVa actH add lb get oaLU 0
+paVa = oaVa actH add lb get oaLPA 0
+oVa = oaVa actH add lb get oaLO 0
+hmVa = oaVa actH add lb get oaLHmid 0
+bnVa = oaVa actH add lb get oaLBn 0
+s2Va = oaVa actH add lb get oaLS2 0
+fpVa = oaVa actH add lb get oaLFp 0
+rlVa = oaVa actH add lb get oaLRl 0
+
+oaRmsFwd r hInVa g1Va aVa s1Va d rLoc
+oaGemm r aVa wqVa qVa rLoc d d 0
+oaGemm r aVa wkVa kVa rLoc d d 0
+oaGemm r aVa wvVa uVa rLoc d d 0
+oaAttnFwd r qVa kVa uVa oVa paVa
+oaGemm r oVa woVa hmVa rLoc d d 0
+oaAddIp r hmVa hInVa rd
+oaRmsFwd r hmVa g2Va bnVa s2Va d rLoc
+oaGemm r bnVa w1Va fpVa rLoc f d 0
+oaReluFwd r fpVa rlVa rf
+oaGemm r rlVa w2Va hOutVa rLoc d f 0
+oaAddIp r hOutVa hmVa rd
+end
+
+hfVa = oaVa actH add get oaOffH 0 mul lv rd
+sfVa = oaVa actH get oaOffSf 0
+zVa = oaVa actH get oaOffZ 0
+logVa = oaVa actH get oaOffLog 0
+dlogVa = oaVa scrH get oaSDlog 0
+
+oaRmsFwd r hfVa oaVa wH gfOff zVa sfVa d rLoc
+oaGemm r zVa oaVa wH 0 logVa rLoc v d 1
+
+invRG = 0.0f32
+if doBwd
+invRG = div 1.0f32 f32 mul b t
+end
+oaCeFwdBwd r logVa yVa dlogVa lossVa v rLoc invRG
+
+if not doBwd
+ret
+end
+
+note Backward pass
+oaZero r oaVa gH 0 p
+
+dhVa = oaVa scrH get oaSDh 0
+dh2Va = oaVa scrH get oaSDh2 0
+daVa = oaVa scrH get oaSDa 0
+dqVa = oaVa scrH get oaSDq 0
+dkVa = oaVa scrH get oaSDk 0
+duVa = oaVa scrH get oaSDu 0
+doVa = oaVa scrH get oaSDo 0
+dsVa = oaVa scrH get oaSDs 0
+dfVa = oaVa scrH get oaSDf 0
+drlVa = oaVa scrH get oaSDrl 0
+dgTmpVa = oaVa scrH get oaSDgTmp 0
+
+oaGemm r dlogVa oaVa wH 0 daVa rLoc d v 0
+oaGemm r dlogVa zVa oaVa gH 0 v d rLoc 258
+oaRmsBwd r hfVa oaVa wH gfOff sfVa daVa dhVa dgTmpVa
+oaColsum r dgTmpVa oaVa gH gfOff d rLoc
+
+for stepL ulong lv bound 64
+li = sub sub lv 1 stepL
+pl = ckOlp li
+lpBase = add layOff mul pl lstr
+g1Va = oaVa wH add lpBase ckOffG1
+wqVa = oaVa wH add lpBase ckOffWq
+wkVa = oaVa wH add lpBase ckOffWk
+wvVa = oaVa wH add lpBase ckOffWv
+woVa = oaVa wH add lpBase ckOffWo
+g2Va = oaVa wH add lpBase ckOffG2
+w1Va = oaVa wH add lpBase ckOffW1
+w2Va = oaVa wH add lpBase ckOffW2
+
+gg1Va = oaVa gH add lpBase ckOffG1
+gwqVa = oaVa gH add lpBase ckOffWq
+gwkVa = oaVa gH add lpBase ckOffWk
+gwvVa = oaVa gH add lpBase ckOffWv
+gwoVa = oaVa gH add lpBase ckOffWo
+gg2Va = oaVa gH add lpBase ckOffG2
+gw1Va = oaVa gH add lpBase ckOffW1
+gw2Va = oaVa gH add lpBase ckOffW2
+
+hInVa = oaVa actH add get oaOffH 0 mul li rd
+lb = add get oaOffLayAct 0 mul li laStr
+aVa = oaVa actH add lb get oaLA 0
+s1Va = oaVa actH add lb get oaLS1 0
+qVa = oaVa actH add lb get oaLQ 0
+kVa = oaVa actH add lb get oaLK 0
+uVa = oaVa actH add lb get oaLU 0
+paVa = oaVa actH add lb get oaLPA 0
+oVa = oaVa actH add lb get oaLO 0
+hmVa = oaVa actH add lb get oaLHmid 0
+bnVa = oaVa actH add lb get oaLBn 0
+s2Va = oaVa actH add lb get oaLS2 0
+fpVa = oaVa actH add lb get oaLFp 0
+rlVa = oaVa actH add lb get oaLRl 0
+
+note MLP backward
+oaGemm r dhVa w2Va drlVa rLoc f d 1
+oaGemm r rlVa dhVa gw2Va f d rLoc 258
+oaReluBwd r fpVa drlVa dfVa rf
+oaGemm r dfVa w1Va daVa rLoc d f 1
+oaGemm r bnVa dfVa gw1Va d f rLoc 258
+oaRmsBwd r hmVa g2Va s2Va daVa dh2Va dgTmpVa
+oaColsum r dgTmpVa gg2Va d rLoc
+oaAddIp r dh2Va dhVa rd
+
+note Attention backward
+oaGemm r dh2Va woVa doVa rLoc d d 1
+oaGemm r oVa dh2Va gwoVa d d rLoc 258
+oaAttnBwdDq r kVa uVa oVa doVa paVa dsVa dqVa
+oaAttnBwdDkdv r qVa doVa paVa dsVa dkVa duVa
+oaGemm r dqVa wqVa daVa rLoc d d 1
+oaGemm r dkVa wkVa daVa rLoc d d 257
+oaGemm r duVa wvVa daVa rLoc d d 257
+oaGemm r aVa dqVa gwqVa d d rLoc 258
+oaGemm r aVa dkVa gwkVa d d rLoc 258
+oaGemm r aVa duVa gwvVa d d rLoc 258
+oaRmsBwd r hInVa g1Va s1Va daVa dhVa dgTmpVa
+oaColsum r dgTmpVa gg1Va d rLoc
+oaAddIp r dhVa dh2Va rd
+end
+
+note Embeddings backward
+oaEmbBwdWte r xVa dhVa oaVa gH 0 d rLoc
+oaEmbBwdWpe r dhVa oaVa gH wpeOff d t bLoc
+end
+
+note Multi-GPU DDP AllReduce (bit-deterministic ascending rank sum 0..W-1)
+fn oaAllReduceGrads to void
+w = get kmWorld 0
+p = get cfP 0
+if le w 1
+put oaLastArNs 0 0
+ret
+end
+t0 = monons
+if eq get kmCommMode 0 KFD_COMM_GTT_RING
+note GTT Host Ring fallback (works over any PCIe topology without XGMI P2P)
+gr = get oaGttRing 0
+gp = get oaGttPeers 0
+off = ulong 0
+while lt off p bound 4096
+cnt = sub p off
+if gt cnt GTT_CHUNK_FLOATS
+cnt = GTT_CHUNK_FLOATS
+end
+note Stage 1: every rank copies its chunk rkG[r][off..off+cnt] -> gttRing[r][0..cnt]
+for r ulong w bound 8
+dstVa = add mapaddr gr mul mul r GTT_CHUNK_FLOATS 4
+oaAllreduceAg r add mapaddr get rkG r mul off 4 dstVa 0 cnt
+end
+kmKickAll
+kmWaitAll
+note Stage 2: rank 0 reduces gttRing[0..W-1][0..cnt] -> gttRing[0][0..cnt] in ascending rank order
+oaAllreduceRs 0 mapaddr gp mapaddr gr 0 cnt w
+kmSyncRank 0
+note Stage 3: every rank copies gttRing[0][0..cnt] -> rkG[r][off..off+cnt]
+for r ulong w bound 8
+oaAllreduceAg r mapaddr gr add mapaddr get rkG r mul off 4 0 cnt
+end
+kmKickAll
+kmWaitAll
+off = add off cnt
+end
+else
+note Direct XGMI P2P / Local Loopback Reduce-Scatter + All-Gather
+shard = oaCeilDiv p w
+ptVa = mapaddr get oaPeerTbl 0
+note Phase 1: Reduce-Scatter (disjoint shards, fixed ascending rank order 0..W-1)
+for r ulong w bound 8
+offR = mul r shard
+if lt offR p
+cntR = sub p offR
+if gt cntR shard
+cntR = shard
+end
+oaAllreduceRs r ptVa mapaddr get rkG r offR cntR w
+end
+end
+kmKickAll
+kmWaitAll
+note Phase 2: All-Gather (each rank pulls the W-1 reduced shards from peers)
+for r ulong w bound 8
+dstVa = mapaddr get rkG r
+for q ulong w bound 8
+if ne q r
+offQ = mul q shard
+if lt offQ p
+cntQ = sub p offQ
+if gt cntQ shard
+cntQ = shard
+end
+oaAllreduceAg r mapaddr get rkG q dstVa offQ cntQ
+end
+end
+end
+end
+kmKickAll
+kmWaitAll
+end
+put oaLastArNs 0 ulong sub monons t0
+end
+
+note Run Forward (+ Backward + AllReduce + Adam) assuming rkX/rkY are already populated
+fn oaRunStep step ulong doBwd bool doAdam bool to f64
+w = get kmWorld 0
+p = get cfP 0
+rLoc = get oaRLoc 0
+b = get cfB 0
+t = get cfT 0
+
+for r ulong w bound 8
+oaQueueRankFwdBwd r doBwd
+end
+kmKickAll
+kmWaitAll
+
+lossSum = f64 0.0
+for r ulong w bound 8
+rd = mapread get rkHost r get oaOffLoss 0 ckF32Buf 0 mul rLoc 4
+for i ulong rLoc bound 131072
+fb = ckGetU32 ckF32Buf mul i 4
+lossSum = add lossSum f64 bitcast f32 fb
+end
+end
+meanLoss = div lossSum f64 mul b t
+put oaLastLoss 0 meanLoss
+put oaLastArNs 0 0
+put oaLastGnorm 0 0.0
+
+if not doBwd
+ret meanLoss
+end
+
+oaAllReduceGrads
+
+if not doAdam
+ret meanLoss
+end
+
+note Global gradient norm on rank 0 (gradients are identical across all W ranks after AllReduce)
+oaGradSqnorm 0 mapaddr get rkG 0 add mapaddr get rkHost 0 get oaOffSq 0 p
+kmSyncRank 0
+sqSum = f64 0.0
+z = mapread get rkHost 0 get oaOffSq 0 ckF32Buf 0 mul SQ_BLOCKS 4
+for i ulong SQ_BLOCKS
+fb = ckGetU32 ckF32Buf mul i 4
+sqSum = add sqSum f64 bitcast f32 fb
+end
+gnorm = ckSqrt sqSum
+put oaLastGnorm 0 gnorm
+clip = f64 1.0
+if gt gnorm 1.0
+clip = div 1.0 gnorm
+end
+lrS = ckLrAt step
+invBc1 = div 1.0 sub 1.0 ckPow 0.9 add step 1
+invBc2 = div 1.0 sub 1.0 ckPow 0.99 add step 1
+
+for r ulong w bound 8
+oaAdamStep r f32 clip f32 lrS f32 invBc1 f32 invBc2
+end
+kmKickAll
+kmWaitAll
+ret meanLoss
+end
+
+note Fill rkX/rkY microbatches for training step `step` matching train/omega-llm/native/data.om
+fn oaFillTrainBatch step ulong to void
+w = get kmWorld 0
+b = get cfB 0
+t = get cfT 0
+bLoc = get oaBLoc 0
+rLoc = get oaRLoc 0
+seed = get cfSeed 0
+nTok = get dsTokens 0
+span = sub nTok t
+for r ulong w bound 8
+for bl ulong bLoc bound 128
+gb = add mul r bLoc bl
+k = add mul step b gb
+o = rem ckSmx xor seed mul k 11400714819323198485 span
+for ti ulong t bound 2048
+row = add mul bl t ti
+xTok = ckTokAt add o ti
+yTok = ckTokAt add add o ti 1
+ckPutF32U32 mul row 4 xTok
+ckPutIoU32 mul row 4 yTok
+end
+end
+z1 = mapwrite get rkHost r get oaOffX 0 ckF32Buf 0 mul rLoc 4
+z2 = mapwrite get rkHost r get oaOffY 0 ckIoBuf 0 mul rLoc 4
+end
+end
+
+note ============================================================================
+note Built-in Verification Suite (ollm-amd check):
+note   1. GEMM NN/NT/TN beta=0/1 non-64 + NaN guard (BF16 & FP32) vs CPU f64 oracle
+note   2. Small-model full Forward+Backward vs CPU f64 oracle (FP32 & BF16)
+note   3. Multi-rank DDP parity: W=1 (B=8) vs W=2 (B=4) vs W=4 (B=2) + GTT_HOST_RING W=2
+note   4. 10-step BF16 descent + exact repeatability
+note ============================================================================
+global chkA f64 8192
+global chkB f64 8192
+global chkC f64 8192
+global chkW1 f32 32768
+global chkW2 f32 32768
+
+fn oaCheckGemm to bool
+m = ulong 70
+n = ulong 67
+k = ulong 53
+aH = kmAlloc 0 mul add mul m k 256 4 KFD_VRAM
+bH = kmAlloc 0 mul add mul n k 256 4 KFD_VRAM
+cH = kmAlloc 0 mul add mul m n 256 4 KFD_VRAM
+nanBits = uint 0x7fc00000
+
+for prec ulong 2
+put oaUseBf16 0 prec
+tol = f64 0.0002
+if eq prec 1
+tol = f64 0.03
+end
+for mode ulong 3
+for beta ulong 2
+note Fill A, B, C deterministically with NaN sentinels past end
+aElems = mul m k
+bElems = mul k n
+for i ulong aElems bound 8192
+u = ckSmx add add mul mode 10000 mul beta 1000 i
+v = mul sub div f64 and u 1023 512.0 1.0 0.25
+put chkA i v
+ckPutF32U32 mul i 4 bitcast uint f32 v
+end
+for i ulong 64
+ckPutF32U32 mul add aElems i 4 nanBits
+end
+z1 = mapwrite aH 0 ckF32Buf 0 mul add aElems 64 4
+
+for i ulong bElems bound 8192
+u = ckSmx add add mul mode 20000 mul beta 2000 add i 777
+v = mul sub div f64 and u 1023 512.0 1.0 0.25
+put chkB i v
+ckPutF32U32 mul i 4 bitcast uint f32 v
+end
+for i ulong 64
+ckPutF32U32 mul add bElems i 4 nanBits
+end
+z2 = mapwrite bH 0 ckF32Buf 0 mul add bElems 64 4
+
+for i ulong mul m n bound 8192
+v = mul sub div f64 rem i 97 48.0 1.0 0.1
+put chkC i v
+ckPutF32U32 mul i 4 bitcast uint f32 v
+end
+for i ulong 64
+ckPutF32U32 mul add mul m n i 4 nanBits
+end
+z3 = mapwrite cH 0 ckF32Buf 0 mul add mul m n 64 4
+
+oaGemm 0 mapaddr aH mapaddr bH mapaddr cH m n k or mode shl beta 8
+kmSyncRank 0
+z4 = mapread cH 0 ckF32Buf 0 mul mul m n 4
+
+maxErr = f64 0.0
+for ri ulong m bound 128
+for ci ulong n bound 128
+acc = f64 0.0
+if eq beta 1
+acc = get chkC add mul ri n ci
+end
+for ki ulong k bound 128
+av = f64 0.0
+bv = f64 0.0
+if eq mode 0
+av = get chkA add mul ri k ki
+bv = get chkB add mul ki n ci
+else
+if eq mode 1
+av = get chkA add mul ri k ki
+bv = get chkB add mul ci k ki
+else
+av = get chkA add mul ki m ri
+bv = get chkB add mul ki n ci
+end
+end
+acc = add acc mul av bv
+end
+fb = ckGetU32 ckF32Buf mul add mul ri n ci 4
+gv = f64 bitcast f32 fb
+if ne gv gv
+ckWriteStr 1 oaTChkFail1
+ret false
+end
+diff = sub gv acc
+if lt diff 0.0
+diff = neg diff
+end
+if gt diff maxErr
+maxErr = diff
+end
+end
+end
+if gt maxErr tol
+ckWriteStr 1 oaTChkFail1
+ckWriteStr 1 oaTChkVal
+ckWriteU 1 ulong mul maxErr 1000000.0
+ckWriteNl 1
+ret false
+end
+end
+end
+end
+ckWriteStr 1 oaTChkGemm
+ret true
+end
+
+fn oaInitTinyModel to void
+put cfV 0 32
+put cfT 0 16
+put cfD 0 32
+put cfH 0 2
+put cfF 0 64
+put cfL 0 2
+put cfB 0 8
+put cfSeed 0 12345
+put cfStep 0 0
+put cfTotal 0 100
+put cfLr 0 f64 0.001
+put cfG 0 0
+put cfLP 0 0
+put cfLC 0 2
+put cfNP 0 1
+ok = ckSetupLayout
+p = get cfP 0
+d = get cfD 0
+lstr = get cfLStr 0
+layOff = get cfLayOff 0
+gfOff = get cfGfOff 0
+for i ulong p bound 32768
+isOne = false
+if ge i gfOff
+isOne = true
+else
+if ge i layOff
+off = rem sub i layOff lstr
+if or lt off d and ge off add d mul 4 mul d d lt off add mul 2 d mul 4 mul d d
+isOne = true
+end
+end
+end
+val = f64 1.0
+if not isOne
+u = ckSmx xor 12345 i
+val = mul sub div f64 and u 4095 2048.0 1.0 0.15
+end
+put refW i val
+end
+r = mul get cfB 0 get cfT 0
+for i ulong r bound 256
+put refX i uint rem ckSmx add 90000 i get cfV 0
+put refY i uint rem ckSmx add 99000 i get cfV 0
+end
+end
+
+fn oaUploadTinyToRanks to void
+w = get kmWorld 0
+p = get cfP 0
+rLoc = get oaRLoc 0
+for i ulong p bound 32768
+ckPutF32U32 mul i 4 bitcast uint f32 get refW i
+end
+for i ulong p bound 32768
+ckPutIoU32 mul i 4 0
+end
+for r ulong w bound 8
+z1 = mapwrite get rkW r 0 ckF32Buf 0 mul p 4
+z2 = mapwrite get rkM r 0 ckIoBuf 0 mul p 4
+z3 = mapwrite get rkV r 0 ckIoBuf 0 mul p 4
+end
+for r ulong w bound 8
+for i ulong rLoc bound 256
+gRow = add mul r rLoc i
+ckPutF32U32 mul i 4 get refX gRow
+ckPutIoU32 mul i 4 get refY gRow
+end
+z4 = mapwrite get rkHost r get oaOffX 0 ckF32Buf 0 mul rLoc 4
+z5 = mapwrite get rkHost r get oaOffY 0 ckIoBuf 0 mul rLoc 4
+end
+end
+
+fn oaRunCheck to int
+kmOpen 0 4
+oaLoadKernels
+put kmWorld 0 1
+put kmCommMode 0 KFD_COMM_SINGLE
+if not oaCheckGemm
+kmClose
+ckWriteStr 1 oaTCheckFail
+ret 1
+end
+
+note Test 2: Tiny model Forward+Backward vs CPU f64 oracle (FP32 and BF16)
+oaInitTinyModel
+refLoss = refFwdBwd
+oaAllocModel
+p = get cfP 0
+
+note FP32 exact parity check
+put oaUseBf16 0 0
+oaUploadTinyToRanks
+gpuLossF = oaRunStep 0 true false
+z = mapread get rkG 0 0 ckF32Buf 0 mul p 4
+maxGErrF = f64 0.0
+for i ulong p bound 32768
+gv = f64 bitcast f32 ckGetU32 ckF32Buf mul i 4
+diff = sub gv get refG i
+if lt diff 0.0
+diff = neg diff
+end
+if gt diff maxGErrF
+maxGErrF = diff
+end
+end
+lDiffF = sub gpuLossF refLoss
+if lt lDiffF 0.0
+lDiffF = neg lDiffF
+end
+if or gt lDiffF 0.0005 gt maxGErrF 0.002
+ckWriteStr 1 oaTChkFail2
+ckWriteStr 1 oaTChkLoss
+ckWriteU 1 ulong mul gpuLossF 1000000.0
+ckWriteStr 1 oaTChkRef
+ckWriteU 1 ulong mul refLoss 1000000.0
+ckWriteStr 1 oaTChkVal
+ckWriteU 1 ulong mul maxGErrF 1000000.0
+ckWriteNl 1
+kmClose
+ret 1
+end
+
+note BF16 parity check
+put oaUseBf16 0 1
+oaUploadTinyToRanks
+gpuLossB = oaRunStep 0 true false
+z = mapread get rkG 0 0 ckF32Buf 0 mul p 4
+dot = f64 0.0
+n1 = f64 0.0
+n2 = f64 0.0
+for i ulong p bound 32768
+gv = f64 bitcast f32 ckGetU32 ckF32Buf mul i 4
+rv = get refG i
+dot = add dot mul gv rv
+n1 = add n1 mul gv gv
+n2 = add n2 mul rv rv
+end
+cosSim = div dot mul ckSqrt n1 ckSqrt n2
+lDiffB = sub gpuLossB refLoss
+if lt lDiffB 0.0
+lDiffB = neg lDiffB
+end
+if or gt lDiffB 0.03 lt cosSim 0.995
+ckWriteStr 1 oaTChkFail2
+ckWriteStr 1 oaTChkLoss
+ckWriteU 1 ulong mul gpuLossB 1000000.0
+ckWriteStr 1 oaTChkRef
+ckWriteU 1 ulong mul refLoss 1000000.0
+ckWriteNl 1
+kmClose
+ret 1
+end
+ckWriteStr 1 oaTChkModel
+
+note Record W=1 reference weights after 3 FP32 steps and 3 BF16 steps
+put oaUseBf16 0 0
+oaUploadTinyToRanks
+l1F = f64 0.0
+for s ulong 3
+l1F = oaRunStep s true true
+end
+z = mapread get rkW 0 0 ckF32Buf 0 mul p 4
+for i ulong p bound 32768
+put chkW1 i bitcast f32 ckGetU32 ckF32Buf mul i 4
+end
+
+put oaUseBf16 0 1
+oaUploadTinyToRanks
+l1B = f64 0.0
+for s ulong 3
+l1B = oaRunStep s true true
+end
+z = mapread get rkW 0 0 ckF32Buf 0 mul p 4
+for i ulong p bound 32768
+put chkW2 i bitcast f32 ckGetU32 ckF32Buf mul i 4
+end
+
+note Test 4: 10-step BF16 descent + exact repeatability
+oaUploadTinyToRanks
+lStart = oaRunStep 0 true true
+lEnd = lStart
+for s ulong 9
+lEnd = oaRunStep add s 1 true true
+end
+oaUploadTinyToRanks
+lRep = oaRunStep 0 true true
+for s ulong 9
+lRep = oaRunStep add s 1 true true
+end
+repDiff = sub lEnd lRep
+if lt repDiff 0.0
+repDiff = neg repDiff
+end
+if or ge lEnd lStart gt repDiff 0.000001
+ckWriteStr 1 oaTChkFail4
+kmClose
+ret 1
+end
+ckWriteStr 1 oaTChkDesc
+
+note Test 3: Multi-Rank DDP Parity on physical MI300X (W=2 loopback, W=4 loopback, and W=2 GTT_HOST_RING!)
+for cfg ulong 3
+wTest = ulong 2
+forceGtt = ulong 0
+if eq cfg 1
+wTest = 4
+else
+if eq cfg 2
+wTest = 2
+forceGtt = 1
+end
+end
+put kmWorld 0 wTest
+put oaForceGttRing 0 forceGtt
+if eq forceGtt 1
+put kmCommMode 0 KFD_COMM_GTT_RING
+else
+put kmCommMode 0 KFD_COMM_LOOPBACK
+end
+oaAllocModel
+for prec ulong 2
+put oaUseBf16 0 prec
+oaUploadTinyToRanks
+lM = f64 0.0
+for s ulong 3
+lM = oaRunStep s true true
+end
+note Check inter-rank weight equality (bit-identical across all W ranks!)
+z0 = mapread get rkW 0 0 ckF32Buf 0 mul p 4
+maxRankDiff = f64 0.0
+for r ulong sub wTest 1 bound 8
+zr = mapread get rkW add r 1 0 ckIoBuf 0 mul p 4
+for i ulong p bound 32768
+b0 = ckGetU32 ckF32Buf mul i 4
+br = ckGetU32 ckIoBuf mul i 4
+if ne b0 br
+df = sub f64 bitcast f32 b0 f64 bitcast f32 br
+if lt df 0.0
+df = neg df
+end
+if gt df maxRankDiff
+maxRankDiff = df
+end
+end
+end
+end
+note Check multi-rank vs W=1 weight parity
+maxW1Diff = f64 0.0
+for i ulong p bound 32768
+vm = f64 bitcast f32 ckGetU32 ckF32Buf mul i 4
+v1 = f64 get chkW1 i
+if eq prec 1
+v1 = f64 get chkW2 i
+end
+df = sub vm v1
+if lt df 0.0
+df = neg df
+end
+if gt df maxW1Diff
+maxW1Diff = df
+end
+end
+refL = l1F
+tolW = f64 0.0001
+if eq prec 1
+refL = l1B
+tolW = f64 0.0005
+end
+lDiff = sub lM refL
+if lt lDiff 0.0
+lDiff = neg lDiff
+end
+if or or gt maxRankDiff 0.0 gt maxW1Diff tolW gt lDiff 0.0001
+ckWriteStr 1 oaTChkFail3
+ckWriteStr 1 oaTChkDiff
+ckWriteU 1 ulong mul maxRankDiff 1000000.0
+ckWriteStr 1 oaTChkW1
+ckWriteU 1 ulong mul maxW1Diff 1000000.0
+ckWriteNl 1
+kmClose
+ret 1
+end
+end
+end
+put oaForceGttRing 0 0
+kmClose
+ckWriteStr 1 oaTChkDdp
+ckWriteStr 1 oaTCheckOk
+ret 0
+end
+
+note ============================================================================
+note CLI Subcommands: discover, info, init, eval, train
+note ============================================================================
+fn oaPrintComm to void
+m = get kmCommMode 0
+if eq m KFD_COMM_SINGLE
+ckWriteStr 1 oaTCommSingle
+else
+if eq m KFD_COMM_LOOPBACK
+ckWriteStr 1 oaTCommLoop
+else
+if eq m KFD_COMM_XGMI_P2P
+ckWriteStr 1 oaTCommXgmi
+else
+ckWriteStr 1 oaTCommGtt
+end
+end
+end
+end
+
+fn oaCmdDiscover to int
+nDev = ulong 0
+if ge ulong argcnt 3
+n = argread 2 oaArg0 0 512
+if lt n 0
+exit 2
+end
+nDev = kmDiscover oaArg0 ulong n
+else
+nDev = kmDiscover kmTNode len kmTNode
+end
+ckWriteStr 1 oaTDiscHdr
+for g ulong nDev bound 8
+ckWriteU 1 g
+ckWriteStr 1 oaTTab
+ckWriteU 1 get kmDevNode g
+ckWriteStr 1 oaTTab
+ckWriteU 1 get kmDevGpu g
+ckWriteStr 1 oaTTab
+ckWriteU 1 get kmDevMin g
+ckWriteStr 1 oaTTab
+ckWriteU 1 get kmDevXcc g
+ckWriteStr 1 oaTTab
+cu = ulong 0
+if gt get kmDevCu g 0
+cu = div get kmDevSimd g get kmDevCu g
+end
+ckWriteU 1 cu
+ckWriteStr 1 oaTTab
+ckWriteU 1 get kmDevVramMb g
+ckWriteStr 1 oaTTab
+ckWriteU 1 get kmDevXgmi g
+ckWriteNl 1
+end
+ret 0
+end
+
+fn oaCmdInfo to int
+if lt ulong argcnt 3
+ckWriteStr 2 oaTUsage
+ret 2
+end
+n = argread 2 oaArg0 0 512
+if lt n 0
+ret 2
+end
+if not ckLoadIntoGpu oaArg0 ulong n 0 0 0 true
+ret 1
+end
+ckWriteStr 1 oaTInfoV
+ckWriteU 1 get cfV 0
+ckWriteStr 1 oaTInfoT
+ckWriteU 1 get cfT 0
+ckWriteStr 1 oaTInfoD
+ckWriteU 1 get cfD 0
+ckWriteStr 1 oaTInfoH
+ckWriteU 1 get cfH 0
+ckWriteStr 1 oaTInfoF
+ckWriteU 1 get cfF 0
+ckWriteStr 1 oaTInfoL
+ckWriteU 1 get cfL 0
+ckWriteStr 1 oaTInfoLV
+ckWriteU 1 get cfLV 0
+ckWriteStr 1 oaTInfoB
+ckWriteU 1 get cfB 0
+ckWriteStr 1 oaTInfoStep
+ckWriteU 1 get cfStep 0
+ckWriteStr 1 oaTInfoTot
+ckWriteU 1 get cfTotal 0
+ckWriteStr 1 oaTInfoLr
+ckWriteU 1 ulong mul get cfLr 0 1000000.0
+ckWriteStr 1 oaTInfoP
+ckWriteU 1 get cfP 0
+ckWriteStr 1 oaTInfoFnv
+ckWriteHex 1 get cfCkFnv 0
+ckWriteNl 1
+ret 0
+end
+
+fn oaReadArgU idx ulong to ulong
+n = argread idx oaArgTmp 0 512
+if le n 0
+exit 2
+end
+ret ckParseU oaArgTmp ulong n
+end
+
+fn oaCmdInit to int
+ac = ulong argcnt
+if lt ac 13
+ckWriteStr 2 oaTUsage
+ret 2
+end
+pLen = argread 2 oaArg0 0 512
+if le pLen 0
+ret 2
+end
+put cfV 0 oaReadArgU 3
+put cfT 0 oaReadArgU 4
+put cfD 0 oaReadArgU 5
+put cfH 0 oaReadArgU 6
+put cfF 0 oaReadArgU 7
+put cfL 0 oaReadArgU 8
+put cfB 0 oaReadArgU 9
+put cfSeed 0 oaReadArgU 10
+put cfTotal 0 oaReadArgU 11
+put cfLr 0 div f64 oaReadArgU 12 1000000.0
+put cfStep 0 0
+put cfG 0 0
+put cfLP 0 0
+put cfLC 0 get cfL 0
+put cfNP 0 1
+if ge ac 14
+put cfG 0 oaReadArgU 13
+end
+if ge ac 17
+put cfLP 0 oaReadArgU 14
+put cfLC 0 oaReadArgU 15
+put cfNP 0 oaReadArgU 16
+end
+if not ckInitFile oaArg0 ulong pLen
+ret 1
+end
+ckWriteStr 1 oaTInfoP
+ckWriteU 1 get cfP 0
+ckWriteStr 1 oaTInfoFnv
+ckWriteHex 1 get cfCkFnv 0
+ckWriteNl 1
+ret 0
+end
+
+global oaOptGpusV ulong 1
+global oaOptRanksV ulong 1
+global oaOptLrOv ulong 1
+global oaOptLrSet ulong 1
+
+fn oaParseOpts startIdx ulong to void
+put oaUseBf16 0 1
+put oaOptGpusV 0 1
+put oaOptRanksV 0 0
+put oaOptLrSet 0 0
+put oaForceGttRing 0 0
+ac = ulong argcnt
+i = startIdx
+while lt i ac bound 64
+n = argread i oaArgTmp 0 512
+if le n 0
+break
+end
+ul = ulong n
+if ckStrEq oaArgTmp ul oaOptBf16
+put oaUseBf16 0 1
+else
+if ckStrEq oaArgTmp ul oaOptFp32
+put oaUseBf16 0 0
+else
+if ckStrEq oaArgTmp ul oaOptGtt
+put oaForceGttRing 0 1
+else
+if ckStrEq oaArgTmp ul oaOptGpus
+i = add i 1
+put oaOptGpusV 0 oaReadArgU i
+else
+if ckStrEq oaArgTmp ul oaOptRanks
+i = add i 1
+put oaOptRanksV 0 oaReadArgU i
+else
+if ckStrEq oaArgTmp ul oaOptLr
+i = add i 1
+put oaOptLrOv 0 oaReadArgU i
+put oaOptLrSet 0 1
+end
+end
+end
+end
+end
+end
+i = add i 1
+end
+end
+
+fn oaCmdEval to int
+ac = ulong argcnt
+if lt ac 5
+ckWriteStr 2 oaTUsage
+ret 2
+end
+ckLen = argread 2 oaArg0 0 512
+daLen = argread 3 oaArg1 0 512
+nWin = oaReadArgU 4
+if or le ckLen 0 le daLen 0
+ret 2
+end
+oaParseOpts 5
+if eq ckReadHeader oaArg0 ulong ckLen 0
+ret 1
+end
+if not ckLoadTok oaArg1 ulong daLen get cfV 0 get cfT 0
+ret 1
+end
+put cfB 0 1
+kmOpen get oaOptGpusV 0 get oaOptRanksV 0
+oaLoadKernels
+oaAllocModel
+if not ckLoadIntoGpu oaArg0 ulong ckLen get rkW 0 get rkM 0 get rkV 0 false
+kmClose
+ret 1
+end
+put cfB 0 1
+oaBroadcastState
+t = get cfT 0
+nTok = get dsTokens 0
+if or eq nWin 0 gt add mul nWin t 1 nTok
+kmClose
+exit 23
+end
+t0 = monons
+sumL = f64 0.0
+for wi ulong nWin bound 100000
+base = mul wi t
+for ti ulong t bound 2048
+ckPutF32U32 mul ti 4 ckTokAt add base ti
+ckPutIoU32 mul ti 4 ckTokAt add add base ti 1
+end
+z1 = mapwrite get rkHost 0 get oaOffX 0 ckF32Buf 0 mul t 4
+z2 = mapwrite get rkHost 0 get oaOffY 0 ckIoBuf 0 mul t 4
+sumL = add sumL oaRunStep 0 false false
+end
+dtMs = div ulong sub monons t0 1000000
+meanL = div sumL f64 nWin
+ckWriteStr 1 oaTEvalLoss
+ckWriteU 1 ulong mul meanL 1000000.0
+ckWriteStr 1 oaTEvalWin
+ckWriteU 1 nWin
+ckWriteStr 1 oaTEvalTok
+ckWriteU 1 mul nWin t
+ckWriteStr 1 oaTEvalMs
+ckWriteU 1 dtMs
+ckWriteNl 1
+kmClose
+ret 0
+end
+
+note Fast GPU-DMA-staged OLLMCK03 saver (copies 2 MiB chunks VRAM -> host GTT via GPU DMA, avoiding slow PCIe BAR CPU reads)
+fn oaSaveCkpt path view uchar * pathN ulong to bool
+p = get cfP 0
+fd = fopen path 0 pathN 577 420
+if lt fd 0
+ckWriteStr 2 ckTErrOpen
+ret false
+end
+ckPutHdrU64 0 CK_MAGIC3
+ckPutHdrU64 8 get cfV 0
+ckPutHdrU64 16 get cfT 0
+ckPutHdrU64 24 get cfD 0
+ckPutHdrU64 32 get cfH 0
+ckPutHdrU64 40 get cfF 0
+ckPutHdrU64 48 get cfL 0
+ckPutHdrU64 56 get cfB 0
+ckPutHdrU64 64 get cfSeed 0
+ckPutHdrU64 72 get cfStep 0
+ckPutHdrU64 80 get cfTotal 0
+ckPutHdrU64 88 bitcast ulong get cfLr 0
+ckPutHdrU64 96 p
+ckPutHdrU64 104 get cfG 0
+ckPutHdrU64 112 get cfLP 0
+ckPutHdrU64 120 get cfLC 0
+ckPutHdrU64 128 get cfNP 0
+ckPutHdrU64 136 0
+if not ckWriteExact int fd ckHdr 144
+z = fclose int fd
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+fnv = CK_FNV_BASIS
+stH = get oaSaveHost 0
+stVa = mapaddr stH
+for seg ulong 3
+remE = p
+elemOff = ulong 0
+srcH = get rkW 0
+if eq seg 1
+srcH = get rkM 0
+else
+if eq seg 2
+srcH = get rkV 0
+end
+end
+srcBase = mapaddr srcH
+while gt remE 0 bound 4096
+cnt = remE
+if gt cnt CK_IO_F64
+cnt = CK_IO_F64
+end
+oaCopy 0 add srcBase mul elemOff 4 stVa cnt
+kmSyncRank 0
+rd = mapread stH 0 ckF32Buf 0 mul cnt 4
+if ne rd long mul cnt 4
+z = fclose int fd
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+for i ulong cnt bound 524288
+fb = ckGetU32 ckF32Buf mul i 4
+dv = f64 bitcast f32 fb
+ckPutIoU64 mul i 8 bitcast ulong dv
+end
+nb = mul cnt 8
+fnv = ckFnvStep fnv ckIoBuf nb
+if not ckWriteExact int fd ckIoBuf nb
+z = fclose int fd
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+elemOff = add elemOff cnt
+remE = sub remE cnt
+end
+end
+z = fclose int fd
+fd2 = fopen path 0 pathN 2 0
+if lt fd2 0
+ckWriteStr 2 ckTErrOpen
+ret false
+end
+ckPutHdrU64 136 fnv
+if not ckWriteExact int fd2 ckHdr 144
+z = fclose int fd2
+ckWriteStr 2 ckTErrWrite
+ret false
+end
+z = fclose int fd2
+put cfCkFnv 0 fnv
+ret true
+end
+
+fn oaCmdTrain to int
+ac = ulong argcnt
+if lt ac 7
+ckWriteStr 2 oaTUsage
+ret 2
+end
+ckLen = argread 2 oaArg0 0 512
+daLen = argread 3 oaArg1 0 512
+outLen = argread 4 oaArg2 0 512
+until = oaReadArgU 5
+saveEv = oaReadArgU 6
+if or or le ckLen 0 le daLen 0 le outLen 0
+ret 2
+end
+oaParseOpts 7
+if eq ckReadHeader oaArg0 ulong ckLen 0
+ret 1
+end
+if ne get oaOptLrSet 0 0
+put cfLr 0 div f64 get oaOptLrOv 0 1000000.0
+end
+if not ckLoadTok oaArg1 ulong daLen get cfV 0 get cfT 0
+ret 1
+end
+kmOpen get oaOptGpusV 0 get oaOptRanksV 0
+oaLoadKernels
+oaAllocModel
+if not ckLoadIntoGpu oaArg0 ulong ckLen get rkW 0 get rkM 0 get rkV 0 false
+kmClose
+ret 1
+end
+if ne get oaOptLrSet 0 0
+put cfLr 0 div f64 get oaOptLrOv 0 1000000.0
+end
+oaBroadcastState
+
+ckWriteStr 1 oaTBanner
+ckWriteU 1 get kmWorld 0
+ckWriteStr 1 oaTBannerMode
+oaPrintComm
+ckWriteStr 1 oaTBannerPrec
+if ne get oaUseBf16 0 0
+ckWriteStr 1 oaTBf16
+else
+ckWriteStr 1 oaTFp32
+end
+ckWriteStr 1 oaTBannerBLoc
+ckWriteU 1 get oaBLoc 0
+ckWriteStr 1 oaTBannerP
+ckWriteU 1 get cfP 0
+ckWriteNl 1
+
+tokStep = mul get cfB 0 get cfT 0
+s = get cfStep 0
+while lt s until bound 10000000
+t0 = monons
+oaFillTrainBatch s
+loss = oaRunStep s true true
+dtNs = ulong sub monons t0
+dtMs = div dtNs 1000000
+arMs = div get oaLastArNs 0 1000000
+tokS = ulong 0
+if gt dtNs 0
+tokS = div mul tokStep 1000000000 dtNs
+end
+lrCur = ckLrAt s
+s = add s 1
+put cfStep 0 s
+ckWriteStr 1 oaTStep
+ckWriteU 1 s
+ckWriteStr 1 oaTLoss
+ckWriteU 1 ulong mul loss 1000000.0
+ckWriteStr 1 oaTGnorm
+ckWriteU 1 ulong mul get oaLastGnorm 0 1000000.0
+ckWriteStr 1 oaTLr
+ckWriteU 1 ulong mul lrCur 1000000.0
+ckWriteStr 1 oaTMs
+ckWriteU 1 dtMs
+ckWriteStr 1 oaTArMs
+ckWriteU 1 arMs
+ckWriteStr 1 oaTTokS
+ckWriteU 1 tokS
+ckWriteNl 1
+
+if and gt saveEv 0 eq rem s saveEv 0
+ts0 = monons
+if not oaSaveCkpt oaArg2 ulong outLen
+kmClose
+ret 1
+end
+tsMs = div ulong sub monons ts0 1000000
+ckWriteStr 1 oaTSaved
+ckWriteU 1 s
+ckWriteStr 1 oaTSaveMs
+ckWriteU 1 tsMs
+ckWriteNl 1
+end
+end
+
+ts0 = monons
+if not oaSaveCkpt oaArg2 ulong outLen
+kmClose
+ret 1
+end
+tsMs = div ulong sub monons ts0 1000000
+ckWriteStr 1 oaTSaved
+ckWriteU 1 s
+ckWriteStr 1 oaTSaveMs
+ckWriteU 1 tsMs
+ckWriteNl 1
+kmClose
+ret 0
+end
+
+fn main to int
+if lt ulong argcnt 2
+ckWriteStr 2 oaTUsage
+ret 2
+end
+n = argread 1 oaArgTmp 0 512
+if le n 0
+ckWriteStr 2 oaTUsage
+ret 2
+end
+ul = ulong n
+if ckStrEq oaArgTmp ul oaFDiscover
+ret oaCmdDiscover
+end
+if ckStrEq oaArgTmp ul oaFInfo
+ret oaCmdInfo
+end
+if ckStrEq oaArgTmp ul oaFInit
+ret oaCmdInit
+end
+if ckStrEq oaArgTmp ul oaFCheck
+ret oaRunCheck
+end
+if ckStrEq oaArgTmp ul oaFEval
+ret oaCmdEval
+end
+if ckStrEq oaArgTmp ul oaFTrain
+ret oaCmdTrain
+end
+ckWriteStr 2 oaTUsage
+ret 2
+end

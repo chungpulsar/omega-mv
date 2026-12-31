@@ -122,36 +122,10 @@ fn osf_x86_load_xmm tyx ulong k ulong v ulong vr ulong to void
   f2v tyx r vr
 end
 
-note Emit hardware scalar FMA3 (VFMADD231SS / VFMADD231SD) on opt-in FMA-capable x86-64 chips.
-fn osf_x86_fma3 dstx ulong to void
-  put fpo 0 0
-  put fpw 0 1
-  rdval 0 0 255 0
-  if eq get rk 0 6
-    put d2site 0 104
-    fail 11
-  end
-  tyx = get omc_rt 0
-  if eq isfloat tyx 0
-    put d2site 0 105
-    fail 7
-  end
-  ak = get rk 0
-  av = get omc_rv 0
-  put fpw 0 1
-  rdval 0 0 255 0
-  if eq get rk 0 6
-    put d2site 0 106
-    fail 11
-  end
-  if ne get omc_rt 0 tyx
-    put d2site 0 107
-    fail 7
-  end
-  bk = get rk 0
-  bv = get omc_rv 0
-  put fpw 0 1
-  rdval 0 0 255 0
+note Emit hardware scalar FMA3 (VFMADD231SS / VFMADD231SD) on opt-in FMA-capable x86-64 chips. The first two operands
+note were read by the compiler's own steps, which left them in av and bvx with their kinds; the third has just been read.
+fn osf_x86_fma3 av ulong bvx ulong packx ulong to void
+  tyx = and shr packx 32 255
   if eq get rk 0 6
     put d2site 0 108
     fail 11
@@ -162,9 +136,10 @@ fn osf_x86_fma3 dstx ulong to void
   end
   ck = get rk 0
   cv = get omc_rv 0
+  dstx = and packx 65535
   osf_x86_load_xmm tyx ck cv 0
-  osf_x86_load_xmm tyx ak av 1
-  osf_x86_load_xmm tyx bk bv 2
+  osf_x86_load_xmm tyx and shr packx 40 255 av 1
+  osf_x86_load_xmm tyx and shr packx 48 255 bvx 2
   rd = destreg dstx
   emitb 196
   emitb 226
@@ -389,6 +364,8 @@ fn osf_name f32mode bool to ulong
   ret word
 end
 
+note An operand can call an inline function. Its body is compiled by the statement loop, so an operand can not be read by
+note a nested call that expects the value on return: each step asks for the next operand and continues when it is there.
 fn osf_x86 dstx ulong to void
   if ne get cpure 0 0
     fail 30
@@ -398,35 +375,63 @@ fn osf_x86 dstx ulong to void
   a_p 88 add cbx 24 3
   a_p 88 add cbx 25 get nslot 0
   a_p 88 add cbx 26 get sp_tn 0
-  fx = ulong 0
-  tyx = ulong 0
-  for argx ulong 3 bound 3
-    a_p 88 add cbx 27 get nslot 0
-    put fpw 0 1
-    rdval 0 0 255 0
-    if eq get rk 0 6
-      put d2site 0 add 104 mul argx 2
-      fail 11
+  a_p 88 add cbx 28 0
+  osf_ask 19 0 dstx
+end
+
+fn osf_ask kx ulong ftx ulong dstx ulong to void
+  a_p 88 add mul get depth 0 32 27 get nslot 0
+  put fpw 0 1
+  rvc_push3 kx ftx 0 dstx
+  rvc_push 0 0 0 255 0
+end
+
+note True when this target has its own fused multiply-add and the step was taken here.
+fn osf_step kx ulong ftx ulong bvx ulong dstx ulong to bool
+  if or eq get xtarget 0 0 ne get irmode 0 0
+    ret false
+  end
+  if osf_is_hw_fma3
+    if or ne kx 21 ne get xtarget 0 1
+      ret false
     end
-    if eq argx 0
-      tyx = get omc_rt 0
+    osf_x86_fma3 ftx bvx dstx
+    ret true
+  end
+  if not osf_is_ready
+    ret false
+  end
+  argx = sub kx 19
+  if eq get rk 0 6
+    put d2site 0 add 104 mul argx 2
+    fail 11
+  end
+  tyx = and ftx 255
+  if eq argx 0
+    tyx = get omc_rt 0
+  end
+  if or eq isfloat tyx 0 ne get omc_rt 0 tyx
+    put d2site 0 add 105 mul argx 2
+    fail 7
+  end
+  fx = shr ftx 8
+  if eq argx 0
+    fx = findfn osf_name eq tyx 10 7 0
+    if eq fx 0
+      fail 9
     end
-    if or eq isfloat tyx 0 ne get omc_rt 0 tyx
-      put d2site 0 add 105 mul argx 2
-      fail 7
-    end
-    if eq argx 0
-      fx = findfn osf_name eq get omc_rt 0 10 7 0
-      if eq fx 0
-        fail 9
-      end
-      v2_chkca fx
-    end
-    ca_scal add mul sub fx 1 8 argx add cbx mul argx 3
-    ca_scal_sp cbx argx
+    v2_chkca fx
+  end
+  cbx = mul get depth 0 32
+  ca_scal add mul sub fx 1 8 argx add cbx mul argx 3
+  ca_scal_sp cbx argx
+  if lt argx 2
+    osf_ask add kx 1 or shl fx 8 tyx dstx
+    ret true
   end
   ca_end fx dstx cbx
   vdec
+  ret true
 end
 
 fn osf_ir dstx ulong to void

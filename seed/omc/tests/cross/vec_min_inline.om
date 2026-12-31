@@ -1,0 +1,47 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note vmin in an inline function overwrote other vectors that were alive
+global a uint 64
+fn g i ulong to ulong inline
+xa = vload v4u32 a 0
+xb = vload v4u32 a 4
+xc = vload v4u32 a 8
+xd = vload v4u32 a 12
+xe = vload v4u32 a 16
+xf = vload v4u32 a 20
+xg = vload v4u32 a 24
+xh = vload v4u32 a 28
+xi = vload v4u32 a 32
+xj = vload v4u32 a 36
+xk = vload v4u32 a 40
+xl = vload v4u32 a 44
+m = vmin xa xb
+if ne vaddv m 22
+ret 1
+end
+s = vadd xc xd
+s = vadd s xe
+s = vadd s xf
+s = vadd s xg
+s = vadd s xh
+s = vadd s xi
+s = vadd s xj
+s = vadd s xk
+s = vadd s xl
+ret vaddv s
+end
+fn main to int
+for i ulong 64
+put a i uint add mul i 3 1
+end
+r = g 0
+w = ulong 0
+for i ulong 40
+w = add w ulong get a add i 8
+end
+if ne r w
+ret 2
+end
+ret 0
+end

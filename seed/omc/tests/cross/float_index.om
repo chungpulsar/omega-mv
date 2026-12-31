@@ -1,0 +1,11 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a float is no index, in an array of structs either
+struct S a uint 4 end
+fn main to int
+p = new S 7
+i = f64 0.0
+put p a i 9
+x = get p a 0
+ret int x
+end

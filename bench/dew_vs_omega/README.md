@@ -2,7 +2,7 @@
 # Dew scratch frames and workers
 
 This experiment uses the unified Omega 2.1 compiler rebuilt from this branch
-and Dewdrop 0.7.0. The checked-in release compilers remain unchanged.
+and Dewdrop 0.7.0. The compilers in `seed/out` include this work from Omega 2.1.5.
 
 [![Measured memory on Linux x86-64. The two-task median peak PSS was 59 KiB for Omega and 156 KiB for Dewdrop. Scalar median peak RSS was 12 KiB for Omega and 80 to 88 KiB for Dewdrop.](memory.png)](memory.pdf)
 

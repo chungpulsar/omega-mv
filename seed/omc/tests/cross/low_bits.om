@@ -1,0 +1,34 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the low n bits of a number, n from 0 to 63, and shifts by n, also with a mask the shift does not need
+fn low x ulong n ulong to ulong
+  ret and x sub shl ulong 1 n 1
+end
+fn two x ulong e ulong to ulong
+  n = and e 63
+  y = shr x n
+  z = sub shl ulong 1 n 1
+  ret add mul and z x 7 y
+end
+fn main to int
+  s = ulong 0
+  x = ulong 1311768467463790320
+  for n ulong 64
+    a = low x n
+    b = ulong 0
+    p = ulong 1
+    for k ulong n bound 64
+      b = add b and x p
+      p = add p p
+    end
+    if ne a b
+      ret 1
+    end
+    if ne two x add n 128 add mul b 7 shr x n
+      ret 2
+    end
+    s = add s a
+  end
+  ret int and s 127
+end

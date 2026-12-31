@@ -3,6 +3,8 @@ name: forge-git-landing
 description: "Prepare isolated Forge candidates for native AEGIS 5 admission and verify signed publication. No routine PR pushes or paid polling."
 ---
 
+> The code home is https://omegese.com, the master repositories are `~/git/<repo>.git` on Spark, and GitHub is the mirror. The earlier public forge was retired on 2026-12-29. Steps below that name a public forge page or the owner store describe that earlier route; check the public result on omegese.com where the project is hosted there, otherwise on its GitHub mirror.
+
 ## Native Forge landing & AEGIS 5
 
 - Commit isolated `codex/*` or `droid/*` candidates. No routine PRs, pushes, ref copying or paid polling. Preserve required review, including droid `.om` review.

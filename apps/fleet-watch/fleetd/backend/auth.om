@@ -1,0 +1,89 @@
+note SPDX-License-Identifier: MIT
+note omega-fleet auth.om: every /api/ request, and every POST, needs the owner's token.
+note The page itself (html, css, js) stays open and holds nothing private.
+
+text t_http401 "HTTP/1.1 401 Unauthorized"
+text t_au_no "{\"ok\":false,\"reason\":\"login needed: curl -H @$HOME/.config/omega-fleet/header\"}\n"
+text t_au_api "/api/"
+text t_au_key "authorization:"
+text t_au_bear "bearer "
+
+fn au_next_line p ulong lim ulong to ulong
+  q = p
+  while lt q lim bound 65536
+    b = get req_buf q
+    q = add q 1
+    if eq b 10
+      break
+    end
+  end
+  ret q
+end
+
+note Offset just past the one authorization header's name; 0 when there is none, or more than one.
+fn au_find_header lim ulong to ulong
+  p = ulong 0
+  hit = ulong 0
+  while lt p lim bound 65536
+    if mission_header p t_au_key
+      if ne hit 0
+        ret 0
+      end
+      hit = add p len t_au_key
+    end
+    p = au_next_line p lim
+  end
+  ret hit
+end
+
+fn au_skip_blank p ulong lim ulong to ulong
+  q = p
+  while lt q lim bound 65536
+    b = get req_buf q
+    if and ne b 32 ne b 9
+      break
+    end
+    q = add q 1
+  end
+  ret q
+end
+
+note Looks at all 64 characters whatever the first ones are.
+fn au_same off ulong to bool
+  d = ulong 0
+  for i ulong 64
+    x = xor ulong get req_buf add off i ulong get ft_tok i
+    d = or d x
+  end
+  ret eq d 0
+end
+
+fn au_token_ok to bool
+  lim = find_body_off
+  h = au_find_header lim
+  if eq h 0
+    ret false
+  end
+  p = au_skip_blank h lim
+  if not mission_header p t_au_bear
+    ret false
+  end
+  p = add p len t_au_bear
+  if ge add p 64 lim
+    ret false
+  end
+  if ne get req_buf add p 64 13
+    ret false
+  end
+  if not ft_load
+    ret false
+  end
+  ret au_same p
+end
+
+fn au_allows poff ulong is_post bool to bool
+  if and not is_post not req_starts poff t_au_api
+    ret true
+  end
+  ret au_token_ok
+end

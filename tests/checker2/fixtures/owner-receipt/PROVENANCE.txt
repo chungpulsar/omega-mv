@@ -11,10 +11,10 @@ Draft:     a01.owner-draft.rcpt = checker2 (omega 265ce82a, checker_id d7aae601.
            artifact/osc_receipt_anchor.h) `receipt issue a01.ir a01.code --target aienos-ck-aarch64-el0 --epoch 20
            --expiry 100 --owner-draft`: OWNER class, owner root fingerprint, all-zero signature. Target and epoch 20
            are the aienos kernel's (OSC_RCPT_TARGET_NAME; core/osc_admit.c epoch floor 10, current epoch 20).
-Message:   a01.owner-draft.tbs = `receipt tbs` of the draft: the 65 bytes the YubiKey signs (section 3).
-Signature: a01.owner.sig (64 bytes) is made once on Drake's YubiKey, serial 39017074, PIV slot 9c, owner root
+Message:   a01.owner-draft.tbs = `receipt tbs` of the draft: the 65 bytes the hardware key signs (section 3).
+Signature: a01.owner.sig (64 bytes) is made once on Drake's hardware signing key, owner root
            578ada3cb0c2d154623ac089191023c8ad4bc5e63b8ccd1a38db2d679b8c9e76 (aienos#380 ceremony), by
-           ~/bin/owner-sign-receipt-test.sh on the Spark: yubico-piv-tool -a verify-pin --sign -s 9c -A ED25519.
+           ~/bin/owner-sign-receipt-test.sh on the Spark (Ed25519, PIN checked by the key).
            a01.owner.rcpt is `receipt attach` of the draft and that signature. a01.owner.check.txt records the
            script's verdicts (openssl, omega production verify, the aienos kernel verifier built for the host).
            Until those files are committed tests/checker2/owner_receipt.sh fails with OWNER-RECEIPT PENDING.

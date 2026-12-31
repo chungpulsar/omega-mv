@@ -1,0 +1,29 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Arm: an index inside an index with 10 arrays
+fn main to int
+a = new uchar 1 0
+b = new uchar 1 0
+c = new uchar 1 0
+d = new uchar 1 0
+e = new uchar 1 0
+f = new uchar 1 0
+g = new uchar 1 0
+h = new uchar 1 0
+j = new uchar 1 0
+k = new uchar 1 0
+for i ulong 1
+put a i uchar and add mul i (ulong 19) (ulong 5) (ulong 255)
+end
+put a 0 0
+put b 0 0
+put c 0 0
+put d 0 0
+put e 0 0
+put f 0 0
+put g 0 0
+put h 0 0
+put j 0 0
+put k 0 0
+ret 0
+end

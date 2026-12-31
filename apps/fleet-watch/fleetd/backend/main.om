@@ -64,6 +64,7 @@ fleet_init
 r_bz0 = bz_refresh_state
 rsi_init
 mesh_init
+ft_init
 qok = llm_ping_q36
 if eq qok ulong 1
 comms_push ulong 0 ulong 7 t_c_qon
@@ -84,6 +85,11 @@ put sa 1 uchar 0
 pv2 = get port_val 0
 put sa 2 uchar and shr pv2 ulong 8 ulong 255
 put sa 3 uchar and pv2 ulong 255
+note Listen on this machine only.
+put sa 4 uchar 127
+put sa 5 uchar 0
+put sa 6 uchar 0
+put sa 7 uchar 1
 br = bind int lfd sa ulong 0 ulong 16
 if lt br long 0
 w1 = write int 2 t_listen_err ulong 0 len t_listen_err
