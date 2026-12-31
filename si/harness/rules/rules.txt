@@ -279,6 +279,18 @@ boundary human
 | - Be accountable for time and cost. Each substantive work turn should deliver evidence gathered, uncertainty reduced, a change built or a concrete obstacle moved. State the practical result and the next useful action; avoid repeated promises, circular research and status without progress.
 end
 
+rule build-it-in-omega
+date 2026-12-29
+for all
+order 171
+boundary human
+| ## If Omega cannot do it yet, build it in Omega (Drake, 2026-12-29)
+| Drake: "please make this your new rule, if there isn't something you can do with omega, you are to BUILD / ENGINEER something NEW in omega!"
+| - A missing instruction, target, library or tool is work to do: design it, build it in pure seeded Omega, and test it with a control that fails.
+| - Do not switch to another language or framework, work around the gap, or report it as a limit and stop.
+| - Look first for an existing or submitted Omega solution, then build what is still missing.
+end
+
 rule no-silent-dependency
 date 2026-10-25
 for agents omp claude
