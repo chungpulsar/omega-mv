@@ -1,0 +1,579 @@
+om2
+note SPDX-License-Identifier: MIT
+note Pure Seeded-OM-2 stand-in GPU core for testing qwen4_nvrm_cli.om + q4Pfx/q4B8PrefillSeq verbatim with ZERO GPU / NVRM.
+
+const Q4_B8 ulong 8
+const MS_ARCH ulong 0
+const MS_H ulong 1
+const MS_LAYERS ulong 2
+const MS_MAX_CTX ulong 3
+const MS_EOS_ID ulong 4
+const MS_N_GDN ulong 5
+const MS_GDN_NK ulong 6
+const MS_GDN_NV ulong 7
+const MS_HC_COUNT ulong 8
+const MS_PLE_LAYER ulong 9
+const MS_N_FA ulong 10
+const MS_NKV ulong 11
+const MS_HD ulong 12
+const MS_NEXP ulong 13
+const MS_VOCAB ulong 14
+
+global engSpec ulong 32
+global engModelType uchar 64
+global engModelTypeLen ulong 1
+global engPathTmp uchar 512
+global engTokSeq uint 131072
+global engCurPos ulong 1
+global engUseNvfp4 ulong 1
+global engUseL2Pol ulong 1
+global engUseBf16Hmma ulong 1
+global engUseFaB8 ulong 1
+global engUseStaticCb ulong 1
+global engUseShOmma ulong 1
+global engUseNoSync ulong 1
+global engUseMoeOmma ulong 1
+global engUseGemmOmma ulong 1
+global engUseStrictSync ulong 1
+global engUseB1Omma ulong 1
+global engUseSparseMoe ulong 1
+global engLegacyPlePipes ulong 1
+global engCalibWanda ulong 1
+global engDiagB8 ulong 1
+global q4Omnv4NoCache ulong 1
+global q4B8DiagCall ulong 1
+global q4B8DiagHits ulong 1
+global ggIsGguf ulong 1
+global bonUseApu ulong 1
+global bonUseNvfp4 ulong 1
+global bonLmNCpu ulong 1
+global bmUseMtp ulong 1
+global bmMtpK ulong 1
+
+note Vision / multimodal stubs
+global visReqHasImg ulong 1
+global visReqImgCnt ulong 1
+global visOutEmbCnt ulong 1
+global visOutEmbCur ulong 1
+global visRopeDirty ulong 1
+
+note MTP stubs
+global q4MtpReady ulong 1
+global q4MtpStats ulong 4
+text q4MsgMtpStat "[mtp] steps="
+text q4MsgMtpHits " hits="
+text q4MsgMtpPct " pct="
+text q4MsgMtpUs " us="
+
+note B8 & state VA globals (synthetic address spaces backed by host arrays below)
+const SIM_VA_GDN_B1 ulong 0x10000000
+const SIM_VA_GDN_B8 ulong 0x20000000
+const SIM_VA_TAIL_B1 ulong 0x30000000
+const SIM_VA_TAIL_B8 ulong 0x40000000
+const SIM_VA_PLE_B1 ulong 0x50000000
+const SIM_VA_PLE_B8 ulong 0x60000000
+const SIM_VA_KV_BASE ulong 0x70000000
+
+const SIM_GDN_BYTES ulong 64
+const SIM_TAIL_BYTES ulong 4096
+const SIM_PLE_BYTES ulong 73728
+const SIM_KV_TOK_BYTES ulong 16
+const SIM_KV_STRIDE ulong 2097152
+const SIM_KV_SLAB_BYTES ulong 33554432
+
+global engGdnStateVa ulong 1
+global engGdnTailVa ulong 1
+global q4PleConvStateVa ulong 1
+global engKvVa ulong 64
+global engKvSlabBytes ulong 1
+
+global q4B8GdnStateVa ulong 1
+global q4B8GdnStateStride ulong 1
+global q4B8GdnTailVa ulong 1
+global q4B8GdnTailStride ulong 1
+global q4B8PleConvVa ulong 1
+global q4B8PleConvStride ulong 1
+global q4B8Ready ulong 1
+global q4B8Active ulong 8
+global q4B8InTok ulong 8
+global q4B8InPos ulong 8
+global q4B8OutTok ulong 8
+global q4PleHist long 2
+global q4PleSegPos ulong 1
+global q4B8PleHist long 16
+global q4B8PleSegPos ulong 8
+
+note Simulated GPU state buffers:
+note GDN/Tail/PLE: 1 slot for B1 + 8 slots for B8 (slots 5..7 double as prefix cache!)
+note KV: 8 slots x 131072 tokens x 16 bytes (K half = 16 MiB, V half = 16 MiB; slot 0 IS B1 KV!)
+global simGdnB1 uchar 64
+global simGdnB8 uchar 512
+global simTailB1 uchar 4096
+global simTailB8 uchar 32768
+global simPleB1 uchar 73728
+global simPleB8 uchar 589824
+global simKv uchar *
+
+note Tokenizer globals (simple deterministic byte/word tokenizer with 4096 vocab entries)
+global q36TokInBuf uchar 16777216
+global q36TokOutIds uint 131072
+global q36TokPool uchar 65536
+global q36TokOff uint 262144
+global q36TokLen uint 262144
+global q36MrgCount ulong 1
+
+note Timing & telemetry controls for stand-in engine
+global simChunkUs ulong 1
+global simStepUs ulong 1
+global simFaQuadNs ulong 1
+global simChunksRun ulong 1
+global simStepsRun ulong 1
+global simB8StepsRun ulong 1
+global simMaxIters ulong 1
+
+text simModelNm "qwen4_moe_text_mock"
+text simStatPfx "[SIM_STATS] chunks="
+text simStatSt " single_steps="
+text simStatB8 " b8_steps="
+text simStatPfxH " pfx_hits="
+text simStatPfxM " pfx_miss="
+text simStatPfxS " pfx_saved="
+text simStatNl "\n"
+
+fn engPrint s view uchar * to void
+r = write 2 s 0 len s
+end
+
+fn engPrintU v ulong to void
+b = new uchar 32 0
+if eq v 0
+put b 0 48
+r = write 2 b 0 1
+ret
+end
+n = ulong 0
+x = v
+while gt x 0 bound 24
+put b n uchar add 48 rem x 10
+x = div x 10
+n = add n 1
+end
+i = n
+while gt i 0 bound 24
+i = sub i 1
+r = write 2 b i 1
+end
+end
+
+fn simSleepUs us ulong to void
+if eq us 0
+ret
+end
+target = add ulong monons mul us 1000
+while lt ulong monons target bound 100000000
+cpurelax
+end
+end
+
+fn simPutU64Arr a edit uchar * off ulong v ulong to void
+for i ulong 8
+put a add off i uchar and shr v mul i 8 255
+end
+end
+
+fn simGetU64Arr a view uchar * off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get a add off i mul i 8
+end
+ret v
+end
+
+fn simReadByte va ulong to uchar
+if and ge va SIM_VA_GDN_B1 lt va add SIM_VA_GDN_B1 SIM_GDN_BYTES
+ret get simGdnB1 sub va SIM_VA_GDN_B1
+end
+if and ge va SIM_VA_GDN_B8 lt va add SIM_VA_GDN_B8 mul 8 SIM_GDN_BYTES
+ret get simGdnB8 sub va SIM_VA_GDN_B8
+end
+if and ge va SIM_VA_TAIL_B1 lt va add SIM_VA_TAIL_B1 SIM_TAIL_BYTES
+ret get simTailB1 sub va SIM_VA_TAIL_B1
+end
+if and ge va SIM_VA_TAIL_B8 lt va add SIM_VA_TAIL_B8 mul 8 SIM_TAIL_BYTES
+ret get simTailB8 sub va SIM_VA_TAIL_B8
+end
+if and ge va SIM_VA_PLE_B1 lt va add SIM_VA_PLE_B1 SIM_PLE_BYTES
+ret get simPleB1 sub va SIM_VA_PLE_B1
+end
+if and ge va SIM_VA_PLE_B8 lt va add SIM_VA_PLE_B8 mul 8 SIM_PLE_BYTES
+ret get simPleB8 sub va SIM_VA_PLE_B8
+end
+if and ge va SIM_VA_KV_BASE lt va add SIM_VA_KV_BASE SIM_KV_SLAB_BYTES
+ret get simKv sub va SIM_VA_KV_BASE
+end
+ret 0
+end
+
+fn simWriteByte va ulong c uchar to void
+if and ge va SIM_VA_GDN_B1 lt va add SIM_VA_GDN_B1 SIM_GDN_BYTES
+put simGdnB1 sub va SIM_VA_GDN_B1 c
+ret
+end
+if and ge va SIM_VA_GDN_B8 lt va add SIM_VA_GDN_B8 mul 8 SIM_GDN_BYTES
+put simGdnB8 sub va SIM_VA_GDN_B8 c
+ret
+end
+if and ge va SIM_VA_TAIL_B1 lt va add SIM_VA_TAIL_B1 SIM_TAIL_BYTES
+put simTailB1 sub va SIM_VA_TAIL_B1 c
+ret
+end
+if and ge va SIM_VA_TAIL_B8 lt va add SIM_VA_TAIL_B8 mul 8 SIM_TAIL_BYTES
+put simTailB8 sub va SIM_VA_TAIL_B8 c
+ret
+end
+if and ge va SIM_VA_PLE_B1 lt va add SIM_VA_PLE_B1 SIM_PLE_BYTES
+put simPleB1 sub va SIM_VA_PLE_B1 c
+ret
+end
+if and ge va SIM_VA_PLE_B8 lt va add SIM_VA_PLE_B8 mul 8 SIM_PLE_BYTES
+put simPleB8 sub va SIM_VA_PLE_B8 c
+ret
+end
+if and ge va SIM_VA_KV_BASE lt va add SIM_VA_KV_BASE SIM_KV_SLAB_BYTES
+put simKv sub va SIM_VA_KV_BASE c
+ret
+end
+end
+
+fn engGpuCopy srcVa ulong dstVa ulong nBytes ulong to bool
+for i ulong nBytes bound 33554432
+simWriteByte add dstVa i simReadByte add srcVa i
+end
+ret true
+end
+
+fn engGpuZero dstVa ulong nBytes ulong to bool
+for i ulong nBytes bound 33554432
+simWriteByte add dstVa i 0
+end
+ret true
+end
+
+fn simMix64 h ulong x ulong to ulong
+z = xor h x
+z = mul z 0x100000001b3
+z = xor z shr z 33
+z = mul z 0xff51afd7ed558ccd
+z = xor z shr z 33
+ret z
+end
+
+fn simStepSlot gdnVa ulong tailVa ulong pleVa ulong kvSlot ulong tok ulong pos ulong needLogits bool to ulong
+note Exact deterministic recurrent + KV state update shared by B1 chunked prefill, B1 single step, and B8 decode!
+h0 = ulong 0
+for i ulong 8
+h0 = or h0 shl ulong simReadByte add gdnVa i mul i 8
+end
+h1 = ulong 0
+for i ulong 8
+h1 = or h1 shl ulong simReadByte add gdnVa add 8 i mul i 8
+end
+if eq pos 0
+h0 = ulong 0xcbf29ce484222325
+h1 = ulong 0x84222325cbf29ce4
+end
+h0 = simMix64 h0 xor tok mul pos 0x9e3779b97f4a7c15
+h1 = simMix64 h1 xor h0 add pos 1
+for i ulong 8
+simWriteByte add gdnVa i uchar and shr h0 mul i 8 255
+simWriteByte add gdnVa add 8 i uchar and shr h1 mul i 8 255
+simWriteByte add tailVa i uchar and shr h0 mul i 8 255
+simWriteByte add pleVa i uchar and shr h1 mul i 8 255
+end
+note Write K and V entries for this position in kvSlot
+kOff = add mul kvSlot SIM_KV_STRIDE mul pos SIM_KV_TOK_BYTES
+vOff = add div SIM_KV_SLAB_BYTES 2 kOff
+kvVal = simMix64 h0 h1
+for i ulong 8
+put simKv add kOff i uchar and shr kvVal mul i 8 255
+put simKv add vOff i uchar and shr xor kvVal 0x5555555555555555 mul i 8 255
+end
+if not needLogits
+ret 0
+end
+note Read back KV at pos=0 (K+V) and pos=pos/2 (V) and pos=pos (K) to prove full K+V cache integrity!
+k0 = ulong 0
+v0 = ulong 0
+vMid = ulong 0
+kLast = ulong 0
+baseK = mul kvSlot SIM_KV_STRIDE
+baseV = add div SIM_KV_SLAB_BYTES 2 baseK
+midP = div pos 2
+for i ulong 8
+k0 = or k0 shl ulong get simKv add baseK i mul i 8
+v0 = or v0 shl ulong get simKv add baseV i mul i 8
+vMid = or vMid shl ulong get simKv add baseV add mul midP SIM_KV_TOK_BYTES i mul i 8
+kLast = or kLast shl ulong get simKv add baseK add mul pos SIM_KV_TOK_BYTES i mul i 8
+end
+outH = simMix64 simMix64 h0 xor k0 v0 simMix64 vMid kLast
+note Map to printable mock token IDs 10..265 (never EOS so max_tokens controls exact length)
+ret add 10 rem outH 256
+end
+
+fn q4ResetState to void
+ok0 = engGpuZero SIM_VA_GDN_B1 SIM_GDN_BYTES
+ok1 = engGpuZero SIM_VA_TAIL_B1 SIM_TAIL_BYTES
+ok2 = engGpuZero SIM_VA_PLE_B1 SIM_PLE_BYTES
+put q4PleHist 0 248044
+put q4PleHist 1 248044
+put q4PleSegPos 0 0
+end
+
+fn q4B8ResetStream b ulong to void
+put q4B8PleHist mul b 2 248044
+put q4B8PleHist add mul b 2 1 248044
+put q4B8PleSegPos b 0
+ok0 = engGpuZero add SIM_VA_GDN_B8 mul b SIM_GDN_BYTES SIM_GDN_BYTES
+ok1 = engGpuZero add SIM_VA_TAIL_B8 mul b SIM_TAIL_BYTES SIM_TAIL_BYTES
+ok2 = engGpuZero add SIM_VA_PLE_B8 mul b SIM_PLE_BYTES SIM_PLE_BYTES
+end
+
+fn q4StepToken tok ulong pos ulong needLogits bool to ulong
+put simStepsRun 0 add get simStepsRun 0 1
+su = get simStepUs 0
+if gt su 0
+simSleepUs su
+end
+ret simStepSlot SIM_VA_GDN_B1 SIM_VA_TAIL_B1 SIM_VA_PLE_B1 0 tok pos needLogits
+end
+
+fn q4DecodeStep tok ulong pos ulong to ulong
+ret q4StepToken tok pos true
+end
+
+fn q4PrefillChunk8Ex pos0 ulong doArb bool to bool
+put simChunksRun 0 add get simChunksRun 0 1
+cu = get simChunkUs 0
+qn = get simFaQuadNs 0
+extra = ulong 0
+if gt qn 0
+extra = div mul pos0 qn 1000
+end
+if gt add cu extra 0
+simSleepUs add cu extra
+end
+for b ulong Q4_B8
+tok = ulong get engTokSeq add pos0 b
+d = simStepSlot SIM_VA_GDN_B1 SIM_VA_TAIL_B1 SIM_VA_PLE_B1 0 tok add pos0 b false
+end
+ret true
+end
+
+fn q4B8StepDecode needLogits bool to bool
+put simB8StepsRun 0 add get simB8StepsRun 0 1
+su = get simStepUs 0
+if gt su 0
+simSleepUs su
+end
+for b ulong Q4_B8
+if ne get q4B8Active b 0
+tok = get q4B8InTok b
+pos = get q4B8InPos b
+gVa = add SIM_VA_GDN_B8 mul b SIM_GDN_BYTES
+tVa = add SIM_VA_TAIL_B8 mul b SIM_TAIL_BYTES
+pVa = add SIM_VA_PLE_B8 mul b SIM_PLE_BYTES
+oTok = simStepSlot gVa tVa pVa b tok pos needLogits
+if needLogits
+put q4B8OutTok b oTok
+end
+end
+end
+ret true
+end
+
+note Stubs for unused CLI paths in mock build
+fn q4ArbHitPctX10 to ulong
+ret 0
+end
+
+fn q4ArbTop16CovX10 to ulong
+ret 0
+end
+
+fn engJoinPath suf view uchar * to ulong
+ret 0
+end
+
+fn q36TokLoad p view uchar * plen ulong to bool
+ret true
+end
+
+fn q36TokAppendGlobal tlen ulong cnt0 ulong to ulong
+cnt = cnt0
+note Pack 4 input bytes per token (approx 4 chars/token, matching real Qwen4 BPE ratio: 160 KB -> ~40k tokens!)
+pos = ulong 0
+while and lt pos tlen lt cnt 131072 bound 16777216
+h = ulong 2166136261
+lim = add pos 4
+if gt lim tlen
+lim = tlen
+end
+while lt pos lim bound 4
+h = mul xor h ulong get q36TokInBuf pos 16777619
+pos = add pos 1
+end
+tid = add 10 rem h 256
+put q36TokOutIds cnt uint tid
+cnt = add cnt 1
+end
+ret cnt
+end
+
+fn q36BpeAppendBuf tlen ulong cnt0 ulong maxCnt ulong to ulong
+ret q36TokAppendGlobal tlen cnt0
+end
+
+fn q36TokBestGlobal pos ulong maxTry ulong res edit ulong 2 to void
+put res 0 10
+put res 1 1
+end
+
+fn q36TokEncodeChatGlobal tlen ulong to ulong
+cnt = ulong 0
+put q36TokOutIds cnt 248045
+cnt = add cnt 1
+put q36TokOutIds cnt 846
+cnt = add cnt 1
+put q36TokOutIds cnt 198
+cnt = add cnt 1
+cnt = q36TokAppendGlobal tlen cnt
+put q36TokOutIds cnt 248046
+cnt = add cnt 1
+put q36TokOutIds cnt 198
+cnt = add cnt 1
+put q36TokOutIds cnt 248045
+cnt = add cnt 1
+put q36TokOutIds cnt 74455
+cnt = add cnt 1
+put q36TokOutIds cnt 198
+cnt = add cnt 1
+put q36TokOutIds cnt 248068
+cnt = add cnt 1
+put q36TokOutIds cnt 248069
+cnt = add cnt 1
+ret cnt
+end
+
+fn visEncodeImageFromReq s ulong e ulong to bool
+ret false
+end
+
+fn visUploadMRopeForSeq ntok ulong stride ulong to bool
+ret true
+end
+
+fn visRestoreRope1D to bool
+ret true
+end
+
+fn ecEmitTurnParts roleId ulong p0 ulong rlen ulong cnt0 ulong to ulong
+ret cnt0
+end
+
+fn ecRunChatBonsai ntok ulong maxToks ulong to ulong
+ret 0
+end
+
+fn ecRunOm2Verified ntok ulong maxToks ulong to ulong
+ret 0
+end
+
+fn engPrefillSeq ntok ulong to ulong
+ret 248044
+end
+
+fn engLoadEmbed tok ulong to bool
+ret false
+end
+
+fn engSetPos pos ulong to bool
+ret false
+end
+
+fn engReplayPre slot ulong to bool
+ret false
+end
+
+fn engReadOutTok to ulong
+ret 248044
+end
+
+fn q4MtpDraftOne tok ulong pos ulong to ulong
+ret 999999
+end
+
+fn q4M4DraftAndVer to ulong
+ret 0
+end
+
+fn q4M4Rollback idx ulong to bool
+ret false
+end
+
+fn q4M4FinishAcc acc ulong to bool
+ret false
+end
+
+fn simInitMock to bool
+rr = enlarge simKv SIM_KV_SLAB_BYTES
+if lt rr 0
+ret false
+end
+put engSpec MS_ARCH 3
+put engSpec MS_H 2048
+put engSpec MS_LAYERS 40
+put engSpec MS_MAX_CTX 131072
+put engSpec MS_EOS_ID 248044
+put engSpec MS_N_GDN 1
+put engSpec MS_GDN_NK 1
+put engSpec MS_GDN_NV 0
+put engSpec MS_HC_COUNT 1
+put engSpec MS_PLE_LAYER 1
+put engSpec MS_N_FA 1
+put engSpec MS_NKV 2
+put engSpec MS_HD 2
+put engSpec MS_NEXP 256
+put engSpec MS_VOCAB 248320
+for i ulong len simModelNm bound 64
+put engModelType i get simModelNm i
+end
+put engModelTypeLen 0 len simModelNm
+put engGdnStateVa 0 SIM_VA_GDN_B1
+put engGdnTailVa 0 SIM_VA_TAIL_B1
+put q4PleConvStateVa 0 SIM_VA_PLE_B1
+put engKvVa 0 SIM_VA_KV_BASE
+put engKvSlabBytes 0 SIM_KV_SLAB_BYTES
+put q4B8GdnStateVa 0 SIM_VA_GDN_B8
+put q4B8GdnStateStride 0 SIM_GDN_BYTES
+put q4B8GdnTailVa 0 SIM_VA_TAIL_B8
+put q4B8GdnTailStride 0 SIM_TAIL_BYTES
+put q4B8PleConvVa 0 SIM_VA_PLE_B8
+put q4B8PleConvStride 0 SIM_PLE_BYTES
+put q4B8Ready 0 1
+put q36MrgCount 0 1
+put engUseNvfp4 0 1
+note Build printable vocab table for token IDs 10..265 ("t000 ".."t255 ")
+poolP = ulong 0
+for id ulong 256
+tid = add 10 id
+put q36TokOff tid uint poolP
+put q36TokPool poolP 116
+put q36TokPool add poolP 1 uchar add 48 div id 100
+put q36TokPool add poolP 2 uchar add 48 rem div id 10 10
+put q36TokPool add poolP 3 uchar add 48 rem id 10
+put q36TokPool add poolP 4 32
+put q36TokLen tid 5
+poolP = add poolP 5
+end
+ret true
+end

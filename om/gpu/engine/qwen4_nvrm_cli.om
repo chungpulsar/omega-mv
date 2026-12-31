@@ -517,6 +517,29 @@ global ecB8Txt uchar *
 global ecB8TxtLen ulong 8
 global ecB8Stream ulong 8
 global ecB8HdrSent ulong 8
+global ecB8HdrStage ulong 8
+global ecB8XwaitLen ulong 8
+global ecB8LastProbeNs ulong 8
+global ecB8OmegaMode ulong 8
+global ecB8Om2Guard ulong 8
+global ecCurFd int 1
+global ecCurStream ulong 1
+global ecCurHdrStage ulong 1
+global ecCurXwaitLen ulong 1
+global ecCurLastProbeNs ulong 1
+global ecActSlot long 1
+global ecAbortFlag ulong 1
+global ecInPreempt ulong 1
+global ecInB8Chunk ulong 1
+global ecProbeTmp uchar 8
+text ecHdrLine0 "HTTP/1.1 200 OK\r\n"
+text ecHdrLine1 "Content-Type: application/json\r\n"
+text ecHdrLine2 "Access-Control-Allow-Origin: *\r\n"
+text ecHdrLine3 "Connection: close\r\n"
+text ecHdrClPfx "Content-Length: "
+text ecHdrXwaitOpen "X-Wait: ."
+text ecHdrXwaitDot "."
+text ecSsePing ": \n\n"
 
 note SPDX-License-Identifier: MIT
 note om/gpu/engine/cli.om: Universal Pure Seeded-OM-2 Native `omega-engine` CLI & OpenAI HTTP Server.
@@ -1237,6 +1260,9 @@ end
 t1 = ulong monons
 put ecTimings 0 div sub t1 t0 1000000
 put ecTimings 1 0
+if or eq firstTok 999999 eq get ecAbortFlag 0 1
+ret 0
+end
 if ecIsStop firstTok
 ret 0
 end
@@ -2743,6 +2769,7 @@ put ecSpecDrafted 0 0
 put ecSpecAccepted 0 0
 put q4PfxStats 2 0
 put ecStreamDead 0 0
+put ecAbortFlag 0 0
 put ecSseInTc 0 0
 put ecSseTcStart 0 0
 put ecSseTcEmitted 0 0
@@ -2773,6 +2800,9 @@ end
 t1 = ulong monons
 put ecTimings 0 div sub t1 t0 1000000
 put ecTimings 1 0
+if or eq firstTok 999999 eq get ecAbortFlag 0 1
+ret 0
+end
 if ecIsStop firstTok
 ret 0
 end
@@ -2855,10 +2885,14 @@ stoppedM4 = false
 guardM4 = false
 midBreakM4 = false
 while lt genCnt maxToks bound 131072
-if eq get ecStreamDead 0 1
+if or eq get ecStreamDead 0 1 eq get ecAbortFlag 0 1
 break
 end
 ecDrainLight
+if ecCurClientIsDead
+put ecAbortFlag 0 1
+break
+end
 acc = q4M4DraftAndVer
 if eq acc 0
 break
@@ -2934,13 +2968,17 @@ end
 end
 if not ranM4
 while lt genCnt maxToks bound 131072
-if eq get ecStreamDead 0 1
+if or eq get ecStreamDead 0 1 eq get ecAbortFlag 0 1
 break
 end
 if lt curPos Q4_PFX_MAX_TOKS
 put engTokSeq curPos uint curTok
 end
 ecDrainLight
+if ecCurClientIsDead
+put ecAbortFlag 0 1
+break
+end
 tok = q4DecodeStep curTok curPos
 if eq tok 999999
 break
@@ -3036,12 +3074,41 @@ end
 ret q36TokLoad pLocal tlen
 end
 
-fn ecSendJson fd int to void
+fn ecSendJsonStaged fd int stage ulong to void
 blen = get ecRespLen 0
 hdr = new uchar 256 0
 hp = ulong 0
-for i ulong len ecHdrOk bound 200
-put hdr hp get ecHdrOk i
+if lt stage 1
+for i ulong len ecHdrLine0 bound 64
+put hdr hp get ecHdrLine0 i
+hp = add hp 1
+end
+end
+if lt stage 2
+for i ulong len ecHdrLine1 bound 64
+put hdr hp get ecHdrLine1 i
+hp = add hp 1
+end
+end
+if lt stage 3
+for i ulong len ecHdrLine2 bound 64
+put hdr hp get ecHdrLine2 i
+hp = add hp 1
+end
+end
+if lt stage 4
+for i ulong len ecHdrLine3 bound 64
+put hdr hp get ecHdrLine3 i
+hp = add hp 1
+end
+end
+if eq stage 5
+put hdr hp 13
+put hdr add hp 1 10
+hp = add hp 2
+end
+for i ulong len ecHdrClPfx bound 32
+put hdr hp get ecHdrClPfx i
 hp = add hp 1
 end
 x = blen
@@ -3070,6 +3137,10 @@ w0 = send fd hdr 0 hp 16384
 if ge w0 0
 w1 = ecSendBody fd blen
 end
+end
+
+fn ecSendJson fd int to void
+ecSendJsonStaged fd 0
 end
 
 fn ecMatchReq pos ulong rlen ulong pat view uchar * to bool
@@ -4070,6 +4141,9 @@ if and gt hdrEnd 0 ecHasJsonEnd tot
 break
 end
 end
+end
+if and hasCl lt tot add hdrEnd cl
+ret 0
 end
 ret tot
 end
@@ -8609,23 +8683,63 @@ if gt maxToks sub 131072 ntok
 maxToks = sub 131072 ntok
 end
 if ecExtractStreamFast tot
+put ecCurFd 0 fd
+put ecCurStream 0 1
+put ecCurHdrStage 0 0
+put ecCurXwaitLen 0 0
+put ecCurLastProbeNs 0 0
+put ecActSlot 0 long -2
+put ecAbortFlag 0 0
+if ecCurClientIsDead
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+ret
+end
+if eq get ecCurHdrStage 0 0
 wh = send fd ecHdrSse 0 len ecHdrSse 16384
+if and lt wh 0 and ne wh -11 ne wh -4
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+ret
+end
+put ecCurHdrStage 0 1
+end
 put ecStreamFd 0 fd
 genCnt = ecRunChat ntok maxToks
 put ecStreamFd 0 0
+if and eq get ecAbortFlag 0 0 eq get ecStreamDead 0 0
 ecSendSseEndSmart fd
+end
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
 ret
 end
 put ecStreamFd 0 0
+put ecCurFd 0 fd
+put ecCurStream 0 0
+put ecCurHdrStage 0 0
+put ecCurXwaitLen 0 0
+put ecCurLastProbeNs 0 0
+put ecActSlot 0 long -2
+put ecAbortFlag 0 0
+if ecCurClientIsDead
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+ret
+end
 genCnt = ulong 0
 if eq get ecOm2Guard 0 1
 genCnt = ecRunOm2Verified ntok maxToks
 else
 genCnt = ecRunChat ntok maxToks
 end
+if and eq get ecAbortFlag 0 0 not ecCurClientIsDead
 put ecRespB8Slot 0 long -1
 ecBuildChatRespJson ntok genCnt get ecTimings 0 get ecTimings 1 true
-ecSendJson fd
+ecSendJsonStaged fd get ecCurHdrStage 0
+end
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
 ret
 end
 w4 = send fd ecHdr404 0 len ecHdr404 16384
@@ -12404,6 +12518,310 @@ end
 note True Concurrent B=8 Multi-Stream HTTP Batcher for Qwen 3.8 Flash Next
 note Eight slots, each holding a complete 131072-token prompt.
 
+fn ecSendProbeStep fd int isStream ulong stage ulong xwLen ulong outSt edit ulong 3 to long
+put outSt 0 stage
+put outSt 1 xwLen
+if eq isStream 1
+if eq stage 0
+w = send fd ecHdrSse 0 len ecHdrSse 16384
+if ge w 0
+put outSt 0 1
+end
+ret w
+end
+ret send fd ecSsePing 0 len ecSsePing 16384
+end
+if eq stage 0
+w = send fd ecHdrLine0 0 len ecHdrLine0 16384
+if ge w 0
+put outSt 0 1
+end
+ret w
+end
+if eq stage 1
+w = send fd ecHdrLine1 0 len ecHdrLine1 16384
+if ge w 0
+put outSt 0 2
+end
+ret w
+end
+if eq stage 2
+w = send fd ecHdrLine2 0 len ecHdrLine2 16384
+if ge w 0
+put outSt 0 3
+end
+ret w
+end
+if eq stage 3
+w = send fd ecHdrLine3 0 len ecHdrLine3 16384
+if ge w 0
+put outSt 0 4
+end
+ret w
+end
+if eq stage 4
+w = send fd ecHdrXwaitOpen 0 len ecHdrXwaitOpen 16384
+if ge w 0
+put outSt 0 5
+put outSt 1 1
+end
+ret w
+end
+if lt xwLen 4096
+w = send fd ecHdrXwaitDot 0 len ecHdrXwaitDot 16384
+if ge w 0
+put outSt 1 add xwLen 1
+end
+ret w
+end
+ret 0
+end
+
+fn ecProbeFdDead fd int isStream ulong stage ulong xwLen ulong lastNs ulong outSt edit ulong 3 to bool
+put outSt 0 stage
+put outSt 1 xwLen
+put outSt 2 lastNs
+if lt fd 0
+ret false
+end
+ev = waitio fd int 8217 long 0
+if lt ev 0
+ret ne ev -4
+end
+if ne and ev 56 0
+ret true
+end
+isCw = ne and ev 8192 0
+if and not isCw ne and ev 1 0
+pr = recv fd ecProbeTmp 0 1 66
+if eq pr 0
+isCw = true
+else
+if and lt pr 0 and ne pr -11 ne pr -4
+ret true
+end
+end
+end
+if not isCw
+ret false
+end
+now = ulong monons
+if and gt stage 0 lt sub now lastNs 80000000
+ret false
+end
+w = ecSendProbeStep fd isStream stage xwLen outSt
+if and lt w 0 and ne w -11 ne w -4
+ret true
+end
+put outSt 2 now
+w2 = waitio fd int 24 long 1500000
+if and gt w2 0 ne and w2 56 0
+ret true
+end
+ret false
+end
+
+fn ecCurClientIsDead to bool
+fd = get ecCurFd 0
+if lt fd 0
+ret false
+end
+st = new ulong 3 0
+dead = ecProbeFdDead fd get ecCurStream 0 get ecCurHdrStage 0 get ecCurXwaitLen 0 get ecCurLastProbeNs 0 st
+put ecCurHdrStage 0 get st 0
+put ecCurXwaitLen 0 get st 1
+put ecCurLastProbeNs 0 get st 2
+ab = get ecActSlot 0
+if ge ab 0
+ub = ulong ab
+put ecB8HdrStage ub get st 0
+put ecB8XwaitLen ub get st 1
+put ecB8LastProbeNs ub get st 2
+if and eq get ecCurStream 0 1 ge get st 0 1
+put ecB8HdrSent ub 1
+end
+end
+ret dead
+end
+
+fn ecB8CheckSlotDead b ulong to bool
+fd = get ecB8Fd b
+if lt fd 0
+ret true
+end
+st = new ulong 3 0
+dead = ecProbeFdDead fd get ecB8Stream b get ecB8HdrStage b get ecB8XwaitLen b get ecB8LastProbeNs b st
+put ecB8HdrStage b get st 0
+put ecB8XwaitLen b get st 1
+put ecB8LastProbeNs b get st 2
+if and eq get ecB8Stream b 1 ge get st 0 1
+put ecB8HdrSent b 1
+end
+ret dead
+end
+
+fn ecB8AbortSlot b ulong to void
+fd = get ecB8Fd b
+if ge fd 0
+c0 = fclose fd
+end
+put ecB8Fd b int -1
+put ecB8State b 0
+put ecB8Stream b 0
+put ecB8HdrSent b 0
+put ecB8HdrStage b 0
+put ecB8XwaitLen b 0
+put ecB8LastProbeNs b 0
+put q4B8Active b 0
+end
+
+fn ecB8PruneDead to void
+for b ulong Q4_B8
+st = get ecB8State b
+if and ne st 0 and ne st 9 ne long b get ecActSlot 0
+if ecB8CheckSlotDead b
+ecB8AbortSlot b
+end
+end
+end
+end
+
+fn ecB8FindShortForPreempt longB ulong to long
+plenL = get ecB8Plen longB
+for sb ulong Q4_B8
+if and ne sb longB eq get ecB8State sb 1
+if and eq get ecB8Pidx sb 0 and le get ecB8Plen sb 2048 lt get ecB8Plen sb plenL
+ret long sb
+end
+end
+end
+ret long -1
+end
+
+fn ecB8FindSaveSlot longB ulong shortB ulong to long
+for i ulong 4
+b = sub 4 i
+if and ne b longB and ne b shortB eq get ecB8State b 0
+ret long b
+end
+end
+for b2 ulong 3
+b = add 5 b2
+if and ne b longB and ne b shortB eq get ecB8State b 0
+ret long b
+end
+end
+ret long -1
+end
+
+fn ecRestoreLongB1Context b ulong to void
+plenL = get ecB8Plen b
+base = mul b 131072
+for i ulong plenL bound 131072
+put engTokSeq i get ecB8Ptoks add base i
+end
+put ecActSlot 0 long b
+put ecCurFd 0 get ecB8Fd b
+put ecCurStream 0 get ecB8Stream b
+put ecCurHdrStage 0 get ecB8HdrStage b
+put ecCurXwaitLen 0 get ecB8XwaitLen b
+put ecCurLastProbeNs 0 get ecB8LastProbeNs b
+put ecCurThinkOpen 0 get ecB8ThinkOpen b
+put ecCurHasTools 0 get ecB8HasTools b
+put ecOmegaMode 0 get ecB8OmegaMode b
+put ecOm2Guard 0 get ecB8Om2Guard b
+put ecAbortFlag 0 0
+put ecStreamDead 0 0
+put ecGenIdsLen 0 0
+put ecSseInTc 0 0
+put ecSseTcStart 0 0
+put ecSseTcEmitted 0 0
+put ecSseInThink 0 get ecB8ThinkOpen b
+fpl = get ecB8TcPfxLen b
+put ecTcForcePfxLen 0 fpl
+pbase = mul b 256
+for fi ulong fpl bound 256
+c = get ecB8TcPfx add pbase fi
+put ecTcForcePfx fi c
+put ecGenText fi c
+end
+put ecGenTextLen 0 fpl
+if gt fpl 0
+put ecSseInTc 0 1
+end
+if eq get ecB8Stream b 1
+put ecStreamFd 0 get ecB8Fd b
+else
+put ecStreamFd 0 0
+end
+end
+
+fn ecPrefillTryInterleave curPos ulong endPos ulong to bool
+longB = ulong get ecActSlot 0
+sb0 = ecB8FindShortForPreempt longB
+if lt sb0 0
+ret true
+end
+saveS = ecB8FindSaveSlot longB ulong sb0
+if lt saveS 0
+ret true
+end
+saveB = ulong saveS
+if not q4B8CopyFromB1 saveB curPos
+ret true
+end
+put ecB8State saveB 9
+put ecB8HdrStage longB get ecCurHdrStage 0
+put ecB8XwaitLen longB get ecCurXwaitLen 0
+put ecB8LastProbeNs longB get ecCurLastProbeNs 0
+put ecInPreempt 0 1
+for round ulong 4
+sb = ecB8FindShortForPreempt longB
+if lt sb 0
+break
+end
+usb = ulong sb
+if ecB8CheckSlotDead usb
+ecB8AbortSlot usb
+else
+ecB8RunSingleFast usb
+end
+ecDrainLight
+end
+put ecInPreempt 0 0
+put ecB8State saveB 0
+ecRestoreLongB1Context longB
+if ecCurClientIsDead
+put ecAbortFlag 0 1
+ret false
+end
+if not q4B8CopyToB1 saveB curPos
+put ecAbortFlag 0 1
+ret false
+end
+q4PfxInvalidateAll
+ret true
+end
+
+fn ecPrefillHook curPos ulong endPos ulong to bool
+if lt get ecCurFd 0 0
+ret true
+end
+if ecCurClientIsDead
+put ecAbortFlag 0 1
+ret false
+end
+ecDrainLight
+if ecCurClientIsDead
+put ecAbortFlag 0 1
+ret false
+end
+if and eq get ecInPreempt 0 0 and eq get ecInB8Chunk 0 0 and ge get ecActSlot 0 0 and eq get visReqHasImg 0 0 and eq get q4B8Ready 0 1 and ge curPos 8 ge sub endPos curPos 64
+ret ecPrefillTryInterleave curPos endPos
+end
+ret true
+end
+
 fn ecB8EnsureSseHdr b ulong to void
 if ne get ecB8Stream b 1
 ret
@@ -12413,7 +12831,12 @@ ret
 end
 fd = get ecB8Fd b
 wh = send fd ecHdrSse 0 len ecHdrSse 16384
+if and lt wh 0 and ne wh -11 ne wh -4
+put ecStreamDead 0 1
+ret
+end
 put ecB8HdrSent b 1
+put ecB8HdrStage b 1
 end
 
 fn ecB8SendSseEnd fd int to void
@@ -12510,13 +12933,10 @@ fn ecB8SendDone b ulong to void
 fd = get ecB8Fd b
 if eq get ecB8Stream b 1
 ecB8EnsureSseHdr b
+if eq get ecStreamDead 0 0
 ecB8SendSseEnd fd
-c0 = fclose fd
-put ecB8Fd b int -1
-put ecB8State b 0
-put ecB8Stream b 0
-put ecB8HdrSent b 0
-put q4B8Active b 0
+end
+ecB8AbortSlot b
 ret
 end
 t2 = ulong monons
@@ -12534,11 +12954,8 @@ put ecGenTextLen 0 tl
 put ecCurThinkOpen 0 get ecB8ThinkOpen b
 put ecRespB8Slot 0 long b
 ecBuildChatRespJson get ecB8Plen b get ecB8Gen b pms dms false
-ecSendJson fd
-c0 = fclose fd
-put ecB8Fd b int -1
-put ecB8State b 0
-put q4B8Active b 0
+ecSendJsonStaged fd get ecB8HdrStage b
+ecB8AbortSlot b
 end
 
 fn ecB8FindFree to long
@@ -12553,7 +12970,8 @@ end
 fn ecB8CountAct to ulong
 c = ulong 0
 for b ulong Q4_B8
-if ne get ecB8State b 0
+st = get ecB8State b
+if and ne st 0 ne st 9
 c = add c 1
 end
 end
@@ -12573,6 +12991,15 @@ end
 if eq ntok 0
 ntok = ulong 1
 end
+isSt = ulong 0
+if ecExtractStreamFast tot
+isSt = ulong 1
+end
+pst = new ulong 3 0
+if ecProbeFdDead cfd isSt 0 0 0 pst
+ce2 = fclose cfd
+ret
+end
 base = mul b 131072
 for i ulong ntok bound 131072
 put ecB8Ptoks add base i get q36TokOutIds i
@@ -12591,11 +13018,15 @@ put ecB8Pidx b 0
 put ecB8Pos b 0
 put ecB8Gen b 0
 put ecB8GenIdsLen b 0
-put ecOmegaMode 0 ecDetectOmegaMode tot
+om = ecDetectOmegaMode tot
+put ecOmegaMode 0 om
+put ecB8OmegaMode b om
 if ecHasSubReq tot q4gModelOm2
 put ecOm2Guard 0 1
+put ecB8Om2Guard b 1
 else
 put ecOm2Guard 0 0
+put ecB8Om2Guard b 0
 end
 limit = ecExtractMaxToksFast tot
 if gt limit sub 131072 ntok
@@ -12616,12 +13047,15 @@ put ecB8InTc b 1
 else
 put ecB8InTc b 0
 end
-if ecExtractStreamFast tot
-put ecB8Stream b 1
+put ecB8Stream b isSt
+put ecB8HdrStage b get pst 0
+put ecB8XwaitLen b get pst 1
+put ecB8LastProbeNs b get pst 2
+if and eq isSt 1 ge get pst 0 1
+put ecB8HdrSent b 1
 else
-put ecB8Stream b 0
-end
 put ecB8HdrSent b 0
+end
 put ecB8T0 b ulong monons
 put ecB8T1 b get ecB8T0 b
 put q4B8Active b 1
@@ -12643,6 +13077,7 @@ c0 = fclose int cfd
 ret false
 end
 if and eq get ecReqBuf 0 71 eq get ecReqBuf 5 104
+ecB8PruneDead
 put ecRespLen 0 0
 ecAppStr ecHealthA
 ecAppModelType
@@ -12677,6 +13112,10 @@ ret false
 end
 slot = ecB8FindFree
 if lt slot 0
+ecB8PruneDead
+slot = ecB8FindFree
+end
+if lt slot 0
 w5 = send int cfd ecHdr503 0 len ecHdr503 16384
 c0 = fclose int cfd
 ret false
@@ -12687,11 +13126,12 @@ end
 
 fn ecDrainLight to void
 put ecHealthBeatNs 0 ulong monons
+ecB8PruneDead
 lfd = get ecListenFd 0
 if lt lfd 0
 ret
 end
-for dk ulong 16
+for dk ulong 32
 dw = waitio lfd int 1 long 0
 if le dw 0
 break
@@ -12704,8 +13144,17 @@ fn ecB8RunSingleFast b ulong to void
 fd = get ecB8Fd b
 ntok = get ecB8Plen b
 maxToks = get ecB8Max b
+put ecActSlot 0 long b
+put ecCurFd 0 fd
+put ecCurStream 0 get ecB8Stream b
+put ecCurHdrStage 0 get ecB8HdrStage b
+put ecCurXwaitLen 0 get ecB8XwaitLen b
+put ecCurLastProbeNs 0 get ecB8LastProbeNs b
 put ecCurThinkOpen 0 get ecB8ThinkOpen b
 put ecCurHasTools 0 get ecB8HasTools b
+put ecOmegaMode 0 get ecB8OmegaMode b
+put ecOm2Guard 0 get ecB8Om2Guard b
+put ecAbortFlag 0 0
 fpl = get ecB8TcPfxLen b
 put ecTcForcePfxLen 0 fpl
 pbase = mul b 256
@@ -12716,74 +13165,149 @@ base = mul b 131072
 for i ulong ntok bound 131072
 put q36TokOutIds i get ecB8Ptoks add base i
 end
+if ecCurClientIsDead
+ecB8AbortSlot b
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+ret
+end
 if eq get ecB8Stream b 1
+if eq get ecCurHdrStage 0 0
 wh = send fd ecHdrSse 0 len ecHdrSse 16384
+if and lt wh 0 and ne wh -11 ne wh -4
+ecB8AbortSlot b
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+ret
+end
+put ecCurHdrStage 0 1
+put ecB8HdrStage b 1
+put ecB8HdrSent b 1
+end
 put ecStreamFd 0 fd
 genCnt = ecRunChat ntok maxToks
 put ecStreamFd 0 0
+if and eq get ecAbortFlag 0 0 eq get ecStreamDead 0 0
 ecSendSseEndSmart fd
-c0 = fclose fd
-put ecB8Fd b int -1
-put ecB8State b 0
-put ecB8Stream b 0
-put ecB8HdrSent b 0
-put q4B8Active b 0
+end
+ecB8AbortSlot b
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+put ecAbortFlag 0 0
 ret
 end
 put ecStreamFd 0 0
 genCnt = ecRunChat ntok maxToks
+if and eq get ecAbortFlag 0 0 not ecCurClientIsDead
 put ecRespB8Slot 0 long -1
 ecBuildChatRespJson ntok genCnt get ecTimings 0 get ecTimings 1 false
-ecSendJson fd
-c0 = fclose fd
-put ecB8Fd b int -1
-put ecB8State b 0
-put q4B8Active b 0
+ecSendJsonStaged fd get ecCurHdrStage 0
+end
+ecB8AbortSlot b
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+put ecAbortFlag 0 0
+end
+
+fn ecB8ChunkOneSlot b ulong maxSlice ulong to void
+plenC = get ecB8Plen b
+pidxC = get ecB8Pidx b
+if le plenC add pidxC 8
+ret
+end
+remEnd = mul div sub sub plenC 1 pidxC Q4_B8 Q4_B8
+if eq remEnd 0
+ret
+end
+if and gt maxSlice 0 gt remEnd maxSlice
+remEnd = maxSlice
+end
+sliceEnd = add pidxC remEnd
+baseC = mul b 131072
+for i ulong plenC bound 131072
+put engTokSeq i get ecB8Ptoks add baseC i
+end
+if eq pidxC 0
+q4ResetState
+else
+if not q4B8CopyToB1 b pidxC
+ret
+end
+end
+put ecInB8Chunk 0 1
+put ecActSlot 0 long b
+put ecCurFd 0 get ecB8Fd b
+put ecCurStream 0 get ecB8Stream b
+put ecCurHdrStage 0 get ecB8HdrStage b
+put ecCurXwaitLen 0 get ecB8XwaitLen b
+put ecCurLastProbeNs 0 get ecB8LastProbeNs b
+put ecAbortFlag 0 0
+okR = q4PfxRunRange pidxC sliceEnd
+ab = get ecAbortFlag 0
+put ecInB8Chunk 0 0
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+put ecAbortFlag 0 0
+q4PfxInvalidateAll
+if or not okR eq ab 1
+ecB8AbortSlot b
+ret
+end
+if q4B8CopyFromB1 b sliceEnd
+put ecB8Pidx b sliceEnd
+put ecB8Pos b sliceEnd
+end
 end
 
 fn ecB8StepAll to void
+ecB8PruneDead
+if eq ecB8CountAct 0
+ret
+end
 if and eq get q4B8Ready 0 1 eq get visReqHasImg 0 0
-canChunk = true
+canChunkAll = true
 nFresh = ulong 0
 for b ulong Q4_B8
 stC = get ecB8State b
 if eq stC 2
-canChunk = false
+canChunkAll = false
 end
 if eq stC 1
 if gt get ecB8Pidx b 0
-canChunk = false
+canChunkAll = false
 end
 if ge get ecB8Plen b 9
 nFresh = add nFresh 1
 end
 end
 end
-if and canChunk gt nFresh 0
+if and canChunkAll gt nFresh 0
 for rev ulong Q4_B8
 b = sub 7 rev
 if and eq get ecB8State b 1 and eq get ecB8Pidx b 0 ge get ecB8Plen b 9
-plenC = get ecB8Plen b
-chunkEnd = mul div sub plenC 1 Q4_B8 Q4_B8
-baseC = mul b 131072
-for i ulong plenC bound 131072
-put engTokSeq i get ecB8Ptoks add baseC i
+ecB8ChunkOneSlot b 0
 end
-q4ResetState
-if q4PfxRunRange 0 chunkEnd
-if q4B8CopyFromB1 b chunkEnd
-put ecB8Pidx b chunkEnd
-put ecB8Pos b chunkEnd
+end
+else
+if eq get ecB8State 0 0
+for b ulong Q4_B8
+if and ge b 1 eq get ecB8State b 1
+if ge sub get ecB8Plen b get ecB8Pidx b 16
+ecB8ChunkOneSlot b 64
 end
 end
 end
 end
 end
+end
+ecB8PruneDead
+if eq ecB8CountAct 0
+ret
 end
 needLog = false
 for b ulong Q4_B8
 st = get ecB8State b
-if eq st 0
+if or eq st 0 eq st 9
 put q4B8InTok b 0
 put q4B8InPos b 0
 else
@@ -12803,9 +13327,13 @@ needLog = true
 end
 end
 end
+if ne get ecB8State 0 0
+q4PfxInvalidateAll
+end
 if not q4B8StepDecode needLog
 for b ulong Q4_B8
-if ne get ecB8State b 0
+stF = get ecB8State b
+if and ne stF 0 ne stF 9
 ecB8SendDone b
 end
 end
@@ -12817,7 +13345,8 @@ put ecB8TraceStep 0 add ts 1
 refT = ulong 999999
 diffT = false
 for b ulong Q4_B8
-if ne get ecB8State b 0
+stT = get ecB8State b
+if and ne stT 0 ne stT 9
 tk = get q4B8OutTok b
 if eq refT 999999
 refT = tk
@@ -12832,7 +13361,8 @@ if or lt ts 6 diffT
 engPrint ecMsgB8T
 engPrintU ts
 for b ulong Q4_B8
-if ne get ecB8State b 0
+stT2 = get ecB8State b
+if and ne stT2 0 ne stT2 9
 engPrint ecMsgB8Sp
 engPrintU b
 engPrint ecMsgB8Eq
@@ -12851,6 +13381,9 @@ put ecB8Pidx b pidx
 put ecB8Pos b pidx
 if ge pidx plen
 put ecB8T1 b ulong monons
+if ecB8CheckSlotDead b
+ecB8AbortSlot b
+else
 if eq get ecB8ThinkOpen b 1
 ecB8AppLitStr b ecTagThkOpenNl
 end
@@ -12861,20 +13394,34 @@ put ecStreamDead 0 0
 ecB8AppTokText b tok
 put ecB8Gen b 1
 end
+if eq get ecStreamDead 0 1
+ecB8AbortSlot b
+else
 ecB8SendDone b
+end
 else
 put ecStreamDead 0 0
 ecB8AppTokText b tok
 put ecB8Gen b 1
-if eq get ecStreamDead 0 1
-ecB8SendDone b
+if or eq get ecStreamDead 0 1 ecB8CheckSlotDead b
+ecB8AbortSlot b
 else
 put ecB8State b 2
 end
 end
 end
 else
+if eq rem pidx 8 0
+if ecB8CheckSlotDead b
+ecB8AbortSlot b
+end
+end
+end
+else
 if eq st 2
+if ecB8CheckSlotDead b
+ecB8AbortSlot b
+else
 put ecB8Pos b add get ecB8Pos b 1
 tok = get q4B8OutTok b
 g = add get ecB8Gen b 1
@@ -12884,7 +13431,10 @@ else
 put ecStreamDead 0 0
 ecB8AppTokText b tok
 put ecB8Gen b g
-if or eq get ecStreamDead 0 1 ge g get ecB8Max b
+if eq get ecStreamDead 0 1
+ecB8AbortSlot b
+else
+if ge g get ecB8Max b
 ecB8SendDone b
 end
 end
@@ -12892,16 +13442,54 @@ end
 end
 end
 end
+end
+end
+
+fn ecB8PickShortIfMixed to long
+hasLong = false
+shortIdx = long -1
+for b ulong Q4_B8
+st = get ecB8State b
+if eq st 2
+ret long -1
+end
+if eq st 1
+if gt get ecB8Pidx b 0
+ret long -1
+end
+if gt get ecB8Plen b 2048
+hasLong = true
+else
+if lt shortIdx 0
+shortIdx = long b
+end
+end
+end
+end
+if hasLong
+ret shortIdx
+end
+ret long -1
+end
 
 fn ecServeB8 lfd int to void
 put ecListenFd 0 lfd
 put ecHealthBeatNs 0 ulong monons
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
+put ecAbortFlag 0 0
+put ecInPreempt 0 0
+put ecInB8Chunk 0 0
 for b ulong Q4_B8
 put ecB8Fd b int -1
 put ecB8State b 0
+put ecB8HdrStage b 0
+put ecB8XwaitLen b 0
+put ecB8LastProbeNs b 0
 put q4B8Active b 0
 end
 for iter ulong 100000000
+ecB8PruneDead
 nAct = ecB8CountAct
 if eq nAct 0
 w0 = waitio lfd int 1 long 1000000000
@@ -12909,6 +13497,7 @@ if le w0 0
 continue
 end
 ok0 = ecB8AcceptOne lfd
+ecB8PruneDead
 nAct = ecB8CountAct
 if eq nAct 0
 continue
@@ -12926,31 +13515,57 @@ if le w1 0
 break
 end
 ok1 = ecB8AcceptOne lfd
+ecB8PruneDead
 nAct = ecB8CountAct
+end
+if eq nAct 0
+continue
 end
 note If still only 1 request (C=1), run fast zero-overhead B=1 path!
 if eq nAct 1
 for b ulong Q4_B8
-if ne get ecB8State b 0
+if eq get ecB8State b 1
 ecB8RunSingleFast b
 end
 end
 continue
 end
 else
-for k ulong 8
+for k ulong 16
 w2 = waitio lfd int 1 long 0
 if le w2 0
 break
 end
 ok2 = ecB8AcceptOne lfd
+ecB8PruneDead
 nAct = ecB8CountAct
 end
 end
-if and ne get ecB8State 0 0 eq get ecB8Pidx 0 0
+if eq nAct 0
+continue
+end
+if eq nAct 1
+ran1 = false
+for b ulong Q4_B8
+if and eq get ecB8State b 1 eq get ecB8Pidx b 0
+ecB8RunSingleFast b
+ran1 = true
+end
+end
+if ran1
+continue
+end
+end
+if eq get visReqHasImg 0 0
+sbMix = ecB8PickShortIfMixed
+if ge sbMix 0
+ecB8RunSingleFast ulong sbMix
+continue
+end
+end
+if and eq get ecB8State 0 1 eq get ecB8Pidx 0 0
 q4B8ResetStream 0
 end
-q4PfxInvalidateAll
 ecDrainLight
 ecB8StepAll
 end
@@ -13140,6 +13755,8 @@ if lt rr 0
 ret 42
 end
 put ecListenFd 0 int -1
+put ecCurFd 0 int -1
+put ecActSlot 0 long -1
 engPrint ecBanner
 if lt argcnt 3
 engPrint ecUsage

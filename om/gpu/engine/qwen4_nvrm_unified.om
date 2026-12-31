@@ -826,13 +826,13 @@ global q4B8PleHist long 16
 global q4B8PleSegPos ulong 8
 const Q4_PFX_SLOTS ulong 3
 const Q4_PFX_BASE_SLOT ulong 5
-const Q4_PFX_MAX_TOKS ulong 16384
+const Q4_PFX_MAX_TOKS ulong 131072
 global q4PfxValid ulong 3
 global q4PfxLen ulong 3
 global q4PfxPleH0 long 3
 global q4PfxPleH1 long 3
 global q4PfxPleSeg ulong 3
-global q4PfxToks uint 49152
+global q4PfxToks uint 393216
 global q4PfxStats ulong 4
 global engUsePrefixCache ulong 1
 global engUseDrafts ulong 1
@@ -28524,7 +28524,7 @@ if ne get q4PfxLen s plen
 ret false
 end
 base = mul s Q4_PFX_MAX_TOKS
-for i ulong plen bound 16384
+for i ulong plen bound 131072
 if ne get engTokSeq i get q4PfxToks add base i
 ret false
 end
@@ -28607,7 +28607,7 @@ put q4PfxPleH0 s get q4PleHist 0
 put q4PfxPleH1 s get q4PleHist 1
 put q4PfxPleSeg s get q4PleSegPos 0
 base = mul s Q4_PFX_MAX_TOKS
-for i ulong plen bound 16384
+for i ulong plen bound 131072
 put q4PfxToks add base i get engTokSeq i
 end
 put q4PfxLen s plen
@@ -28682,8 +28682,65 @@ put q4B8PleSegPos b get q4PleSegPos 0
 ret true
 end
 
+fn q4B8CopyToB1 b ulong nTok ulong to bool
+if eq get q4B8Ready 0 0
+ret false
+end
+stB = get q4B8GdnStateStride 0
+nGdn = get engSpec MS_N_GDN
+qkvN = add mul get engSpec MS_GDN_NK 256 mul get engSpec MS_GDN_NV 128
+tlBytes = mul nGdn mul qkvN 12
+tlStride = get q4B8GdnTailStride 0
+hcH = mul get engSpec MS_HC_COUNT get engSpec MS_H
+csBytes = mul hcH 36
+csStride = get q4B8PleConvStride 0
+if not engGpuCopy add get q4B8GdnStateVa 0 mul b stB get engGdnStateVa 0 stB
+ret false
+end
+if not engGpuCopy add get q4B8GdnTailVa 0 mul b tlStride get engGdnTailVa 0 tlBytes
+ret false
+end
+if gt get engSpec MS_PLE_LAYER 0
+if not engGpuCopy add get q4B8PleConvVa 0 mul b csStride get q4PleConvStateVa 0 csBytes
+ret false
+end
+end
+if and gt b 0 gt nTok 0
+nFa = get engSpec MS_N_FA
+kvStride = div get engKvSlabBytes 0 16
+kvHalf = div get engKvSlabBytes 0 2
+kvCopy = mul nTok mul mul get engSpec MS_NKV get engSpec MS_HD 4
+for fi ulong nFa bound 64
+kDst = get engKvVa fi
+kSrc = add kDst mul b kvStride
+if not engGpuCopy kSrc kDst kvCopy
+ret false
+end
+if not engGpuCopy add kSrc kvHalf add kDst kvHalf kvCopy
+ret false
+end
+end
+end
+put q4PleHist 0 get q4B8PleHist mul b 2
+put q4PleHist 1 get q4B8PleHist add mul b 2 1
+put q4PleSegPos 0 get q4B8PleSegPos b
+ret true
+end
+
+fn q4PfxSaveAbort pos ulong to void
+if and eq get engUsePrefixCache 0 1 and eq get visReqHasImg 0 0 and ge pos 64 le pos Q4_PFX_MAX_TOKS
+q4PfxSaveSlot 1 pos
+end
+end
+
 fn q4PfxRunRange pos0 ulong endPos ulong to bool
 pos = pos0
+if gt endPos pos0
+if not ecPrefillHook pos endPos
+q4PfxSaveAbort pos
+ret false
+end
+end
 if and eq get q4B8Ready 0 1 eq get visReqHasImg 0 0
 while le add pos Q4_B8 endPos bound 16384
 isLastChunk = eq add pos Q4_B8 endPos
@@ -28691,9 +28748,21 @@ if not q4PrefillChunk8Ex pos isLastChunk
 ret false
 end
 pos = add pos Q4_B8
+if and lt pos endPos eq rem sub pos pos0 16 0
+if not ecPrefillHook pos endPos
+q4PfxSaveAbort pos
+ret false
+end
+end
 end
 end
 while lt pos endPos bound 131072
+if and gt pos pos0 eq rem sub pos pos0 8 0
+if not ecPrefillHook pos endPos
+q4PfxSaveAbort pos
+ret false
+end
+end
 t = ulong get engTokSeq pos
 tok = q4StepToken t pos false
 if eq tok 999999
@@ -28787,6 +28856,10 @@ pos = preEnd
 end
 if and eq get engUsePrefixCache 0 1 and gt preEnd 0 le preEnd Q4_PFX_MAX_TOKS
 q4PfxSaveSlot 1 preEnd
+end
+if not ecPrefillHook preEnd ntok
+q4PfxSaveAbort preEnd
+ret 999999
 end
 tLast = ulong get engTokSeq preEnd
 tok = q4StepToken tLast preEnd true
