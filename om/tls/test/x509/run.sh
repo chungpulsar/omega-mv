@@ -145,6 +145,8 @@ mutant 's/^if le get r X5RNA nw$/if gt get r X5RNA nw/' date-not-after
 mutant 's/^if le get r X5RNA nw$/if lt get r X5RNA nw/' date-at-not-after
 # trust anchors: a store entry that is not self-issued accepted as an anchor
 mutant 's/^if eq chain_self kd w 0$/if eq chain_self kd w 9/' anchor-self-issued
+# trust anchor constraints: the root's own pathLenConstraint is not checked
+mutant '/^fn chain_aok/,/^note chain_xchk/s/^ret X5EPATH$/ret 0/' root-path-length root_path_length_violated
 # basicConstraints: cA FALSE accepted for an issuer
 mutant 's/^if eq get w add X5RSZ X5RCA 0$/if eq get w add X5RSZ X5RCA 2/' bc-ca-flag
 # security review finding 1: unique IDs repeated or out of order accepted
