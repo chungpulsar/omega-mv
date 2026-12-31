@@ -244,6 +244,7 @@ assert_dis hw_sigfd 'mov[[:space:]]+x16, #0x30' 'SYS_sigprocmask=48'
 assert_dis hw_sigfd 'mov[[:space:]]+x16, #0x16a' 'SYS_kqueue=362'
 assert_dis hw_sigfd 'mov[[:space:]]+x16, #0x16b' 'SYS_kevent=363'
 assert_dis hw_sigfd 'mov[[:space:]]+x16, #0x5c' 'SYS_fcntl=92'
+assert_dis hw_sigfd 'mov[[:space:]]+x16, #0x2e' 'SYS_sigaction=46 (clear pending signal after read)'
 assert_dis hw_sigfd 'cmn[[:space:]]+x0, #0x6' 'read -ENXIO kqueue check'
 assert_dis hw_sigfd 'lsr[[:space:]]+x13, x13, #1' 'mask bit shift'
 echo "PASS hw_sigfd (sigprocmask + kqueue + kevent + read fallback)"
