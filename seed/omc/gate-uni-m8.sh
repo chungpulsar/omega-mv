@@ -327,6 +327,8 @@ aienos-omega-field 0 2
 aienos-telepathy-mac 2 0 2
 sym 2 2
 omega-cg 2 0
+gguf-tok 0 0
+glm54-serve 0 2
 END_APPS
 awk '{ print $1 }' "$TMP/app_matrix" > "$TMP/expected"
 LC_ALL=C awk '
@@ -362,6 +364,8 @@ check_app() {
       case "$name" in
         sym) app_diag="omc: Symphony requires a64linux" ;;
         omega-cg) app_diag="omc: omega-cg requires a64linux or a64macos" ;;
+        glm54-serve) app_diag="omc: glm54-serve requires a64linux or x86linux" ;;
+        gguf-tok) app_diag="omc: gguf-tok requires a64linux, x86linux, or a64macos" ;;
         atlas) app_diag="omc: atlas requires a64linux or x86linux" ;;
         amd-rdna) app_diag="omc: amd-rdna requires a64linux or x86linux" ;;
         gpu-omtrace|gpu-tilelab) app_diag="omc: gpu-omtrace and gpu-tilelab require Linux process calls unavailable on a64macos" ;;
@@ -519,6 +523,10 @@ if [ "$OS" = "Linux" ]; then
   grep -q 'host=PASS .*hardware=NOT_RUN' "$TMP/rdna.self" || fail "1i amd-rdna missing host result"
   "$HOST_APPS/amd-serve" --dry-http-test > "$TMP/amd-serve.test" || fail "1i amd-serve --dry-http-test failed"
   grep -q 'OMEGA_SERVE_AMD_DRY_TEST PASS' "$TMP/amd-serve.test" || fail "1i amd-serve unexpected test output"
+  "$HOST_APPS/glm54-serve" --self-test > "$TMP/glm54-serve.test" || fail "1i glm54-serve --self-test failed"
+  grep -q 'GLM54_SERVE_SELFTEST=PASS' "$TMP/glm54-serve.test" || fail "1i glm54-serve unexpected test output"
+  "$HOST_APPS/gguf-tok" --self-test > "$TMP/gguf-tok.test" || fail "1i gguf-tok --self-test failed"
+  grep -q 'GGUF_TOK_SELFTEST=PASS' "$TMP/gguf-tok.test" || fail "1i gguf-tok unexpected test output"
   "$HOST_APPS/intel-xe-launch" --selftest > "$TMP/intel-xe-launch.test" || fail "1i intel-xe-launch --selftest failed"
   grep -q 'XE_SELFTEST PASS' "$TMP/intel-xe-launch.test" || fail "1i intel-xe-launch unexpected test output"
   "$HOST_APPS/intel-xe3-launch" --selftest > "$TMP/intel-xe3-launch.test" || fail "1i intel-xe3-launch --selftest failed"
