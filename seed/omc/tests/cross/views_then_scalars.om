@@ -1,0 +1,14 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the same with two views and a conversion that must stop the program
+fn f a view uchar * u view ulong * q uchar x long s ulong w uchar to ulong
+y = uint x
+ret 7
+end
+fn main to int
+l = new uchar 12 3
+m = new ulong 5 5
+x = f l m 5 4611686018427387904 4 5
+ret 0
+end

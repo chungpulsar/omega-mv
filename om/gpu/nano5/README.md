@@ -10,6 +10,7 @@ writes its own SM121 machine code and talks to the kernel driver directly. It lo
 | `model_ref.om`, `cpu_main.om` | Checkpoint reader and CPU reference |
 | `emit_sm121.om` | The GPU kernels, emitted as machine code |
 | `gpu_run.om`, `gpu_main.om` | Loader, launches, forward pass, command line |
+| `tok.om`, `words.om` | Tokenizer, and the `ask`, `chat`, `tok`, `untok` commands |
 | `build.sh`, `check.sh` | Build both programs; check words and repeatability |
 | `results-2026-12-30.tsv` | Every timed run behind the tables below |
 
@@ -19,7 +20,26 @@ OUT_DIR/nano5 MODEL_DIR 1,2599,9056,1398,10188,1460 40
 bash om/gpu/nano5/check.sh OUT_DIR/nano5 MODEL_DIR
 ```
 
-Prompts are token numbers: there is no tokenizer here yet.
+That form takes token numbers. To type words and read words:
+
+```sh
+OUT_DIR/nano5 MODEL_DIR ask "What is the capital of Australia?"   # one answer
+OUT_DIR/nano5 MODEL_DIR chat                                      # load once, one question per line
+OUT_DIR/nano5 MODEL_DIR tok "text"                                # token numbers only, no GPU
+OUT_DIR/nano5 MODEL_DIR untok 21424,1044,7451,1033                # back to text, no GPU
+```
+
+`tok.om` reads the model's `tekken.json`. Verified on 2026-12-30 (UTC): 1,757 strings (fixed edge cases,
+random mixes and these docs) gave the same token numbers as spark.cu `a4fce372002b`'s tokenizer and decoded
+back to the same bytes. Outside ASCII the Omega tables do not record letter case, so a case change inside
+such a word may split differently from the reference; none of the tested strings did.
+A question is sent as `<s>[INST]question[/INST]` with no reasoning setting. A conversation holds 2,048
+tokens in total. The model writes its reasoning between `[THINK]` and `[/THINK]` before the answer.
+
+Verified on 2026-12-30 (UTC) on one GB10, binary `97150159d866`: one `chat` session answered five questions
+(a capital, a product, a question about the first question, a French translation, a Python function) correctly
+at 29 to 32 tokens per second, one `ask` answer was correct, and the 40 recorded tokens of `check.sh` matched.
+The ten layer repeats of `check.sh` were `NOT_RUN` for this binary.
 
 ## Speed against spark.cu
 

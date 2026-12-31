@@ -109,8 +109,12 @@ FIXED_PATHS=(
   "seed/omc/gate-contracts-v2.sh"
   "seed/omc/gate-inline-float.sh"
   "seed/omc/gate-inline-cond.sh"
+  "seed/omc/gate-flag-loop.sh"
+  "seed/omc/gate-ensures-result.sh"
   "seed/omc/gate-cross.sh"
   "seed/omc/gate_cross.om"
+  "seed/omc/gate_vec.om"
+  "seed/omc/gate_checks.om"
   "seed/omc/tests/cross/list"
   "seed/omc/gate-macos-lib.sh"
   "seed/omc/gate-pools.sh"
@@ -240,8 +244,12 @@ is_monitored_prefix() {
     seed/omc/gate-contracts-v2.sh|\
     seed/omc/gate-inline-float.sh|\
     seed/omc/gate-inline-cond.sh|\
+    seed/omc/gate-flag-loop.sh|\
+    seed/omc/gate-ensures-result.sh|\
     seed/omc/gate-cross.sh|\
     seed/omc/gate_cross.om|\
+    seed/omc/gate_vec.om|\
+    seed/omc/gate_checks.om|\
     seed/omc/tests/cross/*|\
     seed/host/tests/*|\
     seed/omc/gate-macos-lib.sh|\

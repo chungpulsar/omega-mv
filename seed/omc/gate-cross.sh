@@ -6,8 +6,14 @@
 #      and the programs in tests/cross/refused: a contract without om2 on the first line must stop the build
 #   2. seed/host/tests: every host-word test, x86-64 result against Arm result
 #   3. gate_cross.om: CROSS_COUNT random programs (default 600) from CROSS_SEED (default 1), each with a known answer
+#   4. gate_vec.om: VEC_COUNT random programs (default 600) from VEC_SEED (default 1) that use the vector words, 128 and 256
+#      bits, each with a known answer
+#   5. gate_checks.om: CHECKS_COUNT random programs (default 400) from CHECKS_SEED (default 1) built twice, by the compiler
+#      and by one that never removes a check, which must do the same, traps included; and as many with a lot of live values
+#   6. tests/cross/errors: programs that must stop the build with a given error on both, and the effects of a program
 # A wrong answer, a compiler crash, or a program that only the x86-64 side refuses fails the gate. A clean refusal that
 # both sides give, or error 12 (out of registers) on the Arm side alone, is counted and printed, and must stay rare.
+# In part 4 alone error 12 may also come from the x86-64 side alone.
 # Usage: sh seed/omc/gate-cross.sh [path/to/omc]
 # Needs Linux on x86-64 or Arm, and qemu-user for the other one (qemu-aarch64 or qemu-x86_64). CROSS_JOBS: default 4.
 set -eu
@@ -45,6 +51,7 @@ case "$x/$a" in
   E*/E12) v=refused-both; [ "$x" = E12 ] || v=refused-both ;;
   E*/E*) v=refused-both; [ "$x" = "$a" ] || v=BAD ;;
   */E12) v=refused-arm ;;
+  E12/*) v=refused-x86 ;;
   *E*) v=BAD ;;
 esac
 case "$x" in E1[0-9][0-9]|E2*[0-9][0-9]) v=BAD ;; esac
@@ -61,7 +68,7 @@ EOF
 run_list() { # reads argument lines, runs them CROSS_JOBS at a time
   mkdir -p "$T/run"
   xargs -P "${CROSS_JOBS:-4}" -L 1 sh "$T/both.sh" > "$T/$1.res"
-  if grep '^BAD' "$T/$1.res" > "$T/badlist"; then head -20 "$T/badlist" >&2; bad "$1: $(wc -l < "$T/badlist") programs differ or are wrong"; fi
+  if grep -E "^BAD${2:-|^refused-x86}" "$T/$1.res" > "$T/badlist"; then head -20 "$T/badlist" >&2; bad "$1: $(wc -l < "$T/badlist") programs differ or are wrong"; fi
 }
 count() { grep -c "^$1 " "$T/$2.res" || true; }
 
@@ -111,4 +118,73 @@ while read -r s rc; do echo "$s $T/gen.d/c$s.om $rc $T/gen.d/c$s.want"; done < "
 ok=$(count ok random); ra=$(count refused-arm random); rb=$(count refused-both random)
 [ "$ok" -ge $((N * 85 / 100)) ] || bad "only $ok of $N random programs ran on both"
 echo "PASS [cross] random: $ok of $N right on both from seed $S; $ra out of registers on Arm only; $rb refused on both"
+
+"$OMC" --target "$HT" --out "$T/vgen" < seed/omc/gate_vec.om || bad "the vector generator did not compile"
+chmod 755 "$T/vgen"; mkdir "$T/vec.d"
+N=${VEC_COUNT:-600}; S=${VEC_SEED:-1}
+"$T/vgen" "$T/vec.d" "$S" "$N" || bad "the vector generator stopped"
+while read -r s rc; do echo "$s $T/vec.d/c$s.om $rc $T/vec.d/c$s.want"; done < "$T/vec.d/list.$S" | run_list vector " "
+ok=$(count ok vector); ra=$(count refused-arm vector); rx=$(count refused-x86 vector); rb=$(count refused-both vector)
+[ "$ok" -ge $((N * 80 / 100)) ] || bad "only $ok of $N vector programs ran on both"
+echo "PASS [cross] vectors: $ok of $N right on both from seed $S; out of registers: $ra on Arm only, $rx on x86-64 only; $rb refused on both"
+# The compiler with every shortcut that rests on a proven range or fact switched off: each of these functions answers
+# "not proven". A missing name fails here, so a renamed one can't leave the comparison empty.
+PROOFS="rg_prvc rg_ebnd rg_ubnd rg_addok rg_uadd rg_mulok rg_umulok rg_convok rg_shok rg_divfl rg_nneg rg_andnoop rg_wbnd rg_fbnd en_prov rg_dblok rg_dblc"
+awk -v names="$PROOFS" 'BEGIN { n = split(names, a, " "); for (i in a) want[a[i]] = 1 }
+  { print } $1 == "fn" && ($2 in want) { print "if true\nret 0\nend"; got++ } END { exit got != n }' seed/omc/omc.om > "$T/kept.om" \
+  || bad "a proof function of omc.om was renamed: update PROOFS"
+"$OMC" --target "$HT" --out "$T/kept" < "$T/kept.om" || bad "the compiler that keeps its checks did not build"
+chmod 755 "$T/kept"; : > "$T/kept.dir"
+[ "$HT" = a64linux ] || cp si/directives/target-x86linux.om "$T/kept.dir"
+"$OMC" --target "$HT" --out "$T/cgen" < seed/omc/gate_checks.om || bad "the checks generator did not compile"
+chmod 755 "$T/cgen"
+# one program: name file kind. It runs with 0 to 3 arguments, which choose its inputs.
+cat > "$T/checks.sh" <<'EOF'
+n=$1; f=$2; p="$T/run/$n"; c=0; v=ok; r=
+all() { for a in "" 1 "1 2" "1 2 3"; do q=0; timeout 20 $2 "$1" $a < /dev/null 2> /dev/null || q=$?; echo "$q"; done > "$1.out"; }
+for t in x86linux a64linux; do
+  c=0; "$OMC" --target $t --out "$p.$t" < "$f" > /dev/null 2>&1 || c=$?
+  if [ "$c" = 0 ]; then chmod 755 "$p.$t"; q=$A; [ $t = a64linux ] || q=$X; all "$p.$t" "$q"; r="$r $p.$t.out"
+  elif [ "$c" = 12 ]; then v=refused-$t; else v=BAD; fi
+done
+if [ "$3" = 0 ]; then
+  c=0; cat "$T/kept.dir" "$f" | "$T/kept" > "$p.kept" 2> /dev/null || c=$?
+  if [ "$c" = 0 ]; then chmod 755 "$p.kept"; all "$p.kept" ""; r="$r $p.kept.out"; elif [ "$c" != 12 ]; then v=BAD; fi
+fi
+set -- $r; one=${1:-}
+for o in "$@"; do cmp -s "$one" "$o" || v=BAD; done
+echo "$v $n"; rm -f "$p".*
+EOF
+N=${CHECKS_COUNT:-400}; S=${CHECKS_SEED:-1}
+for k in 0 1; do
+  mkdir "$T/chk$k"; "$T/cgen" "$T/chk$k" "$S" "$N" $k || bad "the checks generator stopped"
+  for f in "$T/chk$k"/*.om; do n=${f##*/}; echo "${n%.om} $f $k"; done \
+    | xargs -P "${CROSS_JOBS:-4}" -L 1 sh "$T/checks.sh" > "$T/checks$k.res"
+  if grep '^BAD ' "$T/checks$k.res" > "$T/badlist"; then
+    head -20 "$T/badlist" >&2; bad "checks, kind $k: $(wc -l < "$T/badlist") programs differ (seed is the number after c)"
+  fi
+  ok=$(count ok checks$k); [ "$ok" -ge $((N * 99 / 100)) ] || bad "checks, kind $k: only $ok of $N built on both"
+done
+echo "PASS [cross] checks: $(count ok checks0) of $N the same with and without the checks removed; $(count ok checks1) of $N with many live values the same on both"
+
+# Programs that must stop the build, with the same error on both.
+while read -r n want; do
+  for t in x86linux a64linux; do
+    c=0; "$OMC" --target $t --out "$T/p" < "seed/omc/tests/cross/$n.om" > /dev/null 2>&1 || c=$?
+    [ "$c" = "$want" ] || bad "$n: $t gave $c, expected error $want"
+  done
+done < seed/omc/tests/cross/errors
+echo "PASS [cross] wrong programs: $(wc -l < seed/omc/tests/cross/errors | tr -d ' ') stopped with the right error on both"
+# Only the Arm compiler builds these: the file number of a device call, the effects of a firmware call, and ir.
+"$OMC" --target a64linux --out "$T/p" < seed/omc/tests/cross/arm_kfdctl.om > /dev/null || bad "arm_kfdctl: refused"
+chmod 755 "$T/p"; c=0; timeout 20 $A "$T/p" < /dev/null || c=$?
+[ "$c" = 25 ] || bad "arm_kfdctl: exit $c, expected 25"
+# QEMU answers this request itself, whatever the file number: there, look at the number.
+[ -z "$A" ] || { timeout 20 $A -strace "$T/p" < /dev/null 2>&1 || true; } | grep -q 'ioctl(0,' || bad "arm_kfdctl: wrong file number"
+printf 'fn main to void\nx = fwcall 0 0 0 0 0 0 0\nend\n' > "$T/fw.om"
+OMC_RECEIPT=1 "$OMC" --target a64efi --out "$T/p" < "$T/fw.om" > "$T/fw.txt" 2>&1 || bad "fwcall: refused"
+grep -aq 'effects=128' "$T/fw.txt" || bad "fwcall: the receipt leaves out the firmware effect"
+c=0; "$OMC" --target a64linux --out "$T/p" < seed/omc/tests/cross/arm_ir_trap.om > /dev/null 2>&1 || c=$?
+[ "$c" = 5 ] || bad "arm_ir_trap: gave $c, expected error 5"
+echo "PASS [cross] Arm only: device call, firmware receipt, and a word too many in ir"
 echo "GATE_CROSS PASS"

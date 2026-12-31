@@ -1,0 +1,13 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the control for view_then_scalar: the same shape, and right
+global t uchar 256
+fn f a view uchar * i ulong n uchar to int
+ret add int get t i int n
+end
+fn main to int
+l = new uchar 12 3
+put t 2 3
+ret f l 2 0
+end

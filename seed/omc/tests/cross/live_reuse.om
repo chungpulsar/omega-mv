@@ -1,0 +1,59 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Arm: with every register in use, the result of a rem sits in a register that held a scratch value before
+global g ulong 32
+fn plainstatement x ulong to void
+end
+fn arraystatement x ulong to void
+end
+fn loopstatement x ulong y ulong to void inline
+lo = and x 7
+hi = add 8 and y 7
+while lt lo hi bound 16
+end
+end
+fn f to ulong
+h = ulong 7
+v1 = int get g 0
+v2 = uint get g 1
+v3 = uint get g 2
+v4 = get g 3
+v5 = get g 4
+v6 = int get g 5
+v7 = int get g 6
+v8 = uchar get g 7
+v9 = int get g 8
+v10 = long get g 9
+v11 = uchar get g 10
+v12 = int get g 11
+v13 = long get g 12
+v14 = int get g 13
+v15 = ushort get g 14
+v17 = uchar get g 16
+v18 = get g 17
+v10 = add shr rem rem v10 add 1 and v10 7 add 1 and v10 7 3 sub sub shr long v2 3 v10 shl add v13 long v2 and v10 3
+put g and add ulong v12 v18 15 get g and v5 15
+v17 = v11
+h = add mul h 31 bitcast ulong long v1
+h = add mul h 31 ulong v3
+h = add mul h 31 v4
+h = add mul h 31 bitcast ulong long v6
+h = add mul h 31 bitcast ulong long v7
+h = add mul h 31 ulong v8
+h = add mul h 31 bitcast ulong long v9
+h = add mul h 31 bitcast ulong long v10
+h = add mul h 31 bitcast ulong long v14
+h = add mul h 31 ulong v15
+ret h
+end
+fn main to int
+for i ulong 32
+put g i rem mul add i 13 7919 100
+end
+x = f
+if eq x 7052705136871188
+ret 42
+end
+ret 9
+end

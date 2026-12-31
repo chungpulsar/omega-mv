@@ -36,12 +36,12 @@ Use `omc --build-app list` to see the embedded tools. The [agent prompt kit](doc
 
 | File | Target | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 ELF64 | `14,146,276` B (`13.49 MiB`) | `47bff60c3a0bf5e90b901e6d8fdcbf8c3270a1bf1f45fdb96cc42b969b89c4b3` |
-| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,450,240` B (`11.87 MiB`) | `3fa544b8f1e76a9e6a324ebd14c962ce6e81db0e2cdd978112fbe724af7eb78f` |
-| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `9,909,693` B (`9.45 MiB`) | `0e21744e439f4fe27fb0aba9efc47b240af64cef8ac362d074f9a5e3c29c7fae` |
-| `seed/omc/omc.om` | Rung-5 compiler source | `1,140,347` B (`1.09 MiB`) | `db5263a21b4f8ac6f89bdbbeb0cae34ce4acf97720150a989b7801bcbefa09b1` |
+| `seed/out/omc` | Linux AArch64 ELF64 | `14,156,324` B (`13.50 MiB`) | `c1f4fa69d01fe842e166056d50d8f4935c71de604852ede6fdd806204bbb87c2` |
+| `seed/out/omc-macos` | Apple Silicon Mach-O with LC_CODE_SIGNATURE | `12,450,240` B (`11.87 MiB`) | `734f040200386a6aa9e8ba15cd15212dfe48fcfa22d0ed3d650e8fc9fc97d4f7` |
+| `seed/out/omc-x86_64` | Linux x86-64 ELF64 | `9,918,205` B (`9.46 MiB`) | `46223954c31df121fe5918c1c52b6fdf307e1d86ede317a3a265137ca89710a0` |
+| `seed/omc/omc.om` | Rung-5 compiler source | `1,150,197` B (`1.10 MiB`) | `dc3dd7741b5dc1ad38ff34300cc5513891c5136a3fee71536b710cb84f368207` |
 
-The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0. The [2.1.4 artwork](docs/img/launch/37-Omega-2-1-4-Hero.jpg) shows a measured result; the [release notes](docs/releases/v2.1.4.md) give its conditions.
+The [series artwork](docs/img/launch/32-Omega-2-0-Hero.jpg), [performance illustration](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg) and [GSP architecture diagram](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg) are from Omega 2.0. The [2.1.4 artwork](docs/img/launch/37-Omega-2-1-4-Hero.jpg) shows a measured result; the [2.1.4 release notes](docs/releases/v2.1.4.md) give its conditions.
 
 ### 2. Compile and run a first program
 
@@ -202,7 +202,7 @@ sh seed/qualification/om2/every.sh
 - **Physical USB `SPARK.EFI` console boot:** `aienux/spark/` QEMU and `mk_qemu_disk.om` checks are `HOST_AND_QEMU_VERIFIED`; physical Spark USB boot remains `NOT_RUN` (zero UEFI NVRAM or SPI flash writes).
 - **Calibrated inline wattmeter sweep:** Spark GB10 wall power uses 10 W-quantized host UPS readings (`calibration=UNKNOWN`); an idle-host calibrated sweep remains `NOT_RUN`.
 - **Additional GPU hardware and native Windows host:** `H200`, `B200`, `MI325X`, `H100`, `Intel Xe`, and `sm_61` v2.0 reruns and a native Windows `.exe` host binary remain `NOT_RUN` (Windows runs `omc-x86_64` inside WSL 2).
-- **Release history and citations:** Release notes live in [v2.1.5](docs/releases/v2.1.5.md), [v2.1.4](docs/releases/v2.1.4.md), [v2.1.3](docs/releases/v2.1.3.md), [v2.1.2](docs/releases/v2.1.2.md), [v2.1.1](docs/releases/v2.1.1.md), [v2.0.4](docs/releases/v2.0.4.md), [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
+- **Release history and citations:** Release notes live in [v2.1.5](docs/releases/v2.1.5.md), [v2.1.4.3](docs/releases/v2.1.4.3.md), [v2.1.4.2](docs/releases/v2.1.4.2.md), [v2.1.4.1](docs/releases/v2.1.4.1.md), [v2.1.4](docs/releases/v2.1.4.md), [v2.1.3](docs/releases/v2.1.3.md), [v2.1.2](docs/releases/v2.1.2.md), [v2.1.1](docs/releases/v2.1.1.md), [v2.0.4](docs/releases/v2.0.4.md), [v2.0.3](docs/releases/v2.0.3.md), [v2.0.2](docs/releases/v2.0.2.md), [v2.0.1](docs/releases/v2.0.1.md), [v2.0.0](docs/releases/v2.0.0.md), [v1.7.2](docs/releases/v1.7.2.md), [v1.7.1](docs/releases/v1.7.1.md), [v1.7.0](docs/releases/v1.7.0.md), [v1.6.0](docs/releases/v1.6.0.md), [v1.5.0](docs/releases/v1.5.0.md), [v1.4.0](docs/releases/v1.4.0.md), and [v1.3.0](docs/releases/v1.3.0.md). Compatibility details live in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and citation metadata lives in [CITATION.cff](CITATION.cff).
 
 ---
 

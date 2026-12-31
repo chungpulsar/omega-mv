@@ -1,0 +1,50 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note on Arm, vmask took X17 for a constant while X17 held one of the program's values
+global sum ulong 1
+global f f32 64
+global b uchar 64
+global s ushort 64
+global a uint 64
+fn show v ulong to void
+for i ulong 4
+put sum 0 add get sum 0 and shr v mul 16 i 65535
+end
+end
+fn g i ulong p view f32 * q view uchar * to ulong inline
+x = vmask vload v16u8 q add i 8
+y = vaddv vload v4u32 a add i 4
+z = vmask vload v8u16 s add i 24
+h = ulong 1
+h = xor rotl h 7 y
+ret h
+end
+fn main to int
+for i ulong 64
+put a i uint add mul i 3 1
+end
+c = get f 9
+d = ulong get a 1
+e = ulong get a 2
+j = ulong get a 3
+k = get f 19
+l = get f 8
+m = get f 5
+n = get f 51
+r = g ulong 0 f b
+show r
+show bitcast ulong f64 c
+show d
+show e
+show j
+show bitcast ulong f64 k
+show bitcast ulong f64 l
+show bitcast ulong f64 m
+show bitcast ulong f64 n
+note 1 rotated left by 7 is 128; lanes 13 16 19 22 give 70; then 4 7 10
+if ne get sum 0 219
+ret 1
+end
+ret 0
+end

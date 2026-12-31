@@ -19,5 +19,6 @@ unit nano5-cpu $REF "$DIR/cpu_main.om"
 # No \b here: macOS sed does not know it. Twice, because neighbors share a separator.
 W='s/(^|[^A-Za-z0-9_])rb($|[^A-Za-z0-9_])/\1bwRb\2/g'
 sed -E -e "$W" -e "$W" "$ROOT/om/encoder/bw_enc_sm121.om" > "$OUT/enc.om"
-unit nano5 $REF "$N/nvrm/context.om" "$N/blackwell/vector.om" "$N/blackwell/launch.om" "$OUT/enc.om" \
-  "$DIR/emit_sm121.om" "$DIR/gpu_run.om" "$DIR/gpu_main.om"
+U="$ROOT/core/sovereign-core/om/qwen-native/tokenizer"
+unit nano5 $REF "$U/unicode.om" "$U/unicode-data.om" "$DIR/tok.om" "$N/nvrm/context.om" "$N/blackwell/vector.om" "$N/blackwell/launch.om" "$OUT/enc.om" \
+  "$DIR/emit_sm121.om" "$DIR/gpu_run.om" "$DIR/words.om" "$DIR/gpu_main.om"

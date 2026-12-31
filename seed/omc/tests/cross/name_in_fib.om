@@ -1,0 +1,18 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the same in a function that calls itself twice
+fn g n ulong to ulong
+ret n
+end
+fn f n ulong to ulong
+if lt n 1
+ret n
+end
+x = f sub n 1
+g = f sub n 1
+ret add x g
+end
+fn main to int
+ret int f 1
+end
