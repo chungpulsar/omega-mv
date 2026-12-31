@@ -1,0 +1,244 @@
+note SPDX-License-Identifier: MIT
+note Pure Seeded-OM-2 unit + negative-control test for piecewise KV management:
+note   - 0 pieces committed at startup
+note   - piecewise growth at 4096-token boundaries (0 -> 4095 -> 4096 -> 16384 -> 40000 -> 131072)
+note   - 40,000-token saved-prefix slots 5..7 isolation with cross-slot canaries
+note   - idle release & idle-prefix-first eviction under tight memory
+note   - newcomer wait (refuse cleanly, never die) then succeed when active slot frees
+note   - explicit negative controls:
+note       N1: access uncommitted piece (not grown) -> KV_FAULT_UNCOMMITTED_PIECE (1)
+note       N2: commit live piece twice (grown twice) -> KV_FAULT_DOUBLE_COMMIT (2)
+note       N3: uncommit piece while in use or pinned by saved prefix -> KV_FAULT_FREE_IN_USE (3)
+
+text kpFail "KV_PIECE_TEST_FAIL case="
+text kpNl "\n"
+text kpPass "KV_PIECE_TEST_PASS\n"
+
+fn kpErr code ulong to int
+engPrint kpFail
+engPrintU code
+engPrint kpNl
+ret int code
+end
+
+fn main to int
+if not simInitMock
+ret kpErr 1
+end
+note Disable exit(99) in MMU trap so N1 can assert q4KvFaultCode == 1 cleanly
+put simMmuTrapOnFault 0 0
+
+note === 1. Startup commits 0 KV pieces ===
+if ne get q4KvTotalLivePieces 0 0
+ret kpErr 2
+end
+
+note === 2. Piecewise growth at exact 4096-token boundaries ===
+if not q4KvEnsureTokens 0 1
+ret kpErr 3
+end
+if ne get q4KvTotalLivePieces 0 1
+ret kpErr 4
+end
+if not q4KvEnsureTokens 0 4096
+ret kpErr 5
+end
+if ne get q4KvTotalLivePieces 0 1
+ret kpErr 6
+end
+note Crossing 4096 -> 4097 must grow piece 1!
+if not q4KvEnsureTokens 0 4097
+ret kpErr 7
+end
+if ne get q4KvTotalLivePieces 0 2
+ret kpErr 8
+end
+note Crossing >16384 -> 40000 must hold exactly 10 pieces (40960 tok capacity)
+if not q4KvEnsureTokens 0 40000
+ret kpErr 9
+end
+if ne get q4KvTotalLivePieces 0 10
+ret kpErr 10
+end
+
+note === 3. Negative Control N1: not grown (access uncommitted piece 10 at token 40960) ===
+put q4KvFaultCode 0 0
+badOff = mul 40960 SIM_KV_TOK_BYTES
+simCheckKvMapped badOff
+if ne get q4KvFaultCode 0 1
+ret kpErr 11
+end
+put q4KvFaultCode 0 0
+
+note === 4. Negative Control N2: grown twice (commit already-live piece (0, 0)) ===
+liveBefore = get q4KvTotalLivePieces 0
+if q4KvCommitOnePiece 0 0
+ret kpErr 12
+end
+if ne get q4KvFaultCode 0 2
+ret kpErr 13
+end
+if ne get q4KvTotalLivePieces 0 liveBefore
+ret kpErr 14
+end
+put q4KvFaultCode 0 0
+
+note === 5. Negative Control N3a: freed while slot 0 is actively in use ===
+if q4KvUncommitOnePiece 0 0
+ret kpErr 15
+end
+if ne get q4KvFaultCode 0 3
+ret kpErr 16
+end
+if eq get q4KvPieceLive 0 0
+ret kpErr 17
+end
+put q4KvFaultCode 0 0
+
+note === 6. Saved-prefix slots 5..7 40,000-token isolation & canary test ===
+note Fill slot 0 KV tokens 0..39999 with pattern 0xA5, and put distinct canaries in slots 1..4 and 6..7!
+for s ulong 8
+if ne s 0
+if not q4KvEnsureTokens s 40000
+ret kpErr 18
+end
+kBaseS = add SIM_VA_KV_BASE mul s SIM_KV_STRIDE
+vBaseS = add add SIM_VA_KV_BASE div SIM_KV_SLAB_BYTES 2 mul s SIM_KV_STRIDE
+can = uchar add 0x30 s
+simWriteByte kBaseS can
+simWriteByte add kBaseS mul 39999 SIM_KV_TOK_BYTES can
+simWriteByte vBaseS can
+simWriteByte add vBaseS mul 39999 SIM_KV_TOK_BYTES can
+end
+end
+for ti ulong 40000 bound 40000
+put engTokSeq ti uint add 10 rem ti 200
+end
+kBase0 = SIM_VA_KV_BASE
+vBase0 = add SIM_VA_KV_BASE div SIM_KV_SLAB_BYTES 2
+simWriteByte kBase0 0xa5
+simWriteByte add kBase0 mul 39999 SIM_KV_TOK_BYTES 0xa5
+simWriteByte vBase0 0x5a
+simWriteByte add vBase0 mul 39999 SIM_KV_TOK_BYTES 0x5a
+note Save 40,000-token prefixes into slots 5, 6, 7 (s = 0, 1, 2) AND copy 40,000 tokens to slot 5!
+q4PfxSaveSlot 0 40000
+q4PfxSaveSlot 1 40000
+q4PfxSaveSlot 2 40000
+if not q4B8CopyFromB1 5 40000
+ret kpErr 19
+end
+note Verify slot 5 received exact K/V bytes at pos=0 and pos=39999!
+kBase5 = add SIM_VA_KV_BASE mul 5 SIM_KV_STRIDE
+vBase5 = add add SIM_VA_KV_BASE div SIM_KV_SLAB_BYTES 2 mul 5 SIM_KV_STRIDE
+if ne simReadByte kBase5 0xa5
+ret kpErr 41
+end
+if ne simReadByte add kBase5 mul 39999 SIM_KV_TOK_BYTES 0xa5
+ret kpErr 42
+end
+if ne simReadByte vBase5 0x5a
+ret kpErr 43
+end
+if ne simReadByte add vBase5 mul 39999 SIM_KV_TOK_BYTES 0x5a
+ret kpErr 44
+end
+note Verify ZERO corruption in slots 1, 2, 3, 4, 6, 7 (K and V, start and 39999)!
+for s ulong 8
+if and ne s 0 ne s 5
+kBaseS = add SIM_VA_KV_BASE mul s SIM_KV_STRIDE
+vBaseS = add add SIM_VA_KV_BASE div SIM_KV_SLAB_BYTES 2 mul s SIM_KV_STRIDE
+can = uchar add 0x30 s
+if ne simReadByte kBaseS can
+ret kpErr 20
+end
+if ne simReadByte add kBaseS mul 39999 SIM_KV_TOK_BYTES can
+ret kpErr 21
+end
+if ne simReadByte vBaseS can
+ret kpErr 22
+end
+if ne simReadByte add vBaseS mul 39999 SIM_KV_TOK_BYTES can
+ret kpErr 23
+end
+end
+end
+note Release slots 1..7 -> ALL 70 pieces from slots 1..7 must return to 0!
+for s ulong 7
+q4KvReleaseSlot add s 1
+end
+if ne get q4KvTotalLivePieces 0 10
+ret kpErr 24
+end
+
+note === 7. Idle release keeps saved prefix pieces, N3b forbids freeing pinned prefix ===
+q4KvReleaseSlot 0
+if ne get q4KvTotalLivePieces 0 10
+ret kpErr 25
+end
+put q4KvFaultCode 0 0
+if q4KvUncommitOnePiece 0 9
+ret kpErr 26
+end
+if ne get q4KvFaultCode 0 3
+ret kpErr 27
+end
+put q4KvFaultCode 0 0
+
+note === 8. Memory pressure: drop idle saved prefixes FIRST to admit newcomer! ===
+put q4KvAvailOverrideSet 0 1
+put q4KvReserveBytes 0 0
+note Set remaining available memory to 0 bytes -> newcomer cannot fit without dropping idle prefix!
+put q4KvAvailOverride 0 0
+if not q4KvCanAdmitNewcomer 4000
+ret kpErr 28
+end
+note Idle 40k prefix (10 pieces) must have been dropped FIRST!
+if ne get q4KvEvictsTotal 0 1
+ret kpErr 29
+end
+if ne get q4KvTotalLivePieces 0 0
+ret kpErr 30
+end
+
+note === 9. Active slot holds all available memory -> newcomer MUST wait (refuse cleanly, never die)! ===
+note Available now = 10 pieces. Slot 1 takes all 10 pieces (40,000 tokens).
+if not q4KvEnsureTokens 1 40000
+ret kpErr 31
+end
+if ne get q4KvAvailOverride 0 0
+ret kpErr 32
+end
+note Now newcomer arrives -> q4KvCanAdmitNewcomer MUST return false (WAIT_MEM), never fault!
+if q4KvCanAdmitNewcomer 4000
+ret kpErr 33
+end
+if ne get q4KvFaultCode 0 0
+ret kpErr 34
+end
+note Active slot 1 finishes -> releases all 10 pieces -> newcomer now admitted cleanly!
+q4KvReleaseSlot 1
+if ne get q4KvTotalLivePieces 0 0
+ret kpErr 35
+end
+if not q4KvCanAdmitNewcomer 4000
+ret kpErr 36
+end
+
+note === 10. Full 131,072-token growth (32 pieces) and clean teardown to 0 ===
+put q4KvAvailOverrideSet 0 0
+if not q4KvEnsureTokens 0 131072
+ret kpErr 37
+end
+if ne get q4KvTotalLivePieces 0 32
+ret kpErr 38
+end
+if not q4KvShutdownAll
+ret kpErr 39
+end
+if ne get q4KvTotalLivePieces 0 0
+ret kpErr 40
+end
+
+engPrint kpPass
+ret 0
+end
