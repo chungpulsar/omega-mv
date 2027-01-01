@@ -12,6 +12,7 @@ text hu_g1 "GET /health HTTP/1.1\nHost: a\n\n"
 text hu_g2 "GET /v1/models HTTP/1.1\nHost: a\n\n"
 text hu_g3 "GET /nothing-here HTTP/1.1\nHost: a\n\n"
 text hu_g4 "POST /v1/chat/completions HTTP/1.1\nHost: a\nContent-Length: 2\n\n{}"
+text hu_g5 "POST /v1/chat/completions HTTP/1.1\nHost: a\nContent-Length: 59\n\n{\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
 text hu_fail "HTTP_HANGUP FAIL server gone\n"
 text hu_pass "HTTP_HANGUP PASS\n"
 
@@ -48,8 +49,8 @@ fn hu_load t view uchar * to ulong
   ret n
 end
 
-note linger on, zero seconds: close sends a reset
-fn hu_burst t view uchar * to void
+note linger on, zero seconds: close sends a reset. first: wait for the start of the answer, then hang up
+fn hu_burst t view uchar * first bool to void
   n = hu_load t
   lg = new uchar 8 0
   put lg 0 1
@@ -58,6 +59,9 @@ fn hu_burst t view uchar * to void
     if ge fd 0
       o = sockopt int fd 1 13 lg 0 8
       w = send int fd hu_buf 0 n 16384
+      if first
+        e = waitio int fd 1 2000000000
+      end
       x = fclose int fd
     end
   end
@@ -94,11 +98,13 @@ fn main to int
     w = write 2 hu_fail 0 len hu_fail
     ret 2
   end
-  hu_burst hu_g0
-  hu_burst hu_g1
-  hu_burst hu_g2
-  hu_burst hu_g3
-  hu_burst hu_g4
+  hu_burst hu_g0 false
+  hu_burst hu_g1 false
+  hu_burst hu_g2 false
+  hu_burst hu_g3 false
+  hu_burst hu_g4 false
+  hu_burst hu_g5 false
+  hu_burst hu_g5 true
   if not hu_alive
     w = write 1 hu_fail 0 len hu_fail
     ret 1

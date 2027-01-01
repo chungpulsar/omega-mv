@@ -12,6 +12,7 @@ note                                                concurrent streams + verifie
 note   inkling2-serve [model_dir] [port]           (starts live HTTP server on port 8080 or [port])
 
 global slReqBuf uchar 131072
+note Client writes use send with 16384 (MSG_NOSIGNAL), so a client that hung up cannot end the server.
 global slRespBuf uchar 65536
 global slRespLen ulong 1
 global slOutTxt uchar 65536
@@ -619,7 +620,7 @@ slRespAppendU cToks
 slRespAppend slChatMid3 len slChatMid3
 slRespAppendU add pToks cToks
 slRespAppend slChatSuf len slChatSuf
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slRunChatLoop fd int s ulong pLen ulong isStream bool to void
@@ -633,7 +634,7 @@ slRespReset
 slRespAppend slSseA len slSseA
 slRespAppendJsonEsc add mul s 8192 prevLen sub curLen prevLen
 slRespAppend slSseB len slSseB
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 prevLen = curLen
 end
 if done
@@ -646,7 +647,7 @@ end
 fn slHandleChat fd int n ulong to void
 slot = msAdmit fd 4096 0
 if lt slot 0
-w = write fd slH503 0 len slH503
+w = send fd slH503 0 len slH503 16384
 ret
 end
 pLen = slExtractContent n
@@ -662,14 +663,14 @@ if isStream
 put slStreamFd s fd
 slRespReset
 slRespAppendHdr slH200Sse len slH200Sse
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 else
 put slStreamFd s -1
 end
 slRunChatLoop fd s pLen isStream
 put slStreamFd s -1
 if isStream
-w = write fd slSseEnd 0 len slSseEnd
+w = send fd slSseEnd 0 len slSseEnd 16384
 else
 slSendChatJson fd s
 end
@@ -748,7 +749,7 @@ slRespAppendU idx
 slRespAppend slBatSseB len slBatSseB
 slRespAppendJsonEsc add mul s 8192 prev sub cur prev
 slRespAppend slBatSseC len slBatSseC
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slEmitBatchDone fd int idx ulong to void
@@ -756,7 +757,7 @@ slRespReset
 slRespAppend slBatSseA len slBatSseA
 slRespAppendU idx
 slRespAppend slBatDone len slBatDone
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slStepBatchOnce fd int cnt ulong to ulong
@@ -785,18 +786,18 @@ end
 fn slHandleBatchChat fd int n ulong to void
 cnt = slAdmitBatchPrompts fd n
 if eq cnt 0
-w = write fd slH404 0 len slH404
+w = send fd slH404 0 len slH404 16384
 ret
 end
 slRespReset
 slRespAppendHdr slH200Sse len slH200Sse
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 for step ulong 17408
 if eq slStepBatchOnce fd cnt 0
 break
 end
 end
-w = write fd slBatEnd 0 len slBatEnd
+w = send fd slBatEnd 0 len slBatEnd 16384
 for i ulong cnt bound 8
 msRetire get slBatSlot i
 end
@@ -832,13 +833,13 @@ slRespAppendU get ikDArbStats 1
 slRespAppend slNlInfoE len slNlInfoE
 slRespAppendU get ikDArbStats 2
 slRespAppend slNlInfoF len slNlInfoF
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slHandleNlTrace fd int n ulong to void
 slot = msAdmit fd 64 0
 if lt slot 0
-w = write fd slH503 0 len slH503
+w = send fd slH503 0 len slH503 16384
 ret
 end
 pLen = slExtractPrompt n
@@ -878,7 +879,7 @@ slRespAppendU get ikDArbStats 1
 slRespAppend slNlTrcH len slNlTrcH
 slRespAppendU get ikDArbStats 2
 slRespAppend slNlTrcI len slNlTrcI
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 msRetire s
 end
 
@@ -902,7 +903,7 @@ slRespAppendU get ikDArbStats 1
 slRespAppend slHealthArb3 len slHealthArb3
 slRespAppendU get ikDArbStats 2
 slRespAppend slHealthSuf len slHealthSuf
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 ret
 end
 if and eq get slReqBuf 5 118 eq get slReqBuf 8 110
@@ -913,7 +914,7 @@ if and eq get slReqBuf 5 118 eq get slReqBuf 8 109
 slRespReset
 slRespAppendHdr slH200 len slH200
 slRespAppend slModels len slModels
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 ret
 end
 end
@@ -929,7 +930,7 @@ end
 slHandleChat fd n
 ret
 end
-w = write fd slH404 0 len slH404
+w = send fd slH404 0 len slH404 16384
 end
 
 fn slIsSelfTestArg to bool
