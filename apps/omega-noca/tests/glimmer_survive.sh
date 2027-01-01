@@ -45,5 +45,7 @@ ask cut-off-tool-name 200 "{\"messages\":[$hi],\"tools\":[{\"function\":{\"name\
 ask long-prompt 404 "{\"messages\":[{\"role\":\"user\",\"content\":\"$(rep 20000 a ' ')\"}]}"
 ask long-prompt-and-messages 404 "{\"messages\":[{\"role\":\"user\",\"content\":\"$(rep 140000 a ' ')\"},$(rep 100 "$hi" ,)]}"
 ask long-number 200 "{\"messages\":[$hi],\"max_tokens\":$(rep 90 9 '')}"
+"$OMC" < tests/vision_png/mkpng.om > "$d/mkpng"; chmod +x "$d/mkpng"
+ask wide-picture 200 "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,$("$d/mkpng" 4000 50 0 | base64 -w0)\"}}]}]}"
 [ $rc -ne 0 ] || echo "GLIMMER_SURVIVE PASS"
 exit $rc

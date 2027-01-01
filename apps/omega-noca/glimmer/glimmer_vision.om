@@ -85,9 +85,10 @@ global visPlte uchar 768
 global visPlteN ulong 1
 
 note Lanczos-3 filter scratch (up to 64 taps per output pixel)
-global visLanOff ulong 2048
-global visLanCnt ulong 2048
-global visLanW f64 131072
+note one entry per output pixel: the longest side is 512 patches of 14 pixels
+global visLanOff ulong 7168
+global visLanCnt ulong 7168
+global visLanW f64 458752
 
 note Image geometry & splice interface globals
 global visImgW ulong 1
@@ -890,7 +891,7 @@ put visWpos 0 p
 end
 
 fn visCodes to void
-while eq get visInfErr 0 0 bound 67108864
+while eq get visInfErr 0 0 bound 134217728
 s = visHdec 0
 if ne get visInfErr 0 0
 ret
@@ -981,7 +982,7 @@ if ne and b 32 0
 ret false
 end
 last = ulong 0
-while and eq last 0 eq get visInfErr 0 0 bound 1048576
+while and eq last 0 eq get visInfErr 0 0 bound 134217728
 last = visBits 1
 t = visBits 2
 if ne get visInfErr 0 0
@@ -1365,7 +1366,7 @@ sup = mul f64 3.0f64 fscale
 if gt sup f64 31.0f64
 sup = f64 31.0f64
 end
-for x ulong dstLen bound 2048
+for x ulong dstLen bound 7168
 center = mul add f64 x f64 0.5f64 scale
 lo = visFloor sub center sup
 hi = visCeil add center sup
@@ -1479,14 +1480,14 @@ visBuildLanTab w tw
 for y ulong h bound 8192
 srcRow = mul mul y w 3
 dstRow = mul mul y tw 3
-for x ulong tw bound 2048
+for x ulong tw bound 7168
 visLanHPix srcRow add dstRow mul x 3 x
 end
 end
 visBuildLanTab h th
-for y ulong th bound 2048
+for y ulong th bound 7168
 dstRow = mul mul y tw 3
-for x ulong tw bound 2048
+for x ulong tw bound 7168
 visLanVPix y x tw add dstRow mul x 3
 end
 end
@@ -1536,8 +1537,8 @@ end
 if not visEnsurePatch mul nPatch VIS_PATCH_KPAD
 ret false
 end
-for row ulong gh bound 128
-for col ulong gw bound 128
+for row ulong gh bound 512
+for col ulong gw bound 512
 pIdx = add mul row gw col
 visFillOnePatch pIdx row col tw
 end
@@ -3209,8 +3210,8 @@ fn visPixelShuffle gh ulong gw ulong to void
 bhN = div gh 2
 bwN = div gw 2
 tIdx = ulong 0
-for br ulong bhN bound 64
-for bc ulong bwN bound 64
+for br ulong bhN bound 256
+for bc ulong bwN bound 256
 p0 = add mul mul br 2 gw mul bc 2
 p1 = add p0 1
 p2 = add p0 gw

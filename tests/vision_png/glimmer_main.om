@@ -1,0 +1,56 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Reads a PNG on standard input, prepares it as the glimmer server does, and prints the number of patches.
+note "refused" means the reader said no.
+
+text tmNo "refused"
+fn tmPrint v ulong to void
+  b = new uchar 24 0
+  p = ulong 24
+  x = v
+  while true bound 20
+    p = sub p 1
+    put b p uchar add 48 rem x 10
+    x = div x 10
+    if eq x 0
+      break
+    end
+  end
+  w = write int 1 b p sub 24 p
+end
+
+fn tmRoom to bool
+  a = enlarge visPosEmb mul VIS_POS_N VIS_H
+  b = enlarge visHidden mul VIS_MAX_PATCHES VIS_H
+  c = enlarge visGemmBuf mul VIS_MAX_PATCHES VIS_H
+  d = enlarge visNormBuf mul VIS_MAX_PATCHES VIS_H
+  e = enlarge visRopeCos mul VIS_MAX_PATCHES VIS_HALF_HD
+  f = enlarge visRopeSin mul VIS_MAX_PATCHES VIS_HALF_HD
+  ret and and ge a 0 ge b 0 and and ge c 0 ge d 0 and ge e 0 ge f 0
+end
+
+fn main to int
+  if or not tmRoom not visEnsurePng 16777216
+    ret 2
+  end
+  n = ulong 0
+  while lt n 16777216 bound 1000000
+    k = read int 0 visPngBuf n sub 16777216 n
+    if le k 0
+      break
+    end
+    n = add n ulong k
+  end
+  put visPngLen 0 n
+  if or not visDecodePng not visBuildPatches
+    w = write int 1 tmNo 0 len tmNo
+    ret 0
+  end
+  gh = get visGridH 0
+  gw = get visGridW 0
+  visAddSwappedPosEmb gh gw
+  visBuildWindowAndRope gh gw
+  visPixelShuffle gh gw
+  tmPrint get visNumPatches 0
+  ret 0
+end
