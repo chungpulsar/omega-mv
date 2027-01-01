@@ -297,8 +297,98 @@ while read -r sname smode sexit; do
   rm -f "$TMP/sem/$sname.bin"
   SEM_OK=$((SEM_OK + 1))
 done < "$TMP/sem/list"
-[ "$SEM_OK" -ge 306 ] || fail "2c only $SEM_OK cases ran"
-pass "2c value semantics: $SEM_OK programs print exactly what Blood 0.0.28 prints, $SEM_REF refused, 0 wrong"
+[ "$SEM_OK" -ge 370 ] || fail "2c only $SEM_OK cases ran"
+pass "2c value semantics: $SEM_OK programs print exactly the expected Blood output, $SEM_REF refused, 0 wrong"
+
+# ---------------------------------------------------------------------------
+# Stage 2d: Programs of several files: equal names in different namespaces, and size
+# ---------------------------------------------------------------------------
+cat > "$TMP/ns_a.blood" <<'EOF'
+namespace na
+pub struct Bad { pub message: str }
+pub enum Kind { A, B }
+pub const LIM: u64 = 5
+pub struct Opt { pub lim: u64 = LIM }
+pub fn who() -> str { "a" }
+pub fn f(x: u64) -> u64 fails { Bad } { if x > 2 { fail Bad { message: "a$x" } }; x }
+pub fn g(k: Kind) -> u64 { match k { Kind.A => 1u64, Kind.B => 2u64 } }
+EOF
+cat > "$TMP/ns_b.blood" <<'EOF'
+namespace nb
+pub struct Bad { pub message: str, pub code: u64 }
+pub struct Kind { pub k: u64 }
+pub const LIM: u64 = 9
+pub fn who() -> str { "b" }
+pub fn f(x: u64) -> u64 fails { Bad } { if x > 2 { fail Bad { message: "b$x", code: 7 } }; x }
+pub fn mk() -> Kind { Kind { k: 3u64 } }
+EOF
+ns_main() {
+  cat <<'EOF'
+namespace nc
+const LIM: u64 = 77
+fn p(s: str) needs { std.sys.Stdio } { let _ = try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () } }
+fn h(x: u64) -> str {
+    let r = try { let a = na.f(x)?; let b = nb.f(a + 2u64)?; a + b } catch {
+        na.Bad { message } => { return "na:$message" },
+        nb.Bad { code } => { return "nb:$code" },
+    }
+    "ok$r"
+}
+EOF
+  printf 'fn run() needs { std.sys.Stdio } { %s }\npub fn main() -> u8 { provide { std.sys.Host } { run() } 0 }\n' "$1"
+}
+ns_main 'let o = na.Opt { }; p("${na.who()} ${nb.who()} ${na.LIM} ${nb.LIM} $LIM ${o.lim} ${na.g(.B)} ${nb.mk().k} ${h(0u64)} ${h(1u64)} ${h(5u64)}")' \
+  > "$TMP/ns_c.blood"
+"$OMC" --mode blood --target a64linux --out "$TMP/ns.bin" "$TMP/ns_a.blood" "$TMP/ns_b.blood" "$TMP/ns_c.blood" 2>"$TMP/ns.err" \
+  || fail "2d equal names: build failed: $(cat "$TMP/ns.err")"
+chmod +x "$TMP/ns.bin"
+NS_GOT=$("$TMP/ns.bin") || fail "2d equal names: exited nonzero"
+[ "$NS_GOT" = 'a b 5 9 77 5 2 3 ok2 nb:7 na:a5' ] || fail "2d equal names: got '$NS_GOT'"
+
+check_ns_refuse() {
+  ns_main "$3" | sed 's/^const LIM.*//' > "$TMP/ns_r.blood"
+  rc=0
+  "$OMC" --mode blood --emit-om2 "$TMP/ns_a.blood" "$TMP/ns_b.blood" "$TMP/ns_r.blood" > "$TMP/ns_r.out" 2>"$TMP/ns_r.err" || rc=$?
+  [ "$rc" -eq 61 ] || fail "2d $1: expected rc=61, got $rc"
+  [ ! -s "$TMP/ns_r.out" ] || fail "2d $1: expected empty stdout on refusal"
+  grep -q "$2" "$TMP/ns_r.err" || fail "2d $1: missing diagnostic '$2' in $(cat "$TMP/ns_r.err")"
+  NEG_CNT=$((NEG_CNT + 1))
+}
+check_ns_refuse ambig_fn "function name exists in more than one namespace" 'p(who())'
+check_ns_refuse ambig_const "constant name exists in more than one namespace" 'p("$LIM")'
+check_ns_refuse ambig_type "type name exists in more than one namespace" 'let b = Bad { message: "x" }; p(b.message)'
+check_ns_refuse other_ns "unresolved type or symbol" 'p("${na.mk().k}")'
+
+# 160 files, 1600 functions, 480 structs and 320 constants in one program, with long literals
+awk -v d="$TMP" 'BEGIN {
+  for (f = 0; f < 160; f++) {
+    o = d "/big_" f ".blood"; print "namespace big" f > o
+    for (s = 0; s < 3; s++) print "pub struct S" s " { pub a: u64, pub b: str }" > o
+    print "pub const K: u64 = " f "\npub const T: Vec<u64> = [K, 1, 2]" > o
+    for (i = 0; i < 10; i++) print "pub fn f" i "(x: u64) -> u64 { let s = S" (i % 3) " { a: x + K, b: \"s" f "_" i "\" }; s.a + s.b.len() + " i " }" > o
+    close(o)
+  }
+  o = d "/big_main.blood"; print "namespace bigmain" > o
+  printf "const L: Vec<u64> = [0" > o; for (i = 1; i < 3000; i++) printf ", %d", i > o; print "]" > o
+  printf "pub fn main() -> u8 {\n    let n: u64 = 0\n" > o
+  for (f = 0; f < 160; f++) for (i = 0; i < 10; i++) { print "    n += big" f ".f" i "(1u64)" > o; w += 1 + f + length("s" f "_" i) + i }
+  printf "    let v: Vec<u64> = [0" > o; for (i = 1; i < 2000; i++) printf ", %d", i > o; print "]" > o
+  printf "    let t: str = \"" > o; for (i = 0; i < 20000; i++) printf "ab" > o; print "\"" > o
+  print "    if n != " w "u64 { return 1u8 }\n    if v[1999] != 1999 || L[2999] != 2999 || big159.T[0] != 159 { return 2u8 }\n    if t.len() == 40000 { 0u8 } else { 3u8 }\n}" > o
+}'
+"$OMC" --mode blood --target a64linux --out "$TMP/big.bin" "$TMP"/big_*.blood 2>"$TMP/big.err" \
+  || fail "2d large program: build failed: $(cat "$TMP/big.err")"
+chmod +x "$TMP/big.bin"
+rc=0
+"$TMP/big.bin" || rc=$?
+[ "$rc" -eq 0 ] || fail "2d large program: exited $rc"
+awk 'BEGIN { print "namespace m"; for (i = 0; i < 4100; i++) print "fn f" i "() { }"; print "pub fn main() -> u8 { 0u8 }" }' > "$TMP/toomany.blood"
+rc=0
+"$OMC" --mode blood --emit-om2 "$TMP/toomany.blood" > "$TMP/toomany.out" 2>"$TMP/toomany.err" || rc=$?
+[ "$rc" -eq 61 ] && [ ! -s "$TMP/toomany.out" ] && grep -q "too many functions (at most 4096" "$TMP/toomany.err" \
+  || fail "2d function limit: rc=$rc: $(cat "$TMP/toomany.err")"
+NEG_CNT=$((NEG_CNT + 1))
+pass "2d equal names in different namespaces (1 program, 4 refusals) + 161 files with 1601 functions in one program"
 
 # ---------------------------------------------------------------------------
 # Stage 3: Compile-time zero-.Net capability sealing (negative + positive)
@@ -854,11 +944,11 @@ fi
 [ "$m3_caught" -eq 1 ] || fail "6 M3 (broken Base85+LZ77 decode) SURVIVED feature suite!"
 MUT_KILLED=$((MUT_KILLED + 1))
 
-# Mutant M4: Break @derive(Copy) value-copy isolation on mutated Copy struct
+# Mutant M4: A stored value (field, element, assignment) keeps sharing its storage with the place it came from
 awk '
-  /^fn bf_needs_copy / { in_fn=1; print; next }
-  in_fn && /if ne get bf_st_mut b_a 0/ {
-    print "        if false"
+  /^fn bf_emit_store_nd / { in_fn=1; print; next }
+  in_fn && /if bf_store_shares b_nd/ {
+    print "    if false"
     in_fn=0
     next
   }
@@ -866,8 +956,8 @@ awk '
 ' "$ROOT/seed/omc/uni/uni_blood.om" > "$TMP/bf_m4.om"
 cmp -s "$ROOT/seed/omc/uni/uni_blood.om" "$TMP/bf_m4.om" && fail "6 M4 awk had no effect"
 build_mut_drv "$TMP/bf_m4.om" "$TMP/drv_m4"
-sem_mutant_caught "$TMP/drv_m4" struct_field_copy && m4_caught=1 || m4_caught=0
-[ "$m4_caught" -eq 1 ] || fail "6 M4 (broken @derive(Copy) isolation) SURVIVED the semantics cases!"
+sem_mutant_caught "$TMP/drv_m4" fx_struct_alias && m4_caught=1 || m4_caught=0
+[ "$m4_caught" -eq 1 ] || fail "6 M4 (stored values share storage) SURVIVED the semantics cases!"
 MUT_KILLED=$((MUT_KILLED + 1))
 
 # Mutant M5: Break explicit br_w header-zero initialization invariant in br_seq_new

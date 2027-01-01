@@ -4,6 +4,9 @@
 // Blood 0.0.28's own compiler prints for it. Layout of a case:
 //   //# NAME must|may exit|trap   must = has to compile, may = may also be refused (never wrong)
 //   top-level items, then a line //>, the body of run(), a line //<, the expected output
+// Cases named fx_ come from faults found while writing a large Blood library. Their expected output follows
+// Blood's written rules (docs/guide/ownership.md and docs/guide/effects.md) and awaits a run through Blood's
+// own compiler. Where Blood asks for .clone() or move, the case is "may": a refusal is right too.
 //# divneg must exit
 //>
     let a: i32 = -7
@@ -7543,3 +7546,709 @@ d3
 d3
 d3
 = 34204
+//# fx_str_self must exit
+//>
+    let s: str = "a"
+    s = "${s}b"
+    s = "${s}c"
+    let t: str = "abc"
+    t = "x${t}"
+    let out: str = ""
+    for i in 0u64..3u64 { out = "${out}${i}," }
+    p("$s $t $out")
+//<
+abc xabc 0,1,2,
+//# fx_vec_self must exit
+//>
+    let v: Vec<u64> = [1u64, 2u64, 3u64]
+    v = [v[2u64], v[1u64]]
+    p("${v.len()} ${v[0u64]} ${v[1u64]}")
+//<
+2 3 2
+//# fx_filled_char must exit
+//>
+    let v: Vec<u8> = Vec.filled(8u64, 'a')
+    p("${v[0]} ${v[1]} ${v[2]} ${v[3]} ${v[4]} ${v[7]}")
+//<
+97 97 97 97 97 97
+//# fx_try_option must exit
+struct Bad { message: str }
+fn f(x: u64) -> str fails { Bad } { if x > 2 { fail Bad { message: "big" } }; "ok$x" }
+//>
+    let a: Option<str> = try f(1u64)
+    let b: Option<str> = try f(7u64)
+    p("${a ?? "none"} ${b ?? "none"}")
+//<
+ok1 none
+//# fx_struct_alias may exit
+struct Entity { id: u64, fields: Vec<i64> }
+fn by_let(base: Vec<Entity>) -> i64 { let e = base[0u64]; e.fields[0u64] = 99; base[0u64].fields[0u64] }
+fn by_assign(base: Vec<Entity>) -> i64 {
+    let e = Entity { id: 0u64, fields: [0] }
+    e = base[0u64]
+    e.fields[0u64] = 99
+    base[0u64].fields[0u64]
+}
+fn by_push() -> i64 {
+    let a = Entity { id: 0u64, fields: [1] }
+    let v: Vec<Entity> = []
+    v.push(a)
+    v[0u64].fields[0u64] = 99
+    a.fields[0u64]
+}
+fn mk() -> Vec<Entity> { [Entity { id: 1u64, fields: [1] }] }
+//>
+    p("${by_let(mk())} ${by_assign(mk())} ${by_push()}")
+//<
+1 1 1
+//# fx_literal_field may exit
+struct Q { s: str }
+fn mk(s: str) -> Q { Q { s: s } }
+//>
+    let q = mk("a")
+    q.s.push("z")
+    let r = mk("a")
+    p("${q.s} ${r.s}")
+//<
+az a
+//# fx_leak_call must exit
+fn note(mut out: Vec<f64>) {
+    let v: Vec<f64> = Vec.filled(1000000u64, 0.5)
+    v[0u64] = 0.25
+    out[0u64] += v[0u64]
+}
+//>
+    let out: Vec<f64> = Vec.filled(1000000u64, 0.0)
+    for _i in 0u64..40u64 { note(mut out) }
+    p("${out[0u64]}")
+//<
+10.0
+//# fx_leak_try must exit
+struct Bad { message: str }
+fn risky() -> Vec<f64> fails { Bad } { let v: Vec<f64> = Vec.filled(1000000u64, 0.5); v }
+//>
+    let n: u64 = 0
+    for _i in 0u64..40u64 {
+        let v = try { risky()? } catch { Bad { message } => [] }
+        n += v.len()
+    }
+    p("$n")
+//<
+40000000
+//# fx_append_u64 may exit
+//>
+    let v: Vec<u64> = [1, 2]
+    let w: Vec<u64> = [3, 4]
+    v.append_copy(w)
+    p("${v.len()} ${v[2]} ${v[3]}")
+//<
+4 3 4
+//# fx_let_then_src_mut may exit
+//>
+    let a: str = "x"
+    let b = a.clone()
+    a.push("y")
+    p("$a $b")
+//<
+xy x
+//# fx_bool_self must exit
+//>
+    let b = false
+    let t = true
+    b = t && b
+    p("$b")
+    let c = true
+    c = c && t
+    p("$c")
+    let d = false
+    d = d || (t && d)
+    p("$d")
+//<
+false
+true
+false
+//# fx_assign_fail must exit
+struct E { m: str }
+fn f(x: u64) -> u64 fails { E } { if x > 2 { fail E { m: "b" } }; x + 1 }
+fn g(x: u64) -> str fails { E } { if x > 2 { fail E { m: "b" } }; "g$x" }
+//>
+    let x: u64 = 7
+    let s: str = "keep"
+    let _ = try { x = f(9)?; 0u64 } catch { _ => 1u64 }
+    let _ = try { s = g(9)?; 0u64 } catch { _ => 1u64 }
+    p("$x $s")
+    x = try { f(x)? } catch { _ => x }
+    p("$x")
+//<
+7 keep
+7
+//# fx_struct_self must exit
+struct P { x: u64, y: u64 }
+//>
+    let a = P { x: 1, y: 2 }
+    a = P { x: a.y, y: a.x }
+    p("${a.x} ${a.y}")
+//<
+2 1
+//# fx_opt_self must exit
+//>
+    let a: Option<u64> = .Some(4)
+    a = .Some((a ?? 0) + 1)
+    p("${a ?? 0}")
+//<
+5
+//# fx_comp_self must exit
+//>
+    let v: Vec<u64> = [1, 2, 3]
+    v = [x * 2 for x in v]
+    v = [v[i] + v[0] for i in 0u64..v.len()]
+    p("${v[0]} ${v[1]} ${v[2]}")
+//<
+4 6 8
+//# fx_if_self must exit
+//>
+    let s = "a"
+    s = if s.len() > 3 { "z" } else { "${s}${s}b" }
+    p(s)
+    s = match s { "aab" => "${s}!", _ => "no" }
+    p(s)
+//<
+aab
+aab!
+//# fx_clone_loop must exit
+//>
+    let s = "a"
+    for i in 0u64..3u64 { s = "$i${s}" }
+    let v: Vec<str> = []
+    for i in 0u64..3u64 { let t = "t$i"; v.push(t.clone()); t.push("!") ; v.push(move t) }
+    p("$s ${v[0]} ${v[1]} ${v[5]}")
+//<
+210a t0 t0! t2!
+//# fx_map_key may exit
+//>
+    let m: Map<str, u64> = Map.new()
+    let k = "ab"
+    m.insert(k.clone(), 1)
+    k.push("c")
+    m.insert(k.clone(), 2)
+    p("${m.lookup("ab") ?? 0} ${m.lookup("abc") ?? 0} ${m.len()}")
+//<
+1 2 2
+//# fx_map_key_borrow may exit
+fn put(mut m: Map<str, Vec<u64>>, k: str, v: Vec<u64>) { m.insert(k, v) }
+//>
+    let m: Map<str, Vec<u64>> = Map.new()
+    let k = "ab"
+    let v: Vec<u64> = [1]
+    put(mut m, k, v)
+    k.push("c")
+    v.push(2)
+    let r = m.lookup("ab") ?? []
+    p("${m.contains("ab")} ${m.contains("abc")} ${r.len()}")
+//<
+true false 1
+//# fx_ret_param may exit
+fn id(s: str) -> str { s }
+fn fld(q: Q) -> Vec<u64> { q.v }
+struct Q { v: Vec<u64> }
+//>
+    let a = "x"
+    let b = id(a)
+    b.push("y")
+    let q = Q { v: [1] }
+    let w = fld(q)
+    w.push(2)
+    p("$a $b ${q.v.len()} ${w.len()}")
+//<
+x xy 1 2
+//# fx_ret_chain may exit
+struct Q { v: Vec<u64> }
+fn a1(q: Q) -> Vec<u64> { let r = q.v; r }
+fn a2(q: Q) -> Vec<u64> { if q.v.len() > 0 { return a1(q) }; [] }
+//>
+    let q = Q { v: [1] }
+    let hold: Vec<Vec<u64>> = []
+    hold.push(a2(q))
+    hold[0].push(5)
+    let w: Vec<u64> = []
+    w = a2(q)
+    w[0] = 9
+    p("${q.v.len()} ${q.v[0]} ${hold[0].len()}")
+//<
+1 1 2
+//# fx_opt_view may exit
+struct T { n: u64, v: Vec<u64> }
+fn find(xs: Vec<T>, n: u64) -> Option<T> { for x in xs { if x.n == n { return .Some(x) } }; .None }
+//>
+    let xs: Vec<T> = [T { n: 1, v: [1] }, T { n: 2, v: [2] }]
+    let .Some(t) = find(xs, 2) else { return }
+    t.v.push(7)
+    p("${xs[1].v.len()} ${t.v.len()}")
+//<
+1 2
+//# fx_enum_payload may exit
+enum E { A { v: Vec<u64> }, B }
+//>
+    let v: Vec<u64> = [1]
+    let e: E = .A { v: v }
+    let w: Vec<u64> = [3]
+    let e2: E = .A { v: w.clone() }
+    w.push(4)
+    match e2 { .A { v } => p("${v.len()}"), .B => p("b") }
+    match e { .A { v } => p("${v.len()}"), .B => p("b") }
+//<
+1
+1
+//# fx_loop_store may exit
+struct R { name: str, xs: Vec<u64> }
+//>
+    let out: Vec<R> = []
+    let xs: Vec<u64> = []
+    for i in 0u64..3u64 {
+        xs.push(i)
+        out.push(R { name: "r$i", xs: xs.clone() })
+    }
+    p("${out[0].xs.len()} ${out[1].xs.len()} ${out[2].xs.len()}")
+//<
+1 2 3
+//# fx_loop_store_implicit may exit
+struct R { name: str, xs: Vec<u64> }
+//>
+    let out: Vec<R> = []
+    let xs: Vec<u64> = []
+    for i in 0u64..3u64 {
+        xs.push(i)
+        out.push(R { name: "r$i", xs: xs })
+    }
+    p("${out[0].xs.len()} ${out[1].xs.len()} ${out[2].xs.len()}")
+//<
+1 2 3
+//# fx_for_push may exit
+struct R { n: u64 }
+//>
+    let a: Vec<R> = [R { n: 1 }, R { n: 2 }]
+    let b: Vec<R> = []
+    for x in a { b.push(x) }
+    b[0].n = 9
+    let c: Vec<R> = [x for x in a]
+    c[1].n = 8
+    p("${a[0].n} ${a[1].n} ${b[0].n} ${c[1].n}")
+//<
+1 2 9 8
+//# fx_nested_arr may exit
+//>
+    let a: Vec<u64> = [1]
+    let g: Vec<Vec<u64>> = [a, a]
+    g[0].push(2)
+    p("${a.len()} ${g[0].len()} ${g[1].len()}")
+//<
+1 2 1
+//# fx_swap_elems may exit
+//>
+    let v: Vec<str> = ["a", "b"]
+    let t = v[0].clone()
+    v[0] = v[1].clone()
+    v[1] = t
+    v[0].push("!")
+    p("${v[0]} ${v[1]}")
+//<
+b! a
+//# fx_swap_implicit may exit
+//>
+    let v: Vec<str> = ["a", "b"]
+    v[0] = v[1]
+    v[0].push("!")
+    p("${v[0]} ${v[1]}")
+//<
+b! b
+//# fx_field_assign may exit
+struct S { a: Vec<u64>, b: Vec<u64> }
+//>
+    let s = S { a: [1], b: [2, 3] }
+    s.a = s.b
+    s.a.push(4)
+    p("${s.a.len()} ${s.b.len()}")
+//<
+3 2
+//# fx_char_ops must exit
+//>
+    let b: u8 = 200
+    let v: Vec<u8> = Vec.filled(3, 'z')
+    let w: Vec<u16> = Vec.filled(3, 'z')
+    let x: Vec<u32> = Vec.filled(2, 'a')
+    p("${v[2]} ${w[2]} ${x[1]} ${'a' == 97u8} ${b > 'a'}")
+//<
+122 122 97 true true
+//# fx_char_ovf must trap
+//>
+    let b: u8 = 200
+    let c: u8 = 'z' + b
+    p("$c")
+//<
+//# fx_try_block must exit
+struct E { m: str }
+fn f(x: u64) -> u64 fails { E } { if x > 2 { fail E { m: "b" } }; x + 1 }
+fn h(x: u64) -> Option<u64> { try f(x) }
+fn k(x: u64) -> Option<str> { let r: Option<str> = try { let a = f(x)?; "k${f(a)?}" }; r }
+//>
+    p("${h(1) ?? 99} ${h(7) ?? 99} ${k(0) ?? "none"} ${k(2) ?? "none"} ${k(9) ?? "none"}")
+    let r = try { f(9)? }
+    p("${r.is_ok()}")
+//<
+2 99 k2 none none
+false
+//# fx_try_loop must exit
+struct E { m: str }
+fn f(x: u64) -> u64 fails { E } { if x % 2 == 1 { fail E { m: "b" } }; x }
+//>
+    let n: u64 = 0
+    for i in 0u64..6u64 {
+        let r: Option<u64> = try f(i)
+        if r is .Some(v) { n += v + 1 } else { n += 100 }
+    }
+    p("$n")
+//<
+309
+//# fx_move_param must exit
+struct S { v: Vec<u64> }
+fn mk(move v: Vec<u64>) -> S { S { v: v } }
+//>
+    let a: Vec<u64> = [1]
+    let s = mk(a.clone())
+    s.v.push(2)
+    p("${a.len()} ${s.v.len()}")
+//<
+1 2
+//# fx_ifexpr_store may exit
+//>
+    let a: Vec<u64> = [1]
+    let b: Vec<u64> = [1, 2]
+    let g: Vec<Vec<u64>> = []
+    for i in 0u64..2u64 { g.push(if i == 0 { a } else { b }) }
+    g[0].push(9)
+    p("${a.len()} ${b.len()} ${g[0].len()}")
+//<
+1 2 2
+//# fx_default_field may exit
+struct S { v: Vec<u64> = [1, 2], s: str = "d" }
+//>
+    let a = S { }
+    a.v.push(3)
+    a.s.push("x")
+    let b = S { }
+    p("${b.v.len()} ${b.s}")
+//<
+2 d
+//# fx_view1 may exit
+//>
+    let s = "a"
+    let t = s
+    s.push("b")
+    p("$t $s")
+//<
+a ab
+//# fx_view2 may exit
+struct G { name: str, n: u64, v: Vec<Vec<u64>> }
+fn first(g: G) -> Vec<u64> { g.v[0] }
+//>
+    let g = G { name: "q", n: 1, v: [[1], [2]] }
+    let a = g.name
+    let r = g.v[0]
+    let f = first(g)
+    g.n = 5
+    g.name.push("z")
+    g.v[0].push(3)
+    p("$a ${g.name} ${r.len()} ${f.len()} ${g.v[0].len()}")
+//<
+q qz 1 1 2
+//# fx_for_mut may exit
+struct R { n: u64 }
+//>
+    let a: Vec<R> = [R { n: 1 }, R { n: 2 }]
+    for x in a { x.n = 7 }
+    p("${a[0].n}")
+//<
+1
+//# fx_for_mut_vec may exit
+//>
+    let a: Vec<Vec<u64>> = [[1], [2]]
+    for x in a { x.push(7) }
+    p("${a[0].len()}")
+//<
+1
+//# fx_lent_mut may exit
+struct G { v: Vec<u64> }
+fn all(g: G) -> Vec<u64> { g.v }
+//>
+    let g = G { v: [1] }
+    all(g).push(2)
+    p("${g.v.len()}")
+//<
+1
+//# fx_view_slice may exit
+//>
+    let v: Vec<str> = ["a", "b", "c"]
+    let w = v[1..3].to_vec()
+    w[0].push("x")
+    let s: str = "hello"
+    let q: Vec<str> = []
+    q.push(s[0..2])
+    q[0].push("!")
+    p("${v[1]} ${w[0]} $s ${q[0]}")
+//<
+b bx hello he!
+//# fx_param_let may exit
+fn f(s: str) -> str { let t = s; t.push("1"); t }
+fn g(s: str) -> str { let t = s; { let t = "k"; t.push("2") }; t }
+//>
+    let a = "a"
+    p("${f(a)} ${g(a)} ${f("a")} ${f("a")} $a")
+//<
+a1 a a1 a1 a
+//# fx_catch_msg may exit
+struct E { m: str }
+fn f() -> u64 fails { E } { fail E { m: "bad" } }
+//>
+    let v: Vec<str> = []
+    for i in 0u64..2u64 {
+        let _ = try { f()? } catch { E { m } => { v.push(m); 0u64 } }
+    }
+    v[0].push("!")
+    p("${v[0]} ${v[1]}")
+//<
+bad! bad
+//# fx_take may exit
+//>
+    let v: Vec<u64> = [1, 2]
+    let w = std.mem.take(mut v)
+    v.push(9)
+    p("${v.len()} ${w.len()}")
+//<
+1 2
+//# fx_same_struct_err must exit
+struct Bad { m: str }
+fn f(x: u64) -> str fails { Bad } { if x > 1 { fail Bad { m: "m$x" } }; "ok" }
+//>
+    p(try { f(3)? } catch { Bad { m } => m.clone() })
+//<
+m3
+//# fx_opt_store may exit
+struct S { o: Option<str>, n: u64 }
+//>
+    let k = "k"
+    let s = S { o: .Some(k), n: 1 }
+    k.push("z")
+    let t = s.o ?? "none"
+    t.push("!")
+    p("${s.o ?? "x"} $k $t")
+//<
+k kz k!
+//# fx_match_arm may exit
+enum E { A { s: str }, B }
+fn nm(e: E) -> str { match e { .A { s } => s, .B => "b" } }
+//>
+    let e: E = .A { s: "q" }
+    let n = nm(e)
+    n.push("!")
+    p("${nm(e)} $n")
+//<
+q q!
+//# fx_mutret may exit
+struct S { log: Vec<str> }
+fn add(mut s: S, x: str) { s.log.push(x) }
+//>
+    let s = S { log: [] }
+    let x = "a"
+    add(mut s, x)
+    x.push("b")
+    add(mut s, x)
+    p("${s.log[0]} ${s.log[1]}")
+//<
+a ab
+//# fx_view_loop may exit
+//>
+    let a: Vec<Vec<u64>> = [[1], [2]]
+    let r = a[0]
+    let n: u64 = 0
+    for i in 0u64..3u64 { n += r.len(); a[0].push(i) }
+    let s = "ab"
+    let t = s
+    let k: u64 = 0
+    while t.len() + k < 6 { s.push("c"); k += 1 }
+    p("$n $k $s")
+//<
+3 4 abcccc
+//# fx_for_inmut may exit
+struct R { n: u64 }
+//>
+    let a: Vec<R> = [R { n: 1 }, R { n: 2 }]
+    for x in mut a { x.n = 7 }
+    p("${a[0].n} ${a[1].n}")
+//<
+7 7
+//# fx_for_inmut_scalar may exit
+//>
+    let a: Vec<u64> = [1, 2]
+    for x in mut a { x += 7 }
+    p("${a[0]} ${a[1]}")
+//<
+8 9
+//# fx_for_inmove may exit
+//>
+    let a: Vec<str> = ["a", "b"]
+    let o: Vec<str> = []
+    for x in move a { x.push("!"); o.push(x) }
+    p("${o[0]} ${o[1]}")
+//<
+a! b!
+//# fx_for_fresh may exit
+//>
+    let o: Vec<str> = []
+    for x in ["a", "b"] { x.push("!"); o.push(x) }
+    for x in o.clone() { x.push("?") ; o.push(x) }
+    p("${o[0]} ${o[1]} ${o[2]} ${o.len()}")
+//<
+a! b! a!? 4
+//# fx_for_inmut_mix may exit
+@derive(Copy)
+struct C { n: u64 }
+fn inc(mut x: i32) { x += 1 }
+//>
+    let a: Vec<C> = [C { n: 1 }, C { n: 2 }]
+    for x in mut a { if x.n == 1 { continue }; x.n += 7 }
+    let b: Vec<str> = ["a", "b"]
+    for s in mut b { s = "$s!" ; s.push("?") }
+    let c: Vec<i32> = [-1, 4]
+    for i in mut c { inc(mut i); i *= 2 }
+    p("${a[0].n} ${a[1].n} ${b[0]} ${b[1]} ${c[0]} ${c[1]}")
+//<
+1 9 a!? b!? 0 10
+//# fx_for_inmut_u8 may exit
+//>
+    let a: Vec<u8> = [1, 2]
+    for x in mut a { x += 7 }
+    p("${a[0]} ${a[1]}")
+//<
+8 9
+//# fx_mem_push must exit
+//>
+    let n: u64 = 0
+    for i in 0u64..600u64 {
+        let q: Vec<f64> = []
+        for k in 0u64..30870u64 { q.push(0.1) }
+        n += q.len()
+    }
+    p("$n")
+//<
+18522000
+//# fx_mem_mutarg must exit
+fn fill(mut o: Vec<f64>, n: u64) { for i in 0u64..n { o.push(0.5) } }
+//>
+    let t: f64 = 0.0
+    for i in 0u64..600u64 {
+        let q: Vec<f64> = []
+        fill(mut q, 30000)
+        t += q[7]
+    }
+    p("$t")
+//<
+300.0
+//# fx_mem_struct must exit
+struct S { n: u64, v: Vec<f64>, names: Vec<str> }
+fn step(mut s: S, i: u64) {
+    let tmp: Vec<f64> = Vec.filled(200000, 1.5)
+    for k in 0u64..10u64 { tmp[k] = 2.0 }
+    s.v[i % 4] += tmp[3]
+    s.n += 1
+}
+fn grow(mut s: S, i: u64) {
+    let tmp: Vec<f64> = Vec.filled(1000, 1.5)
+    s.v.push(tmp[1])
+    s.names.push("n$i")
+}
+//>
+    let s = S { n: 0, v: [0.0, 0.0, 0.0, 0.0], names: [] }
+    for i in 0u64..400u64 { step(mut s, i) }
+    for i in 0u64..50u64 { grow(mut s, i) }
+    let c = 0u64
+    for x in s.names { c += x.len() }
+    p("${s.n} ${s.v[0]} ${s.v.len()} ${s.v[53]} ${s.names[49]} $c")
+//<
+400 200.0 54 1.5 n49 140
+//# fx_mem_keep must exit
+struct S { best: Vec<u64>, n: u64 }
+fn look(mut s: S, i: u64) -> bool {
+    let c: Vec<u64> = [i, i + 1, i + 2]
+    if c[0] % 7 == 3 { s.best = c.clone(); return true }
+    let d: Vec<u64> = [9, 9, 9, 9, 9, 9]
+    d[0] == i
+}
+//>
+    let s = S { best: [], n: 0 }
+    for i in 0u64..40u64 { if look(mut s, i) { s.n += 1 } }
+    let junk: Vec<u64> = Vec.filled(50, 7)
+    p("${s.best[0]} ${s.best[2]} ${s.n} ${junk[3]}")
+//<
+38 40 7 7
+//# fx_mem_opt_ret must exit
+struct S { v: Vec<str> }
+fn put(mut s: S, x: str) -> Option<u64> { if x == "no" { return .None }; let t = "$x!"; s.v.push(t); .Some(s.v.len()) }
+//>
+    let s = S { v: [] }
+    for i in 0u64..5u64 { let _ = put(mut s, "k$i"); let _ = put(mut s, "no") }
+    let j: Vec<str> = ["q", "r", "s"]
+    p("${s.v[0]} ${s.v[4]} ${put(mut s, "z") ?? 0} ${j[2]} ${s.v[5]}")
+//<
+k0! k4! 6 s z!
+//# fx_mem_try must exit
+struct E { m: str }
+fn f(i: u64) -> Vec<u64> fails { E } { if i % 3 == 0 { fail E { m: "bad$i" } }; let v: Vec<u64> = Vec.filled(100000, i); v }
+//>
+    let errs: Vec<str> = []
+    let n: u64 = 0
+    for i in 0u64..30u64 {
+        let v = try { f(i)? } catch { E { m } => { if i < 7 { errs.push(m) }; [] } }
+        n += v.len()
+    }
+    p("$n ${errs[0]} ${errs[2]} ${errs.len()}")
+//<
+2000000 bad0 bad6 3
+//# fx_mem_try2 must exit
+struct E { m: str }
+fn f(i: u64) -> Vec<u64> fails { E } { if i % 3 == 0 { fail E { m: "bad$i" } }; let v: Vec<u64> = Vec.filled(100000, i); v }
+//>
+    let n: u64 = 0
+    for i in 0u64..600u64 {
+        let v = try { f(i)? } catch { E { m } => [m.len()] }
+        if i % 5 == 0 { continue }
+        n += v.len()
+    }
+    p("$n")
+//<
+32000160
+//# fx_mem_alias_pat must exit
+struct S { o: Option<Vec<u64>> }
+fn addto(mut s: S) { let t: Vec<u64> = [1, 2]; if s.o is .Some(q) { let r = q.clone(); r.push(t[0]); s.o = .Some(r) } }
+//>
+    let s = S { o: .Some([5]) }
+    for i in 0u64..20u64 { addto(mut s) }
+    let z: Vec<u64> = [8, 8, 8, 8]
+    let r = s.o ?? []
+    p("${r.len()} ${r[0]} ${r[20]} ${z[0]}")
+//<
+21 5 1 8
+//# fx_lossy_stray must exit
+//>
+    let t: Vec<Vec<u8>> = [[0x61u8, 0xA9u8], [0xC3u8, 0xA9u8, 0xA9u8, 0xA9u8, 0xA9u8, 0x41u8], [0xF0u8, 0x9Fu8, 0x92u8, 0xA9u8, 0x80u8]]
+    for v in t {
+        let w: Vec<u8> = v.clone()
+        let s = w.into_str_lossy()
+        let o: str = ""
+        let i: u64 = 0
+        while i < s.len() { let b: u8 = s[i]; o.push("$b "); i += 1 }
+        p(o)
+    }
+//<
+97 239 191 189 
+195 169 239 191 189 239 191 189 239 191 189 65 
+240 159 146 169 239 191 189 
