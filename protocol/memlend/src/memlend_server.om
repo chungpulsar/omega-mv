@@ -16,6 +16,11 @@ const MLS_MAX_CLIENTS ulong 8
 const MLS_DAV_MAX_CAP ulong 268435456
 const MLS_MAX_FILE_SZ ulong 4194304
 
+note Request parse loops run to the request buffer size: passing a loop bound is a trap that ends the
+note server and drops everything it holds. MLS_NBD_CHUNKS covers a 32-bit NBD length in 64 KiB chunks.
+const MLS_HTTP_SZ ulong 65536
+const MLS_NBD_CHUNKS ulong 65536
+
 const MLS_NBD_MAGIC ulong 5639144782019643715
 const MLS_NBD_IHAVEOPT ulong 5280542401877725268
 const MLS_NBD_OPT_REP ulong 1100100111001001
@@ -436,6 +441,15 @@ fn mls_slab_alloc req_sz ulong flags ulong key ulong to ulong
   ret add slot 1
 end
 
+note True when off..off+ln lies inside a region of cap bytes. off comes from the network, so off+ln can
+note wrap past 2^64 and must not be computed before the comparison.
+fn mls_in_range off ulong ln ulong cap ulong to bool
+  if gt off cap
+    ret false
+  end
+  ret le ln sub cap off
+end
+
 fn mls_slab_check sid ulong gen ulong to ulong
   if or eq sid 0 gt sid MLS_MAX_SLABS
     ret ML_ST_NOT_FOUND
@@ -510,7 +524,7 @@ fn mls_op_get fd int sid ulong gen ulong off ulong ln ulong to long
     ret mls_send_rep fd ML_OP_GET st sid gen
   end
   idx = sub sid 1
-  if or gt ln ML_MAX_CHUNK gt add off ln get mls_s_len idx
+  if or gt ln ML_MAX_CHUNK not mls_in_range off ln get mls_s_len idx
     mls_set_ra 0 0 0
     ret mls_send_rep fd ML_OP_GET ML_ST_BOUNDS sid gen
   end
@@ -551,7 +565,7 @@ fn mls_op_cas fd int sid ulong gen ulong off ulong to long
     ret mls_send_rep fd ML_OP_CAS st sid gen
   end
   idx = sub sid 1
-  if or ne and off 7 0 gt add off 8 get mls_s_len idx
+  if or ne and off 7 0 not mls_in_range off 8 get mls_s_len idx
     mls_set_ra 0 0 0
     ret mls_send_rep fd ML_OP_CAS ML_ST_BOUNDS sid gen
   end
@@ -642,7 +656,7 @@ fn mls_op_ca fd int op ulong sid ulong ln ulong to long
   end
   idx = sub ex 1
   dlen = shr get mls_s_fl idx 16
-  if or eq dlen 0 gt dlen ln
+  if or eq dlen 0 or gt dlen ln gt dlen get mls_s_len idx
     mls_set_ra 0 dlen 0
     ret mls_send_rep fd op ML_ST_BOUNDS sid 0
   end
@@ -674,7 +688,7 @@ fn mls_op_put fd int sid ulong gen ulong off ulong ln ulong to long
     ret mls_send_rep fd ML_OP_PUT st sid gen
   end
   idx = sub sid 1
-  if or gt ln ML_MAX_CHUNK gt add off ln get mls_s_len idx
+  if or gt ln ML_MAX_CHUNK not mls_in_range off ln get mls_s_len idx
     mls_set_ra 0 0 0
     ret mls_send_rep fd ML_OP_PUT ML_ST_BOUNDS sid gen
   end
@@ -925,7 +939,7 @@ end
 
 fn mls_http_parse_cl hend ulong to ulong
   i = ulong 0
-  while lt i hend bound 16384
+  while lt i hend bound MLS_HTTP_SZ
     at_sol = false
     if eq i 0
       at_sol = true
@@ -941,19 +955,21 @@ fn mls_http_parse_cl hend ulong to ulong
         c2 = get mls_http add i 14
         if and or eq c0 67 eq c0 99 and or eq c1 76 eq c1 108 eq c2 58
           p = add i 15
-          while lt p hend bound 32
+          while lt p hend bound MLS_HTTP_SZ
             if ne get mls_http p 32
               break
             end
             p = add p 1
           end
           v = ulong 0
-          while lt p hend bound 32
+          while lt p hend bound MLS_HTTP_SZ
             ch = ulong get mls_http p
             if or lt ch 48 gt ch 57
               break
             end
-            v = add mul v 10 sub ch 48
+            if lt v MLS_HTTP_SZ
+              v = add mul v 10 sub ch 48
+            end
             p = add p 1
           end
           ret v
@@ -1063,8 +1079,10 @@ fn mls_dav_read_req fd int to bool
   end
   tot = ulong r
   he = mls_http_find_hdr_end tot
-  while lt tot 65536 bound 32
-    if ge he 0
+  note one client may hold the server for 5 s at most
+  dl = add monons 5000000000
+  while lt tot 65536 bound MLS_HTTP_SZ
+    if or ge he 0 gt monons dl
       break
     end
     w2 = waitio fd 1 1000000000
@@ -1084,12 +1102,15 @@ fn mls_dav_read_req fd int to bool
   end
   hend = ulong he
   cl = mls_http_parse_cl hend
-  if gt cl 57344
+  if or gt cl 57344 gt add hend cl MLS_HTTP_SZ
     c = mls_send_crlf fd mls_h_507
     ret false
   end
   want = add hend cl
-  while lt tot want bound 64
+  while lt tot want bound MLS_HTTP_SZ
+    if gt monons dl
+      break
+    end
     w3 = waitio fd 1 2000000000
     if or lt w3 0 eq and w3 1 0
       break
@@ -1170,7 +1191,7 @@ fn mls_handle_dav fd int to void
   end
   hend = get mls_dreq 1
   sp1 = ulong 0
-  while lt sp1 hend bound 32
+  while lt sp1 hend bound MLS_HTTP_SZ
     if eq get mls_http sp1 32
       break
     end
@@ -1183,7 +1204,7 @@ fn mls_handle_dav fd int to void
     end
   end
   pe = ps
-  while lt pe hend bound 256
+  while lt pe hend bound MLS_HTTP_SZ
     ch = get mls_http pe
     if or eq ch 32 eq ch 63
       break
@@ -1292,12 +1313,12 @@ fn mls_nbd_step fd int to long
   h = long get mls_arena 0
   nbase = get mls_arena 7
   err = ulong 0
-  if gt add off ln get mls_arena 8
+  if not mls_in_range off ln get mls_arena 8
     err = ulong 22
   end
   if eq cmd 1
     pos = ulong 0
-    while lt pos ln bound 1024
+    while lt pos ln bound MLS_NBD_CHUNKS
       ch = sub ln pos
       if gt ch ML_MAX_CHUNK
         ch = ML_MAX_CHUNK
@@ -1326,7 +1347,7 @@ fn mls_nbd_step fd int to long
     end
     if eq err 0
       pos = ulong 0
-      while lt pos ln bound 1024
+      while lt pos ln bound MLS_NBD_CHUNKS
         ch = sub ln pos
         if gt ch ML_MAX_CHUNK
           ch = ML_MAX_CHUNK

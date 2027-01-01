@@ -61,7 +61,7 @@ if lt n 4
 ret 0
 end
 i = ulong 0
-while lt add i 1 n bound 32768
+while lt add i 1 n bound 524288
 if d2jIsCrLf2 buf i n
 ret add i 4
 end
@@ -330,7 +330,7 @@ ret 0
 end
 v = ulong 0
 ovf = false
-while lt p n bound 64
+while lt p n bound 524288
 c = get buf p
 if or lt c 48 gt c 57
 break

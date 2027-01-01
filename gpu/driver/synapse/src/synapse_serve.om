@@ -268,7 +268,7 @@ fn req_has_ci rlen ulong a uchar b uchar c uchar d uchar to bool
     ret false
   end
   lim = sub rlen 3
-  for i ulong lim bound 4096
+  for i ulong lim bound 65536
     if eq lower_u8 get req_buf i a
       if eq lower_u8 get req_buf add i 1 b
         if eq lower_u8 get req_buf add i 2 c
@@ -425,7 +425,7 @@ fn main to int
   b_hex64 root
   b_str s_nl
   w = write 1 body_buf 0 get body_len 0
-  while true bound 1000000
+  while true bound 4000000000
     cfd = accept int lfd int 0
     if ge cfd long 0
       serve_client cfd

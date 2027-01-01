@@ -31,6 +31,7 @@ global or_arg uchar 128
 global or_ev uchar 256
 global or_frm uchar 2192
 global or_rsp uchar 2200
+global or_due long 1
 global or_realm uchar 32
 global or_has_realm ulong 1
 global or_t0 ulong 1
@@ -200,8 +201,8 @@ end
 
 fn or_send_all fd int n ulong to ulong
   off = ulong 0
-  while lt off n bound 128
-    r = send fd or_rsp off sub n off 0
+  while lt off n bound 2200
+    r = send fd or_rsp off sub n off 16384
     if le r 0
       ret 0
     end
@@ -210,10 +211,20 @@ fn or_send_all fd int n ulong to ulong
   ret 1
 end
 
-fn or_recv_exact fd int n ulong to ulong
+note One request has five seconds to arrive in full; or_due holds its monotonic deadline.
+note Bytes may arrive one at a time, so the loop runs to the frame size.
+fn or_recv_exact fd int start ulong n ulong to ulong
   off = ulong 0
-  while lt off n bound 128
-    r = recv fd or_frm off sub n off 0
+  while lt off n bound 65536
+    left = sub get or_due 0 monons
+    if le left 0
+      ret 0
+    end
+    e = waitio fd 1 left
+    if le e 0
+      ret 0
+    end
+    r = recv fd or_frm add start off sub n off 0
     if le r 0
       ret 0
     end
@@ -397,7 +408,8 @@ fn or_handle_status fd int to void
 end
 
 fn or_handle_conn fd int to void
-  if eq or_recv_exact fd OR_HDR 0
+  put or_due 0 add monons 5000000000
+  if eq or_recv_exact fd 0 OR_HDR 0
     ret
   end
   for i ulong 6
@@ -423,13 +435,8 @@ fn or_handle_conn fd int to void
     ret
   end
   if gt plen 0
-    off = ulong 0
-    while lt off plen bound 128
-      r = recv fd or_frm add OR_HDR off sub plen off 0
-      if le r 0
-        ret
-      end
-      off = add off ulong r
+    if eq or_recv_exact fd OR_HDR plen 0
+      ret
     end
   end
   if eq op 6

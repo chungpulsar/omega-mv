@@ -284,7 +284,7 @@ fn req_path_has_dotdot to bool
   end
   lim = sub plen ulong 1
   i = ulong 0
-  while lt i lim bound 256
+  while lt i lim bound 8192
     if eq (get g_req (add poff i)) uchar 46
       if eq (get g_req (add poff (add i ulong 1))) uchar 46
         ret true
@@ -326,7 +326,7 @@ fn parse_req_line tot ulong to bool
     pstart = ulong 5
   end
   i = pstart
-  while lt i tot bound 512
+  while lt i tot bound 8192
     c = get g_req i
     if eq c uchar 32
       break

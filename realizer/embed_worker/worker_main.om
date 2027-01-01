@@ -658,7 +658,7 @@ fn ew_extract_json_text rlen ulong to ulong
   if not found
     ret 0
   end
-  while lt kpos rlen bound 128
+  while lt kpos rlen bound 65536
     c = get ew_http_req kpos
     if eq c 34
       kpos = add kpos 1
@@ -667,7 +667,7 @@ fn ew_extract_json_text rlen ulong to ulong
     kpos = add kpos 1
   end
   ol = ulong 0
-  while lt kpos rlen bound 4096
+  while lt kpos rlen bound 65536
     c = get ew_http_req kpos
     if eq c 34
       break

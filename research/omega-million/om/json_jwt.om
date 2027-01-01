@@ -279,7 +279,7 @@ fn js_parse_num to bool
   p = add p 1
   isint = ulong 1
   if ne c0 48
-    while lt p n bound 64
+    while lt p n bound 16384
       d = get g_js_buf p
       if or lt d 48 gt d 57
         break
@@ -303,7 +303,7 @@ fn js_parse_num to bool
       if or lt fd 48 gt fd 57
         ret false
       end
-      while lt p n bound 64
+      while lt p n bound 16384
         d = get g_js_buf p
         if or lt d 48 gt d 57
           break
@@ -330,7 +330,7 @@ fn js_parse_num to bool
       if or lt ed 48 gt ed 57
         ret false
       end
-      while lt p n bound 64
+      while lt p n bound 16384
         d = get g_js_buf p
         if or lt d 48 gt d 57
           break
@@ -360,7 +360,7 @@ fn js_skip_arr depth ulong to bool
     put g_js_pos 0 add get g_js_pos 0 1
     ret true
   end
-  while lt get g_js_pos 0 n bound 4096
+  while lt get g_js_pos 0 n bound 16384
     if not js_skip_val add depth 1
       ret false
     end
@@ -394,7 +394,7 @@ fn js_skip_obj depth ulong to bool
     put g_js_pos 0 add get g_js_pos 0 1
     ret true
   end
-  while lt get g_js_pos 0 n bound 4096
+  while lt get g_js_pos 0 n bound 16384
     if not js_parse_str
       ret false
     end
@@ -491,7 +491,7 @@ fn parse_post_body to ulong
     put g_js_pos 0 add get g_js_pos 0 1
   else
     done = ulong 0
-    while eq done 0 bound 512
+    while eq done 0 bound 16384
       if not js_parse_str
         ret 1
       end
@@ -637,7 +637,7 @@ fn jwt_check_hdr to bool
   end
   alg_ok = ulong 0
   done = ulong 0
-  while eq done 0 bound 64
+  while eq done 0 bound 16384
     if not js_parse_str
       ret false
     end
@@ -715,7 +715,7 @@ fn jwt_check_pay now_s long to ulong
     put g_js_pos 0 add get g_js_pos 0 1
   else
     done = ulong 0
-    while eq done 0 bound 64
+    while eq done 0 bound 16384
       if not js_parse_str
         ret 2
       end

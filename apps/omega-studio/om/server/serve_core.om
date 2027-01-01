@@ -550,7 +550,7 @@ end
 
 fn req_parse_uint_from p0 ulong endp ulong defv ulong to ulong
   p = p0
-  while lt p endp bound 32
+  while lt p endp bound 131072
     c = get g_req p
     if and ge c uchar 48 le c uchar 57
       break
@@ -559,12 +559,14 @@ fn req_parse_uint_from p0 ulong endp ulong defv ulong to ulong
   end
   val = ulong 0
   got = false
-  while lt p endp bound 16
+  while lt p endp bound 131072
     c = get g_req p
     if or lt c uchar 48 gt c uchar 57
       break
     end
-    val = add (mul val ulong 10) (ulong sub c uchar 48)
+    if lt val ulong 131072
+      val = add (mul val ulong 10) (ulong sub c uchar 48)
+    end
     got = true
     p = add p ulong 1
   end
@@ -638,7 +640,7 @@ fn find_clen hdr_end ulong to ulong
   while lt i lim bound 16384
     if req_match_ci i hdr_end t_k_clen
       p = add i ulong 15
-      while lt p hdr_end bound 32
+      while lt p hdr_end bound 131072
         c = get g_req p
         if and ne c uchar 32 ne c uchar 9
           break
@@ -646,12 +648,14 @@ fn find_clen hdr_end ulong to ulong
         p = add p ulong 1
       end
       v = ulong 0
-      while lt p hdr_end bound 16
+      while lt p hdr_end bound 131072
         c = get g_req p
         if or lt c uchar 48 gt c uchar 57
           break
         end
-        v = add (mul v ulong 10) (ulong sub c uchar 48)
+        if lt v ulong 131072
+          v = add (mul v ulong 10) (ulong sub c uchar 48)
+        end
         p = add p ulong 1
       end
       ret v
@@ -707,7 +711,7 @@ fn path_has_traversal poff ulong plen ulong to bool
     ret true
   end
   i = ulong 0
-  while lt i plen bound 1024
+  while lt i plen bound 131072
     c = get g_req (add poff i)
     if or eq c uchar 0 eq c uchar 92
       ret true
@@ -739,7 +743,7 @@ end
 fn path_eq poff ulong plen ulong pat view uchar * to bool
   note Compare path up to optional '?' query string
   eff = ulong 0
-  while lt eff plen bound 512
+  while lt eff plen bound 131072
     if eq (get g_req (add poff eff)) uchar 63
       break
     end
@@ -804,7 +808,7 @@ fn parse_req_line n ulong to bool
     ret false
   end
   q = p
-  while lt q n bound 1024
+  while lt q n bound 131072
     c = get g_req q
     if eq c uchar 32
       break

@@ -405,7 +405,7 @@ end
 
 fn ev_find_sp line view uchar * p0 ulong endp ulong to ulong
   p = p0
-  while lt p endp bound 64
+  while lt p endp bound 112
     if eq get line p 32
       ret p
     end

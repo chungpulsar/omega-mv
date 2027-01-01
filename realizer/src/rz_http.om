@@ -8,6 +8,10 @@ note lock, entity put-by-id dedupe, real aliases/confidence/revision/validFrom/v
 note real claims & retract writes, multi-word tokenized AND search with exact-name ranking,
 note hex-vs-raw SUPERSEDE matching, and forked non-blocking read-only /api/realizer/admit.
 
+note Largest request kept in ht_req: ht_read_http stops reading at 64 MiB plus one 64 KiB read. Loops over
+note request bytes before the token check use it as their bound, so no request can trap this single process.
+const HT_MAX_REQ ulong 67174400
+
 global ht_req           uchar *
 global ht_reql          ulong 1
 global ht_res           uchar *
@@ -1263,9 +1267,9 @@ note In-place decode of Transfer-Encoding: chunked body at ht_req[hdr_end..n)
 fn ht_decode_chunked hdr_end ulong total_n ulong to bool
   rp = hdr_end
   wp = hdr_end
-  while lt rp total_n bound 1048576
+  while lt rp total_n bound HT_MAX_REQ
     ls = rp
-    while lt rp total_n bound 257
+    while lt rp total_n bound HT_MAX_REQ
       if eq get ht_req rp 10
         break
       end
@@ -1317,9 +1321,9 @@ end
 
 fn ht_chunk_complete hdr_end ulong total_n ulong to bool
   rp = hdr_end
-  while lt rp total_n bound 1048576
+  while lt rp total_n bound HT_MAX_REQ
     ls = rp
-    while lt rp total_n bound 257
+    while lt rp total_n bound HT_MAX_REQ
       if eq get ht_req rp 10
         break
       end
@@ -1458,7 +1462,7 @@ fn ht_read_http fd int to bool
           end
           if ht_req_starts ls sub le_ ls ht_t_cl_hdr
             q = add ls len ht_t_cl_hdr
-            while lt q le_ bound 257
+            while lt q le_ bound HT_MAX_REQ
               if ne get ht_req q 32
                 break
               end
@@ -1498,7 +1502,7 @@ fn ht_read_http fd int to bool
           end
           if ht_req_starts ls sub le_ ls ht_t_auth_hdr
             q = add ls len ht_t_auth_hdr
-            while lt q le_ bound 257
+            while lt q le_ bound HT_MAX_REQ
               if ne get ht_req q 32
                 break
               end

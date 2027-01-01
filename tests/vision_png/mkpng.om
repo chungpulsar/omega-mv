@@ -1,0 +1,96 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note mkpng W H EMPTY > file.png: a gray W by H picture whose compressed data starts with EMPTY empty blocks.
+note The checksums are left zero; the picture readers under test do not read them.
+
+global mk_out uchar 16777216
+global mk_n ulong 1
+
+fn mk_b v ulong to void
+  n = get mk_n 0
+  put mk_out n uchar and v 255
+  put mk_n 0 add n 1
+end
+
+fn mk_be v ulong to void
+  mk_b shr v 24
+  mk_b shr v 16
+  mk_b shr v 8
+  mk_b v
+end
+
+fn mk_num idx ulong to ulong
+  b = new uchar 32 0
+  n = argread idx b 0 20
+  v = ulong 0
+  if gt n 0
+    for i ulong ulong n bound 20
+      v = add mul v 10 ulong sub get b i 48
+    end
+  end
+  ret v
+end
+
+note one stored block: final flag, length, its complement
+fn mk_block last ulong n ulong to void
+  mk_b last
+  mk_b n
+  mk_b shr n 8
+  mk_b xor n 65535
+  mk_b shr xor n 65535 8
+end
+
+fn main to int
+  w = mk_num 1
+  h = mk_num 2
+  e = mk_num 3
+  raw = mul h add w 1
+  nb = div add raw 65534 65535
+  mk_be 2303741511
+  mk_be 218765834
+  mk_be 13
+  mk_be 1229472850
+  mk_be w
+  mk_be h
+  mk_b 8
+  mk_be 0
+  mk_be 0
+  mk_be add 2 add mul 5 add e nb raw
+  mk_be 1229209940
+  mk_b 120
+  mk_b 1
+  for i ulong e bound 3000000
+    mk_block 0 0
+  end
+  left = raw
+  for i ulong nb bound 256
+    n = left
+    if gt n 65535
+      n = ulong 65535
+    end
+    left = sub left n
+    last = ulong 0
+    if eq left 0
+      last = ulong 1
+    end
+    mk_block last n
+    for j ulong n bound 65535
+      mk_b 0
+    end
+  end
+  mk_be 0
+  mk_be 0
+  mk_be 1229278788
+  mk_be 0
+  tot = get mk_n 0
+  off = ulong 0
+  while lt off tot bound 16777216
+    k = write int 1 mk_out off sub tot off
+    if le k 0
+      ret 1
+    end
+    off = add off ulong k
+  end
+  ret 0
+end

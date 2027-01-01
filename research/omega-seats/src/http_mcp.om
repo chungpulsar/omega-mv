@@ -1098,10 +1098,12 @@ p = id_off
 rlen = get req_len 0
 sid = ulong 0
 has_d = false
-while lt p rlen bound 16
+while lt p rlen bound 65536
 c = get req_buf p
 if and ge c uchar 48 le c uchar 57
+if lt sid MAX_SEATS
 sid = add mul sid ulong 10 sub ulong c ulong 48
+end
 has_d = true
 p = add p ulong 1
 else
@@ -1170,7 +1172,7 @@ end
 n = get tmp_val_len 0
 acc = ulong 0
 i = ulong 0
-while lt i n bound 16
+while lt i n bound 256
 c = get tmp_val i
 if or lt c uchar 48 gt c uchar 57
 break
