@@ -1,0 +1,16 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note a counter times a number, in a loop whose body writes the counter: a wrong value (x86-64)
+fn f n ulong to ulong
+  h = ulong 0
+  for i ulong 20
+    i = add i n
+    h = add h mul i 7
+  end
+  ret h
+end
+fn main to int
+  x = f 18
+  ret int rem x 256
+end

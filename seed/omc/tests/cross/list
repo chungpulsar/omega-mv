@@ -64,3 +64,5 @@ for_depth256 31
 rule_shift_requires 107
 rule_shift_ensures 107
 rule_shift_invariant 107
+for_counter_product 129
+for_counter_product_back 2

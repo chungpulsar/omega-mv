@@ -1,0 +1,22 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note the same with the counter set back: the product ran past the array and its index was not checked (x86-64)
+fn g n ulong to long
+  a = new long 64 1
+  b = new long 64 2
+  c = ulong 0
+  for i ulong 8
+    x = mul i 9
+    put a x 7
+    c = add c 1
+    if lt c n
+      i = ulong 0
+    end
+  end
+  ret get b 0
+end
+fn main to int
+  x = g 3000
+  ret int x
+end

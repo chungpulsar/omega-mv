@@ -37823,6 +37823,12 @@ if ne get rg_wcl 0 0
 ret
 end
 hv_pop get nb 0
+note a counter that the body writes does not step evenly
+if lt ir 28
+if ne get rg_wmod ir 0
+ir = ulong 255
+end
+end
 put hv_ir 0 ir
 hv_save 8
 put hv_sv 12 get tk 0
