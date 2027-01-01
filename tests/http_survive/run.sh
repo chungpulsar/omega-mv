@@ -3,12 +3,13 @@
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # Starts a server, runs probe.om against it on 127.0.0.1, and checks the same process is still up.
 # Usage: sh tests/http_survive/run.sh PORT server [args...]   (OMC=path overrides seed/out/omc)
+# PROBE=hangup.om runs the early hang-up test instead of probe.om.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OMC=${OMC:-$here/../../seed/out/omc}
 port=$1; shift
 d=$(mktemp -d)
-"$OMC" < "$here/probe.om" > "$d/probe" || { cat "$d/probe"; exit 2; }
+"$OMC" < "$here/${PROBE:-probe.om}" > "$d/probe" || { cat "$d/probe"; exit 2; }
 chmod +x "$d/probe"
 "$@" > "$d/out" 2>&1 < /dev/null &
 pid=$!

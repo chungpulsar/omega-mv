@@ -1,0 +1,108 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note tests/http_survive/hangup.om: clients that hang up before the answer must not end an HTTP server process.
+note Usage: hangup PORT (127.0.0.1 only). Sends each request 8 times and resets the connection at once,
+note then checks that a plain GET is still answered. Runner: PROBE=hangup.om tests/http_survive/run.sh.
+
+global hu_port ulong 1
+global hu_buf uchar 512
+text hu_g0 "GET / HTTP/1.1\nHost: a\n\n"
+text hu_g1 "GET /health HTTP/1.1\nHost: a\n\n"
+text hu_g2 "GET /v1/models HTTP/1.1\nHost: a\n\n"
+text hu_g3 "GET /nothing-here HTTP/1.1\nHost: a\n\n"
+text hu_g4 "POST /v1/chat/completions HTTP/1.1\nHost: a\nContent-Length: 2\n\n{}"
+text hu_fail "HTTP_HANGUP FAIL server gone\n"
+text hu_pass "HTTP_HANGUP PASS\n"
+
+fn hu_dial to long
+  fd = socknew 2 1 0
+  if lt fd 0
+    ret fd
+  end
+  sa = new uchar 16 0
+  p = get hu_port 0
+  put sa 0 2
+  put sa 2 uchar shr p 8
+  put sa 3 uchar and p 255
+  put sa 4 127
+  put sa 7 1
+  r = connect int fd sa 0 16
+  if lt r 0
+    x = fclose int fd
+    ret r
+  end
+  ret fd
+end
+
+fn hu_load t view uchar * to ulong
+  n = ulong 0
+  for i ulong len t bound 256
+    if eq get t i 10
+      put hu_buf n 13
+      n = add n 1
+    end
+    put hu_buf n get t i
+    n = add n 1
+  end
+  ret n
+end
+
+note linger on, zero seconds: close sends a reset
+fn hu_burst t view uchar * to void
+  n = hu_load t
+  lg = new uchar 8 0
+  put lg 0 1
+  for i ulong 8
+    fd = hu_dial
+    if ge fd 0
+      o = sockopt int fd 1 13 lg 0 8
+      w = send int fd hu_buf 0 n 16384
+      x = fclose int fd
+    end
+  end
+end
+
+fn hu_alive to bool
+  n = hu_load hu_g0
+  fd = hu_dial
+  if lt fd 0
+    ret false
+  end
+  w = send int fd hu_buf 0 n 16384
+  e = waitio int fd 1 10000000000
+  r = long 0
+  if gt e 0
+    r = recv int fd hu_buf 0 12 0
+  end
+  x = fclose int fd
+  ret gt r 0
+end
+
+fn main to int
+  a = new uchar 8 0
+  al = argread 1 a 0 8
+  p = ulong 0
+  for i ulong 5
+    c = get a i
+    if and ge c 48 le c 57
+      p = add mul p 10 ulong sub c 48
+    end
+  end
+  put hu_port 0 p
+  if or le al 0 not hu_alive
+    w = write 2 hu_fail 0 len hu_fail
+    ret 2
+  end
+  hu_burst hu_g0
+  hu_burst hu_g1
+  hu_burst hu_g2
+  hu_burst hu_g3
+  hu_burst hu_g4
+  if not hu_alive
+    w = write 1 hu_fail 0 len hu_fail
+    ret 1
+  end
+  w = write 1 hu_pass 0 len hu_pass
+  ret 0
+end
