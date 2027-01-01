@@ -12,7 +12,9 @@ note                                                concurrent streams + verifie
 note   inkling2-serve [model_dir] [port]           (starts live HTTP server on port 8080 or [port])
 
 global slReqBuf uchar 131072
+note Loops over client data run to the request buffer size: passing a loop bound is a trap that ends the server.
 note Client writes use send with 16384 (MSG_NOSIGNAL), so a client that hung up cannot end the server.
+const SL_REQ_SZ ulong 131072
 global slRespBuf uchar 65536
 global slRespLen ulong 1
 global slOutTxt uchar 65536
@@ -378,7 +380,7 @@ if lt n 4
 ret n
 end
 lim = sub n 3
-for i ulong lim bound 4096
+for i ulong lim bound SL_REQ_SZ
 if and eq get slReqBuf i 13 eq get slReqBuf add i 1 10
 if and eq get slReqBuf add i 2 13 eq get slReqBuf add i 3 10
 ret add i 4
@@ -402,16 +404,18 @@ end
 
 fn slParseDigitsAt start ulong lim ulong to ulong
 p = start
-while and lt p lim eq get slReqBuf p 32 bound 32
+while and lt p lim eq get slReqBuf p 32 bound SL_REQ_SZ
 p = add p 1
 end
 v = ulong 0
-while lt p lim bound 16
+while lt p lim bound SL_REQ_SZ
 c = get slReqBuf p
 if or lt c 48 gt c 57
 break
 end
+if lt v SL_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -422,7 +426,7 @@ if lt hdrEnd 16
 ret 0
 end
 lim = sub hdrEnd 15
-for i ulong lim bound 4096
+for i ulong lim bound SL_REQ_SZ
 if slMatchHdrAt i slKeyCLen
 ret slParseDigitsAt add i 15 hdrEnd
 end
@@ -528,7 +532,7 @@ end
 fn slSkipWsColon p0 ulong n ulong to ulong
 p = p0
 saw = false
-while lt p n bound 64
+while lt p n bound SL_REQ_SZ
 c = get slReqBuf p
 if or or eq c 32 eq c 9 or eq c 10 eq c 13
 p = add p 1
@@ -583,7 +587,7 @@ found = true
 end
 if and lt p n eq get slReqBuf p 91
 q = add p 1
-while lt add q 6 n bound 32768
+while lt add q 6 n bound SL_REQ_SZ
 if eq get slReqBuf q 93
 break
 end
