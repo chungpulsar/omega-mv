@@ -526,7 +526,7 @@ fn ws_parse_qbuf_i64 n ulong to long
     end
   end
   uv = ulong 0
-  for i ulong rem_n bound 20
+  for i ulong rem_n bound 256
     c = get ws_qbuf add pos i
     if or lt c 48 gt c 57
       break
@@ -633,12 +633,12 @@ fn ws_query_get key view uchar * to ulong
   qo = get ws_qry_off 0
   ql = get ws_qry_len 0
   i = ulong 0
-  while lt i ql bound 1024
+  while lt i ql bound 16384
     kstart = i
     eqpos = ql
     amppos = ql
     j = i
-    while lt j ql bound 1024
+    while lt j ql bound 16384
       ch = get ws_req add qo j
       if and eq eqpos ql eq ch 61
         eqpos = j
@@ -664,12 +664,12 @@ fn ws_query_has key view uchar * to bool
   qo = get ws_qry_off 0
   ql = get ws_qry_len 0
   i = ulong 0
-  while lt i ql bound 1024
+  while lt i ql bound 16384
     kstart = i
     eqpos = ql
     amppos = ql
     j = i
-    while lt j ql bound 1024
+    while lt j ql bound 16384
       ch = get ws_req add qo j
       if and eq eqpos ql eq ch 61
         eqpos = j
@@ -1024,7 +1024,7 @@ fn ws_parse_request n ulong to bool
   end
   put ws_method 0 m
   pend = pstart
-  while lt pend n bound 2048
+  while lt pend n bound 16384
     c = get ws_req pend
     if or eq c 32 or eq c 13 eq c 10
       break
@@ -1036,7 +1036,7 @@ fn ws_parse_request n ulong to bool
   end
   qpos = pend
   i = pstart
-  while lt i pend bound 2048
+  while lt i pend bound 16384
     if eq get ws_req i 63
       qpos = i
       break
