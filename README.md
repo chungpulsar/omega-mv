@@ -1,5 +1,9 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="media/hub/history-light.webp"><source media="(prefers-color-scheme: dark)" srcset="media/hub/history.webp"><img src="media/hub/history.webp" width="100%" alt="Built in the open: 7,264 commits in omega-mv, drawn day by day with dated milestones."></picture></p>
+
+<p align="center"><a href="https://github.com/drakestapleton">All my projects</a></p>
+
 # Omega 2.1 (v2.1.7)
 
 **Omega MV is the full public monorepo.** Explore the stack and [open pull requests in this repository](https://github.com/drakestapleton/omega-mv/pulls), including changes to the compiler.
@@ -16,7 +20,7 @@ Omega is designed for quiet technical independence: a clear, self-contained foun
 
 ## Overview
 
-`omc` (`v2.1.7`) is a single self-hosted compiler executable. It compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 134 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, Core AienOS, `gguf-tok`, and `glm54-serve`) and 4 full OS suite profiles (`--build-os`).
+`omc` (`v2.1.7`) is a single self-hosted compiler executable. It compiles Omegese source, along with bounded fail-closed subsets of several common source syntaxes (`--mode` incl. Dew and Blood 0.0.22, plus runtime `--lang-spec <spec.tsv>`), directly to 19 targets (`--target`, `--print-chips`), with 134 built-in applications (`--build-app`, including Symphony `sym`, Atlas, Core Aienux, Core AienOS, `gguf-tok`, and `glm54-serve`) and 4 full OS suite profiles (`--build-os`).
 
 - **Seeded bootstrap:** Cold-bootstraps from `seed/rung0/seed0.hex` (408 bytes on Linux AArch64) or `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes on Linux x86-64) through four minimal stages to a bit-exact self-hosted fixpoint on Linux AArch64.
 - **Direct Blackwell GB10 execution:** Compiles host CPU machine code, 128-bit SM121 SASS, compile-time address-WAR and latency checks, and GPU submission into a single static ELF binary. Mode A (`driver spark`) runs on stock DGX Spark Ubuntu through the GSP; opt-in Mode B (`--build-app spark-vfio-*`) drives the GSP over Linux VFIO and ARM SMMUv3 using an in-memory early-initrd ACPI IORT patch.
@@ -208,7 +212,7 @@ sh seed/qualification/om2/every.sh
 
 ## License & contributing
 
-First-party Omega code and documentation are available under the [MIT License](LICENSE), including the compiler, GPU runtimes, applications and training tools. See [NOTICE](NOTICE) for attribution, separately licensed components and prior releases.
+First-party Omegese code and documentation are available under the [MIT License](LICENSE), including the compiler, GPU runtimes, applications and training tools. See [NOTICE](NOTICE) for attribution, separately licensed components and prior releases.
 
 The home of this code is [omegese.com](https://omegese.com) (`git clone https://omegese.com/git/omega-mv.git`). GitHub is a mirror. To contribute, [open a pull request on the mirror](https://github.com/drakestapleton/omega-mv/pulls), or email the output of `git format-patch` to the address below.
 
