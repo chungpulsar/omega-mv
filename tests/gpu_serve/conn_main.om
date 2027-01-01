@@ -1,0 +1,117 @@
+note tests/gpu_serve/conn_main.om: test main, appended to a server source by conn_survive.sh.
+text tt_get "GET /health HTTP/1.1\r\n"
+text tt_cl "Content-Length: "
+text tt_post "POST /v1/chat/completions HTTP/1.1\r\n\r\n"
+text tt_max "{\"max_tokens\":"
+text tt_ids "{\"prompt_ids\":["
+global tt_buf uchar 20000
+global tt_n ulong 1
+
+fn tt_add t view uchar * to void
+n = get tt_n 0
+for i ulong len t bound 256
+put tt_buf add n i get t i
+end
+put tt_n 0 add n len t
+end
+
+fn tt_fill c uchar k ulong to void
+n = get tt_n 0
+for i ulong k bound 20000
+put tt_buf add n i c
+end
+put tt_n 0 add n k
+end
+
+note One connection: the client sends tt_buf, then resets (hang) or stays open. The real handler answers.
+note Closing with an unread byte is what makes the kernel send the reset.
+fn tt_conn hang bool to int
+a = new uchar 16 0
+b = new uchar 16 0
+put a 0 2
+put a 4 127
+put a 7 1
+l = socknew int SRV_AF_INET int SRV_SOCK_CLOEXEC 0
+r = bind int l a 0 16
+if ne r 0
+ret 90
+end
+r = listen int l 4
+s = sockname int l a 0 16
+c = socknew int SRV_AF_INET int SRV_SOCK_CLOEXEC 0
+if ne connect int c a 0 16 0
+ret 91
+end
+v = accept int l int SRV_ACCEPT_CLOEXEC
+if lt v 0
+ret 92
+end
+w = send int c tt_buf 0 get tt_n 0 0
+if hang
+q = send int v tt_buf 0 1 0
+e = waitio int c 1 1000000000
+x = fclose int c
+z = sleepns 50000000
+end
+handle_conn_parent int v
+if hang
+ret 0
+end
+r = recv int c b 0 12 0
+if lt r 12
+ret 93
+end
+ret 0
+end
+
+fn main to int
+a = new uchar 8 0
+n = argread 1 a 0 8
+k = sub get a 0 48
+shm_init
+put tt_n 0 0
+if le k 4
+tt_add tt_get
+end
+if eq k 1
+tt_add part tt_get 20 2
+ret tt_conn false
+end
+if eq k 2
+ret tt_conn true
+end
+if eq k 3
+tt_add tt_cl
+tt_fill 48 30
+tt_add part tt_get 20 2
+tt_add part tt_get 20 2
+ret tt_conn false
+end
+if eq k 4
+tt_fill 97 9000
+tt_add part tt_get 20 2
+tt_add part tt_get 20 2
+ret tt_conn false
+end
+tt_add tt_post
+if eq k 5
+tt_add tt_max
+tt_fill 57 40
+end
+if eq k 6
+tt_add tt_ids
+tt_fill 57 40
+end
+if eq k 7
+tt_add tt_ids
+tt_fill 48 9000
+end
+tt_fill 125 1
+m = get tt_n 0
+for i ulong m bound 20000
+put g_req i get tt_buf i
+end
+y = req_json_u64 t_k_max 38 m 32
+np = build_prompt_csv 38 m
+ret 0
+end

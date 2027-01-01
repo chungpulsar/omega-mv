@@ -309,6 +309,8 @@ const SRV_ACCEPT_CLOEXEC ulong 524288
 const SRV_SOL_SOCKET ulong 1
 const SRV_SO_REUSEADDR ulong 2
 const SRV_REQ_CAP ulong 262144
+note Loops over client data run to the request buffer size: passing a loop bound is a trap that ends the server.
+const SRV_REQ_SZ ulong 262144
 const SRV_RESP_CAP ulong 262144
 global srvPort ulong 1
 global srvMaxTok ulong 1
@@ -2036,12 +2038,21 @@ end
 end
 end
 
+fn tokMin a ulong b ulong to ulong
+if lt a b
+ret a
+end
+ret b
+end
+
+note A run of digits, letters, spaces or newlines longer than one chunk starts a new chunk; it must not
+note pass the loop bound, which is a trap that ends the server.
 note Encode UTF-8 text buf[off..off+n) into tokOutIds (appends to current tokOutN)
 fn tokEncodeAppend buf view uchar * off ulong n ulong to void
 endp = add off n
 p = off
 mlen = new ulong 1 0
-while lt p endp bound 65536
+while lt p endp bound 262144
 sp = tokMatchSpecial buf p endp mlen
 if ge sp 0
 outn = get tokOutN 0
@@ -2056,7 +2067,8 @@ note Pre-tokenize chunk (GLM-4/GPT-2 word/number/newline/punct rules)
 c0 = get buf p
 q = add p 1
 if or eq c0 10 eq c0 13
-while lt q endp bound 64
+qe = tokMin endp add q 64
+while lt q qe bound 64
 cq = get buf q
 if and ne cq 10 ne cq 13
 break
@@ -2071,14 +2083,16 @@ has_a = tokIsAlpha get buf q
 end
 if has_a
 q = add q 1
-while lt q endp bound 256
+qe = tokMin endp add q 256
+while lt q qe bound 256
 if not tokIsAlpha get buf q
 break
 end
 q = add q 1
 end
 else
-while lt q endp bound 64
+qe = tokMin endp add q 64
+while lt q qe bound 64
 if ne get buf q 32
 break
 end
@@ -2087,7 +2101,8 @@ end
 end
 else
 if tokIsAlpha c0
-while lt q endp bound 256
+qe = tokMin endp add q 256
+while lt q qe bound 256
 if not tokIsAlpha get buf q
 break
 end
@@ -2095,7 +2110,8 @@ q = add q 1
 end
 else
 if tokIsDigit c0
-while lt q endp bound 3
+qe = tokMin endp add q 3
+while lt q qe bound 3
 if not tokIsDigit get buf q
 break
 end
@@ -3049,10 +3065,12 @@ ret dflt
 end
 v = ulong 0
 any = false
-for i ulong n bound 24
+for i ulong n bound SRV_REQ_SZ
 c = get buf add off i
 if and ge c 48 le c 57
+if lt v SRV_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 any = true
 else
 break
@@ -3079,10 +3097,12 @@ end
 p = reqSkipWs add p 1 tot
 v = ulong 0
 any = false
-while lt p tot bound 24
+while lt p tot bound SRV_REQ_SZ
 c = get srvReq p
 if and ge c 48 le c 57
+if lt v SRV_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 any = true
 p = add p 1
 else
@@ -3134,12 +3154,14 @@ fv = ulong 0
 fdiv = f32 1.0
 in_frac = false
 any = false
-while lt p tot bound 24
+while lt p tot bound SRV_REQ_SZ
 c = get srvReq p
 if and ge c 48 le c 57
 any = true
 if not in_frac
+if lt iv SRV_REQ_SZ
 iv = add mul iv 10 ulong sub c 48
+end
 else
 fv = add mul fv 10 ulong sub c 48
 fdiv = mul fdiv 10.0f32
@@ -3169,7 +3191,7 @@ if ne get srvReq p 34
 ret p
 end
 q = add p 1
-while lt q tot bound 131072
+while lt q tot bound SRV_REQ_SZ
 c = get srvReq q
 if eq c 34
 ret add q 1
@@ -3206,7 +3228,7 @@ fn srvReadHttp fd int to ulong
 tot = ulong 0
 hdr_end = ulong 0
 clen = ulong 0
-while lt tot SRV_REQ_CAP bound 4096
+while lt tot SRV_REQ_CAP bound SRV_REQ_SZ
 r = recv fd srvReq tot sub SRV_REQ_CAP tot 0
 if le r 0
 break
@@ -3245,7 +3267,7 @@ if ge mp tot
 ret
 end
 p = mp
-while lt p tot bound 256
+while lt p tot bound SRV_REQ_SZ
 rp = reqFind sKRole p tot
 if ge rp tot
 break
@@ -3266,7 +3288,7 @@ break
 end
 rstart = add rp 1
 rend = rstart
-while lt rend tot bound 32
+while lt rend tot bound SRV_REQ_SZ
 if eq get srvReq rend 34
 break
 end
@@ -3365,7 +3387,7 @@ end
 
 note Prefill prompt tokens 0..nprompt-2 (skip LM head), then final prompt token nprompt-1 with LM head
 pos = ulong 0
-for i ulong sub nprompt 1 bound 8192
+for i ulong sub nprompt 1 bound 16384
 z = engStep ulong get tokOutIds i pos false temp
 pos = add pos 1
 end
@@ -3575,7 +3597,7 @@ tokPushId TOK_AST
 tokPushId TOK_THINK
 np = get tokOutN 0
 pos = ulong 0
-for i ulong sub np 1 bound 8192
+for i ulong sub np 1 bound 16384
 z = engStep ulong get tokOutIds i pos false get srvTemp 0
 pos = add pos 1
 end

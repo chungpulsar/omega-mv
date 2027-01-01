@@ -348,7 +348,7 @@ end
 
 fn skip_ws off ulong hi ulong to ulong
   j = off
-  while lt j hi bound 128
+  while lt j hi bound SRV_MAX_REQ
     c = get srv_req j
     if and ne c uchar 32 ne c uchar 9
       ret j
@@ -361,7 +361,7 @@ end
 fn parse_u64_req off ulong hi ulong to ulong
   j = skip_ws off hi
   val = ulong 0
-  while lt j hi bound 32
+  while lt j hi bound SRV_MAX_REQ
     c = get srv_req j
     if and ge c uchar 48 le c uchar 57
       if lt val ulong 100000000
@@ -395,7 +395,7 @@ end
 fn copy_hdr_stdin off ulong hend ulong to void
   j = skip_ws off hend
   put lam_inl 0 ulong 0
-  while lt j hend bound 16384
+  while lt j hend bound SRV_MAX_REQ
     c = get srv_req j
     if or eq c uchar 13 eq c uchar 10
       break
@@ -459,7 +459,7 @@ fn find_json_key lo ulong hi ulong pat view uchar * to ulong
   while lt i lim bound 40960
     if req_starts i pat
       j = add i pl
-      while lt j hi bound 64
+      while lt j hi bound SRV_MAX_REQ
         c = get srv_req j
         if eq c uchar 58
           ret add j ulong 1

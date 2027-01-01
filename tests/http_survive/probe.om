@@ -1,0 +1,255 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note tests/http_survive/probe.om: malformed requests must not end an HTTP server process.
+note Usage: probe PORT (127.0.0.1 only). After each malformed request a plain GET must still be answered.
+note Each case is: text, one byte repeated N times, text. A newline in a text is sent as CR LF.
+note Runner: tests/http_survive/run.sh. Exit 0 when the server answered after every case.
+
+global hs_buf uchar 131072
+global hs_n ulong 1
+global hs_bad ulong 1
+global hs_port ulong 1
+note when set, requests are sent one byte at a time, 1 ms apart
+global hs_drip ulong 1
+
+text hs_get "GET / HTTP/1.1\nHost: a\n\n"
+text hs_auth "GET / HTTP/1.1\nHost: a\nAuthorization:"
+text hs_cl "POST / HTTP/1.1\nHost: a\nContent-Length: "
+text hs_te "POST / HTTP/1.1\nHost: a\nTransfer-Encoding: chunked\n\n1"
+text hs_cl300 "POST / HTTP/1.1\nHost: a\nContent-Length: 300\n\n"
+text hs_hdr "GET / HTTP/1.1\nHost: a\nX: "
+text hs_gs "GET /"
+text hs_msg "POST /v1/messages HTTP/1.1\nHost: a\n\n{\"model\":\"m\",\"messages\":[],\"max_tokens\":"
+text hs_gen "POST /api/generate HTTP/1.1\nHost: a\n\n{\"model\":\"m\",\"prompt\":\"a\",\"num_predict\":"
+text hs_kp "POST /api/generate HTTP/1.1\nHost: a\n\n{\"model\":\"m\",\"prompt\":\"a\",\"keep_alive\":"
+text hs_post "POST /v1/chat/completions HTTP/1.1\nHost: a\nContent-Length: "
+text hs_two "\n\n"
+text hs_role "{\"messages\":[{\"role\":\""
+text hs_rolb "\",\"content\":\"a\"}]}"
+text hs_conb "\"}]}"
+text hs_gapa "{\"messages\":[{\"role\":\"user\",\"content\""
+text hs_gapb ":\"a\"}]}"
+text hs_mta "{\"messages\":[{\"role\":\"user\",\"content\":\"a\"}],\"max_tokens\":"
+text hs_tea "{\"messages\":[{\"role\":\"user\",\"content\":\"a\"}],\"temperature\":0."
+text hs_sta "{\"messages\":[{\"role\":\"user\",\"content\":\"a\"}],\"stream\""
+text hs_stb ":true}"
+text hs_moda "{\"model\":\""
+text hs_modb "\",\"messages\":[{\"role\":\"user\",\"content\":\"a\"}]}"
+text hs_cona "{\"messages\":[{\"role\":\"user\",\"content\":\""
+text hs_msga "{\"messages\":["
+text hs_msg1 "{\"role\":\"user\",\"content\":\"a\"},"
+text hs_msgb "{\"role\":\"user\",\"content\":\"b\"}]}"
+text hs_one "1}"
+text hs_e0 ""
+text hs_end "x\n\n"
+text hs_end1 "1\n\na"
+text hs_ce "\na\n0\n\n"
+text hs_ver " HTTP/1.1\nHost: a\n\n"
+text hs_mver " / HTTP/1.1\nHost: a\n\n"
+text hs_cc "}"
+text hs_case "HTTP_SURVIVE FAIL no answer after case "
+text hs_nl "\n"
+text hs_pass "HTTP_SURVIVE PASS cases="
+
+fn hs_c c uchar to void
+  n = get hs_n 0
+  put hs_buf n c
+  put hs_n 0 add n 1
+end
+
+fn hs_t t view uchar * to void
+  for i ulong len t bound 1024
+    if eq get t i 10
+      hs_c 13
+    end
+    hs_c get t i
+  end
+end
+
+fn hs_dial to int
+  fd = socknew 2 1 0
+  if lt fd 0
+    ret -1
+  end
+  sa = new uchar 16 0
+  p = get hs_port 0
+  put sa 0 2
+  put sa 2 uchar shr p 8
+  put sa 3 uchar and p 255
+  put sa 4 127
+  put sa 7 1
+  if ne connect int fd sa 0 16 0
+    x = fclose int fd
+    ret -1
+  end
+  ret int fd
+end
+
+note Sends hs_buf, then reads until the peer closes or is quiet for 3 s. True when a reply began "HTTP/".
+fn hs_xfer to bool
+  fd = hs_dial
+  if lt fd 0
+    ret false
+  end
+  n = get hs_n 0
+  nd = new uchar 4 0
+  put nd 0 1
+  o = sockopt int fd 6 1 nd 0 4
+  off = ulong 0
+  while lt off n bound 131072
+    m = sub n off
+    if ne get hs_drip 0 0
+      m = ulong 1
+      z = sleepns 1000000
+    end
+    w = send fd hs_buf off m 16384
+    if le w 0
+      break
+    end
+    off = add off ulong w
+  end
+  rb = new uchar 4096 0
+  got = ulong 0
+  for it ulong 4096
+    if le waitio fd 1 3000000000 0
+      break
+    end
+    r = recv fd rb got sub 4096 got 0
+    if le r 0
+      break
+    end
+    got = add got ulong r
+    if ge got 4096
+      break
+    end
+  end
+  x = fclose fd
+  ret and ge got 5 and eq get rb 0 72 eq get rb 4 47
+end
+
+fn hs_num v ulong to void
+  d = new uchar 2 0
+  put d 0 uchar add 48 rem div v 10 10
+  put d 1 uchar add 48 rem v 10
+  w = write 1 d 0 2
+end
+
+note Puts the request in hs_buf behind a header with its Content-Length. The body was built in hs_buf.
+fn hs_wrap to void
+  n = get hs_n 0
+  b = new uchar 32768 0
+  for i ulong n bound 32768
+    put b i get hs_buf i
+  end
+  put hs_n 0 0
+  hs_t hs_post
+  d = ulong 10000
+  for i ulong 5
+    hs_c uchar add 48 rem div n d 10
+    d = div d 10
+  end
+  hs_t hs_two
+  for i ulong n bound 32768
+    hs_c get b i
+  end
+end
+
+fn hs_check k ulong to void
+  x = hs_xfer
+  put hs_drip 0 0
+  put hs_n 0 0
+  hs_t hs_get
+  ok = hs_xfer
+  if not ok
+    z = sleepns 500000000
+    ok = hs_xfer
+  end
+  if not ok
+    w = write 1 hs_case 0 len hs_case
+    hs_num k
+    w = write 1 hs_nl 0 1
+    put hs_bad 0 1
+    exit 1
+  end
+end
+
+fn hs_run k ulong a view uchar * c uchar n ulong b view uchar * to void
+  put hs_n 0 0
+  hs_t a
+  for i ulong n bound 100000
+    hs_c c
+  end
+  hs_t b
+  hs_check k
+end
+
+note A JSON body: text, one byte repeated N times, text
+fn hs_json k ulong a view uchar * c uchar n ulong b view uchar * to void
+  put hs_n 0 0
+  hs_t a
+  for i ulong n bound 20000
+    hs_c c
+  end
+  hs_t b
+  hs_wrap
+  hs_check k
+end
+
+fn main to int
+  ab = new uchar 16 0
+  n = argread 1 ab 0 16
+  if le n 0
+    ret 2
+  end
+  p = ulong 0
+  for i ulong ulong n bound 16
+    p = add mul p 10 ulong sub get ab i 48
+  end
+  put hs_port 0 p
+  hs_run 0 hs_get 32 0 hs_e0
+  hs_run 1 hs_auth 32 400 hs_end
+  hs_run 2 hs_cl 32 400 hs_end1
+  hs_run 3 hs_cl 9 600 hs_end1
+  hs_run 4 hs_cl 48 600 hs_end1
+  hs_run 5 hs_cl 57 30 hs_end1
+  hs_run 6 hs_te 59 600 hs_ce
+  hs_run 7 hs_e0 65 400 hs_mver
+  hs_run 8 hs_gs 97 1100 hs_ver
+  hs_run 9 hs_gs 97 5000 hs_ver
+  hs_run 10 hs_hdr 97 40000 hs_end
+  hs_run 11 hs_hdr 97 70000 hs_end
+  hs_run 12 hs_e0 0 600 hs_end
+  hs_run 13 hs_msg 49 30 hs_cc
+  hs_run 14 hs_gen 49 30 hs_cc
+  hs_run 15 hs_kp 49 30 hs_cc
+  put hs_drip 0 1
+  hs_run 16 hs_hdr 97 600 hs_end
+  put hs_drip 0 1
+  hs_run 17 hs_cl300 97 300 hs_e0
+  hs_json 18 hs_role 97 300 hs_rolb
+  hs_json 19 hs_gapa 32 300 hs_gapb
+  hs_json 20 hs_mta 32 300 hs_one
+  hs_json 21 hs_mta 49 300 hs_cc
+  hs_json 22 hs_tea 49 300 hs_cc
+  hs_json 23 hs_sta 32 300 hs_stb
+  hs_json 24 hs_moda 97 300 hs_modb
+  note ordinary message texts: a long number, a blank stretch, a long word, a long text
+  hs_json 25 hs_cona 53 12 hs_conb
+  hs_json 26 hs_cona 32 200 hs_conb
+  hs_json 27 hs_cona 97 1000 hs_conb
+  hs_json 28 hs_cona 33 12000 hs_conb
+  note an ordinary long conversation
+  put hs_n 0 0
+  hs_t hs_msga
+  for i ulong 600
+    hs_t hs_msg1
+  end
+  hs_t hs_msgb
+  hs_wrap
+  hs_check 29
+  w = write 1 hs_pass 0 len hs_pass
+  hs_num 30
+  w = write 1 hs_nl 0 1
+  ret 0
+end

@@ -25,6 +25,8 @@ global ecMsgOutCnt ulong 1
 global ecMode ulong 1
 global ecGenN ulong 1
 global ecReqBuf uchar 524288
+note Loops over client data run to the request buffer size: passing a loop bound is a trap that ends the server.
+const EC_REQ_SZ ulong 524288
 global ecToolsStart ulong 1
 global ecToolsEnd ulong 1
 global ecRespBuf uchar 262144
@@ -1047,8 +1049,8 @@ for j ulong len ecHdrEnd bound 16
 put hdr hp get ecHdrEnd j
 hp = add hp 1
 end
-w0 = write fd hdr 0 hp
-w1 = write fd ecRespBuf 0 blen
+w0 = send fd hdr 0 hp 16384
+w1 = send fd ecRespBuf 0 blen 16384
 end
 
 fn ecMatchReq pos ulong rlen ulong pat view uchar * to bool
@@ -1066,7 +1068,7 @@ end
 
 fn ecSkipWs j0 ulong rlen ulong to ulong
 j = j0
-while lt j rlen bound 32
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or eq c 32 eq c 9
 j = add j 1
@@ -1081,10 +1083,10 @@ fn ecExtractContent rlen ulong to ulong
 pos = ulong 0
 lastStart = ulong 0
 found = ulong 0
-while lt add pos 12 rlen bound 262144
+while lt add pos 12 rlen bound EC_REQ_SZ
 if ecMatchReq pos rlen ecPatContent
 j = add pos 9
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+while and lt j rlen ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWs add j 1 rlen
@@ -1100,7 +1102,7 @@ ret 0
 end
 olen = ulong 0
 p = lastStart
-while and lt p rlen lt olen 262000 bound 262144
+while and lt p rlen lt olen 262000 bound EC_REQ_SZ
 c = get ecReqBuf p
 if eq c 34
 break
@@ -1125,24 +1127,30 @@ end
 
 fn ecExtractMaxToks rlen ulong to ulong
 pos = ulong 0
-while lt add pos 14 rlen bound 262144
+while lt add pos 14 rlen bound EC_REQ_SZ
 if ecMatchReq pos rlen ecPatMaxTok
 j = add pos 12
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+while and lt j rlen ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = add j 1
-while and lt j rlen eq get ecReqBuf j 32 bound 16
+while and lt j rlen eq get ecReqBuf j 32 bound EC_REQ_SZ
 j = add j 1
 end
 v = ulong 0
-while lt j rlen bound 12
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or lt c 48 gt c 57
 break
 end
+if lt v EC_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 j = add j 1
+end
+note the decode loops run 4096 steps
+if gt v 4096
+ret 4096
 end
 if gt v 0
 ret v
@@ -1171,7 +1179,7 @@ if lt tot 16
 ret false
 end
 i = tot
-while gt i 0 bound 64
+while gt i 0 bound EC_REQ_SZ
 i = sub i 1
 c = get ecReqBuf i
 if eq c 125
@@ -1186,7 +1194,7 @@ end
 
 fn ecSkipWsNl j0 ulong rlen ulong to ulong
 j = j0
-while lt j rlen bound 64
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or eq c 32 or eq c 9 or eq c 10 eq c 13
 j = add j 1
@@ -1253,7 +1261,7 @@ end
 c0 = get ecReqBuf p
 if eq c0 34
 p = add p 1
-while lt p rlen bound 524288
+while lt p rlen bound EC_REQ_SZ
 c = get ecReqBuf p
 if eq c 34
 ret add p 1
@@ -1269,7 +1277,7 @@ end
 if or eq c0 123 eq c0 91
 depth = ulong 0
 inStr = false
-while lt p rlen bound 524288
+while lt p rlen bound EC_REQ_SZ
 c = get ecReqBuf p
 if inStr
 if eq c 92
@@ -1301,7 +1309,7 @@ p = add p 1
 end
 ret rlen
 end
-while lt p rlen bound 64
+while lt p rlen bound EC_REQ_SZ
 c = get ecReqBuf p
 if or eq c 44 or eq c 125 or eq c 93 ecIsWs c
 break
@@ -1315,10 +1323,10 @@ fn ecFindToolsSpan rlen ulong to void
 put ecToolsStart 0 0
 put ecToolsEnd 0 0
 pos = ulong 0
-while lt add pos 8 rlen bound 524288
+while lt add pos 8 rlen bound EC_REQ_SZ
 if ecMatchReq pos rlen ecPatTools
 j = add pos 7
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+while and lt j rlen ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWsNl add j 1 rlen
@@ -1358,10 +1366,10 @@ end
 fn ecReconstructToolCalls arrStart ulong arrEnd ulong to ulong
 olen = ulong 0
 p = arrStart
-while lt add p 8 arrEnd bound 131072
+while lt add p 8 arrEnd bound EC_REQ_SZ
 if ecMatchReq p arrEnd ecPatName
 j = add p 6
-while and lt j arrEnd ne get ecReqBuf j 58 bound 32
+while and lt j arrEnd ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWsNl add j 1 arrEnd
@@ -1372,10 +1380,10 @@ olen = get ecMsgOutCnt 0
 olen = ecAppTokStr olen ecTcMid
 ap = p
 foundA = false
-while lt add ap 12 arrEnd bound 65536
+while lt add ap 12 arrEnd bound EC_REQ_SZ
 if ecMatchReq ap arrEnd ecPatArgs
 k = add ap 11
-while and lt k arrEnd ne get ecReqBuf k 58 bound 32
+while and lt k arrEnd ne get ecReqBuf k 58 bound EC_REQ_SZ
 k = add k 1
 end
 k = ecSkipWsNl add k 1 arrEnd
@@ -1387,7 +1395,7 @@ break
 end
 if and lt k arrEnd eq get ecReqBuf k 123
 ae = ecSkipJsonVal k arrEnd
-for qi ulong sub ae k bound 65536
+for qi ulong sub ae k bound EC_REQ_SZ
 if lt olen 520000
 put q36TokInBuf olen get ecReqBuf add k qi
 olen = add olen 1
@@ -1561,10 +1569,10 @@ end
 fn ecReadPartsArray p0 ulong rlen ulong to ulong
 clen = ulong 0
 p = p0
-while and lt p rlen ne get ecReqBuf p 93 bound 65536
+while and lt p rlen ne get ecReqBuf p 93 bound EC_REQ_SZ
 if ecMatchReq p rlen ecPatText
 k = add p 6
-while and lt k rlen ne get ecReqBuf k 58 bound 32
+while and lt k rlen ne get ecReqBuf k 58 bound EC_REQ_SZ
 k = add k 1
 end
 k = ecSkipWsNl add k 1 rlen
@@ -1584,7 +1592,7 @@ end
 
 fn ecReadRoleAt j0 ulong rlen ulong to ulong
 j = j0
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+while and lt j rlen ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWsNl add j 1 rlen
@@ -1620,14 +1628,14 @@ cnt = ulong 0
 pos = ulong 0
 curRole = ulong 1
 turns = ulong 0
-while lt add pos 8 scanEnd bound 524288
+while lt add pos 8 scanEnd bound EC_REQ_SZ
 if ecMatchReq pos scanEnd ecPatRole
 curRole = ecReadRoleAt add pos 6 scanEnd
 pos = add pos 6
 else
 if ecMatchReq pos scanEnd ecPatToolCalls
 j = add pos 12
-while and lt j scanEnd ne get ecReqBuf j 58 bound 32
+while and lt j scanEnd ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWsNl add j 1 scanEnd
@@ -1645,7 +1653,7 @@ end
 else
 if ecMatchReq pos scanEnd ecPatContent
 j = add pos 9
-while and lt j scanEnd ne get ecReqBuf j 58 bound 32
+while and lt j scanEnd ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWsNl add j 1 scanEnd
@@ -1724,10 +1732,10 @@ end
 
 fn ecExtractStream rlen ulong to bool
 pos = ulong 0
-while lt add pos 12 rlen bound 524288
+while lt add pos 12 rlen bound EC_REQ_SZ
 if ecMatchReq pos rlen ecPatStream
 j = add pos 8
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+while and lt j rlen ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWsNl add j 1 rlen
@@ -1744,7 +1752,7 @@ fn ecFindHdrEnd tot ulong to ulong
 if lt tot 4
 ret 0
 end
-for i ulong sub tot 3 bound 8192
+for i ulong sub tot 3 bound EC_REQ_SZ
 if and eq get ecReqBuf i 13 and eq get ecReqBuf add i 1 10 and eq get ecReqBuf add i 2 13 eq get ecReqBuf add i 3 10
 ret add i 4
 end
@@ -1757,7 +1765,7 @@ end
 
 fn ecFindContentLen hdrEnd ulong to ulong
 pos = ulong 0
-while lt add pos 16 hdrEnd bound 8192
+while lt add pos 16 hdrEnd bound EC_REQ_SZ
 c0 = get ecReqBuf pos
 if or eq c0 99 eq c0 67
 c8 = get ecReqBuf add pos 8
@@ -1765,16 +1773,18 @@ if and eq get ecReqBuf add pos 7 45 or eq c8 108 eq c8 76
 c14 = get ecReqBuf add pos 14
 if eq c14 58
 j = add pos 15
-while and lt j hdrEnd eq get ecReqBuf j 32 bound 16
+while and lt j hdrEnd eq get ecReqBuf j 32 bound EC_REQ_SZ
 j = add j 1
 end
 v = ulong 0
-while lt j hdrEnd bound 12
+while lt j hdrEnd bound EC_REQ_SZ
 c = get ecReqBuf j
 if or lt c 48 gt c 57
 break
 end
+if lt v EC_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 j = add j 1
 end
 ret v
@@ -1824,7 +1834,7 @@ if lt tot 12
 ret
 end
 if eq get ecReqBuf 0 79
-wo = write fd ecHdrOpt 0 len ecHdrOpt
+wo = send fd ecHdrOpt 0 len ecHdrOpt 16384
 ret
 end
 if and eq get ecReqBuf 0 71 eq get ecReqBuf 5 104
@@ -1898,7 +1908,7 @@ ecAppStr ecChatH
 ecSendJson fd
 ret
 end
-w4 = write fd ecHdr404 0 len ecHdr404
+w4 = send fd ecHdr404 0 len ecHdr404 16384
 end
 
 fn ecListen port ulong to long
@@ -2852,7 +2862,7 @@ if eq get ecB8HdrSent b 1
 ret
 end
 fd = get ecB8Fd b
-wh = write fd ecHdrSse 0 len ecHdrSse
+wh = send fd ecHdrSse 0 len ecHdrSse 16384
 put ecB8HdrSent b 1
 end
 
@@ -2861,7 +2871,7 @@ put ecRespLen 0 0
 ecAppStr ecSseEndA
 ecAppModelType
 ecAppStr ecSseEndB
-we = write fd ecRespBuf 0 get ecRespLen 0
+we = send fd ecRespBuf 0 get ecRespLen 0 16384
 end
 
 fn ecB8EmitSseTok b ulong tid ulong to void
@@ -3045,7 +3055,7 @@ c0 = fclose int cfd
 ret false
 end
 if eq get ecReqBuf 0 79
-wo = write int cfd ecHdrOpt 0 len ecHdrOpt
+wo = send int cfd ecHdrOpt 0 len ecHdrOpt 16384
 c0 = fclose int cfd
 ret false
 end
@@ -3074,7 +3084,7 @@ c0 = fclose int cfd
 ret false
 end
 if ne get ecReqBuf 0 80
-w4 = write int cfd ecHdr404 0 len ecHdr404
+w4 = send int cfd ecHdr404 0 len ecHdr404 16384
 c0 = fclose int cfd
 ret false
 end
@@ -3096,7 +3106,7 @@ for i ulong ntok bound 2048
 put q36TokOutIds i get ecB8Ptoks add base i
 end
 if eq get ecB8Stream b 1
-wh = write fd ecHdrSse 0 len ecHdrSse
+wh = send fd ecHdrSse 0 len ecHdrSse 16384
 put ecStreamFd 0 fd
 genCnt = ecRunChat ntok maxToks
 put ecStreamFd 0 0

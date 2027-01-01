@@ -448,7 +448,7 @@ if or lt c uchar 48 gt c uchar 57
 ret def_val
 end
 acc = ulong 0
-while lt p rlen bound 24
+while lt p rlen bound 65536
 ch = get req_buf p
 if or lt ch uchar 48 gt ch uchar 57
 break
@@ -474,8 +474,12 @@ if ne get req_buf p uchar 34
 ret false
 end
 p = add p ulong 1
+note A string longer than tmp_val is refused; passing a loop bound would be a trap that ends the daemon.
 k = ulong 0
-while lt p rlen bound 1020
+while lt p rlen bound 65536
+if ge k ulong 1020
+break
+end
 c = get req_buf p
 if eq c uchar 34
 put tmp_val_len 0 k
@@ -550,7 +554,7 @@ if req_hdr_name_match i name
 cpos = add i nlen
 if eq get req_buf cpos uchar 58
 p = add cpos ulong 1
-while lt p hdr_end bound 64
+while lt p hdr_end bound 65536
 ws = get req_buf p
 if or eq ws uchar 32 eq ws uchar 9
 p = add p ulong 1
@@ -559,7 +563,10 @@ break
 end
 end
 k = ulong 0
-while lt p hdr_end bound 256
+while lt p hdr_end bound 65536
+if ge k ulong 256
+break
+end
 c = get req_buf p
 if or eq c uchar 13 eq c uchar 10
 break

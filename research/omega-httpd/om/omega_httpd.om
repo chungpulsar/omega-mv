@@ -329,7 +329,7 @@ fn rb_contains_tok off ulong n ulong t view uchar * to bool
     ret false
   end
   lim = add sub n tl 1
-  for i ulong lim bound 256
+  for i ulong lim bound RBUF_SZ
     ok = true
     for j ulong tl bound 32
       if ne to_lower get g_rbuf add off add i j get t j
@@ -447,7 +447,7 @@ fn check_cl_zero off ulong n ulong to bool
   if eq n 0
     ret false
   end
-  for i ulong n bound 64
+  for i ulong n bound RBUF_SZ
     if ne get g_rbuf add off i 48
       ret false
     end
@@ -472,7 +472,7 @@ fn check_one_hdr req_off ulong ln ulong lend ulong to ulong
     ret 0
   end
   v0 = add col 1
-  while lt v0 lend bound 256
+  while lt v0 lend bound RBUF_SZ
     vc = get g_rbuf add req_off v0
     if and ne vc 32 ne vc 9
       break
@@ -480,7 +480,7 @@ fn check_one_hdr req_off ulong ln ulong lend ulong to ulong
     v0 = add v0 1
   end
   v1 = lend
-  while gt v1 v0 bound 256
+  while gt v1 v0 bound RBUF_SZ
     vc = get g_rbuf add req_off sub v1 1
     if and ne vc 32 ne vc 9
       break
@@ -517,7 +517,7 @@ fn scan_headers req_off ulong start ulong hlen ulong def_ka bool to ulong
   cl_seen = ulong 0
   ln = start
   end_lim = sub hlen 2
-  while lt ln end_lim bound 256
+  while lt ln end_lim bound RBUF_SZ
     lend = ln
     while lt lend end_lim bound 4096
       if eq get g_rbuf add req_off lend 13
@@ -924,7 +924,7 @@ fn process_rbuf slot ulong now long to void
   base = mul get g_bufid slot RBUF_SZ
   rlen = get g_rlen slot
   pos = ulong 0
-  while lt pos rlen bound 64
+  while lt pos rlen bound RBUF_SZ
     hlen = scan_hdr base pos rlen
     if eq hlen 0
       put g_rlen slot shift_rbuf base pos rlen

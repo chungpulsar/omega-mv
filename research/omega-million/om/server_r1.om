@@ -568,7 +568,7 @@ fn find_hdr_end base ulong rlen ulong to ulong
     ret 0
   end
   lim = sub rlen 3
-  for i ulong lim bound 8192
+  for i ulong lim bound 20480
     if eq get g_rbuf add base i 13
       if eq get g_rbuf add base add i 1 10
         if eq get g_rbuf add base add i 2 13
@@ -608,7 +608,7 @@ end
 
 fn parse_req_line base ulong le0 ulong to bool
   sp1 = ulong 0
-  while lt sp1 le0 bound 32
+  while lt sp1 le0 bound 20480
     if eq get g_rbuf add base sp1 32
       break
     end
@@ -620,7 +620,7 @@ fn parse_req_line base ulong le0 ulong to bool
   parse_method base sp1
   ps = add sp1 1
   sp2 = ps
-  while lt sp2 le0 bound 1024
+  while lt sp2 le0 bound 20480
     if eq get g_rbuf add base sp2 32
       break
     end
@@ -631,7 +631,7 @@ fn parse_req_line base ulong le0 ulong to bool
   end
   pe = sp2
   k = ps
-  while lt k sp2 bound 512
+  while lt k sp2 bound 20480
     if eq get g_rbuf add base k 63
       pe = k
       break
@@ -671,7 +671,7 @@ fn parse_http_req slot ulong to ulong
   put g_auth_len 0 0
   put g_rkeep 0 1
   le0 = ulong 0
-  while lt le0 hend bound 2048
+  while lt le0 hend bound 20480
     if eq get g_rbuf add base le0 13
       break
     end
@@ -694,6 +694,9 @@ fn parse_http_req slot ulong to ulong
 end
 
 fn hdr_parse_cl base ulong vs ulong vl ulong to bool
+  if gt vl 16
+    ret false
+  end
   clv = ulong 0
   for i ulong vl bound 16
     dc = get g_rbuf add base add vs i
@@ -717,7 +720,7 @@ end
 
 fn parse_one_hdr base ulong p ulong le1 ulong to bool
   col = p
-  while lt col le1 bound 256
+  while lt col le1 bound 20480
     if eq get g_rbuf add base col 58
       break
     end
@@ -728,7 +731,7 @@ fn parse_one_hdr base ulong p ulong le1 ulong to bool
   end
   nlen = sub col p
   vs = add col 1
-  while lt vs le1 bound 64
+  while lt vs le1 bound 20480
     c = get g_rbuf add base vs
     if and ne c 32 ne c 9
       break
@@ -736,7 +739,7 @@ fn parse_one_hdr base ulong p ulong le1 ulong to bool
     vs = add vs 1
   end
   ve = le1
-  while gt ve vs bound 64
+  while gt ve vs bound 20480
     c = get g_rbuf add base sub ve 1
     if and ne c 32 ne c 9
       break
@@ -765,9 +768,9 @@ end
 
 fn parse_headers base ulong off0 ulong hend2 ulong to bool
   p = off0
-  while lt p hend2 bound 128
+  while lt p hend2 bound 20480
     le1 = p
-    while lt le1 hend2 bound 4096
+    while lt le1 hend2 bound 20480
       if eq get g_rbuf add base le1 13
         break
       end

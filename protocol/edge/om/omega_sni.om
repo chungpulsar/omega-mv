@@ -220,7 +220,7 @@ fn parse_sni_ext ep ulong el ulong to ulong
   end
   q = add ep 2
   qend = add ep el
-  while le add q 3 qend bound 16
+  while le add q 3 qend bound BUF_SZ
     nt = ulong get g_c2b q
     nl = u16_c2b add q 1
     q = add q 3
@@ -238,7 +238,7 @@ end
 note parse_exts: scans TLS ClientHello extensions [p, ext_end) for type 0x0000 (SNI)
 fn parse_exts p0 ulong ext_end ulong to ulong
   p = p0
-  while le add p 4 ext_end bound 256
+  while le add p 4 ext_end bound BUF_SZ
     et = u16_c2b p
     el = u16_c2b add p 2
     p = add p 4

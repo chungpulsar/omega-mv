@@ -12,6 +12,9 @@ note                                                concurrent streams + verifie
 note   inkling2-serve [model_dir] [port]           (starts live HTTP server on port 8080 or [port])
 
 global slReqBuf uchar 131072
+note Loops over client data run to the request buffer size: passing a loop bound is a trap that ends the server.
+note Client writes use send with 16384 (MSG_NOSIGNAL), so a client that hung up cannot end the server.
+const SL_REQ_SZ ulong 131072
 global slRespBuf uchar 65536
 global slRespLen ulong 1
 global slOutTxt uchar 65536
@@ -377,7 +380,7 @@ if lt n 4
 ret n
 end
 lim = sub n 3
-for i ulong lim bound 4096
+for i ulong lim bound SL_REQ_SZ
 if and eq get slReqBuf i 13 eq get slReqBuf add i 1 10
 if and eq get slReqBuf add i 2 13 eq get slReqBuf add i 3 10
 ret add i 4
@@ -401,16 +404,18 @@ end
 
 fn slParseDigitsAt start ulong lim ulong to ulong
 p = start
-while and lt p lim eq get slReqBuf p 32 bound 32
+while and lt p lim eq get slReqBuf p 32 bound SL_REQ_SZ
 p = add p 1
 end
 v = ulong 0
-while lt p lim bound 16
+while lt p lim bound SL_REQ_SZ
 c = get slReqBuf p
 if or lt c 48 gt c 57
 break
 end
+if lt v SL_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -421,7 +426,7 @@ if lt hdrEnd 16
 ret 0
 end
 lim = sub hdrEnd 15
-for i ulong lim bound 4096
+for i ulong lim bound SL_REQ_SZ
 if slMatchHdrAt i slKeyCLen
 ret slParseDigitsAt add i 15 hdrEnd
 end
@@ -527,7 +532,7 @@ end
 fn slSkipWsColon p0 ulong n ulong to ulong
 p = p0
 saw = false
-while lt p n bound 64
+while lt p n bound SL_REQ_SZ
 c = get slReqBuf p
 if or or eq c 32 eq c 9 or eq c 10 eq c 13
 p = add p 1
@@ -582,7 +587,7 @@ found = true
 end
 if and lt p n eq get slReqBuf p 91
 q = add p 1
-while lt add q 6 n bound 32768
+while lt add q 6 n bound SL_REQ_SZ
 if eq get slReqBuf q 93
 break
 end
@@ -619,7 +624,7 @@ slRespAppendU cToks
 slRespAppend slChatMid3 len slChatMid3
 slRespAppendU add pToks cToks
 slRespAppend slChatSuf len slChatSuf
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slRunChatLoop fd int s ulong pLen ulong isStream bool to void
@@ -633,7 +638,7 @@ slRespReset
 slRespAppend slSseA len slSseA
 slRespAppendJsonEsc add mul s 8192 prevLen sub curLen prevLen
 slRespAppend slSseB len slSseB
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 prevLen = curLen
 end
 if done
@@ -646,7 +651,7 @@ end
 fn slHandleChat fd int n ulong to void
 slot = msAdmit fd 4096 0
 if lt slot 0
-w = write fd slH503 0 len slH503
+w = send fd slH503 0 len slH503 16384
 ret
 end
 pLen = slExtractContent n
@@ -662,14 +667,14 @@ if isStream
 put slStreamFd s fd
 slRespReset
 slRespAppendHdr slH200Sse len slH200Sse
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 else
 put slStreamFd s -1
 end
 slRunChatLoop fd s pLen isStream
 put slStreamFd s -1
 if isStream
-w = write fd slSseEnd 0 len slSseEnd
+w = send fd slSseEnd 0 len slSseEnd 16384
 else
 slSendChatJson fd s
 end
@@ -748,7 +753,7 @@ slRespAppendU idx
 slRespAppend slBatSseB len slBatSseB
 slRespAppendJsonEsc add mul s 8192 prev sub cur prev
 slRespAppend slBatSseC len slBatSseC
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slEmitBatchDone fd int idx ulong to void
@@ -756,7 +761,7 @@ slRespReset
 slRespAppend slBatSseA len slBatSseA
 slRespAppendU idx
 slRespAppend slBatDone len slBatDone
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slStepBatchOnce fd int cnt ulong to ulong
@@ -785,18 +790,18 @@ end
 fn slHandleBatchChat fd int n ulong to void
 cnt = slAdmitBatchPrompts fd n
 if eq cnt 0
-w = write fd slH404 0 len slH404
+w = send fd slH404 0 len slH404 16384
 ret
 end
 slRespReset
 slRespAppendHdr slH200Sse len slH200Sse
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 for step ulong 17408
 if eq slStepBatchOnce fd cnt 0
 break
 end
 end
-w = write fd slBatEnd 0 len slBatEnd
+w = send fd slBatEnd 0 len slBatEnd 16384
 for i ulong cnt bound 8
 msRetire get slBatSlot i
 end
@@ -832,13 +837,13 @@ slRespAppendU get ikDArbStats 1
 slRespAppend slNlInfoE len slNlInfoE
 slRespAppendU get ikDArbStats 2
 slRespAppend slNlInfoF len slNlInfoF
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 end
 
 fn slHandleNlTrace fd int n ulong to void
 slot = msAdmit fd 64 0
 if lt slot 0
-w = write fd slH503 0 len slH503
+w = send fd slH503 0 len slH503 16384
 ret
 end
 pLen = slExtractPrompt n
@@ -878,7 +883,7 @@ slRespAppendU get ikDArbStats 1
 slRespAppend slNlTrcH len slNlTrcH
 slRespAppendU get ikDArbStats 2
 slRespAppend slNlTrcI len slNlTrcI
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 msRetire s
 end
 
@@ -902,7 +907,7 @@ slRespAppendU get ikDArbStats 1
 slRespAppend slHealthArb3 len slHealthArb3
 slRespAppendU get ikDArbStats 2
 slRespAppend slHealthSuf len slHealthSuf
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 ret
 end
 if and eq get slReqBuf 5 118 eq get slReqBuf 8 110
@@ -913,7 +918,7 @@ if and eq get slReqBuf 5 118 eq get slReqBuf 8 109
 slRespReset
 slRespAppendHdr slH200 len slH200
 slRespAppend slModels len slModels
-w = write fd slRespBuf 0 get slRespLen 0
+w = send fd slRespBuf 0 get slRespLen 0 16384
 ret
 end
 end
@@ -929,7 +934,7 @@ end
 slHandleChat fd n
 ret
 end
-w = write fd slH404 0 len slH404
+w = send fd slH404 0 len slH404 16384
 end
 
 fn slIsSelfTestArg to bool

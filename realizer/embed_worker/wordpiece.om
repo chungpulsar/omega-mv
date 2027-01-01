@@ -300,7 +300,7 @@ fn ew_wp_tokenize s view uchar * sl ulong ids edit ulong * max_len ulong to ulon
       continue
     end
     wl = ulong 0
-    while lt i sl bound 512
+    while lt i sl bound 65536
       cc = get s i
       if le cc 32
         break

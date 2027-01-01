@@ -1,0 +1,200 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note protocol/memlend/tests/hostile.om: hostile client for memlend-server on 127.0.0.1 (composed after memlend_core.om).
+note Usage: hostile PORT      server ports are PORT (OMML01), PORT+1 (WebDAV), PORT+2 (NBD), pool 64 MB, default key.
+note Each request asks for a range whose offset + length wraps past 2^64. Every one must be refused.
+
+global hc_io uchar 65536
+global hc_port ulong 1
+global hc_bad ulong 1
+text hc_opt "IHAVEOPT"
+text hc_ok "MEMLEND_HOSTILE PASS ranges=7\n"
+text hc_t0 "MEMLEND_HOSTILE FAIL setup "
+text hc_t1 "MEMLEND_HOSTILE FAIL accepted case "
+text hc_nl "\n"
+
+fn hc_say t view uchar * k ulong to void
+  put hc_bad 0 add get hc_bad 0 1
+  w = write 1 t 0 len t
+  n = ml_fmt_u64 k
+  w = write 1 ml_numbuf 0 n
+  w = write 1 hc_nl 0 1
+end
+
+fn hc_dial port ulong to int
+  fd = socknew 2 1 0
+  sa = new uchar 16 0
+  put sa 0 2
+  put sa 2 uchar shr port 8
+  put sa 3 uchar and port 255
+  put sa 4 127
+  put sa 7 1
+  if ne connect int fd sa 0 16 0
+    ret -1
+  end
+  ret int fd
+end
+
+note Receives exactly n bytes into hc_io (the last 65536 are kept); false on close or 3 s of silence
+fn hc_rx fd int n ulong to bool
+  got = ulong 0
+  while lt got n bound 1048576
+    if le waitio fd 1 3000000000 0
+      ret false
+    end
+    m = sub n got
+    if gt m 65536
+      m = ulong 65536
+    end
+    k = recv fd hc_io 0 m 0
+    if le k 0
+      ret false
+    end
+    got = add got ulong k
+  end
+  ret true
+end
+
+fn hc_be off ulong nb ulong v ulong to void
+  for i ulong nb bound 8
+    put hc_io add off i uchar and shr v mul 8 sub sub nb 1 i 255
+  end
+end
+
+fn hc_tx fd int n ulong to void
+  w = send fd hc_io 0 n 16384
+end
+
+note One OMML01 call with the default key; returns the reply status, or 999 when the connection closed
+fn hc_ml fd int op ulong sid ulong gen ulong off ulong ln ulong a ulong to ulong
+  put ml_hfields 0 op
+  put ml_hfields 1 0
+  put ml_hfields 2 0
+  put ml_hfields 3 sid
+  put ml_hfields 4 gen
+  put ml_hfields 5 off
+  put ml_hfields 6 ln
+  put ml_hfields 7 a
+  put ml_hfields 8 0
+  pf = ulong 0
+  if eq op ML_OP_PUT
+    for i ulong ln bound 65536
+      put hc_io i 90
+    end
+    pf = ml_fnv64 hc_io 0 ln
+  end
+  ml_hdr_pack_tx pf
+  w = send fd ml_txhdr 0 ML_HDR_LEN 16384
+  if eq op ML_OP_PUT
+    hc_tx fd ln
+  end
+  if not hc_rx fd ML_HDR_LEN
+    ret 999
+  end
+  for i ulong 80
+    put ml_rxhdr i get hc_io i
+  end
+  st = ml_le16_get ml_rxhdr 10
+  if and eq op ML_OP_GET eq st 0
+    x = hc_rx fd ml_le64_get ml_rxhdr 40
+  end
+  ret st
+end
+
+note One NBD request (0 read, 1 write); returns the reply error, 0 when the server did it
+fn hc_nbd cmd ulong off ulong ln ulong to ulong
+  fd = hc_dial add get hc_port 0 2
+  if or lt fd 0 not hc_rx fd 18
+    ret 999
+  end
+  hc_be 0 4 3
+  for i ulong 8
+    put hc_io add 4 i get hc_opt i
+  end
+  hc_be 12 4 1
+  hc_be 16 4 0
+  hc_tx fd 20
+  if not hc_rx fd 134
+    ret 999
+  end
+  hc_be 0 4 627086611
+  hc_be 4 4 cmd
+  hc_be 8 8 7
+  hc_be 16 8 off
+  hc_be 24 4 ln
+  hc_tx fd 28
+  if eq cmd 1
+    for i ulong 65536
+      put hc_io i 90
+    end
+    left = ln
+    while gt left 0 bound 4096
+      m = left
+      if gt m 65536
+        m = ulong 65536
+      end
+      w = send fd hc_io 0 m 16384
+      if le w 0
+        break
+      end
+      left = sub left ulong w
+    end
+  end
+  e = ulong 999
+  if hc_rx fd 16
+    e = ml_be32_get hc_io 4
+  end
+  x = fclose fd
+  ret e
+end
+
+fn hc_expect k ulong want_ok bool got ulong to void
+  if want_ok
+    if ne got 0
+      hc_say hc_t0 k
+    end
+  else
+    if or eq got 0 eq got 999
+      hc_say hc_t1 k
+    end
+  end
+end
+
+fn main to int
+  a = new uchar 8 0
+  al = argread 1 a 0 8
+  p = ulong 0
+  for i ulong 8
+    c = get a i
+    if and ge c 48 le c 57
+      p = add mul p 10 ulong sub c 48
+    end
+  end
+  put hc_port 0 p
+  ml_key_init
+  fd = hc_dial p
+  if lt fd 0
+    hc_say hc_t0 0
+    ret 2
+  end
+  note two slabs, so bytes just below slab 2 belong to slab 1
+  hc_expect 1 true hc_ml fd ML_OP_ALLOC 0 0 4096 0 0
+  hc_expect 2 true hc_ml fd ML_OP_ALLOC 0 0 4096 0 0
+  hc_expect 3 true hc_ml fd ML_OP_GET 2 2 4080 16 0
+  neg8 = sub ulong 0 8
+  hc_expect 1 false hc_ml fd ML_OP_GET 2 2 neg8 16 0
+  hc_expect 2 false hc_ml fd ML_OP_PUT 2 2 neg8 16 0
+  hc_expect 3 false hc_ml fd ML_OP_CAS 2 2 neg8 1 0
+  note the NBD export is the last 16 MB of the pool; WebDAV files are the 8 MB before it, slabs before that
+  hc_expect 4 true hc_nbd 0 0 16
+  hc_expect 5 true hc_nbd 1 0 16
+  hc_expect 4 false hc_nbd 0 16777216 16
+  hc_expect 5 false hc_nbd 0 sub ulong 0 4096 8192
+  hc_expect 6 false hc_nbd 1 sub ulong 0 4096 8192
+  hc_expect 7 false hc_nbd 0 sub ulong 0 50331648 50331664
+  if ne get hc_bad 0 0
+    ret 1
+  end
+  w = write 1 hc_ok 0 len hc_ok
+  ret 0
+end

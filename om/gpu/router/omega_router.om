@@ -19,7 +19,11 @@ note   3 = qwen3.6-35b-a3b-fp8     (q36-serve --fp8, 48 tok/s exact FP8, 128K ct
 note   4 = inkling-2-mini          (inkling2-serve, 19GB NVFP4+MXFP8 looped core, 32K ctx)
 note   5 = omega-llm-15.8m-om2     (ollm serve on CPU :18098, 21/159 OM-2 coder, 0ms switch)
 
+note Request parse loops run to the buffer size: passing a loop bound is a trap that ends the router.
+const RT_REQ_SZ ulong 524288
 global rtReqBuf uchar 524288
+note MSG_NOSIGNAL: a client that hung up is an error return, not a SIGPIPE that ends the router.
+const RT_NOSIG int 16384
 global rtRelayBuf uchar 65536
 global rtPkt uchar 4096
 global rtSt ulong 12
@@ -122,7 +126,11 @@ if eq x 0
 break
 end
 end
+if eq fd 1
 r = write fd b p sub 24 p
+else
+r = send fd b p sub 24 p RT_NOSIG
+end
 end
 
 fn rtPktU16 off ulong v ulong to void
@@ -221,17 +229,17 @@ end
 put b p c
 p = add p 1
 end
-w = write fd b 0 p
+w = send fd b 0 p RT_NOSIG
 end
 
 fn rtSend503 cfd int to void
 rtWriteHdr cfd rtH503Hdr
-w = write cfd rtBody503 0 len rtBody503
+w = send cfd rtBody503 0 len rtBody503 RT_NOSIG
 end
 
 fn rtSend404 cfd int to void
 rtWriteHdr cfd rtH404Hdr
-w = write cfd rtBody404 0 len rtBody404
+w = send cfd rtBody404 0 len rtBody404 RT_NOSIG
 end
 
 fn rtProbeHealth port ulong to bool
@@ -418,7 +426,7 @@ if lt n 4
 ret 0
 end
 lim = sub n 3
-for i ulong lim bound 32768
+for i ulong lim bound RT_REQ_SZ
 if and eq get rtReqBuf i 13 eq get rtReqBuf add i 1 10
 if and eq get rtReqBuf add i 2 13 eq get rtReqBuf add i 3 10
 ret add i 4
@@ -449,19 +457,21 @@ if lt hdrEnd 16
 ret 0
 end
 lim = sub hdrEnd 15
-for i ulong lim bound 32768
+for i ulong lim bound RT_REQ_SZ
 if rtMatchCI i rtKeyClen
 p = add i 15
-while and lt p hdrEnd or eq get rtReqBuf p 32 eq get rtReqBuf p 9 bound 32
+while and lt p hdrEnd or eq get rtReqBuf p 32 eq get rtReqBuf p 9 bound RT_REQ_SZ
 p = add p 1
 end
 v = ulong 0
-while lt p hdrEnd bound 16
+while lt p hdrEnd bound RT_REQ_SZ
 c = get rtReqBuf p
 if or lt c 48 gt c 57
 break
 end
+if lt v RT_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -524,7 +534,7 @@ for i ulong lim bound 524288
 if rtMatchCI i rtKeyModel
 p = add i 7
 saw = false
-while lt p n bound 64
+while lt p n bound RT_REQ_SZ
 c = get rtReqBuf p
 if or or eq c 32 eq c 9 or eq c 10 eq c 13
 p = add p 1
@@ -540,7 +550,7 @@ end
 if and saw and lt p n eq get rtReqBuf p 34
 st = add p 1
 q = st
-while and lt q n ne get rtReqBuf q 34 bound 128
+while and lt q n ne get rtReqBuf q 34 bound RT_REQ_SZ
 q = add q 1
 end
 ml = sub q st
@@ -580,7 +590,7 @@ for i ulong lim bound 524288
 if rtMatchCI i rtKeyModel
 p = add i 7
 saw = false
-while lt p n bound 64
+while lt p n bound RT_REQ_SZ
 c = get rtReqBuf p
 if or or eq c 32 eq c 9 or eq c 10 eq c 13
 p = add p 1
@@ -596,7 +606,7 @@ end
 if and saw and lt p n eq get rtReqBuf p 34
 st = add p 1
 q = st
-while and lt q n ne get rtReqBuf q 34 bound 128
+while and lt q n ne get rtReqBuf q 34 bound RT_REQ_SZ
 q = add q 1
 end
 ml = sub q st
@@ -624,7 +634,7 @@ end
 fn rtWriteRelay fd int n ulong to bool
 off = ulong 0
 while lt off n bound 65536
-w = write fd rtRelayBuf off sub n off
+w = send fd rtRelayBuf off sub n off RT_NOSIG
 if eq w -4
 continue
 end
@@ -645,7 +655,7 @@ end
 note Forward complete HTTP request to backend
 off = ulong 0
 while lt off reqLen bound 65536
-w = write int bfd rtReqBuf off sub reqLen off
+w = send int bfd rtReqBuf off sub reqLen off RT_NOSIG
 if eq w -4
 continue
 end
@@ -674,38 +684,38 @@ end
 
 fn rtSendHealth cfd int to void
 rtWriteHdr cfd rtH200
-w = write cfd rtHealthA 0 len rtHealthA
+w = send cfd rtHealthA 0 len rtHealthA RT_NOSIG
 m = get rtSt 1
 if eq m 1
-w = write cfd mName1 0 len mName1
+w = send cfd mName1 0 len mName1 RT_NOSIG
 else
 if eq m 2
-w = write cfd mName2 0 len mName2
+w = send cfd mName2 0 len mName2 RT_NOSIG
 else
 if eq m 3
-w = write cfd mName3 0 len mName3
+w = send cfd mName3 0 len mName3 RT_NOSIG
 else
 if eq m 4
-w = write cfd mName4 0 len mName4
+w = send cfd mName4 0 len mName4 RT_NOSIG
 else
 if eq m 8
-w = write cfd mName8 0 len mName8
+w = send cfd mName8 0 len mName8 RT_NOSIG
 else
 if eq m 9
-w = write cfd mName9 0 len mName9
+w = send cfd mName9 0 len mName9 RT_NOSIG
 else
-w = write cfd mName0 0 len mName0
+w = send cfd mName0 0 len mName0 RT_NOSIG
 end
 end
 end
 end
 end
 end
-w = write cfd rtHealthB 0 len rtHealthB
+w = send cfd rtHealthB 0 len rtHealthB RT_NOSIG
 rtPrintU cfd get rtSt 2
-w = write cfd rtHealthC 0 len rtHealthC
+w = send cfd rtHealthC 0 len rtHealthC RT_NOSIG
 rtPrintU cfd get rtSt 4
-w = write cfd rtHealthD 0 len rtHealthD
+w = send cfd rtHealthD 0 len rtHealthD RT_NOSIG
 end
 
 fn rtServeFile cfd int fpath view uchar * to void
@@ -761,7 +771,7 @@ end
 end
 end
 end
-w = write cfd o 0 p
+w = send cfd o 0 p RT_NOSIG
 end
 
 fn rtRunOmc to ulong
@@ -829,16 +839,16 @@ end
 c3 = fclose int ef2
 end
 rtWriteHdr cfd rtH200
-w1 = write cfd rtVerA 0 len rtVerA
+w1 = send cfd rtVerA 0 len rtVerA RT_NOSIG
 if eq ec 0
-w2 = write cfd rtVerT 0 len rtVerT
+w2 = send cfd rtVerT 0 len rtVerT RT_NOSIG
 else
-w2 = write cfd rtVerF 0 len rtVerF
+w2 = send cfd rtVerF 0 len rtVerF RT_NOSIG
 end
 rtPrintU cfd ec
-w3 = write cfd rtVerB 0 len rtVerB
+w3 = send cfd rtVerB 0 len rtVerB RT_NOSIG
 rtWriteJsonEsc cfd ebuf en
-w4 = write cfd rtVerC 0 len rtVerC
+w4 = send cfd rtVerC 0 len rtVerC RT_NOSIG
 end
 
 fn rtReapWorkers to void
@@ -903,7 +913,7 @@ ret
 end
 if or and eq get rtReqBuf 5 118 eq get rtReqBuf 8 109 eq get rtReqBuf 5 109
 rtWriteHdr cfd rtH200
-w = write cfd rtModelsJson 0 len rtModelsJson
+w = send cfd rtModelsJson 0 len rtModelsJson RT_NOSIG
 ret
 end
 end

@@ -25,6 +25,9 @@ note ---- Constants
 const MAX_MOD ulong 32
 const MAX_SLOTS ulong 8
 const SLOT_SZ ulong 65536
+note Loops over request bytes are bounded by SLOT_SZ, so they always end before the bound: going past
+note a bound is a trap that ends this single process for every client. Digits past NUM_CAP are skipped.
+const NUM_CAP ulong 1000000000000000
 const LINE_SZ ulong 8192
 
 note ---- Config storage (up to 32 models)
@@ -864,7 +867,7 @@ if lt n 4
 ret 0
 end
 lim = sub n 3
-for i ulong lim bound 32768
+for i ulong lim bound SLOT_SZ
 if eq get g_sreq add base i 13
 if eq get g_sreq add base add i 1 10
 if eq get g_sreq add base add i 2 13
@@ -904,10 +907,10 @@ fn req_find_clen base ulong hdr_end ulong to ulong
 if lt hdr_end 16
 ret 0
 end
-for i ulong hdr_end bound 32768
+for i ulong hdr_end bound SLOT_SZ
 if req_ci_match base i hdr_end k_clen
 p = add i len k_clen
-while lt p hdr_end bound 64
+while lt p hdr_end bound SLOT_SZ
 c = get g_sreq add base p
 if or eq c 32 eq c 9
 p = add p 1
@@ -916,12 +919,14 @@ break
 end
 end
 v = ulong 0
-while lt p hdr_end bound 16
+while lt p hdr_end bound SLOT_SZ
 c = get g_sreq add base p
 if or lt c 48 gt c 57
 break
 end
+if lt v SLOT_SZ
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -1086,10 +1091,12 @@ end
 acc = ulong 0
 digs = ulong 0
 p = v
-while lt p bend bound 16
+while lt p bend bound SLOT_SZ
 c = get g_sreq add base p
 if and ge c 48 le c 57
+if lt acc NUM_CAP
 acc = add mul acc 10 ulong sub c 48
+end
 digs = add digs 1
 p = add p 1
 else
@@ -1323,10 +1330,12 @@ ret KEEP_NEVER
 end
 acc = ulong 0
 digs = ulong 0
-while lt p bend bound 16
+while lt p bend bound SLOT_SZ
 c = get g_sreq add base p
 if and ge c 48 le c 57
+if lt acc NUM_CAP
 acc = add mul acc 10 ulong sub c 48
+end
 digs = add digs 1
 p = add p 1
 else
@@ -1355,10 +1364,12 @@ fn ol_npred base ulong bo ulong bend ulong to ulong
 v = find_jkey_req base bo bend k_npred
 acc = ulong 0
 p = v
-while lt p bend bound 16
+while lt p bend bound SLOT_SZ
 c = get g_sreq add base p
 if and ge c 48 le c 57
+if lt acc NUM_CAP
 acc = add mul acc 10 ulong sub c 48
+end
 p = add p 1
 else
 break
@@ -1913,7 +1924,7 @@ t0 = sl_get s 15
 
 note Parse method and path on line 1
 sp1 = ulong 0
-while lt sp1 hdr_end bound 32
+while lt sp1 hdr_end bound SLOT_SZ
 if eq get g_sreq add base sp1 32
 break
 end
@@ -1925,7 +1936,7 @@ ret
 end
 po = add sp1 1
 sp2 = po
-while lt sp2 hdr_end bound 1080
+while lt sp2 hdr_end bound SLOT_SZ
 c = get g_sreq add base sp2
 if or eq c 32 or eq c 13 eq c 10
 break

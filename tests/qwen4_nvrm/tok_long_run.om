@@ -1,0 +1,52 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note One unbroken run of text longer than 4096 bytes must be tokenized, not trap. CPU only.
+
+text tlN0 "short word"
+text tlN1 "letters"
+text tlN2 "non-ASCII letters"
+text tlN3 "space then letters"
+text tlN4 "punctuation"
+text tlN5 "space then punctuation"
+text tlN6 "newlines"
+text tlN7 "spaces"
+text tlOk " ok\n"
+text tlBad " WRONG COUNT\n"
+text tlPass "TOK_LONG_RUN PASS cases=8\n"
+
+fn tlFill c uchar n ulong lead ulong to void
+for i ulong n bound 16777216
+put q36TokInBuf i c
+end
+if eq lead 1
+put q36TokInBuf 0 32
+end
+end
+
+fn tlCase nm view uchar * c uchar lead ulong n ulong to void
+tlFill c n lead
+w = write 1 nm 0 len nm
+cnt = q36BpeAppendBuf n 0 131072
+if eq cnt n
+w = write 1 tlOk 0 len tlOk
+else
+w = write 1 tlBad 0 len tlBad
+exit 1
+end
+end
+
+fn main to int
+for i ulong 256
+put q36TokSingle i uint i
+end
+tlCase tlN0 97 0 100
+tlCase tlN1 97 0 20000
+tlCase tlN2 228 0 20000
+tlCase tlN3 97 1 20000
+tlCase tlN4 45 0 20000
+tlCase tlN5 45 1 20000
+tlCase tlN6 10 0 20000
+tlCase tlN7 32 0 20000
+w = write 1 tlPass 0 len tlPass
+ret 0
+end
