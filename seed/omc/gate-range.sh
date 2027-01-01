@@ -3004,4 +3004,75 @@ end
 ret int rem s 251
 end'
 
+# A for body may write its counter. What the compiler then assumes of it must still be true.
+run_case "neg_for_counter_down" 103 'om2
+fn main to int
+  a = new long 16 1
+  s = long 0
+  for i long 10 bound 50
+    s = add s get a i
+    i = sub i 5
+  end
+  ret int s
+end'
+
+run_case "neg_for_counter_down_view" 103 'om2
+fn f a edit long * to long
+  n = long len a
+  for i long n
+    put a i 5
+    i = sub i 500
+  end
+  ret 0
+end
+fn main to int
+  a = new long 16 1
+  ret int f edit a
+end'
+
+run_case "neg_for_counter_reset_other" 103 'om2
+fn main to int
+  a = new ulong 16 1
+  s = ulong 0
+  j = ulong 0
+  for i ulong 10 bound 1000
+    s = add s get a j
+    if lt j 900
+      i = 0
+    end
+    j = add j 1
+  end
+  ret int rem s 100
+end'
+
+run_case "neg_for_counter_high_ulong" 103 'om2
+fn f n ulong to long
+  a = new long 4 1
+  s = long 0
+  for i ulong n bound 5
+    x = bitcast long i
+    if lt x 4
+      s = add s get a x
+    end
+    if lt i 4
+      i = 18446744073709551600
+    end
+  end
+  ret s
+end
+fn main to int
+  ret int f 18446744073709551615
+end'
+
+run_case "pos_for_counter_skip" 5 'om2
+fn main to int
+  a = new long 10 1
+  s = long 0
+  for i long 10 bound 50
+    s = add s get a i
+    i = add i 1
+  end
+  ret int s
+end'
+
 echo "GATE-RANGE PASS"

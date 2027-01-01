@@ -38032,32 +38032,74 @@ rg_wscan 0
 rg_wapp get nb 0
 end
 
-fn rg_forn i ulong k ulong to void
+note rg_fup: whether the counter i of a for loop, of type t, stays at 0 or above. It starts at 0 and the head compares
+note it with the count only from above, so a body that writes it may take it below 0, or for a ulong past 2^63.
+fn rg_fup i ulong t ulong to ulong
+if or eq get rg_wmod i 0 le t 4
+ret 1
+end
+if ne get rg_wmon i 1
+ret 0
+end
+if eq t 9
+ret 1
+end
+if and eq t 5 le get rg_wstp i 4096
+ret 1
+end
+ret 0
+end
+
+note A body that writes the counter can also run more often than the count says: no other counter is bounded by it then.
+fn rg_forn i ulong k ulong t ulong to void
+if or eq get om2 0 0 ge i 28
+ret
+end
 if gt k 0
 if lt k 9223372036854775808
-rg_set i 9223372036854775808 add 9223372036854775808 sub k 1
+lo = ulong 9223372036854775808
+if and ge t 6 eq rg_fup i t 0
+lo = 0
+end
+rg_set i lo add 9223372036854775808 sub k 1
+if eq get rg_wmod i 0
 rg_forb k
+end
 end
 end
 end
 
 fn rg_forv i ulong kr ulong n ulong t ulong to void
+if or eq get om2 0 0 ge i 28
+ret
+end
+up = rg_fup i t
+if ne up 0
 rg_clmp i 9223372036854775808 18446744073709551615
+end
 if lt kr 28
 if eq get rg_wmod kr 0
 if ge t 6
+if ne up 0
 put rg_lt i add kr 193
+else
+put rg_lt i add kr 65
+end
 else
 put rg_lt i add add kr 1 rg_ltf t
 end
 if or and ge t 6 ne get rg_k kr 0 ne rg_nneg kr 0
 if gt get rg_hi kr 9223372036854775808
-rg_clmp i 9223372036854775808 sub get rg_hi kr 1
+lo = ulong 9223372036854775808
+if and ge t 6 eq up 0
+lo = 0
+end
+rg_clmp i lo sub get rg_hi kr 1
 end
 end
 end
 end
-if and ne get om2 0 0 gt n 0
+if and eq get rg_wmod i 0 gt n 0
 rg_clmp i 9223372036854775808 add 9223372036854775808 sub n 1
 end
 end
@@ -39189,7 +39231,7 @@ br = sf_br t
 if ne bn 0
 lpcnt c bn
 end
-rg_forn i kk
+rg_forn i kk t
 pushb br 4 hd i t
 if ne hk 0
 lpmark br 0 hk
@@ -56582,7 +56624,7 @@ end
 end
 end
 end
-rg_forn i k
+rg_forn i k t
 pushb br 4 hd i t
 hv_rng k
 if ne bs 0
