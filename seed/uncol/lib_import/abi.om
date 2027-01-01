@@ -2,7 +2,7 @@ target x86linux
 om2
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton
-note seed/uncol/x86_import/abi.om: calls of 1 to 16 C arguments, every scalar type, arrays, values live across
+note seed/uncol/lib_import/abi.om: calls of 1 to 16 C arguments, every scalar type, arrays, values live across
 note calls, libc and libvulkan. chk counts a check and names the ones that differ on stderr.
 extern "libab.so" fn f1 p0 ulong to ulong
 extern "libab.so" fn f2 p0 ulong p1 ulong to ulong

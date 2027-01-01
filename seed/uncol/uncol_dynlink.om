@@ -18,6 +18,7 @@ const UDL_MAX_OUT ulong 33554432
 note uf_di_argc of a packed import: 128 + its C argument count (at most 16).
 const UDL_PACKED ulong 128
 const UDL_X86_VEN ulong 352
+const UDL_A64_VEN ulong 512
 
 global udl_in uchar *
 global udl_in_len ulong 1
@@ -51,9 +52,9 @@ note  20 = ven_dst_off (in udl_out)
 note  21 = start_off (in udl_out)
 note  22 = trap_off (in udl_out)
 note  23 = tot_sz
-note  24 = bytes of extra program headers (0 or 56: the fixed storage segment of an x86-64 program)
-note  25 = where the program headers and tables start, less 64 (x86-64: after the code, which stays at
-note       the addresses the compiler gave it, because it reaches its globals relative to RIP)
+note  24 = bytes of extra program headers (0 or 56: the fixed storage segment of a whole program)
+note  25 = where the program headers and tables start, less 64 (a whole program: after the code, which stays
+note       at the addresses the compiler gave it)
 global udl_st ulong 32
 
 global udl_lib_ds ulong 64
@@ -78,7 +79,7 @@ text udl_interp_x86 "/lib64/ld-linux-x86-64.so.2"
 text udl_s_origin "$ORIGIN"
 text udl_s_main "main"
 text udl_e_obj "omc: dllimport linker: invalid OMOBJ001 or ELF input\n"
-text udl_e_stub "omc: dllimport linker: missing x86-64 import stub sentinel\n"
+text udl_e_stub "omc: dllimport linker: missing import stub sentinel\n"
 text udl_e_mem "omc: dllimport linker: memory capacity exceeded\n"
 
 fn udl_ens_in u_need ulong to bool
@@ -676,17 +677,15 @@ fn udl_a64_emit_retconv u_p ulong u_rt ulong to ulong
     udl_w32 u_p 2470452224
     ret add u_p 4
   end
-  if eq u_rt UF_T_UCHAR
+  if or eq u_rt UF_T_UCHAR eq u_rt UF_T_BOOL
     udl_w32 u_p 1392516096
     ret add u_p 4
   end
   ret u_p
 end
 
-fn udl_a64_emit_ven u_i ulong u_p ulong to ulong
-  put udl_ven_off u_i u_p
-  udl_w32 u_p 2847898599
-  u_p = add u_p 4
+note udl_a64_args: move the argument slots of import u_i from X0 up to the C argument registers.
+fn udl_a64_args u_i ulong u_p ulong to ulong
   u_ac = ulong get uf_di_argc u_i
   u_s = ulong 0
   u_gp = ulong 0
@@ -738,11 +737,23 @@ fn udl_a64_emit_ven u_i ulong u_p ulong to ulong
     end
     u_k = add u_k 1
   end
+  ret u_p
+end
+
+note udl_a64_call: load the import's GOT word, call it and turn the C result into an Omega value.
+fn udl_a64_call u_i ulong u_p ulong to ulong
   u_gva = add get udl_st 18 mul u_i 8
   udl_a64_adrp u_p u_gva 16
   udl_a64_ldr_off add u_p 4 u_gva 16 16
   udl_w32 add u_p 8 3594453504
-  u_p = udl_a64_emit_retconv add u_p 12 ulong get uf_di_ret u_i
+  ret udl_a64_emit_retconv add u_p 12 ulong get uf_di_ret u_i
+end
+
+fn udl_a64_emit_ven u_i ulong u_p ulong to ulong
+  put udl_ven_off u_i u_p
+  udl_w32 u_p 2847898599
+  u_p = add u_p 4
+  u_p = udl_a64_call u_i udl_a64_args u_i u_p
   udl_w32 u_p 2831252455
   udl_w32 add u_p 4 3596551104
   ret add u_p 8
@@ -1157,15 +1168,152 @@ fn udl_x86_emit_start u_p ulong u_omc_start ulong to ulong
   ret add u_p 4
 end
 
-note udl_x86_imports: write every wrapper and turn each stub's entry into a jump to it. The end of the
+note ---- Whole programs for AArch64 Linux ---------------------------------------------------
+note The compiler passes argument slots in X0 to X5, a float as its bits, and takes the result in X0.
+note It also knows which registers each function writes and keeps live values in the others across a call, so
+note a wrapper gives back every register but X0 and the scratch X16: X1 to X15, X17, X18 and all of Q0 to Q31.
+
+fn udl_a64_w u_p ulong u_v ulong to ulong
+  udl_w32 u_p u_v
+  ret add u_p 4
+end
+
+note mov x0, code; mov x8, 94 (exit_group: a library may have started threads); svc 0
+fn udl_a64_exit u_p ulong u_code ulong to ulong
+  u_p = udl_a64_w u_p or 0xd2800000 shl u_code 5
+  u_p = udl_a64_w u_p 0xd2800bc8
+  ret udl_a64_w u_p 0xd4000001
+end
+
+note A packed import: X0 is the address and X1 the length of a ulong array of u_ac C arguments. The first
+note eight go to registers and the rest to the stack, the ninth lowest.
+fn udl_a64_packed_args u_p ulong u_ac ulong to ulong
+  note cmp x1, u_ac; b.hs over; exit_group(103)
+  u_p = udl_a64_w u_p or 0xf100003f shl u_ac 10
+  u_p = udl_a64_w u_p 0x54000082
+  u_p = udl_a64_exit u_p 103
+  if gt u_ac 8
+    u_x = sub u_ac 8
+    note sub sp, sp, imm
+    u_p = udl_a64_w u_p or 0xd10003ff shl mul and add u_x 1 30 8 10
+    for u_k ulong u_x bound 16
+      note ldr x17, [x0, 8 (k + 8)]; str x17, [sp, 8 k]
+      u_p = udl_a64_w u_p or 0xf9400011 shl add u_k 8 10
+      u_p = udl_a64_w u_p or 0xf90003f1 shl u_k 10
+    end
+  end
+  note mov x16, x0
+  u_p = udl_a64_w u_p 0xaa0003f0
+  u_j = ulong 0
+  while and lt u_j u_ac lt u_j 8 bound 8
+    u_p = udl_a64_w u_p or or 0xf9400200 shl u_j 10 u_j
+    u_j = add u_j 1
+  end
+  ret u_p
+end
+
+note udl_a64_regs: store (u_ld 0) or load (0x400000) X1..X18 from [sp, 16] and Q0..Q31 from [sp, 160].
+fn udl_a64_regs u_p ulong u_ld ulong to ulong
+  for u_k ulong 9
+    u_r = add mul u_k 2 1
+    u_p = udl_a64_w u_p or or 0xa90003e0 u_ld or or shl add mul u_k 2 2 15 shl add u_r 1 10 u_r
+  end
+  for u_j ulong 16
+    u_q = mul u_j 2
+    u_p = udl_a64_w u_p or or 0xad0003e0 u_ld or or shl add mul u_j 2 10 15 shl add u_q 1 10 u_q
+  end
+  ret u_p
+end
+
+fn udl_a64_emit_wrap u_i ulong u_p ulong to ulong
+  put udl_ven_off u_i u_p
+  note sub sp, sp, 672; stp x29, x30, [sp]; mov x29, sp
+  u_p = udl_a64_w u_p 0xd10a83ff
+  u_p = udl_a64_w u_p 0xa9007bfd
+  u_p = udl_a64_w u_p 0x910003fd
+  u_p = udl_a64_regs u_p 0
+  note x16 = sp - 131072; x17 = start of the fixed storage segment; cmp; b.hs over; exit_group(106)
+  u_fl = udl_r64_in 136
+  u_p = udl_a64_w u_p 0xd14083f0
+  u_p = udl_a64_w u_p or 0xd2800011 shl and u_fl 65535 5
+  u_p = udl_a64_w u_p or 0xf2a00011 shl and shr u_fl 16 65535 5
+  u_p = udl_a64_w u_p 0xeb11021f
+  u_p = udl_a64_w u_p 0x54000082
+  u_p = udl_a64_exit u_p 106
+  u_ac = ulong get uf_di_argc u_i
+  if ge u_ac UDL_PACKED
+    u_p = udl_a64_packed_args u_p sub u_ac UDL_PACKED
+  else
+    u_p = udl_a64_args u_i u_p
+  end
+  u_p = udl_a64_call u_i u_p
+  note mov sp, x29; the registers back; ldp x29, x30, [sp]; add sp, sp, 672; ret
+  u_p = udl_a64_w u_p 0x910003bf
+  u_p = udl_a64_regs u_p 0x400000
+  u_p = udl_a64_w u_p 0xa9407bfd
+  u_p = udl_a64_w u_p 0x910a83ff
+  ret udl_a64_w u_p 0xd65f03c0
+end
+
+note udl_a64_find_stub: the entry of import stub u_idx, or 999999999. The stub starts by loading its marker
+note with mov and three movk, and the word before it must be a ret or a jump, so nothing runs into it: any
+note other shape, or a marker that occurs twice, is refused.
+fn udl_a64_find_stub u_cdst ulong u_csz ulong u_idx ulong to ulong
+  u_mag = add ulong 5714340254614835200 u_idx
+  u_w0 = or 0xd2800000 shl and u_mag 65535 5
+  u_w1 = or 0xf2a00000 shl and shr u_mag 16 65535 5
+  u_w2 = or 0xf2c00000 shl and shr u_mag 32 65535 5
+  u_w3 = or 0xf2e00000 shl shr u_mag 48 5
+  u_res = ulong 999999999
+  note The code starts at file offset 176, 56 bytes into the copied range.
+  u_i = ulong 60
+  while le add u_i 16 u_csz bound UDL_MAX_IN
+    u_at = add u_cdst u_i
+    u_v = udl_r32_out u_at
+    u_rd = and u_v 31
+    if eq sub u_v u_rd u_w0
+      if and eq udl_r32_out add u_at 4 or u_w1 u_rd and eq udl_r32_out add u_at 8 or u_w2 u_rd eq udl_r32_out add u_at 12 or u_w3 u_rd
+        u_pv = udl_r32_out sub u_at 4
+        if or ne u_res 999999999 not or eq u_pv 0xd65f03c0 eq shr u_pv 26 5
+          ret 999999999
+        end
+        u_res = u_i
+      end
+    end
+    u_i = add u_i 4
+  end
+  ret u_res
+end
+
+note udl_a64_exit_group: `mov x8, 93; svc 0` ends one thread; a linked library may have started more, so
+note each such pair becomes exit_group (94).
+fn udl_a64_exit_group u_cdst ulong u_csz ulong to void
+  u_i = ulong 56
+  while le add u_i 8 u_csz bound UDL_MAX_IN
+    u_at = add u_cdst u_i
+    if eq udl_r32_out u_at 0xd2800ba8
+      if eq udl_r32_out add u_at 4 0xd4000001
+        udl_w32 u_at 0xd2800bc8
+      end
+    end
+    u_i = add u_i 4
+  end
+end
+
+note udl_whole_imports: write every wrapper and turn each stub's entry into a jump to it. The end of the
 note wrappers, or 0 after a message.
-fn udl_x86_imports u_cdst ulong u_csz ulong to ulong
+fn udl_whole_imports u_a64 bool u_cdst ulong u_csz ulong u_ven ulong to ulong
   u_vp = get udl_st 20
   u_n = get uf_di_cnt 0
   u_i = ulong 0
   while lt u_i u_n bound 64
-    u_ve = udl_x86_emit_ven u_i u_vp
-    if gt u_ve add u_vp UDL_X86_VEN
+    u_ve = ulong 0
+    if u_a64
+      u_ve = udl_a64_emit_wrap u_i u_vp
+    else
+      u_ve = udl_x86_emit_ven u_i u_vp
+    end
+    if gt u_ve add u_vp u_ven
       u_w = write 2 udl_e_stub 0 len udl_e_stub
       ret 0
     end
@@ -1174,20 +1322,30 @@ fn udl_x86_imports u_cdst ulong u_csz ulong to ulong
   end
   u_i = ulong 0
   while lt u_i u_n bound 64
-    u_soff = udl_x86_find_stub u_cdst u_csz u_i
+    u_soff = ulong 0
+    if u_a64
+      u_soff = udl_a64_find_stub u_cdst u_csz u_i
+    else
+      u_soff = udl_x86_find_stub u_cdst u_csz u_i
+    end
     if eq u_soff 999999999
       u_w = write 2 udl_e_stub 0 len udl_e_stub
       ret 0
     end
     u_pat = add u_cdst u_soff
-    udl_w8 u_pat 233
-    udl_w32 add u_pat 1 udl_s2u32 sub long get udl_ven_off u_i long add u_pat 5
+    if u_a64
+      udl_a64_wrb u_pat get udl_ven_off u_i 0x14000000
+    else
+      udl_w8 u_pat 233
+      udl_w32 add u_pat 1 udl_s2u32 sub long get udl_ven_off u_i long add u_pat 5
+    end
     u_i = add u_i 1
   end
   ret u_vp
 end
 
-fn udl_link_x86 to ulong
+note udl_link_whole: link a whole program; u_a64 picks AArch64 over x86-64.
+fn udl_link_whole u_a64 bool to ulong
   u_len = get udl_in_len 0
   if or lt u_len 128 or ne ulong get udl_in 0 127 ne ulong get udl_in 1 69
     u_w = write 2 udl_e_obj 0 len udl_e_obj
@@ -1200,7 +1358,7 @@ fn udl_link_x86 to ulong
   end
   note A program with 2 headers keeps its stack and globals in a fixed zero-filled segment: carry it over.
   u_nph = and udl_r32_in 56 65535
-  if or gt u_nph 2 lt u_nph 1
+  if or or gt u_nph 2 lt u_nph 1 and u_a64 or ne u_nph 2 ne u_ent 0x4000b0
     u_w = write 2 udl_e_obj 0 len udl_e_obj
     ret UDL_ERR
   end
@@ -1208,7 +1366,13 @@ fn udl_link_x86 to ulong
   put udl_st 25 udl_al16 u_len
   u_csz = sub u_len 120
   udl_build_dynstr
-  udl_compute_layout len udl_interp_x86 u_csz UDL_X86_VEN 128 UDL_PAGE_X86
+  u_ven = UDL_X86_VEN
+  if u_a64
+    u_ven = UDL_A64_VEN
+    udl_compute_layout len udl_interp_a64 u_csz u_ven 128 UDL_PAGE_A64
+  else
+    udl_compute_layout len udl_interp_x86 u_csz u_ven 128 UDL_PAGE_X86
+  end
   if not udl_zero_out get udl_st 23
     ret UDL_ERR
   end
@@ -1218,13 +1382,19 @@ fn udl_link_x86 to ulong
     put udl_out add u_cdst u_i get udl_in add 120 u_i
     u_i = add u_i 1
   end
-  u_vp = udl_x86_imports u_cdst u_csz
+  u_vp = udl_whole_imports u_a64 u_cdst u_csz u_ven
   if eq u_vp 0
     ret UDL_ERR
   end
-  u_vp = udl_x86_emit_start udl_al16 u_vp add u_cdst sub u_ent add UDL_PBASE 120
-  udl_x86_exit_group u_cdst u_csz
-  udl_write_common_hdr 62 udl_interp_x86 UDL_PAGE_X86 6
+  if u_a64
+    put udl_st 21 sub u_ent UDL_PBASE
+    udl_a64_exit_group u_cdst u_csz
+    udl_write_common_hdr 183 udl_interp_a64 UDL_PAGE_A64 1025
+  else
+    u_vp = udl_x86_emit_start udl_al16 u_vp add u_cdst sub u_ent add UDL_PBASE 120
+    udl_x86_exit_group u_cdst u_csz
+    udl_write_common_hdr 62 udl_interp_x86 UDL_PAGE_X86 6
+  end
   if ne get udl_st 24 0
     u_h = ulong 0
     while lt u_h 56 bound 56

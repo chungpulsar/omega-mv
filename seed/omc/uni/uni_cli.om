@@ -32,6 +32,7 @@ const UC_CAP_RAW_IR ulong 100
 const UC_CAP_SEM_ID ulong 101
 const UC_CAP_DYNLINK_A64 ulong 102
 const UC_CAP_DYNLINK_X86 ulong 103
+const UC_CAP_DYNLINK_A64_WHOLE ulong 104
 
 const UC_MODE_AUTO ulong 0
 const UC_MODE_OM1 ulong 1

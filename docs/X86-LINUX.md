@@ -182,7 +182,7 @@ conventions alone do not establish FR-7.
 
 ## Library calls
 
-A whole program for `target x86linux` can call functions of shared libraries. `[<DllImport>]` in F# and
+A whole program for `target x86linux` or `target a64linux` can call functions of shared libraries. `[<DllImport>]` in F# and
 `[DllImport]` in C# use the same path, and OM-2 has a top-level line for it:
 
 ```
@@ -200,8 +200,10 @@ extern "libvulkan.so.1" fn vkCmdPipelineBarrier packed 10 to void
 - `seed/omc/uni/uni_import.om` turns each line into a stub at the top of the unit, and diagnostics keep the
   source's line numbers. `seed/uncol/uncol_dynlink.om` turns every stub into a call through the GOT and writes
   the dynamic ELF. Other targets refuse the line with status 2.
-- A stub names a host word, so the compiler passes its slots in RBX, RSI, RDI, R8, R9 and R10 and saves every
+- On x86-64 a stub names a host word, so the compiler passes its slots in RBX, RSI, RDI, R8, R9 and R10 and saves every
   other live register itself. The linker finds the stub by its marker and refuses any entry of another shape.
+- On AArch64 the slots arrive in X0 to X5 and the result leaves in X0. The compiler keeps live values in any
+  register the stub does not write, so the wrapper gives back X1 to X15, X17, X18 and all of Q0 to Q31.
 - The code keeps the addresses the compiler gave it; program headers, symbols and wrappers follow it in the
   file. The fixed stack and globals segment is carried over as a sixth program header.
 - Each call gets a 16-byte aligned stack with at least 128 KiB free, or the program stops with 106.
@@ -209,7 +211,7 @@ extern "libvulkan.so.1" fn vkCmdPipelineBarrier packed 10 to void
 - Text literals carry their length and no closing zero byte: copy one into a zeroed array before passing it as
   a C string.
 
-Check: `sh seed/uncol/test_x86_import.sh path/to/omc` on an x86-64 Linux host.
+Check: `sh seed/uncol/test_lib_import.sh path/to/omc` on an x86-64 or AArch64 Linux host.
 
 ## Linux syscalls and cross-architecture records
 
