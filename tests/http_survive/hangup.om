@@ -49,15 +49,12 @@ fn hu_load t view uchar * to ulong
   ret n
 end
 
-note linger on, zero seconds: close sends a reset. first: wait for the start of the answer, then hang up
+note first: wait for the start of the answer, then hang up; closing with unread bytes sends a reset.
 fn hu_burst t view uchar * first bool to void
   n = hu_load t
-  lg = new uchar 8 0
-  put lg 0 1
   for i ulong 8
     fd = hu_dial
     if ge fd 0
-      o = sockopt int fd 1 13 lg 0 8
       w = send int fd hu_buf 0 n 16384
       if first
         e = waitio int fd 1 2000000000
