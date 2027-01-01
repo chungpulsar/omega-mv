@@ -5690,7 +5690,7 @@ put visWpos 0 p
 end
 
 fn visCodes to void
-while eq get visInfErr 0 0 bound 67108864
+while eq get visInfErr 0 0 bound 134217728
 s = visHdec 0
 if ne get visInfErr 0 0
 ret
@@ -5781,7 +5781,7 @@ if ne and b 32 0
 ret false
 end
 last = ulong 0
-while and eq last 0 eq get visInfErr 0 0 bound 1048576
+while and eq last 0 eq get visInfErr 0 0 bound 134217728
 last = visBits 1
 t = visBits 2
 if ne get visInfErr 0 0
@@ -6101,7 +6101,7 @@ end
 end
 tw = visRound32 wf
 th = visRound32 hf
-while gt mul tw th VIS_MAX_PIX bound 64
+while gt mul tw th VIS_MAX_PIX bound 1024
 if ge tw th
 if gt tw 32
 tw = sub tw 32
@@ -6191,8 +6191,8 @@ sx = div f64 w f64 tw
 bhN = div gh 2
 bwN = div gw 2
 pIdx = ulong 0
-for bh ulong bhN bound 64
-for bw ulong bwN bound 64
+for bh ulong bhN bound 256
+for bw ulong bwN bound 256
 for ir ulong 2
 for ic ulong 2
 row = add mul bh 2 ir
@@ -6850,8 +6850,8 @@ side = VIS_POS_SIDE
 bhN = div gh 2
 bwN = div gw 2
 pIdx = ulong 0
-for bh ulong bhN bound 64
-for bw ulong bwN bound 64
+for bh ulong bhN bound 256
+for bw ulong bwN bound 256
 for ir ulong 2
 for ic ulong 2
 row = add mul bh 2 ir
@@ -7407,8 +7407,8 @@ if lt imgIdx imgN
 if eq p get visImgTokStart imgIdx
 lh = get visImgLlmH imgIdx
 lw = get visImgLlmW imgIdx
-for r ulong lh bound 64
-for c ulong lw bound 64
+for r ulong lh bound 256
+for c ulong lw bound 256
 if lt p ntok
 put visPosT p uint curPos
 put visPosH p uint add curPos r
