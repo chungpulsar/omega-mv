@@ -19,6 +19,8 @@ note   3 = qwen3.6-35b-a3b-fp8     (q36-serve --fp8, 48 tok/s exact FP8, 128K ct
 note   4 = inkling-2-mini          (inkling2-serve, 19GB NVFP4+MXFP8 looped core, 32K ctx)
 note   5 = omega-llm-15.8m-om2     (ollm serve on CPU :18098, 21/159 OM-2 coder, 0ms switch)
 
+note Request parse loops run to the buffer size: passing a loop bound is a trap that ends the router.
+const RT_REQ_SZ ulong 524288
 global rtReqBuf uchar 524288
 note MSG_NOSIGNAL: a client that hung up is an error return, not a SIGPIPE that ends the router.
 const RT_NOSIG int 16384
@@ -424,7 +426,7 @@ if lt n 4
 ret 0
 end
 lim = sub n 3
-for i ulong lim bound 32768
+for i ulong lim bound RT_REQ_SZ
 if and eq get rtReqBuf i 13 eq get rtReqBuf add i 1 10
 if and eq get rtReqBuf add i 2 13 eq get rtReqBuf add i 3 10
 ret add i 4
@@ -455,19 +457,21 @@ if lt hdrEnd 16
 ret 0
 end
 lim = sub hdrEnd 15
-for i ulong lim bound 32768
+for i ulong lim bound RT_REQ_SZ
 if rtMatchCI i rtKeyClen
 p = add i 15
-while and lt p hdrEnd or eq get rtReqBuf p 32 eq get rtReqBuf p 9 bound 32
+while and lt p hdrEnd or eq get rtReqBuf p 32 eq get rtReqBuf p 9 bound RT_REQ_SZ
 p = add p 1
 end
 v = ulong 0
-while lt p hdrEnd bound 16
+while lt p hdrEnd bound RT_REQ_SZ
 c = get rtReqBuf p
 if or lt c 48 gt c 57
 break
 end
+if lt v RT_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -530,7 +534,7 @@ for i ulong lim bound 524288
 if rtMatchCI i rtKeyModel
 p = add i 7
 saw = false
-while lt p n bound 64
+while lt p n bound RT_REQ_SZ
 c = get rtReqBuf p
 if or or eq c 32 eq c 9 or eq c 10 eq c 13
 p = add p 1
@@ -546,7 +550,7 @@ end
 if and saw and lt p n eq get rtReqBuf p 34
 st = add p 1
 q = st
-while and lt q n ne get rtReqBuf q 34 bound 128
+while and lt q n ne get rtReqBuf q 34 bound RT_REQ_SZ
 q = add q 1
 end
 ml = sub q st
@@ -586,7 +590,7 @@ for i ulong lim bound 524288
 if rtMatchCI i rtKeyModel
 p = add i 7
 saw = false
-while lt p n bound 64
+while lt p n bound RT_REQ_SZ
 c = get rtReqBuf p
 if or or eq c 32 eq c 9 or eq c 10 eq c 13
 p = add p 1
@@ -602,7 +606,7 @@ end
 if and saw and lt p n eq get rtReqBuf p 34
 st = add p 1
 q = st
-while and lt q n ne get rtReqBuf q 34 bound 128
+while and lt q n ne get rtReqBuf q 34 bound RT_REQ_SZ
 q = add q 1
 end
 ml = sub q st
