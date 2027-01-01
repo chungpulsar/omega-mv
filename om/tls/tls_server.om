@@ -7,6 +7,9 @@ const TS_SUITE_AES128 ulong 4865
 const TS_SUITE_AES256 ulong 4866
 const TS_SUITE_CHACHA ulong 4867
 
+note Largest ClientHello handled. Every list loop moves forward at least one byte, so this many passes
+note always reach the end of the list and a long list cannot stop the process.
+const TS_CH_MAX ulong 16640
 const TS_MAX_CERTS ulong 4
 const TS_CERT_CAP ulong 32768
 const TS_IO_TMO long 5000000000
@@ -899,7 +902,7 @@ fn ts_parse_ch_sni ch view uchar * ep ulong el ulong to ulong
   end
   q = add ep 2
   qend = add ep el
-  while le add q 3 qend bound 16
+  while le add q 3 qend bound TS_CH_MAX
     nt = ulong get ch q
     nl = ts_u16 ch add q 1
     q = add q 3
@@ -931,7 +934,7 @@ fn ts_parse_ch_alpn ch view uchar * ep ulong el ulong to void
   end
   q = add ep 2
   qend = add ep el
-  while lt q qend bound 16
+  while lt q qend bound TS_CH_MAX
     pl = ulong get ch q
     q = add q 1
     if gt add q pl qend
@@ -962,7 +965,7 @@ fn ts_parse_ch_ks ch view uchar * ep ulong el ulong to ulong
   end
   q = add ep 2
   qend = add ep el
-  while le add q 4 qend bound 32
+  while le add q 4 qend bound TS_CH_MAX
     grp = ts_u16 ch q
     kl = ts_u16 ch add q 2
     q = add q 4
@@ -990,7 +993,7 @@ fn ts_parse_ch_sv ch view uchar * ep ulong el ulong to ulong
   end
   q = add ep 1
   qend = add ep el
-  while lt q qend bound 32
+  while lt q qend bound TS_CH_MAX
     if eq ts_u16 ch q 772
       ret 1
     end
@@ -1005,7 +1008,7 @@ fn ts_pick_suite ch view uchar * cp ulong cslen ulong to ulong
   has3 = ulong 0
   p = cp
   cend = add cp cslen
-  while lt p cend bound 256
+  while lt p cend bound TS_CH_MAX
     cs = ts_u16 ch p
     if eq cs TS_SUITE_AES128
       has1 = 1
@@ -1046,7 +1049,7 @@ fn ts_parse_ch_exts ch view uchar * p0 ulong ext_end ulong to ulong
   got_sv = ulong 0
   got_ks = ulong 0
   p = p0
-  while le add p 4 ext_end bound 128
+  while le add p 4 ext_end bound TS_CH_MAX
     et = ts_u16 ch p
     el = ts_u16 ch add p 2
     p = add p 4
@@ -1131,7 +1134,7 @@ fn ts_parse_ch_body ch view uchar * hsend ulong to ulong
 end
 
 fn ts_read_client_hello to ulong
-  ch = new uchar 16640 0
+  ch = new uchar TS_CH_MAX 0
   if ne ts_read_rec 22
     ts_send_alert 2 10
     ret 1

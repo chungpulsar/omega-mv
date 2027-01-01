@@ -1,0 +1,179 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note om/tls/test/tls_hello_lists.om: long lists in a ClientHello must not stop the server process.
+note Composed after om/tls/{sha2,hkdf,x25519,aesgcm,chacha,ec,ecdh,ecdsa_sign}.om and one TLS server
+note (om/tls/tls_linux_transport.om + om/tls/tls_server.om, or a protocol/edge/om/tls_server*.om copy).
+note Runner: om/tls/test/tls_hello_lists.sh. Each case parses one hello in a forked child, so a trap
+note is seen as exit 100 + code instead of ending the test. Child exit 40 + r is a normal return r.
+note Every list is filled to the largest size that fits its length field and the 16,640 byte hello.
+
+text hl_ok "TLS_HELLO_LISTS PASS cases=7\n"
+text hl_bad "TLS_HELLO_LISTS FAIL case="
+text hl_exit " exit="
+text hl_nl "\n"
+text hl_host "localhost"
+
+global hl_ch uchar 16640
+global hl_p ulong 1
+
+fn hl_b v ulong to void
+  p = get hl_p 0
+  put hl_ch p uchar and v 255
+  put hl_p 0 add p 1
+end
+
+fn hl_w v ulong to void
+  hl_b shr v 8
+  hl_b and v 255
+end
+
+fn hl_patch pos ulong to void
+  n = sub sub get hl_p 0 pos 2
+  put hl_ch pos uchar shr n 8
+  put hl_ch add pos 1 uchar and n 255
+end
+
+note kind: 0 control, 1 names, 2 protocols, 3 key shares, 4 versions, 5 suites, 6 extensions
+fn hl_build kind ulong to ulong
+  put hl_p 0 0
+  hl_b 1
+  hl_b 0
+  hl_w 0
+  hl_w 771
+  for i ulong 32
+    hl_b i
+  end
+  hl_b 0
+  ns = ulong 1
+  if eq kind 5
+    ns = 8000
+  end
+  hl_w mul ns 2
+  for i ulong ns bound 8000
+    hl_w 4865
+  end
+  hl_w 256
+  ep = get hl_p 0
+  hl_w 0
+  if eq kind 6
+    for i ulong 4000
+      hl_w 64250
+      hl_w 0
+    end
+  end
+  if eq kind 1
+    hl_w 0
+    hl_w 15002
+    hl_w 15000
+    for i ulong 5000
+      hl_b 1
+      hl_w 0
+    end
+  else
+    hl_w 0
+    hl_w 14
+    hl_w 12
+    hl_b 0
+    hl_w 9
+    for i ulong 9
+      hl_b ulong get hl_host i
+    end
+  end
+  if eq kind 2
+    hl_w 16
+    hl_w 15002
+    hl_w 15000
+    for i ulong 15000
+      hl_b 0
+    end
+  end
+  hl_w 43
+  if eq kind 4
+    hl_w 255
+    hl_b 254
+    for i ulong 127
+      hl_w 771
+    end
+  else
+    hl_w 3
+    hl_b 2
+    hl_w 772
+  end
+  hl_w 51
+  if eq kind 3
+    hl_w 15002
+    hl_w 15000
+    for i ulong 3750
+      hl_w 23
+      hl_w 0
+    end
+  else
+    hl_w 38
+    hl_w 36
+    hl_w 29
+    hl_w 32
+    hl_b 9
+    for i ulong 31
+      hl_b 0
+    end
+  end
+  hl_patch ep
+  hsend = get hl_p 0
+  put hl_ch 2 uchar shr sub hsend 4 8
+  put hl_ch 3 uchar and sub hsend 4 255
+  ret hsend
+end
+
+fn hl_run kind ulong to ulong
+  pid = fork
+  if eq pid 0
+    hsend = hl_build kind
+    r = ts_parse_ch_body hl_ch hsend
+    exit int add 40 and r 31
+  end
+  st = new uchar 8 0
+  w = waitpid int pid st 0 4 0
+  if le w 0
+    ret 255
+  end
+  v = or ulong get st 0 shl ulong get st 1 8
+  ret and shr v 8 255
+end
+
+fn hl_num v ulong to void
+  d = new uchar 3 0
+  put d 0 uchar add 48 rem div v 100 10
+  put d 1 uchar add 48 rem div v 10 10
+  put d 2 uchar add 48 rem v 10
+  w = write 1 d 0 3
+end
+
+note Expected returns: no TLS 1.3 version is refused (2), no usable key share is refused (4); the rest parse (0).
+fn hl_want kind ulong to ulong
+  if eq kind 3
+    ret 44
+  end
+  if eq kind 4
+    ret 42
+  end
+  ret 40
+end
+
+fn main to int
+  bad = int 0
+  for k ulong 7
+    got = hl_run k
+    if ne got hl_want k
+      w = write 1 hl_bad 0 len hl_bad
+      hl_num k
+      w = write 1 hl_exit 0 len hl_exit
+      hl_num got
+      w = write 1 hl_nl 0 1
+      bad = 1
+    end
+  end
+  if eq bad 0
+    w = write 1 hl_ok 0 len hl_ok
+  end
+  ret bad
+end
