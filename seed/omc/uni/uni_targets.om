@@ -650,7 +650,7 @@ fn ut_emit_dynlink u_tgt ulong u_r ulong u_p ulong u_e ulong to ulong
   if eq u_tgt UC_CAP_DYNLINK_A64
     u_rc = udl_link_a64
   else
-    u_rc = udl_link_x86
+    u_rc = udl_link_whole eq u_tgt UC_CAP_DYNLINK_A64_WHOLE
   end
   if ne u_rc UDL_OK
     ret u_rc
@@ -673,7 +673,7 @@ fn ut_capture_and_emit u_r ulong u_p ulong u_e ulong to ulong
   if eq u_tgt UC_CAP_SEM_ID
     ret ut_emit_sem_id u_r u_p u_e
   end
-  if or eq u_tgt UC_CAP_DYNLINK_A64 eq u_tgt UC_CAP_DYNLINK_X86
+  if or eq u_tgt UC_CAP_DYNLINK_A64 or eq u_tgt UC_CAP_DYNLINK_X86 eq u_tgt UC_CAP_DYNLINK_A64_WHOLE
     ret ut_emit_dynlink u_tgt u_r u_p u_e
   end
   if eq u_tgt UC_TGT_WASM

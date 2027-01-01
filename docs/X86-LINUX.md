@@ -174,11 +174,44 @@ validate trap codes and restore SysV alignment before any foreign CALL. Normal
 unit returns still produce their value in RAX through LEAVE/RET. Trap recovery
 does not roll back earlier writes or I/O.
 
-The raw compiler output itself has no SysV C-callable export, shared-object
+The compiler core's own output has no SysV C-callable export, shared-object
 relocation contract, PLT/GOT, dynamic linker, libc startup or general foreign-call
 boundary. The separate omega-bridge x86 wrapper supplies the C boundary; its
 qualification is separate from the private compiler ABI. Linux syscall register
 conventions alone do not establish FR-7.
+
+## Library calls
+
+A whole program for `target x86linux` or `target a64linux` can call functions of shared libraries. `[<DllImport>]` in F# and
+`[DllImport]` in C# use the same path, and OM-2 has a top-level line for it:
+
+```
+extern "libc.so.6" fn labs x long to long
+extern "libc.so.6" "getpid" fn cpid to int
+extern "libc.so.6" fn strlen s view uchar * to ulong
+extern "libvulkan.so.1" fn vkCmdPipelineBarrier packed 10 to void
+```
+
+- The name after the library is the symbol; without it the symbol is the function's own name.
+- An array parameter passes the address of its first element. Write a length as its own parameter.
+- The named form takes up to six argument slots, and an array uses two. `packed N` (1 to 16) takes one
+  `view ulong *` whose word k is C argument k: whole numbers and addresses, sign- or zero-extended to 64 bits.
+  An array shorter than N stops with 103 before the call.
+- `seed/omc/uni/uni_import.om` turns each line into a stub at the top of the unit, and diagnostics keep the
+  source's line numbers. `seed/uncol/uncol_dynlink.om` turns every stub into a call through the GOT and writes
+  the dynamic ELF. Other targets refuse the line with status 2.
+- On x86-64 a stub names a host word, so the compiler passes its slots in RBX, RSI, RDI, R8, R9 and R10 and saves every
+  other live register itself. The linker finds the stub by its marker and refuses any entry of another shape.
+- On AArch64 the slots arrive in X0 to X5 and the result leaves in X0. The compiler keeps live values in any
+  register the stub does not write, so the wrapper gives back X1 to X15, X17, X18 and all of Q0 to Q31.
+- The code keeps the addresses the compiler gave it; program headers, symbols and wrappers follow it in the
+  file. The fixed stack and globals segment is carried over as a sixth program header.
+- Each call gets a 16-byte aligned stack with at least 128 KiB free, or the program stops with 106.
+- Programs with library calls end with `exit_group`, because a library may have started threads.
+- Text literals carry their length and no closing zero byte: copy one into a zeroed array before passing it as
+  a C string.
+
+Check: `sh seed/uncol/test_lib_import.sh path/to/omc` on an x86-64 or AArch64 Linux host.
 
 ## Linux syscalls and cross-architecture records
 

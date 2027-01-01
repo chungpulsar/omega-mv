@@ -1,0 +1,179 @@
+target x86linux
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note seed/uncol/lib_import/abi.om: calls of 1 to 16 C arguments, every scalar type, arrays, values live across
+note calls, libc and libvulkan. chk counts a check and names the ones that differ on stderr.
+extern "libab.so" fn f1 p0 ulong to ulong
+extern "libab.so" fn f2 p0 ulong p1 ulong to ulong
+extern "libab.so" fn f3 p0 ulong p1 ulong p2 ulong to ulong
+extern "libab.so" fn f4 p0 ulong p1 ulong p2 ulong p3 ulong to ulong
+extern "libab.so" fn f5 p0 ulong p1 ulong p2 ulong p3 ulong p4 ulong to ulong
+extern "libab.so" fn f6 p0 ulong p1 ulong p2 ulong p3 ulong p4 ulong p5 ulong to ulong
+extern "libab.so" "f1" fn k1 packed 1 to ulong
+extern "libab.so" "f2" fn k2 packed 2 to ulong
+extern "libab.so" "f3" fn k3 packed 3 to ulong
+extern "libab.so" "f4" fn k4 packed 4 to ulong
+extern "libab.so" "f5" fn k5 packed 5 to ulong
+extern "libab.so" "f6" fn k6 packed 6 to ulong
+extern "libab.so" "f7" fn k7 packed 7 to ulong
+extern "libab.so" "f8" fn k8 packed 8 to ulong
+extern "libab.so" "f9" fn k9 packed 9 to ulong
+extern "libab.so" "f10" fn k10 packed 10 to ulong
+extern "libab.so" fn f16 packed 16 to ulong
+extern "libab.so" fn mix a int b f32 c ulong d f64 e byte f f32 to f64
+extern "libab.so" "scrub" fn wipe x ulong to ulong
+extern "libab.so" fn rawbool x uint to bool
+extern "libab.so" fn sb x byte to byte
+extern "libab.so" fn ub x uchar to uchar
+extern "libab.so" fn ss x short to short
+extern "libab.so" fn us x ushort to ushort
+extern "libab.so" fn si x int to int
+extern "libab.so" fn ui x uint to uint
+extern "libab.so" fn ff x f32 to f32
+extern "libab.so" fn bump to void
+extern "libab.so" fn nhits to int
+extern "libab.so" fn sumb p view uchar * n ulong to ulong
+extern "libc.so.6" "snprintf" fn snp packed 10 to int
+extern "libc.so.6" fn strlen s view uchar * to ulong
+extern "libc.so.6" fn strtoul s ulong e ulong b int to ulong
+extern "libc.so.6" fn memcpy d edit uchar * s ulong n ulong to ulong
+extern "libc.so.6" "memcpy" fn addr d view uchar * s ulong n ulong to ulong
+extern "libc.so.6" fn labs x long to long
+extern "libc.so.6" "getpid" fn cgetpid to int
+extern "libvulkan.so.1" fn vkEnumerateInstanceVersion v edit uint * to int
+extern "libm.so.6" fn pow a f64 b f64 to f64
+text okm "ok "
+text bad "BAD "
+text nl "\n"
+text fmt "%ld %ld %ld %ld %ld %ld %ld"
+text want "-1 2 -3 4 -5 6 -7"
+global cnt ulong 4 
+global gz uchar 5000000
+fn chk c bool id ulong to void
+  put cnt 0 add get cnt 0 1
+  d = new uchar 4 10
+  if not c
+    put cnt 1 add get cnt 1 1
+    put d 0 uchar add 48 rem div id 100 10
+    put d 1 uchar add 48 rem div id 10 10
+    put d 2 uchar add 48 rem id 10
+    w = write 2 bad 0 len bad
+    z = write 2 d 0 4
+    u = add w z
+    put cnt 2 ulong u
+  end
+end
+fn many a ulong b ulong c f64 d f32 to f64
+  note live integers and floats on both sides of calls that scrub every caller-saved register
+  s = ulong 0
+  x = f64 1.0
+  y = f32 1.0
+  h = mul a 7
+  i = mul b 9
+  j = xor a b
+  k = add h i
+  l = mul k 3
+  for q ulong 50
+    s = add s wipe add q a
+    x = add mul x c f64 q
+    s = add s wipe h
+    y = add y d
+    s = xor s add add add h i add j k l
+  end
+  chk eq h mul a 7 901
+  chk eq i mul b 9 902
+  chk eq l mul add mul a 7 mul b 9 3 903
+  ret add add x f64 y f64 and s 0xffff
+end
+fn main to int
+  a = new ulong 16 0
+  put a 0 1000003
+  put a 1 2000007
+  put a 2 3000011
+  put a 3 4000015
+  put a 4 5000019
+  put a 5 6000023
+  put a 6 7000027
+  put a 7 8000031
+  put a 8 9000035
+  put a 9 10000039
+  put a 10 11000043
+  put a 11 12000047
+  put a 12 13000051
+  put a 13 14000055
+  put a 14 15000059
+  put a 15 16000063
+  chk eq f1 1000003 3000009 1
+  chk eq f2 1000003 2000007 13000044 2
+  chk eq f3 1000003 2000007 3000011 34000121 3
+  chk eq f4 1000003 2000007 3000011 4000015 78000286 4
+  chk eq f5 1000003 2000007 3000011 4000015 5000019 143000533 5
+  chk eq f6 1000003 2000007 3000011 4000015 5000019 6000023 245000924 6
+  chk eq k1 view a 3000009 101
+  chk eq k2 view a 13000044 102
+  chk eq k3 view a 34000121 103
+  chk eq k4 view a 78000286 104
+  chk eq k5 view a 143000533 105
+  chk eq k6 view a 245000924 106
+  chk eq k7 view a 378001437 107
+  chk eq k8 view a 562002150 108
+  chk eq k9 view a 823003165 109
+  chk eq k10 view a 1133004374 110
+  chk eq f16 view a 4988019514 116
+  chk eq many 12345 678 1.03125f64 0.5f32 25655.434539761678f64 200
+  chk eq mix -7 1.5f32 9 2.25f64 -3 8.0f32 -6757.25f64 201
+  chk rawbool 7 202
+  chk eq rawbool 6 false 203
+  chk eq sb -128 127 204
+  chk eq ub 255 0 205
+  chk eq ss -5 -6 206
+  chk eq us 65535 0 207
+  chk eq si -2147483647 -2147483648 208
+  chk eq ui 4294967295 0 209
+  chk eq ff 1.25f32 2.5f32 210
+  bump
+  bump
+  bump
+  chk eq nhits 3 211
+  chk eq sumb fmt 2 145 212
+  put gz 2 uchar 65
+  chk eq strlen gz 0 213
+  put gz 0 uchar 65
+  put gz 1 uchar 65
+  chk eq strlen gz 3 223
+  buf = new uchar 64 0
+  put a 0 addr buf 0 0
+  put a 1 64
+  cf = new uchar 64 0
+  for i ulong len fmt
+    put cf i get fmt i
+  end
+  put a 2 addr cf 0 0
+  for i ulong 7
+    t = long add i 1
+    if eq and i 1 0
+      t = neg t
+    end
+    put a add i 3 bitcast ulong t
+  end
+  n = snp view a
+  chk eq n 17 214
+  for i ulong 17
+    chk eq get buf i get want i 215
+  end
+  chk eq strtoul add addr buf 0 0 15 0 10 18446744073709551609 216
+  chk eq labs -123456789012 123456789012 217
+  chk eq cgetpid int getpid 218
+  v = new uint 4 0
+  chk eq vkEnumerateInstanceVersion v 0 219
+  chk ge get v 0 4194304 220
+  chk eq pow 2.0f64 10.0f64 1024.0f64 221
+  m = memcpy buf addr want 0 0 5
+  chk eq m addr buf 0 0 222
+  if eq get cnt 1 0
+    w = write 1 okm 0 len okm
+    ret int sub get cnt 0 get cnt 0
+  end
+  ret 1
+end

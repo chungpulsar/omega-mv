@@ -842,6 +842,7 @@ text uf_s_get "get "
 text uf_s_put "put "
 text uf_s_new_sp " = new "
 text uf_s_note_di "note dllimport "
+text uf_s_stub_ret "ret "
 text uf_s_stub_ret_u "ret ulong "
 text uf_s_stub_ret_i "ret long "
 text uf_s_stub_ret_i32 "ret int and ulong "
@@ -850,7 +851,12 @@ text uf_s_stub_ret_f64 "ret bitcast f64 ulong "
 text uf_s_stub_ret_f32 "ret bitcast f32 uint and ulong "
 text uf_s_stub_ret_b "ret ne ulong "
 text uf_s_stub_ret_v "u_dl_k = ulong "
-text uf_s_stub_end_v "\nif eq u_dl_k 0\nret\nend\nret\n"
+note The body of an x86-64 import stub never runs: the linker turns its entry into a jump. Naming a host
+note word makes the compiler treat the call as opaque, so it passes the argument slots in their usual
+note registers, saves every live one, and takes nothing about the result for granted.
+text uf_s_stub_host "if eq u_dl_k 0\nu_dl_r = getuid\n"
+text uf_s_stub_host_v "if eq u_dl_r 0\nret\nend\nend\n"
+text uf_s_stub_r "u_dl_r"
 text uf_s_stub_end_32 " 4294967295\n"
 text uf_s_stub_end_b " 0\n"
 text uf_s_zero_sp " 0 "
@@ -21897,6 +21903,77 @@ fn uf_emit_di_params u_idx ulong to void
   end
 end
 
+note uf_emit_di_stub_ret: the return line of type u_rt; u_live 1 returns the opaque value, 0 a zero.
+fn uf_emit_di_stub_ret u_rt ulong u_live bool to void
+  u_end = ulong 0
+  if eq u_rt UF_T_ULONG
+    uf_os uf_s_stub_ret_u
+  else
+    if eq u_rt UF_T_LONG
+      uf_os uf_s_stub_ret_i
+    else
+      if eq u_rt UF_T_INT
+        uf_os uf_s_stub_ret_i32
+        u_end = ulong 1
+      else
+        if eq u_rt UF_T_UINT
+          uf_os uf_s_stub_ret_u32
+          u_end = ulong 1
+        else
+          if eq u_rt UF_T_F64
+            uf_os uf_s_stub_ret_f64
+          else
+            if eq u_rt UF_T_F32
+              uf_os uf_s_stub_ret_f32
+              u_end = ulong 1
+            else
+              if eq u_rt UF_T_BOOL
+                uf_os uf_s_stub_ret_b
+                u_end = ulong 2
+              else
+                uf_os uf_s_stub_ret
+                uf_emit_type u_rt
+                uf_osp
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  if u_live
+    uf_os uf_s_stub_r
+  else
+    uf_ou64 0
+  end
+  if eq u_end 1
+    uf_os uf_s_stub_end_32
+  else
+    if eq u_end 2
+      uf_os uf_s_stub_end_b
+    else
+      uf_onl
+    end
+  end
+end
+
+note uf_emit_di_stub_body: everything after the `fn` line of import u_idx. With the `fn` line,
+note a stub is 8 lines, 9 when it returns nothing.
+fn uf_emit_di_stub_body u_idx ulong u_rt ulong to void
+  uf_os uf_s_stub_ret_v
+  uf_ou64 add ulong 5714340254614835200 u_idx
+  uf_onl
+  uf_os uf_s_stub_host
+  if eq u_rt UF_T_VOID
+    uf_os uf_s_stub_host_v
+  else
+    uf_emit_di_stub_ret u_rt true
+    uf_os uf_s_end
+    uf_emit_di_stub_ret u_rt false
+  end
+  uf_os uf_s_end
+end
+
 fn uf_emit_di_x86_stub u_idx ulong to void
   uf_os uf_s_fn
   uf_otok get uf_di_fn_tok u_idx
@@ -21905,54 +21982,7 @@ fn uf_emit_di_x86_stub u_idx ulong to void
   u_rt = ulong get uf_di_ret u_idx
   uf_emit_type u_rt
   uf_onl
-  u_mag = add ulong 5714340254614835200 u_idx
-  uf_os uf_s_stub_ret_v
-  uf_ou64 u_mag
-  uf_onl
-  if eq u_rt UF_T_VOID
-    uf_os uf_s_stub_end_v
-  else
-    if eq u_rt UF_T_ULONG
-      uf_os uf_s_stub_ret_u
-      uf_ou64 0
-      uf_onl
-    else
-      if eq u_rt UF_T_LONG
-        uf_os uf_s_stub_ret_i
-        uf_ou64 0
-        uf_onl
-      else
-        if eq u_rt UF_T_INT
-          uf_os uf_s_stub_ret_i32
-          uf_ou64 0
-          uf_os uf_s_stub_end_32
-        else
-          if eq u_rt UF_T_UINT
-            uf_os uf_s_stub_ret_u32
-            uf_ou64 0
-            uf_os uf_s_stub_end_32
-          else
-            if eq u_rt UF_T_F64
-              uf_os uf_s_stub_ret_f64
-              uf_ou64 0
-              uf_onl
-            else
-              if eq u_rt UF_T_F32
-                uf_os uf_s_stub_ret_f32
-                uf_ou64 0
-                uf_os uf_s_stub_end_32
-              else
-                uf_os uf_s_stub_ret_b
-                uf_ou64 0
-                uf_os uf_s_stub_end_b
-              end
-            end
-          end
-        end
-      end
-    end
-  end
-  uf_os uf_s_end
+  uf_emit_di_stub_body u_idx u_rt
 end
 
 fn uf_emit_di_decls to void
