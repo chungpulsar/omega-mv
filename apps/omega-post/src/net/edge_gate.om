@@ -68,7 +68,7 @@ fn op_find_hdr_end req view uchar * rlen ulong to ulong
   end
   lim = sub rlen 3
   pos = ulong 0
-  while lt pos lim bound 8192
+  while lt pos lim bound 66048
     if and eq get req pos uchar 13 eq get req add pos 1 uchar 10
       if and eq get req add pos 2 uchar 13 eq get req add pos 3 uchar 10
         ret add pos 4
@@ -99,7 +99,7 @@ note Returns packed (hend << 32) | total_len, or 0 on malformed/overflow.
 fn op_http_read_req cfd int buf edit uchar 66048 to ulong
   tot = ulong 0
   hend = ulong 0
-  while lt tot 8192 bound 256
+  while lt tot 8192 bound 8192
     k = recv cfd buf tot sub 66048 tot 0
     if le k 0
       break
@@ -118,7 +118,7 @@ fn op_http_read_req cfd int buf edit uchar 66048 to ulong
     ret 0
   end
   want = add hend clen
-  while lt tot want bound 256
+  while lt tot want bound 66048
     k = recv cfd buf tot sub want tot 0
     if le k 0
       break

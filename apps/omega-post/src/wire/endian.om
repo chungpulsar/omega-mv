@@ -99,7 +99,7 @@ fn op_parse_u64 s view uchar * n ulong ok edit ulong 1 to ulong
     ret 0
   end
   v = ulong 0
-  for i ulong n bound 32
+  for i ulong n bound 65536
     c = get s i
     if or lt c uchar 48 gt c uchar 57
       put ok 0 0

@@ -59,7 +59,7 @@ fn op_json_get_str src view uchar * key view uchar * dst edit uchar * to ulong
   pos = ulong 0
   found = false
   lim = add sub slen klen 1
-  while lt pos lim bound 65536
+  while lt pos lim bound 1048576
     ok = true
     for j ulong klen bound 64
       if ne get src add pos j get key j
@@ -77,14 +77,14 @@ fn op_json_get_str src view uchar * key view uchar * dst edit uchar * to ulong
   if not found
     ret 0
   end
-  while lt pos slen bound 128
+  while lt pos slen bound 1048576
     if eq get src pos uchar 58
       pos = add pos 1
       break
     end
     pos = add pos 1
   end
-  while lt pos slen bound 128
+  while lt pos slen bound 1048576
     c = get src pos
     if eq c uchar 34
       pos = add pos 1
@@ -93,7 +93,7 @@ fn op_json_get_str src view uchar * key view uchar * dst edit uchar * to ulong
     pos = add pos 1
   end
   outn = ulong 0
-  while lt pos slen bound 65536
+  while lt pos slen bound 1048576
     c = get src pos
     if eq c uchar 34
       ret outn
@@ -125,9 +125,9 @@ fn op_eml_get_hdr src view uchar * hpat view uchar * dst edit uchar * to ulong
   hlen = len hpat
   cap = len dst
   pos = ulong 0
-  while lt pos slen bound 65536
+  while lt pos slen bound 1048576
     ls = pos
-    while lt pos slen bound 65536
+    while lt pos slen bound 1048576
       if eq get src pos uchar 10
         break
       end
@@ -144,11 +144,11 @@ fn op_eml_get_hdr src view uchar * hpat view uchar * dst edit uchar * to ulong
     end
     if op_ci_at src ls hpat
       vpos = add ls hlen
-      while and lt vpos lend eq get src vpos uchar 32 bound 64
+      while and lt vpos lend eq get src vpos uchar 32 bound 1048576
         vpos = add vpos 1
       end
       outn = ulong 0
-      while lt vpos lend bound 512
+      while lt vpos lend bound 1048576
         if lt outn cap
           put dst outn get src vpos
           outn = add outn 1
