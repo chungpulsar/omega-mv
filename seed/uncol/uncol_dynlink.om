@@ -1157,6 +1157,36 @@ fn udl_x86_emit_start u_p ulong u_omc_start ulong to ulong
   ret add u_p 4
 end
 
+note udl_x86_imports: write every wrapper and turn each stub's entry into a jump to it. The end of the
+note wrappers, or 0 after a message.
+fn udl_x86_imports u_cdst ulong u_csz ulong to ulong
+  u_vp = get udl_st 20
+  u_n = get uf_di_cnt 0
+  u_i = ulong 0
+  while lt u_i u_n bound 64
+    u_ve = udl_x86_emit_ven u_i u_vp
+    if gt u_ve add u_vp UDL_X86_VEN
+      u_w = write 2 udl_e_stub 0 len udl_e_stub
+      ret 0
+    end
+    u_vp = udl_al16 u_ve
+    u_i = add u_i 1
+  end
+  u_i = ulong 0
+  while lt u_i u_n bound 64
+    u_soff = udl_x86_find_stub u_cdst u_csz u_i
+    if eq u_soff 999999999
+      u_w = write 2 udl_e_stub 0 len udl_e_stub
+      ret 0
+    end
+    u_pat = add u_cdst u_soff
+    udl_w8 u_pat 233
+    udl_w32 add u_pat 1 udl_s2u32 sub long get udl_ven_off u_i long add u_pat 5
+    u_i = add u_i 1
+  end
+  ret u_vp
+end
+
 fn udl_link_x86 to ulong
   u_len = get udl_in_len 0
   if or lt u_len 128 or ne ulong get udl_in 0 127 ne ulong get udl_in 1 69
@@ -1188,29 +1218,9 @@ fn udl_link_x86 to ulong
     put udl_out add u_cdst u_i get udl_in add 120 u_i
     u_i = add u_i 1
   end
-  u_vp = get udl_st 20
-  u_n = get uf_di_cnt 0
-  u_i = ulong 0
-  while lt u_i u_n bound 64
-    u_ve = udl_x86_emit_ven u_i u_vp
-    if gt u_ve add u_vp UDL_X86_VEN
-      u_w = write 2 udl_e_stub 0 len udl_e_stub
-      ret UDL_ERR
-    end
-    u_vp = udl_al16 u_ve
-    u_i = add u_i 1
-  end
-  u_i = ulong 0
-  while lt u_i u_n bound 64
-    u_soff = udl_x86_find_stub u_cdst u_csz u_i
-    if eq u_soff 999999999
-      u_w = write 2 udl_e_stub 0 len udl_e_stub
-      ret UDL_ERR
-    end
-    u_pat = add u_cdst u_soff
-    udl_w8 u_pat 233
-    udl_w32 add u_pat 1 udl_s2u32 sub long get udl_ven_off u_i long add u_pat 5
-    u_i = add u_i 1
+  u_vp = udl_x86_imports u_cdst u_csz
+  if eq u_vp 0
+    ret UDL_ERR
   end
   u_vp = udl_x86_emit_start udl_al16 u_vp add u_cdst sub u_ent add UDL_PBASE 120
   udl_x86_exit_group u_cdst u_csz
