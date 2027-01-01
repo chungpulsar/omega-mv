@@ -9415,7 +9415,7 @@ end
 end
 if q36BpeIsLetter c
 p = add pos 1
-while and lt p lim q36BpeIsLetter get q36TokInBuf p bound 4096
+while and lt p lim q36BpeIsLetter get q36TokInBuf p bound Q36_TOK_BUF
 p = add p 1
 end
 ret p
@@ -9423,7 +9423,7 @@ end
 if and not q36BpeIsNl c not q36BpeIsDigit c
 if and lt add pos 1 lim q36BpeIsLetter get q36TokInBuf add pos 1
 p = add pos 2
-while and lt p lim q36BpeIsLetter get q36TokInBuf p bound 4096
+while and lt p lim q36BpeIsLetter get q36TokInBuf p bound Q36_TOK_BUF
 p = add p 1
 end
 ret p
@@ -9434,20 +9434,20 @@ ret add pos 1
 end
 if q36BpeIsPunct c
 p = add pos 1
-while and lt p lim q36BpeIsPunct get q36TokInBuf p bound 4096
+while and lt p lim q36BpeIsPunct get q36TokInBuf p bound Q36_TOK_BUF
 p = add p 1
 end
-while and lt p lim q36BpeIsNl get q36TokInBuf p bound 4096
+while and lt p lim q36BpeIsNl get q36TokInBuf p bound Q36_TOK_BUF
 p = add p 1
 end
 ret p
 end
 if and eq c 32 and lt add pos 1 lim q36BpeIsPunct get q36TokInBuf add pos 1
 p = add pos 2
-while and lt p lim q36BpeIsPunct get q36TokInBuf p bound 4096
+while and lt p lim q36BpeIsPunct get q36TokInBuf p bound Q36_TOK_BUF
 p = add p 1
 end
-while and lt p lim q36BpeIsNl get q36TokInBuf p bound 4096
+while and lt p lim q36BpeIsNl get q36TokInBuf p bound Q36_TOK_BUF
 p = add p 1
 end
 ret p
@@ -9455,7 +9455,7 @@ end
 if q36BpeIsWs c
 p = pos
 lastNl = pos
-while and lt p lim q36BpeIsWs get q36TokInBuf p bound 4096
+while and lt p lim q36BpeIsWs get q36TokInBuf p bound Q36_TOK_BUF
 if q36BpeIsNl get q36TokInBuf p
 lastNl = add p 1
 end
