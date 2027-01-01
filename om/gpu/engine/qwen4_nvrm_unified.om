@@ -685,9 +685,9 @@ global visImgTokStart ulong 8
 global visImgLlmH ulong 8
 global visImgLlmW ulong 8
 global visImgEmbBase ulong 8
-global visPosT uint 16384
-global visPosH uint 16384
-global visPosW uint 16384
+global visPosT uint 131072
+global visPosH uint 131072
+global visPosW uint 131072
 global visRopeDelta long 1
 global visRopeDirty ulong 1
 global visRopeDirtyLen ulong 1

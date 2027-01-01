@@ -7402,7 +7402,7 @@ imgN = get visReqImgCnt 0
 curPos = ulong 0
 imgIdx = ulong 0
 p = ulong 0
-while lt p ntok bound 16500
+while lt p ntok bound 131072
 if lt imgIdx imgN
 if eq p get visImgTokStart imgIdx
 lh = get visImgLlmH imgIdx

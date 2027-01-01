@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-# Very wide or tall pictures and pictures with odd compressed data must not stop the
+# Very wide or tall pictures, pictures with odd compressed data, and a picture in a long chat must not stop the
 # qwen4 server. Runs its real picture reader and position tables on the CPU; only the two GPU copies are left out.
 # Usage: sh tests/vision_png/qwen4.sh   (OMC=path; CLI=, UNI= test other copies of the two source files)
 set -eu
@@ -36,5 +36,6 @@ one wide 4000 100 0 1000 '1020'
 one tall 100 4000 0 1000 '1020'
 one one-pixel-high 8192 1 0 1000 '1024'
 one many-empty-blocks 64 64 1048577 1000 '256'
+one long-chat 640 480 0 40000 '1008'
 [ $rc -ne 0 ] || echo "VISION_PNG PASS qwen4"
 exit $rc
