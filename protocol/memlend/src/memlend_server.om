@@ -436,6 +436,15 @@ fn mls_slab_alloc req_sz ulong flags ulong key ulong to ulong
   ret add slot 1
 end
 
+note True when off..off+ln lies inside a region of cap bytes. off comes from the network, so off+ln can
+note wrap past 2^64 and must not be computed before the comparison.
+fn mls_in_range off ulong ln ulong cap ulong to bool
+  if gt off cap
+    ret false
+  end
+  ret le ln sub cap off
+end
+
 fn mls_slab_check sid ulong gen ulong to ulong
   if or eq sid 0 gt sid MLS_MAX_SLABS
     ret ML_ST_NOT_FOUND
@@ -510,7 +519,7 @@ fn mls_op_get fd int sid ulong gen ulong off ulong ln ulong to long
     ret mls_send_rep fd ML_OP_GET st sid gen
   end
   idx = sub sid 1
-  if or gt ln ML_MAX_CHUNK gt add off ln get mls_s_len idx
+  if or gt ln ML_MAX_CHUNK not mls_in_range off ln get mls_s_len idx
     mls_set_ra 0 0 0
     ret mls_send_rep fd ML_OP_GET ML_ST_BOUNDS sid gen
   end
@@ -551,7 +560,7 @@ fn mls_op_cas fd int sid ulong gen ulong off ulong to long
     ret mls_send_rep fd ML_OP_CAS st sid gen
   end
   idx = sub sid 1
-  if or ne and off 7 0 gt add off 8 get mls_s_len idx
+  if or ne and off 7 0 not mls_in_range off 8 get mls_s_len idx
     mls_set_ra 0 0 0
     ret mls_send_rep fd ML_OP_CAS ML_ST_BOUNDS sid gen
   end
@@ -642,7 +651,7 @@ fn mls_op_ca fd int op ulong sid ulong ln ulong to long
   end
   idx = sub ex 1
   dlen = shr get mls_s_fl idx 16
-  if or eq dlen 0 gt dlen ln
+  if or eq dlen 0 or gt dlen ln gt dlen get mls_s_len idx
     mls_set_ra 0 dlen 0
     ret mls_send_rep fd op ML_ST_BOUNDS sid 0
   end
@@ -674,7 +683,7 @@ fn mls_op_put fd int sid ulong gen ulong off ulong ln ulong to long
     ret mls_send_rep fd ML_OP_PUT st sid gen
   end
   idx = sub sid 1
-  if or gt ln ML_MAX_CHUNK gt add off ln get mls_s_len idx
+  if or gt ln ML_MAX_CHUNK not mls_in_range off ln get mls_s_len idx
     mls_set_ra 0 0 0
     ret mls_send_rep fd ML_OP_PUT ML_ST_BOUNDS sid gen
   end
@@ -1292,7 +1301,7 @@ fn mls_nbd_step fd int to long
   h = long get mls_arena 0
   nbase = get mls_arena 7
   err = ulong 0
-  if gt add off ln get mls_arena 8
+  if not mls_in_range off ln get mls_arena 8
     err = ulong 22
   end
   if eq cmd 1
