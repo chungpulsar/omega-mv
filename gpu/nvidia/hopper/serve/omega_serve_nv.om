@@ -336,7 +336,7 @@ ret tot
 end
 lim = add sub tot len pat 1
 i = start
-while lt i lim bound 16384
+while lt i lim bound SRV_REQ_CAP
 if eq lower_ch get g_req i get pat 0
 if req_has_ci_at i pat tot
 ret i
@@ -388,7 +388,7 @@ end
 
 fn req_find_body_start tot ulong to ulong
 i = ulong 0
-while lt add i 1 tot bound 8192
+while lt add i 1 tot bound SRV_REQ_CAP
 if lt add i 3 tot
 if eq get g_req i 13
 if eq get g_req add i 1 10
@@ -417,12 +417,14 @@ ret 0
 end
 p = req_skip_ws add p len t_k_clen hdr_end
 v = ulong 0
-while lt p hdr_end bound 16
+while lt p hdr_end bound SRV_REQ_CAP
 c = get g_req p
 if or lt c 48 gt c 57
 break
 end
+if lt v SRV_REQ_CAP
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -548,12 +550,14 @@ if or lt c0 48 gt c0 57
 ret dflt
 end
 v = ulong 0
-while lt p tot bound 20
+while lt p tot bound SRV_REQ_CAP
 c = get g_req p
 if or lt c 48 gt c 57
 break
 end
+if lt v SRV_REQ_CAP
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -614,12 +618,14 @@ if or lt c 48 gt c 57
 break
 end
 v = ulong 0
-while lt p tot bound 16
+while lt p tot bound SRV_REQ_CAP
 d = get g_req p
 if or lt d 48 gt d 57
 break
 end
+if lt v SRV_REQ_CAP
 v = add mul v 10 ulong sub d 48
+end
 p = add p 1
 end
 if lt n 4096
