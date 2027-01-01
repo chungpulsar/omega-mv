@@ -11,6 +11,8 @@ note   q38-serve [--model-dir PATH] [--port PORT] [--fp8] [--self-test] [--batch
 global qsPort ulong 1
 global qsSelfTest ulong 1
 global qsReqBuf uchar 524288
+note Loops over client data run to the request buffer size: passing a loop bound is a trap that ends the server.
+const QS_REQ_SZ ulong 524288
 global qsRespBuf uchar 262144
 global qsRespLen ulong 1
 global qsGenText uchar 131072
@@ -260,7 +262,7 @@ end
 
 fn qsSkipWs j0 ulong rlen ulong to ulong
 j = j0
-while lt j rlen bound 32
+while lt j rlen bound QS_REQ_SZ
 c = get qsReqBuf j
 if eq c 32
 j = add j 1
@@ -283,10 +285,10 @@ fn qsExtractContent rlen ulong to ulong
 pos = ulong 0
 lastStart = ulong 0
 found = ulong 0
-while lt add pos 12 rlen bound 524288
+while lt add pos 12 rlen bound QS_REQ_SZ
 if qsMatchAt pos qsPatContent
 j = add pos 9
-while and lt j rlen ne get qsReqBuf j 58 bound 32
+while and lt j rlen ne get qsReqBuf j 58 bound QS_REQ_SZ
 j = add j 1
 end
 j = qsSkipWs add j 1 rlen
@@ -302,7 +304,7 @@ ret 0
 end
 olen = ulong 0
 p = lastStart
-while and lt p rlen lt olen 524000 bound 524288
+while and lt p rlen lt olen 524000 bound QS_REQ_SZ
 c = get qsReqBuf p
 if eq c 34
 break
@@ -335,20 +337,22 @@ end
 
 fn qsExtractMaxToks rlen ulong to ulong
 pos = ulong 0
-while lt add pos 14 rlen bound 524288
+while lt add pos 14 rlen bound QS_REQ_SZ
 if qsMatchAt pos qsPatMaxTok
 j = add pos 12
-while and lt j rlen ne get qsReqBuf j 58 bound 32
+while and lt j rlen ne get qsReqBuf j 58 bound QS_REQ_SZ
 j = add j 1
 end
 j = qsSkipWs add j 1 rlen
 v = ulong 0
-while lt j rlen bound 12
+while lt j rlen bound QS_REQ_SZ
 c = get qsReqBuf j
 if or lt c 48 gt c 57
 break
 end
+if lt v QS_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 j = add j 1
 end
 if gt v 0
@@ -399,7 +403,7 @@ end
 
 fn qsFindHdrEnd tot ulong to ulong
 p = ulong 0
-while lt add p 3 tot bound 8192
+while lt add p 3 tot bound QS_REQ_SZ
 if eq get qsReqBuf p 13
 if eq get qsReqBuf add p 1 10
 if eq get qsReqBuf add p 2 13
@@ -416,13 +420,13 @@ end
 
 fn qsParseContentLen hdrEnd ulong to ulong
 q = ulong 0
-while lt add q 16 hdrEnd bound 4096
+while lt add q 16 hdrEnd bound QS_REQ_SZ
 c0 = get qsReqBuf q
 if or eq c0 67 eq c0 99
 if eq get qsReqBuf add q 1 111
 if eq get qsReqBuf add q 8 76
 k = add q 15
-while lt k hdrEnd bound 16
+while lt k hdrEnd bound QS_REQ_SZ
 ck = get qsReqBuf k
 if and ne ck 32 ne ck 58
 break
@@ -430,12 +434,14 @@ end
 k = add k 1
 end
 cl = ulong 0
-while lt k hdrEnd bound 12
+while lt k hdrEnd bound QS_REQ_SZ
 cd = get qsReqBuf k
 if or lt cd 48 gt cd 57
 break
 end
+if lt cl QS_REQ_SZ
 cl = add mul cl 10 ulong sub cd 48
+end
 k = add k 1
 end
 ret cl
