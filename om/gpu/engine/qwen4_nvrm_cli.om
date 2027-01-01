@@ -9,6 +9,8 @@ global ecMsgOutCnt ulong 1
 global ecMode ulong 1
 global ecGenN ulong 1
 global ecReqBuf uchar 16777216
+note Loops over client data run to the request buffer size: passing a loop bound is a trap that ends the server.
+const EC_REQ_SZ ulong 16777216
 global ecTcMode ulong 1
 global ecTcForceNm uchar 128
 global ecTcForceNmLen ulong 1
@@ -3177,7 +3179,7 @@ end
 
 fn ecSkipWs j0 ulong rlen ulong to ulong
 j = j0
-while lt j rlen bound 32
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or eq c 32 eq c 9
 j = add j 1
@@ -3192,10 +3194,10 @@ fn ecExtractContent rlen ulong to ulong
 pos = ulong 0
 lastStart = ulong 0
 found = ulong 0
-while lt add pos 12 rlen bound 16777216
+while lt add pos 12 rlen bound EC_REQ_SZ
 if ecMatchReq pos rlen ecPatContent
 j = add pos 9
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+while and lt j rlen ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = ecSkipWs add j 1 rlen
@@ -3211,7 +3213,7 @@ ret 0
 end
 olen = ulong 0
 p = lastStart
-while and lt p rlen lt olen 16777216 bound 16777216
+while and lt p rlen lt olen 16777216 bound EC_REQ_SZ
 c = get ecReqBuf p
 if eq c 34
 break
@@ -3236,23 +3238,25 @@ end
 
 fn ecExtractMaxToks rlen ulong to ulong
 pos = ulong 0
-while lt add pos 14 rlen bound 16777216
+while lt add pos 14 rlen bound EC_REQ_SZ
 if ecMatchReq pos rlen ecPatMaxTok
 j = add pos 12
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+while and lt j rlen ne get ecReqBuf j 58 bound EC_REQ_SZ
 j = add j 1
 end
 j = add j 1
-while and lt j rlen eq get ecReqBuf j 32 bound 16
+while and lt j rlen eq get ecReqBuf j 32 bound EC_REQ_SZ
 j = add j 1
 end
 v = ulong 0
-while lt j rlen bound 12
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or lt c 48 gt c 57
 break
 end
+if lt v EC_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 j = add j 1
 end
 if gt v 0
@@ -3282,7 +3286,7 @@ if lt tot 16
 ret false
 end
 i = tot
-while gt i 0 bound 64
+while gt i 0 bound EC_REQ_SZ
 i = sub i 1
 c = get ecReqBuf i
 if eq c 125
@@ -3413,7 +3417,7 @@ end
 if or eq c0 123 eq c0 91
 depth = ulong 1
 p = add p 1
-while and lt p lim gt depth 0 bound 16777216
+while and lt p lim gt depth 0 bound EC_REQ_SZ
 c = get ecReqBuf p
 if eq c 34
 p = ecSkipJsonStr p lim
@@ -3430,7 +3434,7 @@ end
 end
 ret p
 end
-while lt p lim bound 1024
+while lt p lim bound EC_REQ_SZ
 c = get ecReqBuf p
 if or or eq c 44 eq c 125 or eq c 93 ecIsWs c
 break
@@ -3596,7 +3600,7 @@ end
 
 fn ecScratchSkipStr p0 ulong lim ulong to ulong
 p = add p0 1
-while lt p lim bound 65536
+while lt p lim bound EC_REQ_SZ
 c = get ecTcArgScratch p
 if eq c 92
 p = add p 2
@@ -3613,7 +3617,7 @@ end
 fn ecAppendScratchStrToTok p0 ulong lim ulong tpos0 ulong to ulong
 p = add p0 1
 tp = tpos0
-while lt p lim bound 65536
+while lt p lim bound EC_REQ_SZ
 c = get ecTcArgScratch p
 if eq c 34
 ret tp
@@ -3654,7 +3658,7 @@ q = q0
 depth = ulong 0
 inStr = false
 esc = false
-while lt q alen bound 65536
+while lt q alen bound EC_REQ_SZ
 vc = get ecTcArgScratch q
 if inStr
 if esc
@@ -3702,7 +3706,7 @@ fn ecAppendScratchArgsXml alen ulong tpos0 ulong to ulong
 nq = new ulong 1 0
 tp = tpos0
 p = ulong 0
-while and lt p alen ne get ecTcArgScratch p 123 bound 64
+while and lt p alen ne get ecTcArgScratch p 123 bound EC_REQ_SZ
 p = add p 1
 end
 if ge p alen
@@ -3710,7 +3714,7 @@ ret tp
 end
 p = add p 1
 for step ulong 32
-while and lt p alen or ecIsWs get ecTcArgScratch p eq get ecTcArgScratch p 44 bound 65536
+while and lt p alen or ecIsWs get ecTcArgScratch p eq get ecTcArgScratch p 44 bound EC_REQ_SZ
 p = add p 1
 end
 if or ge p alen eq get ecTcArgScratch p 125
@@ -3724,14 +3728,14 @@ tp = ecTokPutLit tp ecXmlParamA
 tp = ecAppendScratchStrToTok p ke tp
 tp = ecTokPutLit tp ecXmlGtNl
 q = ke
-while and lt q alen ne get ecTcArgScratch q 58 bound 64
+while and lt q alen ne get ecTcArgScratch q 58 bound EC_REQ_SZ
 q = add q 1
 end
 if ge q alen
 break
 end
 q = add q 1
-while and lt q alen ecIsWs get ecTcArgScratch q bound 64
+while and lt q alen ecIsWs get ecTcArgScratch q bound EC_REQ_SZ
 q = add q 1
 end
 if ge q alen
@@ -3764,7 +3768,7 @@ alen = get ecMsgOutCnt 0
 if gt alen 65500
 alen = ulong 65500
 end
-for ai ulong alen bound 65536
+for ai ulong alen bound EC_REQ_SZ
 put ecTcArgScratch ai get q36TokInBuf ai
 end
 ret alen
@@ -4077,9 +4081,9 @@ end
 
 fn ecParseContentLen hdrEnd ulong to ulong
 p = ulong 0
-while lt p hdrEnd bound 65536
+while lt p hdrEnd bound EC_REQ_SZ
 ls = p
-while lt p hdrEnd bound 65536
+while lt p hdrEnd bound EC_REQ_SZ
 if eq get ecReqBuf p 10
 break
 end
@@ -4093,7 +4097,7 @@ end
 end
 if ecMatchHdrCl ls lePos
 q = add ls len ecHdrClLow
-while lt q lePos bound 64
+while lt q lePos bound EC_REQ_SZ
 if and ne get ecReqBuf q 32 ne get ecReqBuf q 9
 break
 end
@@ -4101,14 +4105,16 @@ q = add q 1
 end
 v = ulong 0
 hasD = false
-while lt q lePos bound 32
+while lt q lePos bound EC_REQ_SZ
 c = get ecReqBuf q
 if or lt c 48 gt c 57
 break
 end
 hasD = true
 if lt v 16777216
+if lt v EC_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 end
 q = add q 1
 end
@@ -4182,12 +4188,14 @@ end
 fn ecParseUintAt p0 ulong rlen ulong to ulong
 j = ecSkipWsNl p0 rlen
 v = ulong 0
-while lt j rlen bound 16
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or lt c 48 gt c 57
 break
 end
+if lt v EC_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 j = add j 1
 end
 ret v
@@ -4441,7 +4449,7 @@ ret false
 end
 end
 else
-while lt p e bound 64
+while lt p e bound EC_REQ_SZ
 c = get ecGenText p
 if or lt c 48 gt c 57
 break
@@ -4459,7 +4467,7 @@ c = get ecGenText p
 if or lt c 48 gt c 57
 ret false
 end
-while lt p e bound 64
+while lt p e bound EC_REQ_SZ
 c = get ecGenText p
 if or lt c 48 gt c 57
 break
@@ -4484,7 +4492,7 @@ c = get ecGenText p
 if or lt c 48 gt c 57
 ret false
 end
-while lt p e bound 64
+while lt p e bound EC_REQ_SZ
 c = get ecGenText p
 if or lt c 48 gt c 57
 break
@@ -4616,7 +4624,7 @@ end
 if or eq c0 123 eq c0 91
 depth = ulong 1
 p = add p 1
-while and lt p e gt depth 0 bound 16777216
+while and lt p e gt depth 0 bound EC_REQ_SZ
 c = get ecGenText p
 if eq c 34
 p = ecGenSkipJsonStr p e
@@ -4633,7 +4641,7 @@ end
 end
 ret p
 end
-while lt p e bound 1024
+while lt p e bound EC_REQ_SZ
 c = get ecGenText p
 if or or eq c 44 eq c 125 or eq c 93 ecIsWs c
 break
@@ -4685,7 +4693,7 @@ ret false
 end
 ns = add fnPos len ecTagFnEq
 nePos = ns
-while and lt nePos e ne get ecGenText nePos 62 bound 256
+while and lt nePos e ne get ecGenText nePos 62 bound EC_REQ_SZ
 nePos = add nePos 1
 end
 if or ge nePos e eq nePos ns
@@ -4693,7 +4701,7 @@ ret false
 end
 nmOff = get ecTcOutPos 0
 p = ns
-while lt p nePos bound 256
+while lt p nePos bound EC_REQ_SZ
 c = get ecGenText p
 if not ecIsWs c
 ecTcOutPut c
@@ -4726,7 +4734,7 @@ end
 ks = add pp len ecTagParamEq
 end
 ke = ks
-while and lt ke bodyE ne get ecGenText ke 62 bound 256
+while and lt ke bodyE ne get ecGenText ke 62 bound EC_REQ_SZ
 ke = add ke 1
 end
 if ge ke bodyE
@@ -4767,7 +4775,7 @@ end
 end
 ts = ecGenSkipWs vs ve
 te = ve
-while gt te ts bound 1024
+while gt te ts bound EC_REQ_SZ
 if not ecIsWs get ecGenText sub te 1
 break
 end
@@ -4775,7 +4783,7 @@ te = sub te 1
 end
 if ecGenIsValidJsonVal ts te
 q = ts
-while lt q te bound 16777216
+while lt q te bound EC_REQ_SZ
 ecTcOutPut get ecGenText q
 q = add q 1
 end
