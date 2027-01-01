@@ -10,11 +10,14 @@ global hs_buf uchar 131072
 global hs_n ulong 1
 global hs_bad ulong 1
 global hs_port ulong 1
+note when set, requests are sent one byte at a time, 1 ms apart
+global hs_drip ulong 1
 
 text hs_get "GET / HTTP/1.1\nHost: a\n\n"
 text hs_auth "GET / HTTP/1.1\nHost: a\nAuthorization:"
 text hs_cl "POST / HTTP/1.1\nHost: a\nContent-Length: "
 text hs_te "POST / HTTP/1.1\nHost: a\nTransfer-Encoding: chunked\n\n1"
+text hs_cl300 "POST / HTTP/1.1\nHost: a\nContent-Length: 300\n\n"
 text hs_hdr "GET / HTTP/1.1\nHost: a\nX: "
 text hs_gs "GET /"
 text hs_msg "POST /v1/messages HTTP/1.1\nHost: a\n\n{\"model\":\"m\",\"messages\":[],\"max_tokens\":"
@@ -72,9 +75,17 @@ fn hs_xfer to bool
     ret false
   end
   n = get hs_n 0
+  nd = new uchar 4 0
+  put nd 0 1
+  o = sockopt int fd 6 1 nd 0 4
   off = ulong 0
   while lt off n bound 131072
-    w = send fd hs_buf off sub n off 16384
+    m = sub n off
+    if ne get hs_drip 0 0
+      m = ulong 1
+      z = sleepns 1000000
+    end
+    w = send fd hs_buf off m 16384
     if le w 0
       break
     end
@@ -114,6 +125,7 @@ fn hs_run k ulong a view uchar * c uchar n ulong b view uchar * to void
   end
   hs_t b
   x = hs_xfer
+  put hs_drip 0 0
   put hs_n 0 0
   hs_t hs_get
   ok = hs_xfer
@@ -157,8 +169,12 @@ fn main to int
   hs_run 13 hs_msg 49 30 hs_cc
   hs_run 14 hs_gen 49 30 hs_cc
   hs_run 15 hs_kp 49 30 hs_cc
+  put hs_drip 0 1
+  hs_run 16 hs_hdr 97 600 hs_end
+  put hs_drip 0 1
+  hs_run 17 hs_cl300 97 300 hs_e0
   w = write 1 hs_pass 0 len hs_pass
-  hs_num 16
+  hs_num 18
   w = write 1 hs_nl 0 1
   ret 0
 end
