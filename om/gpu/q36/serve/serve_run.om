@@ -12,6 +12,7 @@ note Usage:
 note   q36-serve [--model-dir PATH] [--port PORT] [--fp8 | --w4] [--self-test] [--verify]
 
 global qsReqBuf uchar 524288
+note Loops over client data run to the request buffer size: passing a loop bound is a trap that ends the server.
 note Worst case JSON escaping expands 131000 output bytes by six, plus framing.
 global qsRespBuf uchar 800000
 global qsLostPeer ulong 1
@@ -513,7 +514,7 @@ end
 put qsSpecCnt 0 1
 curTok = firstTok
 pos = nTok
-while lt get qsSpecCnt 0 cap bound 16384
+while lt get qsSpecCnt 0 cap bound 32768
 if eq get qdMtpReady 0 1
 if not qdMtpDraftChain curTok sub pos 1 M
 qdSpecDraftNgram curTok M
@@ -733,7 +734,7 @@ end
 
 fn qsScanQuoted p0 ulong n ulong outBounds edit ulong 2 to bool
 p = p0
-while and lt p n ne get qsReqBuf p 34 bound 64
+while and lt p n ne get qsReqBuf p 34 bound 524288
 p = add p 1
 end
 if ge p n
@@ -759,7 +760,7 @@ end
 fn qsSkipWsColon p0 ulong n ulong to ulong
 p = p0
 sawColon = false
-while lt p n bound 64
+while lt p n bound 524288
 c = get qsReqBuf p
 if or or eq c 32 eq c 9 or eq c 10 eq c 13
 p = add p 1
@@ -790,7 +791,7 @@ end
 note OpenAI/Open WebUI array-of-parts: "content": [{"type":"text","text":"..."}]
 if eq get qsReqBuf p 91
 q = add p 1
-while lt add q 6 n bound 65536
+while lt add q 6 n bound 524288
 c = get qsReqBuf q
 if eq c 93
 break
@@ -827,16 +828,18 @@ end
 
 fn qsParseReqU p0 ulong n ulong to ulong
 p = p0
-while and lt p n or eq get qsReqBuf p 32 eq get qsReqBuf p 58 bound 32
+while and lt p n or eq get qsReqBuf p 32 eq get qsReqBuf p 58 bound 524288
 p = add p 1
 end
 v = ulong 0
-while lt p n bound 16
+while lt p n bound 524288
 c = get qsReqBuf p
 if or lt c 48 gt c 57
 break
 end
+if lt v 524288
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
@@ -1009,7 +1012,7 @@ ret 0
 end
 v = ulong 0
 ovf = false
-while lt p n bound 64
+while lt p n bound 524288
 c = get qsReqBuf p
 if or lt c 48 gt c 57
 break
@@ -1393,7 +1396,7 @@ if lt n 4
 ret 0
 end
 i = ulong 0
-while lt add i 1 n bound 32768
+while lt add i 1 n bound 524288
 if qsIsCrLf2 i n
 ret add i 4
 end
@@ -1423,7 +1426,7 @@ if lt hdrEnd 16
 ret 0
 end
 lim = sub hdrEnd 15
-for i ulong lim bound 32768
+for i ulong lim bound 524288
 if qsMatchKeyLowerCI qsKeyClen i 15
 ret qsParseReqU add i 15 hdrEnd
 end
