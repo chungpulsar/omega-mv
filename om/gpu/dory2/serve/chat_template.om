@@ -74,6 +74,7 @@ text d2ctKeyEnThink "enable_thinking"
 text d2ctKeyMedEff "medium_effort"
 text d2ctKeyTruncHist "truncate_history_thinking"
 
+note Loops over client data run to the 524288 byte request size: passing a loop bound is a trap that ends the server.
 global d2ctDst uchar 524288
 global d2ctPos ulong 1
 global d2ctCBuf uchar 262144
@@ -175,7 +176,7 @@ fn d2ctReadContentArr src view uchar * p0 ulong lim ulong outBuf edit uchar * to
 sp = new ulong 2 0
 op = ulong 0
 p = add p0 1
-while lt p lim bound 4096
+while lt p lim bound 524288
 p = d2jSkipWs src p lim
 if or ge p lim eq get src p 93
 break
@@ -326,7 +327,7 @@ ret
 end
 kSp = new ulong 2 0
 p = add oSt 1
-while lt p oEn bound 256
+while lt p oEn bound 524288
 p = d2jSkipWs src p oEn
 if or ge p oEn eq get src p 125
 break
@@ -403,7 +404,7 @@ end
 fn d2ctRenderProps src view uchar * pp ulong pEnd ulong to void
 kv = new ulong 4 0
 q = add pp 1
-while lt q pEnd bound 128
+while lt q pEnd bound 524288
 q = d2jSkipWs src q pEnd
 if or ge q pEnd eq get src q 125
 break
@@ -510,7 +511,7 @@ ret
 end
 p = add p 1
 d2ctEmitLit d2ctToolsPre
-while lt p lim bound 128
+while lt p lim bound 524288
 p = d2jSkipWs src p lim
 if or ge p lim eq get src p 93
 break
@@ -560,7 +561,7 @@ end
 
 fn d2ctRenderArgPairs src view uchar * aSt ulong aLim ulong to void
 p = add aSt 1
-while lt p aLim bound 128
+while lt p aLim bound 524288
 p = d2jSkipWs src p aLim
 if or ge p aLim eq get src p 125
 break
@@ -795,7 +796,7 @@ end
 
 fn d2ctEmitTcLoop src view uchar * tcSt ulong oLim ulong to void
 p = add tcSt 1
-while lt p oLim bound 64
+while lt p oLim bound 524288
 p = d2jSkipWs src p oLim
 if or ge p oLim eq get src p 93
 break
@@ -901,7 +902,7 @@ ret 0
 end
 p = add p 1
 cnt = ulong 0
-while and lt p lim lt cnt 1024 bound 2048
+while and lt p lim lt cnt 1024 bound 524288
 p = d2jSkipWs src p lim
 if or ge p lim eq get src p 93
 break

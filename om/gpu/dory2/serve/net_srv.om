@@ -4,6 +4,7 @@ note Pure seeded OM-2 HTTP/1.1 TCP socket wrapper for dory2-serve (512 KiB reque
 
 text d2nClen "content-length:"
 
+note Loops over client data run to the 524288 byte request size: passing a loop bound is a trap that ends the server.
 global d2nReq uchar 524288
 global d2nResp uchar 800000
 global d2nActiveFd int 1
@@ -30,7 +31,7 @@ if lt n 4
 ret 0
 end
 i = ulong 0
-while lt add i 1 n bound 32768
+while lt add i 1 n bound 524288
 if le add i 4 n
 if and and eq get d2nReq i 13 eq get d2nReq add i 1 10 and eq get d2nReq add i 2 13 eq get d2nReq add i 3 10
 ret add i 4
@@ -49,19 +50,21 @@ if lt hdrEnd 16
 ret 0
 end
 lim = sub hdrEnd 15
-for i ulong lim bound 32768
+for i ulong lim bound 524288
 if d2nMatchClen i hdrEnd
 p = add i 15
-while and lt p hdrEnd or eq get d2nReq p 32 eq get d2nReq p 9 bound 32
+while and lt p hdrEnd or eq get d2nReq p 32 eq get d2nReq p 9 bound 524288
 p = add p 1
 end
 v = ulong 0
-while lt p hdrEnd bound 16
+while lt p hdrEnd bound 524288
 c = get d2nReq p
 if or lt c 48 gt c 57
 break
 end
+if lt v 524288
 v = add mul v 10 ulong sub c 48
+end
 p = add p 1
 end
 ret v
