@@ -990,6 +990,9 @@ fn ud_run_compile u_force_om2 bool to int
   if umx_has_kernel u_he
     ret umx_run u_force_om2
   end
+  if uim_has u_he
+    ret uim_run u_he
+  end
   u_xrc1 = osf_select_x86_chip
   if ne u_xrc1 0
     ret u_xrc1

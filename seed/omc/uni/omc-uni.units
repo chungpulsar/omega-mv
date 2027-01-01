@@ -143,6 +143,7 @@ raw seed/omc/uni/uni_targets.om
 raw seed/omc/uni/uni_gpu.om
 raw seed/omc/uni/uni_mix.om
 raw seed/omc/uni/uni_uncol.om
+raw seed/omc/uni/uni_import.om
 zsource:uapp_u_sha256_dyn gpu/tile/sha256_dyn.om
 zsource:uapp_u_sm121_addr gpu/tile/sm121_addresses.om
 zsource:uapp_u_nvrm_ctx gpu/nvidia/native/nvrm/context.om

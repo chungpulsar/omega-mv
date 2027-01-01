@@ -1,0 +1,443 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+om2
+note seed/omc/uni/uni_import.om: library functions in plain OM-2 for x86-64 Linux.
+note Library unit (no fn main; top-level symbols uim_ / UIM_, locals u_*).
+note
+note A top-level line names a function of a shared library:
+note   extern "LIB" ["SYMBOL"] fn NAME PARAM TYPE ... to RET
+note   extern "LIB" ["SYMBOL"] fn NAME packed N to RET
+note PARAM TYPE is a scalar, or `view T *` / `edit T *`, which passes the address of the first element.
+note The first form takes up to six argument slots (an array uses two). The second takes one
+note `view ulong *` of at least N words, N 1 to 16, and passes word k as C argument k: whole numbers and
+note addresses in the C register and stack places. Without SYMBOL the library symbol is NAME.
+note
+note Each line becomes an import stub (uf_emit_di_stub_body) at the top of the unit, the unit compiles for
+note x86linux, and udl_link_x86 turns every stub into a call of the library function. Line numbers in
+note diagnostics stay those of the source.
+
+text uim_w_extern "extern"
+text uim_w_fn "fn"
+text uim_w_to "to"
+text uim_w_packed "packed"
+text uim_w_view "view"
+text uim_w_edit "edit"
+text uim_w_star "*"
+text uim_s_packed_params " u_a view ulong * "
+text uim_s_target "target x86linux\n"
+text uim_s_nl "\n"
+text uim_e_line "omc: line "
+text uim_e_syntax ": extern takes \"LIB\" [\"SYMBOL\"] fn NAME PARAM TYPE ... to RET, or packed N (1 to 16)\n"
+text uim_e_slots ": an extern function takes at most 6 argument slots; use packed N\n"
+text uim_e_target "omc: extern library functions require target x86linux\n"
+text uim_e_om2 "omc: extern library functions require om2\n"
+text uim_e_many "omc: at most 64 extern library functions\n"
+text uim_types "ulong 1 u64 1 long 2 i64 2 uint 3 u32 3 int 4 i32 4 bool 5 f32 6 f64 7 void 8 uchar 11 u8 11 byte 12 i8 12 ushort 13 u16 13 short 14 i16 14 "
+
+note uim_st: 0 cursor, 1 end of line, 2 word offset, 3 word length, 4 line number
+global uim_st ulong 8
+
+fn uim_blank u_c uchar to bool
+  ret or eq u_c 32 or eq u_c 9 eq u_c 13
+end
+
+note uim_word: read the next word or "quoted" name of the line into uim_st 2 and 3; false at the end.
+fn uim_word to bool
+  u_p = get uim_st 0
+  u_e = get uim_st 1
+  while lt u_p u_e bound 65536
+    if uim_blank get ud_in u_p
+      u_p = add u_p 1
+    else
+      break
+    end
+  end
+  put uim_st 2 u_p
+  if ge u_p u_e
+    put uim_st 0 u_p
+    put uim_st 3 0
+    ret false
+  end
+  if eq get ud_in u_p 34
+    u_p = add u_p 1
+    while lt u_p u_e bound 65536
+      if eq get ud_in u_p 34
+        break
+      end
+      u_p = add u_p 1
+    end
+    if ge u_p u_e
+      put uim_st 3 0
+      ret false
+    end
+    u_p = add u_p 1
+  else
+    while lt u_p u_e bound 65536
+      if or uim_blank get ud_in u_p eq get ud_in u_p 34
+        break
+      end
+      u_p = add u_p 1
+    end
+  end
+  put uim_st 3 sub u_p get uim_st 2
+  put uim_st 0 u_p
+  ret true
+end
+
+fn uim_is u_t view uchar * to bool
+  if ne get uim_st 3 len u_t
+    ret false
+  end
+  for u_i ulong len u_t bound 64
+    if ne get ud_in add get uim_st 2 u_i get u_t u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+note uim_quoted: 1 when the current word is a quoted name of 1 to 255 bytes
+fn uim_quoted to bool
+  u_n = get uim_st 3
+  if or lt u_n 3 gt u_n 257
+    ret false
+  end
+  ret eq get ud_in get uim_st 2 34
+end
+
+note uim_type: the UF_T_ code of the current word, or 0
+fn uim_type to ulong
+  u_n = get uim_st 3
+  u_i = ulong 0
+  while lt u_i len uim_types bound 256
+    u_k = ulong 0
+    u_same = true
+    while ne get uim_types add u_i u_k 32 bound 16
+      if or ge u_k u_n not u_same
+        u_same = false
+      else
+        u_same = eq get uim_types add u_i u_k get ud_in add get uim_st 2 u_k
+      end
+      u_k = add u_k 1
+    end
+    u_hit = and u_same eq u_k u_n
+    u_i = add add u_i u_k 1
+    u_v = ulong 0
+    while ne get uim_types u_i 32 bound 8
+      u_v = add mul u_v 10 ulong sub get uim_types u_i 48
+      u_i = add u_i 1
+    end
+    u_i = add u_i 1
+    if u_hit
+      ret u_v
+    end
+  end
+  ret 0
+end
+
+note uim_line_end: the offset of the newline at or after u_p, or the input's end
+fn uim_line_end u_p ulong to ulong
+  u_n = get ud_st 0
+  while lt u_p u_n bound 9223372036854775807
+    if eq get ud_in u_p 10
+      ret u_p
+    end
+    u_p = add u_p 1
+  end
+  ret u_n
+end
+
+note uim_at: 1 when the line at u_p is an extern library line; the cursor is then after the word extern
+fn uim_at u_p ulong u_e ulong to bool
+  put uim_st 0 u_p
+  put uim_st 1 u_e
+  while lt u_p u_e bound 65536
+    if uim_blank get ud_in u_p
+      u_p = add u_p 1
+    else
+      break
+    end
+  end
+  if gt add u_p 8 u_e
+    ret false
+  end
+  if ne get ud_in u_p 101
+    ret false
+  end
+  if not uim_word
+    ret false
+  end
+  if not uim_is uim_w_extern
+    ret false
+  end
+  u_c = get uim_st 0
+  if not uim_word
+    ret false
+  end
+  u_q = eq get ud_in get uim_st 2 34
+  put uim_st 0 u_c
+  ret u_q
+end
+
+note uim_has: does the source, past a target header of u_he bytes, hold an extern library line?
+fn uim_has u_he ulong to bool
+  u_n = get ud_st 0
+  u_p = u_he
+  while lt u_p u_n bound 9223372036854775807
+    u_e = uim_line_end u_p
+    if uim_at u_p u_e
+      ret true
+    end
+    u_p = add u_e 1
+  end
+  ret false
+end
+
+fn uim_refuse u_msg view uchar * to bool
+  u_a = write 2 uim_e_line 0 len uim_e_line
+  u_d = new uchar 20 48
+  u_v = get uim_st 4
+  u_i = ulong 20
+  while or gt u_v 0 eq u_i 20 bound 20
+    u_i = sub u_i 1
+    put u_d u_i uchar add 48 rem u_v 10
+    u_v = div u_v 10
+  end
+  u_b = write 2 u_d u_i sub 20 u_i
+  u_c = write 2 u_msg 0 len u_msg
+  ret false
+end
+
+note uim_params: the scalar and array parameters of import u_di; the cursor is after NAME. False after a refusal.
+fn uim_params u_di ulong to bool
+  u_slots = ulong 0
+  u_pc = ulong 0
+  while uim_word bound 64
+    if uim_is uim_w_to
+      if gt u_slots 6
+        ret uim_refuse uim_e_slots
+      end
+      put uf_di_argc u_di uchar u_pc
+      ret true
+    end
+    if not uim_word
+      break
+    end
+    u_ty = ulong 0
+    if or uim_is uim_w_view uim_is uim_w_edit
+      if not uim_word
+        break
+      end
+      u_el = uim_type
+      if or eq u_el 0 eq u_el UF_T_VOID
+        break
+      end
+      if not uim_word
+        break
+      end
+      if not uim_is uim_w_star
+        break
+      end
+      u_ty = UF_T_PTR
+      u_slots = add u_slots 2
+    else
+      u_ty = uim_type
+      if or eq u_ty 0 eq u_ty UF_T_VOID
+        break
+      end
+      u_slots = add u_slots 1
+    end
+    if ge u_pc 8
+      ret uim_refuse uim_e_slots
+    end
+    u_sl = add mul u_di 8 u_pc
+    put uf_di_ptys u_sl uchar u_ty
+    put uf_di_elem u_sl uchar 0
+    put uf_di_has_len u_sl uchar 0
+    u_pc = add u_pc 1
+  end
+  ret uim_refuse uim_e_syntax
+end
+
+note uim_packed: `N to` after the word packed
+fn uim_packed u_di ulong to bool
+  if not uim_word
+    ret uim_refuse uim_e_syntax
+  end
+  u_v = ulong 0
+  for u_i ulong get uim_st 3 bound 65536
+    u_c = ulong get ud_in add get uim_st 2 u_i
+    if or or lt u_c 48 gt u_c 57 gt u_v 16
+      ret uim_refuse uim_e_syntax
+    end
+    u_v = add mul u_v 10 sub u_c 48
+  end
+  if or eq u_v 0 gt u_v 16
+    ret uim_refuse uim_e_syntax
+  end
+  put uf_di_argc u_di uchar add UDL_PACKED u_v
+  if not uim_word
+    ret uim_refuse uim_e_syntax
+  end
+  if not uim_is uim_w_to
+    ret uim_refuse uim_e_syntax
+  end
+  ret true
+end
+
+note uim_import: read one extern line as import u_di and append its stub to ud_out. False after a refusal.
+fn uim_import u_di ulong to bool
+  if not uim_word
+    ret uim_refuse uim_e_syntax
+  end
+  if not uim_quoted
+    ret uim_refuse uim_e_syntax
+  end
+  put uf_di_lib_p u_di add get uim_st 2 1
+  put uf_di_lib_l u_di sub get uim_st 3 2
+  if not uim_word
+    ret uim_refuse uim_e_syntax
+  end
+  u_sym = uim_quoted
+  if u_sym
+    put uf_di_sym_p u_di add get uim_st 2 1
+    put uf_di_sym_l u_di sub get uim_st 3 2
+    if not uim_word
+      ret uim_refuse uim_e_syntax
+    end
+  end
+  if not uim_is uim_w_fn
+    ret uim_refuse uim_e_syntax
+  end
+  u_from = get uim_st 2
+  if not uim_word
+    ret uim_refuse uim_e_syntax
+  end
+  if not u_sym
+    put uf_di_sym_p u_di get uim_st 2
+    put uf_di_sym_l u_di get uim_st 3
+  end
+  u_ne = get uim_st 0
+  u_save = u_ne
+  u_pk = false
+  if uim_word
+    u_pk = uim_is uim_w_packed
+  end
+  if u_pk
+    if not uim_packed u_di
+      ret false
+    end
+  else
+    put uim_st 0 u_save
+    if not uim_params u_di
+      ret false
+    end
+  end
+  u_to = get uim_st 2
+  if not uim_word
+    ret uim_refuse uim_e_syntax
+  end
+  u_rt = uim_type
+  if eq u_rt 0
+    ret uim_refuse uim_e_syntax
+  end
+  put uf_di_ret u_di uchar u_rt
+  if uim_word
+    ret uim_refuse uim_e_syntax
+  end
+  if u_pk
+    ud_out_push_in u_from sub u_ne u_from
+    ud_out_push_text uim_s_packed_params
+    ud_out_push_in u_to sub get uim_st 1 u_to
+  else
+    ud_out_push_in u_from sub get uim_st 1 u_from
+  end
+  ud_out_push_text uim_s_nl
+  put uf_olen 0 0
+  uf_emit_di_stub_body u_di u_rt
+  for u_i ulong get uf_olen 0 bound 4096
+    ud_out_push_byte get uf_out u_i
+  end
+  ret true
+end
+
+note uim_run: compile the unit in ud_in with its extern library lines. u_he: bytes of a target header.
+fn uim_run u_he ulong to int
+  u_x86 = false
+  if gt u_he 0
+    u_x86 = ud_hdr_eq 7 u_he uc_t_x86linux
+  else
+    u_x86 = eq get uc_st 0 UC_TGT_X86LINUX
+  end
+  if not u_x86
+    u_w0 = write 2 uim_e_target 0 len uim_e_target
+    ret 2
+  end
+  u_fp = ud_first_code_pos u_he
+  if not ud_is_om2_at u_fp
+    u_w1 = write 2 uim_e_om2 0 len uim_e_om2
+    ret 2
+  end
+  u_n = get ud_st 0
+  if not uf_ens_src add u_n 1
+    ret 2
+  end
+  if not uf_ens_out 65536
+    ret 2
+  end
+  u_i = ulong 0
+  while lt u_i u_n bound 9223372036854775807
+    put uf_src u_i get ud_in u_i
+    u_i = add u_i 1
+  end
+  put uf_slen 0 u_n
+  u_oe = uim_line_end u_fp
+  put ud_st 1 0
+  ud_out_push_text uim_s_target
+  ud_out_push_in u_fp sub u_oe u_fp
+  ud_out_push_text uim_s_nl
+  note First every stub, then the source with the lines already used left blank.
+  u_di = ulong 0
+  u_ln = ulong 0
+  u_p = ulong 0
+  while lt u_p u_n bound 9223372036854775807
+    u_e = uim_line_end u_p
+    u_ln = add u_ln 1
+    put uim_st 4 u_ln
+    if uim_at u_p u_e
+      if ge u_di 64
+        u_w2 = write 2 uim_e_many 0 len uim_e_many
+        ret 2
+      end
+      if not uim_import u_di
+        ret 16
+      end
+      u_di = add u_di 1
+    end
+    u_p = add u_e 1
+  end
+  put uf_di_cnt 0 u_di
+  u_inj = ulong 0
+  for u_j ulong get ud_st 1 bound 9223372036854775807
+    if eq get ud_out u_j 10
+      u_inj = add u_inj 1
+    end
+  end
+  u_p = ulong 0
+  while lt u_p u_n bound 9223372036854775807
+    u_e = uim_line_end u_p
+    u_drop = or lt u_p u_he and le u_p u_fp ge u_e u_fp
+    if not or u_drop uim_at u_p u_e
+      ud_out_push_in u_p sub u_e u_p
+    end
+    ud_out_push_text uim_s_nl
+    u_p = add u_e 1
+  end
+  put lbase 0 0
+  put lsub 0 u_inj
+  put ud_st 2 0
+  put ud_st 3 1
+  put ut_st 1 1
+  put ut_st 0 UC_CAP_DYNLINK_X86
+  ret rz_omc_main
+end

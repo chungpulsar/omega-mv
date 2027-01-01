@@ -15,6 +15,9 @@ const UDL_PAGE_A64 ulong 65536
 const UDL_PAGE_X86 ulong 4096
 const UDL_MAX_IN ulong 16777216
 const UDL_MAX_OUT ulong 33554432
+note uf_di_argc of a packed import: 128 + its C argument count (at most 16).
+const UDL_PACKED ulong 128
+const UDL_X86_VEN ulong 352
 
 global udl_in uchar *
 global udl_in_len ulong 1
@@ -48,6 +51,9 @@ note  20 = ven_dst_off (in udl_out)
 note  21 = start_off (in udl_out)
 note  22 = trap_off (in udl_out)
 note  23 = tot_sz
+note  24 = bytes of extra program headers (0 or 56: the fixed storage segment of an x86-64 program)
+note  25 = where the program headers and tables start, less 64 (x86-64: after the code, which stays at
+note       the addresses the compiler gave it, because it reaches its globals relative to RIP)
 global udl_st ulong 32
 
 global udl_lib_ds ulong 64
@@ -123,7 +129,7 @@ fn udl_zero_out u_sz ulong to bool
     ret false
   end
   u_i = ulong 0
-  while lt u_i u_sz bound 999999
+  while lt u_i u_sz bound UDL_MAX_OUT
     put udl_out u_i uchar 0
     u_i = add u_i 1
   end
@@ -278,6 +284,7 @@ fn udl_write_common_hdr u_mach ulong u_interp view uchar * u_align ulong u_rela_
   u_dof = get udl_st 14
   u_dva = get udl_st 15
   u_tot = get udl_st 23
+  u_t = get udl_st 25
   note ELF64 header (64 bytes)
   udl_w8 0 127
   udl_w8 1 69
@@ -290,55 +297,56 @@ fn udl_write_common_hdr u_mach ulong u_interp view uchar * u_align ulong u_rela_
   udl_w16 18 u_mach
   udl_w32 20 1
   udl_w64 24 u_entry
-  udl_w64 32 64
+  udl_w64 32 add 64 u_t
   udl_w16 52 64
   udl_w16 54 56
-  udl_w16 56 5
-  note PHDR 0: PT_INTERP at offset 344
+  u_io = add add 344 u_t get udl_st 24
+  udl_w16 56 add 5 div get udl_st 24 56
+  note PHDR 0: PT_INTERP right after the program headers
   u_ilen = add len u_interp 1
-  udl_w32 64 3
-  udl_w32 68 4
-  udl_w64 72 344
-  udl_w64 80 add UDL_PBASE 344
-  udl_w64 88 add UDL_PBASE 344
-  udl_w64 96 u_ilen
-  udl_w64 104 u_ilen
-  udl_w64 112 1
+  udl_w32 add u_t 64 3
+  udl_w32 add u_t 68 4
+  udl_w64 add u_t 72 u_io
+  udl_w64 add u_t 80 add UDL_PBASE u_io
+  udl_w64 add u_t 88 add UDL_PBASE u_io
+  udl_w64 add u_t 96 u_ilen
+  udl_w64 add u_t 104 u_ilen
+  udl_w64 add u_t 112 1
   note PHDR 1: PT_LOAD RX
-  udl_w32 120 1
-  udl_w32 124 5
-  udl_w64 128 0
-  udl_w64 136 UDL_PBASE
-  udl_w64 144 UDL_PBASE
-  udl_w64 152 get udl_st 13
-  udl_w64 160 get udl_st 13
-  udl_w64 168 u_align
+  udl_w32 add u_t 120 1
+  udl_w32 add u_t 124 5
+  udl_w64 add u_t 128 0
+  udl_w64 add u_t 136 UDL_PBASE
+  udl_w64 add u_t 144 UDL_PBASE
+  udl_w64 add u_t 152 get udl_st 13
+  udl_w64 add u_t 160 get udl_st 13
+  udl_w64 add u_t 168 u_align
   note PHDR 2: PT_LOAD RW
-  udl_w32 176 1
-  udl_w32 180 6
-  udl_w64 184 u_dof
-  udl_w64 192 u_dva
-  udl_w64 200 u_dva
-  udl_w64 208 sub u_tot u_dof
-  udl_w64 216 sub u_tot u_dof
-  udl_w64 224 u_align
+  udl_w32 add u_t 176 1
+  udl_w32 add u_t 180 6
+  udl_w64 add u_t 184 u_dof
+  udl_w64 add u_t 192 u_dva
+  udl_w64 add u_t 200 u_dva
+  udl_w64 add u_t 208 sub u_tot u_dof
+  udl_w64 add u_t 216 sub u_tot u_dof
+  udl_w64 add u_t 224 u_align
   note PHDR 3: PT_DYNAMIC
-  udl_w32 232 2
-  udl_w32 236 6
-  udl_w64 240 u_dof
-  udl_w64 248 u_dva
-  udl_w64 256 u_dva
-  udl_w64 264 get udl_st 16
-  udl_w64 272 get udl_st 16
-  udl_w64 280 8
+  udl_w32 add u_t 232 2
+  udl_w32 add u_t 236 6
+  udl_w64 add u_t 240 u_dof
+  udl_w64 add u_t 248 u_dva
+  udl_w64 add u_t 256 u_dva
+  udl_w64 add u_t 264 get udl_st 16
+  udl_w64 add u_t 272 get udl_st 16
+  udl_w64 add u_t 280 8
   note PHDR 4: PT_GNU_STACK (RW, non-exec)
-  udl_w32 288 1685382481
-  udl_w32 292 6
-  udl_w64 336 16
+  udl_w32 add u_t 288 1685382481
+  udl_w32 add u_t 292 6
+  udl_w64 add u_t 336 16
   note Write PT_INTERP string
   u_ii = ulong 0
   while lt u_ii len u_interp bound 64
-    udl_w8 add 344 u_ii ulong get u_interp u_ii
+    udl_w8 add u_io u_ii ulong get u_interp u_ii
     u_ii = add u_ii 1
   end
   udl_write_tables u_rela_ty
@@ -422,7 +430,7 @@ note ---- Shared ELF64 Layout Calculator ---------------------------------------
 
 fn udl_compute_layout u_ilen ulong u_csz ulong u_vsz ulong u_spad ulong u_page ulong to void
   u_n = get uf_di_cnt 0
-  u_c = udl_al8 add 345 u_ilen
+  u_c = udl_al8 add add 345 add get udl_st 24 get udl_st 25 u_ilen
   put udl_st 8 u_c
   u_c = udl_al8 add u_c mul add 3 u_n 4
   put udl_st 9 u_c
@@ -431,9 +439,14 @@ fn udl_compute_layout u_ilen ulong u_csz ulong u_vsz ulong u_spad ulong u_page u
   u_c = udl_al8 add u_c get udl_ds_len 0
   put udl_st 11 u_c
   u_c = udl_al16 add u_c mul u_n 24
-  put udl_st 12 u_c
-  put udl_st 19 u_c
-  u_c = udl_al16 add u_c u_csz
+  if ne get udl_st 25 0
+    put udl_st 12 120
+    put udl_st 19 120
+  else
+    put udl_st 12 u_c
+    put udl_st 19 u_c
+    u_c = udl_al16 add u_c u_csz
+  end
   put udl_st 20 u_c
   u_c = add udl_al16 add u_c mul u_n u_vsz u_spad
   put udl_st 13 u_c
@@ -774,6 +787,8 @@ fn udl_link_a64 to ulong
     ret UDL_ERR
   end
   udl_build_dynstr
+  put udl_st 24 0
+  put udl_st 25 0
   udl_compute_layout len udl_interp_a64 get udl_st 1 64 640 UDL_PAGE_A64
   if not udl_zero_out get udl_st 23
     ret UDL_ERR
@@ -781,7 +796,7 @@ fn udl_link_a64 to ulong
   u_cdst = get udl_st 19
   u_csz = get udl_st 1
   u_ci = ulong 0
-  while lt u_ci u_csz bound 999999
+  while lt u_ci u_csz bound UDL_MAX_OUT
     put udl_out add u_cdst u_ci get udl_in add 176 u_ci
     u_ci = add u_ci 1
   end
@@ -818,48 +833,52 @@ fn udl_x86_b u_p ulong u_v ulong to ulong
   ret add u_p 1
 end
 
-fn udl_x86_load_gp u_p ulong u_gp ulong u_slot ulong to ulong
-  u_off = mul u_slot 8
-  if eq u_gp 0
-    u_p = udl_x86_b u_p 72
-    u_p = udl_x86_b u_p 139
-    u_p = udl_x86_b u_p 124
-    u_p = udl_x86_b u_p 36
-    ret udl_x86_b u_p u_off
+note udl_x86_n: append the low u_n bytes of u_v, first byte lowest.
+fn udl_x86_n u_p ulong u_n ulong u_v ulong to ulong
+  u_i = ulong 0
+  while lt u_i u_n bound 8
+    u_p = udl_x86_b u_p and shr u_v mul u_i 8 255
+    u_i = add u_i 1
   end
+  ret u_p
+end
+
+note udl_x86_gp_op: REX, opcode and ModRM of `mov <C integer argument u_gp>, [base + disp8]`; u_rm 5 = RBP, 3 = RBX.
+fn udl_x86_gp_op u_p ulong u_gp ulong u_rm ulong u_disp ulong to ulong
+  note RDI, RSI, RDX, RCX, R8, R9 (System V AMD64 order)
+  u_rex = ulong 72
+  if ge u_gp 4
+    u_rex = ulong 76
+  end
+  u_reg = ulong 7
   if eq u_gp 1
-    u_p = udl_x86_b u_p 72
-    u_p = udl_x86_b u_p 139
-    u_p = udl_x86_b u_p 116
-    u_p = udl_x86_b u_p 36
-    ret udl_x86_b u_p u_off
+    u_reg = ulong 6
   end
   if eq u_gp 2
-    u_p = udl_x86_b u_p 72
-    u_p = udl_x86_b u_p 139
-    u_p = udl_x86_b u_p 84
-    u_p = udl_x86_b u_p 36
-    ret udl_x86_b u_p u_off
+    u_reg = ulong 2
   end
   if eq u_gp 3
-    u_p = udl_x86_b u_p 72
-    u_p = udl_x86_b u_p 139
-    u_p = udl_x86_b u_p 76
-    u_p = udl_x86_b u_p 36
-    ret udl_x86_b u_p u_off
+    u_reg = ulong 1
   end
   if eq u_gp 4
-    u_p = udl_x86_b u_p 76
-    u_p = udl_x86_b u_p 139
-    u_p = udl_x86_b u_p 68
-    u_p = udl_x86_b u_p 36
-    ret udl_x86_b u_p u_off
+    u_reg = ulong 0
   end
-  u_p = udl_x86_b u_p 76
+  if eq u_gp 5
+    u_reg = ulong 1
+  end
+  u_p = udl_x86_b u_p u_rex
   u_p = udl_x86_b u_p 139
-  u_p = udl_x86_b u_p 76
-  u_p = udl_x86_b u_p 36
-  ret udl_x86_b u_p u_off
+  u_p = udl_x86_b u_p or 64 or shl u_reg 3 u_rm
+  ret udl_x86_b u_p and u_disp 255
+end
+
+note Argument slot s of the Omega call sits at [rbp - 48 + 8 s] after udl_x86_spill_omc.
+fn udl_x86_slot_disp u_slot ulong to ulong
+  ret and add 208 mul u_slot 8 255
+end
+
+fn udl_x86_load_gp u_p ulong u_gp ulong u_slot ulong to ulong
+  ret udl_x86_gp_op u_p u_gp 5 udl_x86_slot_disp u_slot
 end
 
 fn udl_x86_load_fp u_p ulong u_fp ulong u_slot ulong u_is_f64 bool to ulong
@@ -868,75 +887,77 @@ fn udl_x86_load_fp u_p ulong u_fp ulong u_slot ulong u_is_f64 bool to ulong
   else
     u_p = udl_x86_b u_p 243
   end
-  u_p = udl_x86_b u_p 15
-  u_p = udl_x86_b u_p 16
-  u_p = udl_x86_b u_p or 68 shl u_fp 3
-  u_p = udl_x86_b u_p 36
-  ret udl_x86_b u_p mul u_slot 8
+  u_p = udl_x86_n u_p 2 0x100f
+  u_p = udl_x86_b u_p or 69 shl u_fp 3
+  ret udl_x86_b u_p udl_x86_slot_disp u_slot
 end
 
+note Entry of an import wrapper. The stub names a host word, so the compiler passes its argument slots in
+note RBX, RSI, RDI, R8, R9, R10 and saves every other live register itself; RBP and R15 stay with the
+note caller and C functions preserve them too. The foreign code gets at least 128 KiB of stack or exit 106.
 fn udl_x86_spill_omc u_p ulong to ulong
-  note push rbp; mov rbp, rsp; push rbx; push r12; push r14; push r15
+  note push rbp; mov rbp, rsp; sub rsp, 48; and rsp, -16
   u_p = udl_x86_b u_p 85
-  u_p = udl_x86_b u_p 72
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 229
-  u_p = udl_x86_b u_p 83
-  u_p = udl_x86_b u_p 65
-  u_p = udl_x86_b u_p 84
-  u_p = udl_x86_b u_p 65
-  u_p = udl_x86_b u_p 86
-  u_p = udl_x86_b u_p 65
-  u_p = udl_x86_b u_p 87
-  note sub rsp, 64; and rsp, -16
-  u_p = udl_x86_b u_p 72
-  u_p = udl_x86_b u_p 131
-  u_p = udl_x86_b u_p 236
-  u_p = udl_x86_b u_p 64
-  u_p = udl_x86_b u_p 72
-  u_p = udl_x86_b u_p 131
-  u_p = udl_x86_b u_p 228
-  u_p = udl_x86_b u_p 240
-  note [rsp+0]=rbx, [rsp+8]=rsi, [rsp+16]=rdi, [rsp+24]=r8, [rsp+32]=r9, [rsp+40]=r10, [rsp+48]=r12, [rsp+56]=r14
-  u_p = udl_x86_b u_p 72
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 28
-  u_p = udl_x86_b u_p 36
-  u_p = udl_x86_b u_p 72
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 116
-  u_p = udl_x86_b u_p 36
-  u_p = udl_x86_b u_p 8
-  u_p = udl_x86_b u_p 72
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 124
-  u_p = udl_x86_b u_p 36
-  u_p = udl_x86_b u_p 16
-  u_p = udl_x86_b u_p 76
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 68
-  u_p = udl_x86_b u_p 36
-  u_p = udl_x86_b u_p 24
-  u_p = udl_x86_b u_p 76
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 76
-  u_p = udl_x86_b u_p 36
-  u_p = udl_x86_b u_p 32
-  u_p = udl_x86_b u_p 76
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 84
-  u_p = udl_x86_b u_p 36
-  u_p = udl_x86_b u_p 40
-  u_p = udl_x86_b u_p 76
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 100
-  u_p = udl_x86_b u_p 36
-  u_p = udl_x86_b u_p 48
-  u_p = udl_x86_b u_p 76
-  u_p = udl_x86_b u_p 137
-  u_p = udl_x86_b u_p 116
-  u_p = udl_x86_b u_p 36
-  ret udl_x86_b u_p 56
+  u_p = udl_x86_n u_p 3 0xe58948
+  u_p = udl_x86_n u_p 4 0x30ec8348
+  u_p = udl_x86_n u_p 4 0xf0e48348
+  note [rbp-48]=rbx, -40=rsi, -32=rdi, -24=r8, -16=r9, -8=r10
+  u_p = udl_x86_n u_p 4 0xd05d8948
+  u_p = udl_x86_n u_p 4 0xd8758948
+  u_p = udl_x86_n u_p 4 0xe07d8948
+  u_p = udl_x86_n u_p 4 0xe845894c
+  u_p = udl_x86_n u_p 4 0xf04d894c
+  u_p = udl_x86_n u_p 4 0xf855894c
+  note lea rax, [rsp - 131072]; cmp rax, floor; jae over; exit_group(106). The floor is R15, or the start
+  note of the fixed storage segment of a program that has one (its functions may use R15 for a value).
+  u_p = udl_x86_n u_p 8 0xfffe000024848d48
+  if eq get udl_st 24 0
+    u_p = udl_x86_n u_p 3 0xf8394c
+  else
+    u_p = udl_x86_n u_p 2 0x3d48
+    u_p = udl_x86_n u_p 4 udl_r64_in 136
+  end
+  u_p = udl_x86_n u_p 2 0x0c73
+  ret udl_x86_exit u_p 106
+end
+
+note mov edi, code; mov eax, 231 (exit_group: a library may have started threads); syscall. 12 bytes.
+fn udl_x86_exit u_p ulong u_code ulong to ulong
+  u_p = udl_x86_b u_p 191
+  u_p = udl_x86_n u_p 4 u_code
+  u_p = udl_x86_n u_p 5 0xe7b8
+  ret udl_x86_n u_p 2 0x050f
+end
+
+note A packed import: slot 0 is the address and slot 1 the length of a ulong array of u_ac C arguments.
+note The first six go to registers and the rest to the stack, the seventh lowest, with RSP 16-byte aligned.
+fn udl_x86_packed_args u_p ulong u_ac ulong to ulong
+  note cmp rsi, u_ac; jae over; exit_group(103)
+  u_p = udl_x86_n u_p 3 0xfe8148
+  u_p = udl_x86_n u_p 4 u_ac
+  u_p = udl_x86_n u_p 2 0x0c73
+  u_p = udl_x86_exit u_p 103
+  if gt u_ac 6
+    u_x = sub u_ac 6
+    note sub rsp, imm32
+    u_p = udl_x86_n u_p 3 0xec8148
+    u_p = udl_x86_n u_p 4 mul and add u_x 1 30 8
+    u_k = ulong 0
+    while lt u_k u_x bound 16
+      note mov rax, [rbx + 8 (k + 6)]; mov [rsp + 8 k], rax
+      u_p = udl_x86_n u_p 3 0x838b48
+      u_p = udl_x86_n u_p 4 mul add u_k 6 8
+      u_p = udl_x86_n u_p 4 0x24848948
+      u_p = udl_x86_n u_p 4 mul u_k 8
+      u_k = add u_k 1
+    end
+  end
+  u_j = ulong 0
+  while and lt u_j u_ac lt u_j 6 bound 6
+    u_p = udl_x86_gp_op u_p u_j 3 mul u_j 8
+    u_j = add u_j 1
+  end
+  ret u_p
 end
 
 fn udl_x86_emit_retconv u_p ulong u_rt ulong to ulong
@@ -979,7 +1000,8 @@ fn udl_x86_emit_retconv u_p ulong u_rt ulong to ulong
     u_p = udl_x86_b u_p 190
     ret udl_x86_b u_p 192
   end
-  if eq u_rt UF_T_UCHAR
+  note A C bool defines AL only; an Omega bool is the whole register.
+  if or eq u_rt UF_T_UCHAR eq u_rt UF_T_BOOL
     u_p = udl_x86_b u_p 15
     u_p = udl_x86_b u_p 182
     ret udl_x86_b u_p 192
@@ -991,6 +1013,10 @@ fn udl_x86_emit_ven u_i ulong u_p ulong to ulong
   put udl_ven_off u_i u_p
   u_p = udl_x86_spill_omc u_p
   u_ac = ulong get uf_di_argc u_i
+  if ge u_ac UDL_PACKED
+    u_p = udl_x86_packed_args u_p sub u_ac UDL_PACKED
+    u_ac = ulong 0
+  end
   u_s = ulong 0
   u_gp = ulong 0
   u_fp = ulong 0
@@ -1040,56 +1066,70 @@ fn udl_x86_emit_ven u_i ulong u_p ulong to ulong
   udl_w32 u_p udl_s2u32 sub long u_gva long u_rip
   u_p = add u_p 4
   u_p = udl_x86_emit_retconv u_p ulong get uf_di_ret u_i
-  note lea rsp, [rbp-32]; pop r15; pop r14; pop r12; pop rbx; pop rbp; ret
-  u_p = udl_x86_b u_p 72
-  u_p = udl_x86_b u_p 141
-  u_p = udl_x86_b u_p 101
-  u_p = udl_x86_b u_p 224
-  u_p = udl_x86_b u_p 65
-  u_p = udl_x86_b u_p 95
-  u_p = udl_x86_b u_p 65
-  u_p = udl_x86_b u_p 94
-  u_p = udl_x86_b u_p 65
-  u_p = udl_x86_b u_p 92
-  u_p = udl_x86_b u_p 91
-  u_p = udl_x86_b u_p 93
-  ret udl_x86_b u_p 195
+  note leave; ret
+  ret udl_x86_n u_p 2 0xc3c9
 end
 
+note udl_x86_find_stub: the entry of import stub u_idx, or 999999999. The stub starts with push rbp;
+note mov rbp, rsp; sub rsp, imm8 and then loads its marker; any other shape, or a marker that occurs
+note twice, is refused, because a jump written anywhere but the entry would corrupt the program.
 fn udl_x86_find_stub u_cdst ulong u_csz ulong u_idx ulong to ulong
   u_mag = add ulong 5714340254614835200 u_idx
-  u_i = ulong 0
-  if lt u_csz 10
-    ret 999999999
+  u_res = ulong 999999999
+  if lt u_csz 20
+    ret u_res
   end
   u_lim = sub u_csz 10
-  while le u_i u_lim bound 999999
-    u_b0 = ulong get udl_out add u_cdst u_i
-    u_b1 = ulong get udl_out add add u_cdst u_i 1
-    if and or eq u_b0 72 eq u_b0 73 and ge u_b1 184 le u_b1 191
+  u_i = ulong 8
+  while le u_i u_lim bound UDL_MAX_IN
+    u_at = add u_cdst u_i
+    if and eq ulong get udl_out add u_at 8 77 eq ulong get udl_out add u_at 9 79
       u_ok = true
       u_b = ulong 0
       while lt u_b 8 bound 8
-        u_want = and shr u_mag mul u_b 8 255
-        if ne ulong get udl_out add add u_cdst u_i add 2 u_b u_want
+        if ne ulong get udl_out add add u_at 2 u_b and shr u_mag mul u_b 8 255
           u_ok = false
           break
         end
         u_b = add u_b 1
       end
       if u_ok
-        if ge u_i 8
-          u_p8 = add u_cdst sub u_i 8
-          if and eq ulong get udl_out u_p8 85 and eq ulong get udl_out add u_p8 1 72 eq ulong get udl_out add u_p8 2 137
-            ret sub u_i 8
-          end
+        u_b0 = ulong get udl_out u_at
+        u_b1 = ulong get udl_out add u_at 1
+        u_pro = add udl_r32_out sub u_at 8 shl udl_r32_out sub u_at 4 32
+        if or ne u_pro 0x00ec8348e5894855 or ne u_res 999999999 not and or eq u_b0 72 eq u_b0 73 and ge u_b1 184 le u_b1 191
+          ret 999999999
         end
-        ret u_i
+        u_res = sub u_i 8
       end
     end
     u_i = add u_i 1
   end
-  ret 999999999
+  ret u_res
+end
+
+fn udl_r32_out u_o ulong to ulong
+  ret or or or ulong get udl_out u_o shl ulong get udl_out add u_o 1 8 shl ulong get udl_out add u_o 2 16 shl ulong get udl_out add u_o 3 24
+end
+
+note udl_x86_exit_group: the compiler ends a program with exit (60), which ends one thread. A linked library
+note may have started more, so the two exit shapes it writes, `mov edi, imm32` or `mov rdi, rax` followed by
+note `mov eax, 60; syscall`, become exit_group (231).
+fn udl_x86_exit_group u_cdst ulong u_csz ulong to void
+  u_i = ulong 5
+  while le add u_i 7 u_csz bound UDL_MAX_IN
+    u_at = add u_cdst u_i
+    if eq ulong get udl_out u_at 184
+      if and eq udl_r32_out add u_at 1 60 and eq ulong get udl_out add u_at 5 15 eq ulong get udl_out add u_at 6 5
+        u_imm = eq ulong get udl_out sub u_at 5 191
+        u_reg = eq and udl_r32_out sub u_at 3 16777215 0xc78948
+        if or u_imm u_reg
+          udl_w8 add u_at 1 231
+        end
+      end
+    end
+    u_i = add u_i 1
+  end
 end
 
 fn udl_x86_emit_start u_p ulong u_omc_start ulong to ulong
@@ -1128,15 +1168,23 @@ fn udl_link_x86 to ulong
     u_w = write 2 udl_e_obj 0 len udl_e_obj
     ret UDL_ERR
   end
+  note A program with 2 headers keeps its stack and globals in a fixed zero-filled segment: carry it over.
+  u_nph = and udl_r32_in 56 65535
+  if or gt u_nph 2 lt u_nph 1
+    u_w = write 2 udl_e_obj 0 len udl_e_obj
+    ret UDL_ERR
+  end
+  put udl_st 24 mul sub u_nph 1 56
+  put udl_st 25 udl_al16 u_len
   u_csz = sub u_len 120
   udl_build_dynstr
-  udl_compute_layout len udl_interp_x86 u_csz 192 128 UDL_PAGE_X86
+  udl_compute_layout len udl_interp_x86 u_csz UDL_X86_VEN 128 UDL_PAGE_X86
   if not udl_zero_out get udl_st 23
     ret UDL_ERR
   end
   u_cdst = get udl_st 19
   u_i = ulong 0
-  while lt u_i u_csz bound 999999
+  while lt u_i u_csz bound UDL_MAX_OUT
     put udl_out add u_cdst u_i get udl_in add 120 u_i
     u_i = add u_i 1
   end
@@ -1144,7 +1192,12 @@ fn udl_link_x86 to ulong
   u_n = get uf_di_cnt 0
   u_i = ulong 0
   while lt u_i u_n bound 64
-    u_vp = udl_x86_emit_ven u_i u_vp
+    u_ve = udl_x86_emit_ven u_i u_vp
+    if gt u_ve add u_vp UDL_X86_VEN
+      u_w = write 2 udl_e_stub 0 len udl_e_stub
+      ret UDL_ERR
+    end
+    u_vp = udl_al16 u_ve
     u_i = add u_i 1
   end
   u_i = ulong 0
@@ -1160,7 +1213,15 @@ fn udl_link_x86 to ulong
     u_i = add u_i 1
   end
   u_vp = udl_x86_emit_start udl_al16 u_vp add u_cdst sub u_ent add UDL_PBASE 120
+  udl_x86_exit_group u_cdst u_csz
   udl_write_common_hdr 62 udl_interp_x86 UDL_PAGE_X86 6
+  if ne get udl_st 24 0
+    u_h = ulong 0
+    while lt u_h 56 bound 56
+      udl_w8 add add 344 get udl_st 25 u_h ulong get udl_in add 120 u_h
+      u_h = add u_h 1
+    end
+  end
   udl_write_dynamic
   ret UDL_OK
 end
