@@ -134,7 +134,7 @@ global ecParityCnt ulong 1
 global ecTcMode ulong 1
 global ecTcForceNm uchar 128
 global ecTcForceNmLen ulong 1
-global ecTcForcePfx uchar 256
+global ecTcForcePfx uchar 512
 global ecTcForcePfxLen ulong 1
 global ecCurHasTools ulong 1
 global ecFirstToolNm uchar 128
@@ -164,6 +164,8 @@ global ecSseHdrLen ulong 1
 global ecSseTcStart ulong 1
 global ecSseTcEmitted ulong 1
 
+note Loops over client data and generated text run to the request buffer size: passing a loop bound is a trap that ends the server.
+const EC_REQ_SZ ulong 16777216
 const MUX_SL_FREE ulong 0
 const MUX_SL_READ ulong 1
 const MUX_SL_DEC ulong 2
@@ -486,7 +488,7 @@ p = add p 1
 end
 ret lim
 end
-while lt p lim bound 1024
+while lt p lim bound EC_REQ_SZ
 c = get ecReqBuf p
 if or eq c 44 or eq c 125 or eq c 93 ecIsWs c
 ret p
@@ -502,7 +504,7 @@ if or ge p objE ne get ecReqBuf p 123
 ret 0
 end
 p = add p 1
-while lt p objE bound 65536
+while lt p objE bound EC_REQ_SZ
 p = ecSkipWs p objE
 if or ge p objE eq get ecReqBuf p 125
 ret 0
@@ -531,7 +533,7 @@ end
 fn ecReadJsonStrLen p0 ulong lim ulong dstOff ulong to ulong
 p = p0
 dp = dstOff
-while lt p lim bound 520000
+while lt p lim bound EC_REQ_SZ
 c = get ecReqBuf p
 if eq c 34
 put ecMsgOutCnt 0 dp
@@ -589,8 +591,11 @@ end
 
 fn ecTokPutSliceReq tp0 ulong s ulong e ulong to ulong
 tp = tp0
+if le e s
+ret tp
+end
 n = sub e s
-for i ulong n bound 131072
+for i ulong n bound EC_REQ_SZ
 if lt tp 520000
 put q36TokInBuf tp get ecReqBuf add s i
 tp = add tp 1
@@ -644,9 +649,9 @@ end
 
 fn ecParseContentLen hdrEnd ulong to ulong
 p = ulong 0
-while lt p hdrEnd bound 65536
+while lt p hdrEnd bound EC_REQ_SZ
 ls = p
-while lt p hdrEnd bound 65536
+while lt p hdrEnd bound EC_REQ_SZ
 if eq get ecReqBuf p 10
 break
 end
@@ -660,7 +665,7 @@ end
 end
 if ecMatchHdrCl ls lePos
 q = add ls len ecHdrClLow
-while lt q lePos bound 64
+while lt q lePos bound EC_REQ_SZ
 if and ne get ecReqBuf q 32 ne get ecReqBuf q 9
 break
 end
@@ -668,7 +673,7 @@ q = add q 1
 end
 v = ulong 0
 hasD = false
-while lt q lePos bound 32
+while lt q lePos bound EC_REQ_SZ
 c = get ecReqBuf q
 if or lt c 48 gt c 57
 break
@@ -693,7 +698,7 @@ if lt tot 2
 ret false
 end
 p = sub tot 1
-while gt p 0 bound 64
+while gt p 0 bound EC_REQ_SZ
 c = get ecReqBuf p
 if not ecIsWs c
 ret eq c 125
@@ -753,12 +758,14 @@ end
 fn ecParseUintAt p0 ulong rlen ulong to ulong
 j = ecSkipWs p0 rlen
 v = ulong 0
-while lt j rlen bound 16
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or lt c 48 gt c 57
 break
 end
+if lt v EC_REQ_SZ
 v = add mul v 10 ulong sub c 48
+end
 j = add j 1
 end
 ret v
@@ -767,7 +774,7 @@ end
 fn ecParseTempAt p0 ulong rlen ulong to f64
 j = ecSkipWs p0 rlen
 iv = f64 0.0f64
-while lt j rlen bound 16
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or lt c 48 gt c 57
 break
@@ -778,7 +785,7 @@ end
 if and lt j rlen eq get ecReqBuf j 46
 j = add j 1
 sc = f64 0.1f64
-while lt j rlen bound 16
+while lt j rlen bound EC_REQ_SZ
 c = get ecReqBuf j
 if or lt c 48 gt c 57
 break
@@ -917,7 +924,10 @@ nmVal = ecFindObjKey fnObj fnE ecPatName
 if and gt nmVal 0 eq get ecReqBuf nmVal 34
 nmE = ecSkipJsonStr nmVal fnE
 if eq get ecFirstToolNmLen 0 0
+fl = ulong 0
+if gt nmE add nmVal 2
 fl = sub sub nmE nmVal 2
+end
 if gt fl 127
 fl = ulong 127
 end
@@ -1062,7 +1072,7 @@ end
 
 fn ecScratchSkipStr p0 ulong lim ulong to ulong
 p = add p0 1
-while lt p lim bound 65536
+while lt p lim bound EC_REQ_SZ
 c = get ecTcArgScratch p
 if eq c 92
 p = add p 2
@@ -1079,7 +1089,7 @@ end
 fn ecAppendScratchStrToTok p0 ulong lim ulong tp0 ulong to ulong
 p = add p0 1
 tp = tp0
-while lt p lim bound 65536
+while lt p lim bound EC_REQ_SZ
 c = get ecTcArgScratch p
 if eq c 34
 ret tp
@@ -1120,7 +1130,7 @@ q = q0
 depth = ulong 0
 inStr = false
 esc = false
-while lt q alen bound 65536
+while lt q alen bound EC_REQ_SZ
 vc = get ecTcArgScratch q
 if inStr
 if esc
@@ -1168,7 +1178,7 @@ fn ecAppendScratchArgsAtem alen ulong tp0 ulong to ulong
 nq = new ulong 1 0
 tp = tp0
 p = ulong 0
-while and lt p alen ne get ecTcArgScratch p 123 bound 64
+while and lt p alen ne get ecTcArgScratch p 123 bound EC_REQ_SZ
 p = add p 1
 end
 if ge p alen
@@ -1176,7 +1186,7 @@ ret tp
 end
 p = add p 1
 for step ulong 32
-while and lt p alen or ecIsWs get ecTcArgScratch p eq get ecTcArgScratch p 44 bound 65536
+while and lt p alen or ecIsWs get ecTcArgScratch p eq get ecTcArgScratch p 44 bound EC_REQ_SZ
 p = add p 1
 end
 if or ge p alen eq get ecTcArgScratch p 125
@@ -1190,14 +1200,14 @@ tp = ecTokPutLit tp glAtemParamA
 tp = ecAppendScratchStrToTok p ke tp
 tp = ecTokPutLit tp glAtemParamB
 q = ke
-while and lt q alen ne get ecTcArgScratch q 58 bound 64
+while and lt q alen ne get ecTcArgScratch q 58 bound EC_REQ_SZ
 q = add q 1
 end
 if ge q alen
 break
 end
 q = add q 1
-while and lt q alen ecIsWs get ecTcArgScratch q bound 64
+while and lt q alen ecIsWs get ecTcArgScratch q bound EC_REQ_SZ
 q = add q 1
 end
 if ge q alen
@@ -1243,7 +1253,7 @@ alen = get ecMsgOutCnt 0
 if gt alen 65500
 alen = ulong 65500
 end
-for ai ulong alen bound 65536
+for ai ulong alen bound EC_REQ_SZ
 put ecTcArgScratch ai get q36TokInBuf ai
 end
 end
@@ -1440,6 +1450,9 @@ if skipFirst
 p = ecSkipJsonVal p mEnd
 end
 for mi ulong 128
+if gt cnt GL_MAX_CTX
+ret 0
+end
 p = ecSkipWs p mEnd
 if or ge p mEnd eq get ecReqBuf p 93
 break
@@ -1520,6 +1533,9 @@ end
 tcsEnd = ecSkipJsonVal tcsVal eEnd
 q = ecSkipWs add tcsVal 1 tcsEnd
 for tci ulong 16
+if gt cnt GL_MAX_CTX
+ret 0
+end
 q = ecSkipWs q tcsEnd
 if or ge q tcsEnd eq get ecReqBuf q 93
 break
@@ -1567,6 +1583,10 @@ put q36TokOutIds cnt uint GL_TOK_START
 cnt = add cnt 1
 cnt = ecTokEncodeLit glRoleAsst cnt
 cnt = ecAppendForcedTcToks cnt
+note a prompt longer than the context is refused before it reaches the GPU
+if gt cnt GL_MAX_CTX
+ret 0
+end
 ret cnt
 end
 
@@ -1594,7 +1614,7 @@ ret e
 end
 lim = add sub e pl 1
 p = s
-while lt p lim bound 131072
+while lt p lim bound EC_REQ_SZ
 if ecGenMatchAt p e pat
 ret p
 end
@@ -1613,7 +1633,7 @@ end
 
 fn ecTcOutJsonEscGen s ulong e ulong to void
 p = s
-while lt p e bound 131072
+while lt p e bound EC_REQ_SZ
 c = get ecGenText p
 if eq c 34
 ecTcOutPut 92
@@ -1671,7 +1691,7 @@ ret false
 end
 end
 else
-while lt p e bound 64
+while lt p e bound EC_REQ_SZ
 c = get ecGenText p
 if or lt c 48 gt c 57
 break
@@ -1689,7 +1709,7 @@ c = get ecGenText p
 if or lt c 48 gt c 57
 ret false
 end
-while lt p e bound 64
+while lt p e bound EC_REQ_SZ
 c = get ecGenText p
 if or lt c 48 gt c 57
 break
@@ -1736,21 +1756,21 @@ ret false
 end
 nmS = add nmP len glTagNameAttr
 nmQ = nmS
-while and lt nmQ invE ne get ecGenText nmQ 34 bound 256
+while and lt nmQ invE ne get ecGenText nmQ 34 bound EC_REQ_SZ
 nmQ = add nmQ 1
 end
 if le nmQ nmS
 ret false
 end
 gtPos = nmQ
-while and lt gtPos invE ne get ecGenText gtPos 62 bound 64
+while and lt gtPos invE ne get ecGenText gtPos 62 bound EC_REQ_SZ
 gtPos = add gtPos 1
 end
 if ge gtPos invE
 ret false
 end
 nmOff = get ecTcOutPos 0
-for i ulong sub nmQ nmS bound 128
+for i ulong sub nmQ nmS bound EC_REQ_SZ
 ecTcOutPut get ecGenText add nmS i
 end
 nmLen = sub get ecTcOutPos 0 nmOff
@@ -1758,7 +1778,7 @@ argOff = get ecTcOutPos 0
 ecTcOutPut 123
 pCount = ulong 0
 p = add gtPos 1
-while lt p invE bound 64
+while lt p invE bound EC_REQ_SZ
 pp = ecGenFindPat p invE glTagParam
 if ge pp invE
 break
@@ -1769,11 +1789,11 @@ break
 end
 knS = add knP len glTagNameAttr
 knE = knS
-while and lt knE invE ne get ecGenText knE 34 bound 256
+while and lt knE invE ne get ecGenText knE 34 bound EC_REQ_SZ
 knE = add knE 1
 end
 pg = knE
-while and lt pg invE ne get ecGenText pg 62 bound 64
+while and lt pg invE ne get ecGenText pg 62 bound EC_REQ_SZ
 pg = add pg 1
 end
 if ge pg invE
@@ -1789,15 +1809,15 @@ ecTcOutJsonEscGen knS knE
 ecTcOutPut 34
 ecTcOutPut 58
 ts = valS
-while and lt ts valE ecIsWs get ecGenText ts bound 32
+while and lt ts valE ecIsWs get ecGenText ts bound EC_REQ_SZ
 ts = add ts 1
 end
 te = valE
-while and gt te ts ecIsWs get ecGenText sub te 1 bound 32
+while and gt te ts ecIsWs get ecGenText sub te 1 bound EC_REQ_SZ
 te = sub te 1
 end
 if ecGenIsValidJsonVal ts te
-for vi ulong sub te ts bound 65536
+for vi ulong sub te ts bound EC_REQ_SZ
 ecTcOutPut get ecGenText add ts vi
 end
 else
@@ -1851,7 +1871,7 @@ if lt ecGenFindPat hdrS hdrE glTagToSelf hdrE
 if gt get ecReasLen 0 0
 ecReasPut 10
 end
-for i ulong sub segE bodyS bound 65536
+for i ulong sub segE bodyS bound EC_REQ_SZ
 ecReasPut get ecGenText add bodyS i
 end
 ret
@@ -1859,7 +1879,7 @@ end
 invP = ecGenFindPat bodyS segE glTagInv
 if lt invP segE
 p = invP
-while lt p segE bound 16
+while lt p segE bound EC_REQ_SZ
 ip = ecGenFindPat p segE glTagInv
 if ge ip segE
 break
@@ -1874,7 +1894,7 @@ end
 end
 ret
 end
-for i ulong sub segE bodyS bound 131072
+for i ulong sub segE bodyS bound EC_REQ_SZ
 ecVisPut get ecGenText add bodyS i
 end
 end
@@ -1885,7 +1905,7 @@ put ecTcCallCnt 0 0
 put ecVisLen 0 0
 put ecReasLen 0 0
 p = ulong 0
-while lt p tl bound 32
+while lt p tl bound EC_REQ_SZ
 eomP = ecGenFindPat p tl glTagEom
 if lt eomP tl
 ecParseSegment p eomP
@@ -2292,7 +2312,7 @@ put ecSseTcEmitted 0 0
 
 plen = get ecTcForcePfxLen 0
 if gt plen 0
-for i ulong plen bound 256
+for i ulong plen bound 512
 put ecGenText i get ecTcForcePfx i
 end
 put ecGenTextLen 0 plen
@@ -2796,7 +2816,7 @@ put mxGenTextLen s 0
 plen = get ecTcForcePfxLen 0
 if gt plen 0
 gb = mul s MUX_GEN_STRIDE
-for i ulong plen bound 256
+for i ulong plen bound 512
 put mxGenText add gb i get ecTcForcePfx i
 end
 put mxGenTextLen s plen
