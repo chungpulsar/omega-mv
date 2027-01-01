@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # Starts the mail edge gate and the mail page server on empty temporary folders, 127.0.0.1 only, sends odd
 # requests and checks that each server still answers its health page.
-# Usage: sh apps/omega-post/tests/serve_survive.sh PORT   (OMC=path, DIR=folder holding other src/ and vendor/)
+# Usage: sh apps/omega-post/tests/serve_survive.sh PORT   (uses PORT to PORT+13; OMC=path, DIR=folder holding other src/ and vendor/)
 set -eu
 cd "$(dirname "$0")/../../.."
 OMC=${OMC:-seed/out/omc}; A=${DIR:-apps/omega-post}; port=$1; rc=0
