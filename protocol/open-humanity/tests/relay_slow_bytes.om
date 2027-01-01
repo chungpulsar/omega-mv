@@ -1,0 +1,124 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Client for relay_slow_bytes.sh. Usage: PORT (127.0.0.1 only).
+
+global rs_port ulong 1
+global rs_f uchar 2400
+text rs_ok "RELAY_SLOW PASS\n"
+text rs_b1 "RELAY_SLOW FAIL control: status frame not answered\n"
+text rs_b2 "RELAY_SLOW FAIL after a slow header\n"
+text rs_b3 "RELAY_SLOW FAIL after a slow payload\n"
+text rs_b4 "RELAY_SLOW FAIL while a silent client is connected\n"
+
+fn rs_dial to long
+  fd = socknew 2 1 0
+  if lt fd 0
+    ret fd
+  end
+  sa = new uchar 16 0
+  p = get rs_port 0
+  put sa 0 2
+  put sa 2 uchar shr p 8
+  put sa 3 uchar and p 255
+  put sa 4 127
+  put sa 7 1
+  one = new uchar 4 0
+  put one 0 1
+  o = sockopt int fd 6 1 one 0 4
+  r = connect int fd sa 0 16
+  if lt r 0
+    x = fclose int fd
+    ret r
+  end
+  ret fd
+end
+
+note Frame: OHRL01, three version fields, op, mode, payload length
+fn rs_frame op ulong plen ulong to void
+  put rs_f 0 79
+  put rs_f 1 72
+  put rs_f 2 82
+  put rs_f 3 76
+  put rs_f 4 48
+  put rs_f 5 49
+  put rs_f 6 1
+  put rs_f 8 1
+  put rs_f 10 1
+  put rs_f 12 uchar op
+  put rs_f 14 uchar and plen 255
+  put rs_f 15 uchar shr plen 8
+end
+
+fn rs_slow n ulong to void
+  fd = rs_dial
+  if lt fd 0
+    ret
+  end
+  for i ulong n bound 4096
+    w = send int fd rs_f i 1 16384
+    if lt w 0
+      break
+    end
+    s = sleepns 300000
+  end
+  b = new uchar 128 0
+  e = waitio int fd 1 3000000000
+  x = fclose int fd
+end
+
+fn rs_status wait long to bool
+  rs_frame 6 0
+  fd = rs_dial
+  if lt fd 0
+    ret false
+  end
+  w = send int fd rs_f 0 144 16384
+  b = new uchar 128 0
+  r = long 0
+  e = waitio int fd 1 wait
+  if gt e 0
+    r = recv int fd b 0 128 0
+  end
+  x = fclose int fd
+  ret gt r 0
+end
+
+fn rs_bad t view uchar * to int
+  w = write 1 t 0 len t
+  ret 1
+end
+
+fn main to int
+  a = new uchar 8 0
+  al = argread 1 a 0 8
+  p = ulong 0
+  for i ulong 5
+    c = get a i
+    if and ge c 48 le c 57
+      p = add mul p 10 ulong sub c 48
+    end
+  end
+  put rs_port 0 p
+  if not rs_status 5000000000
+    ret rs_bad rs_b1
+  end
+  rs_frame 6 0
+  rs_slow 144
+  if not rs_status 5000000000
+    ret rs_bad rs_b2
+  end
+  rs_frame 2 2000
+  rs_slow 2144
+  if not rs_status 5000000000
+    ret rs_bad rs_b3
+  end
+  idle = rs_dial
+  ok = rs_status 15000000000
+  x = fclose int idle
+  if not ok
+    ret rs_bad rs_b4
+  end
+  w = write 1 rs_ok 0 len rs_ok
+  ret 0
+end
