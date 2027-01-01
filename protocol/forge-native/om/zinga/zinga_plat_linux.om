@@ -26,6 +26,9 @@ global zg_llbl uchar *
 
 note --- dynamic arena growth helpers (zero hard caps on Linux) ---
 fn zp_ensure_buf need ulong to bool
+if gt need 4611686018427387904
+ret false
+end
 if lt len zg_buf need
 cap = add mul need 2 8192
 z = enlarge zg_buf cap
@@ -35,6 +38,9 @@ ret true
 end
 
 fn zp_ensure_obuf need ulong to bool
+if gt need 4611686018427387904
+ret false
+end
 if lt len zg_obuf need
 cap = add mul need 2 4096
 z = enlarge zg_obuf cap
@@ -44,6 +50,9 @@ ret true
 end
 
 fn zp_ensure_seg need ulong to bool
+if gt need 4611686018427387904
+ret false
+end
 if lt len zg_seg need
 cap = add mul need 2 8192
 z = enlarge zg_seg cap
@@ -114,6 +123,9 @@ ret true
 end
 
 fn zp_ensure_ublob need ulong to bool
+if gt need 4611686018427387904
+ret false
+end
 if lt len zg_ublob need
 cap = add mul need 2 8192
 z = enlarge zg_ublob cap
@@ -123,6 +135,9 @@ ret true
 end
 
 fn zp_ensure_useg need ulong to bool
+if gt need 4611686018427387904
+ret false
+end
 if lt len zg_useg need
 cap = add mul need 2 8192
 z = enlarge zg_useg cap

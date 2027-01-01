@@ -159,6 +159,9 @@ ret true
 end
 
 fn zg_recv_seg_at fd int off0 ulong n ulong to bool
+if gt n 4611686018427387904
+ret false
+end
 if not zp_ensure_seg add off0 n
 ret false
 end
