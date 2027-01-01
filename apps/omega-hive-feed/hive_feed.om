@@ -2443,7 +2443,7 @@ fn parse_req_cl hend ulong to ulong
         j = add j 1
       end
       v = ulong 0
-      while lt j hend bound 24
+      while lt j hend bound HF_REQ_CAP
         c = get g_req j
         if not is_digit c
           break
@@ -2516,7 +2516,7 @@ end
 fn looks_like_http_method to bool
   n = get g_reql 0
   i = ulong 0
-  while lt i n bound 20
+  while lt i n bound HF_REQ_CAP
     c = get g_req i
     if eq c 32
       ret gt i 0
