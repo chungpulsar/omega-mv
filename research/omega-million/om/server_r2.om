@@ -754,7 +754,7 @@ fn rx_has_gzip off ulong n ulong to bool
     ret false
   end
   lim = sub n 3
-  for i ulong lim bound 256
+  for i ulong lim bound 20480
     if eq to_lower get g_rx_tmp add off i 103
       if eq to_lower get g_rx_tmp add off add i 1 122
         if eq to_lower get g_rx_tmp add off add i 2 105
@@ -833,7 +833,7 @@ fn rx_find_hend rlen ulong to ulong
     ret 0
   end
   lim = sub rlen 3
-  for i ulong lim bound 8192
+  for i ulong lim bound 20480
     if eq get g_rx_tmp i 13
       if eq get g_rx_tmp add i 1 10
         if eq get g_rx_tmp add i 2 13
@@ -873,7 +873,7 @@ end
 
 fn rx_parse_req_line le0 ulong to bool
   sp1 = ulong 0
-  while lt sp1 le0 bound 32
+  while lt sp1 le0 bound 20480
     if eq get g_rx_tmp sp1 32
       break
     end
@@ -885,7 +885,7 @@ fn rx_parse_req_line le0 ulong to bool
   rx_parse_method sp1
   ps = add sp1 1
   sp2 = ps
-  while lt sp2 le0 bound 1024
+  while lt sp2 le0 bound 20480
     if eq get g_rx_tmp sp2 32
       break
     end
@@ -896,7 +896,7 @@ fn rx_parse_req_line le0 ulong to bool
   end
   pe = sp2
   k = ps
-  while lt k sp2 bound 512
+  while lt k sp2 bound 20480
     if eq get g_rx_tmp k 63
       pe = k
       break
@@ -921,6 +921,9 @@ fn rx_parse_req_line le0 ulong to bool
 end
 
 fn rx_hdr_cl vs ulong vl ulong to bool
+  if gt vl 16
+    ret false
+  end
   clv = ulong 0
   for i ulong vl bound 16
     dc = get g_rx_tmp add vs i
@@ -944,7 +947,7 @@ end
 
 fn rx_parse_one_hdr p ulong le1 ulong to bool
   col = p
-  while lt col le1 bound 256
+  while lt col le1 bound 20480
     if eq get g_rx_tmp col 58
       break
     end
@@ -955,7 +958,7 @@ fn rx_parse_one_hdr p ulong le1 ulong to bool
   end
   nlen = sub col p
   vs = add col 1
-  while lt vs le1 bound 64
+  while lt vs le1 bound 20480
     c = get g_rx_tmp vs
     if and ne c 32 ne c 9
       break
@@ -963,7 +966,7 @@ fn rx_parse_one_hdr p ulong le1 ulong to bool
     vs = add vs 1
   end
   ve = le1
-  while gt ve vs bound 64
+  while gt ve vs bound 20480
     c = get g_rx_tmp sub ve 1
     if and ne c 32 ne c 9
       break
@@ -997,9 +1000,9 @@ end
 
 fn rx_parse_headers off0 ulong hend2 ulong to bool
   p = off0
-  while lt p hend2 bound 128
+  while lt p hend2 bound 20480
     le1 = p
-    while lt le1 hend2 bound 4096
+    while lt le1 hend2 bound 20480
       if eq get g_rx_tmp le1 13
         break
       end
@@ -1028,7 +1031,7 @@ fn rx_parse_http rlen ulong to ulong
   put g_rkeep 0 1
   put g_rgzip 0 0
   le0 = ulong 0
-  while lt le0 hend bound 2048
+  while lt le0 hend bound 20480
     if eq get g_rx_tmp le0 13
       break
     end
