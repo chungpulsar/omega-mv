@@ -472,7 +472,7 @@ put vstride dst stride
 put voffset dst off
 end
 
-fn vstore p ulong to void
+fn vstore_v p ulong to void
 ptr = vid add p 1
 v = vid add p 2
 if ne get tags ptr 22
@@ -690,7 +690,7 @@ if or ne stage 3 lt wc 3
 put gst 16 5
 ret
 end
-vstore p
+vstore_v p
 ret
 end
 vresult p op wc

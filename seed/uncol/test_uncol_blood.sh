@@ -1127,4 +1127,8 @@ MUT_KILLED=$((MUT_KILLED + 1))
 
 pass "6 Rule 24 mutation self-check (${MUT_KILLED}/15 mutants caught: M1..M5 core, M6 stale-view, M7 use-after-move, M8 ro-param, M9 trait-impl, M10 multi-trait-dispatch, M11 double-mut-alias, M12 loop-cont, M13 recv-move, M14 imm-mut-alias, M15 shared-let)"
 
+# Stage 7: every .blood target (x86, Arm, Apple, NVIDIA, AMD, Intel, SPIR-V, WebGPU) builds with this compiler
+sh "$ROOT/seed/uncol/test_blood_targets.sh" "$OMC" || fail "7 .blood target checks failed"
+pass "7 every .blood target builds"
+
 printf 'BLOOD_GATE PASS checks=%d neg_controls=%d mutants_caught=%d/15\n' "$PASS_CNT" "$NEG_CNT" "$MUT_KILLED"

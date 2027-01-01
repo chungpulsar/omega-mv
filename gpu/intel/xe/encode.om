@@ -184,7 +184,7 @@ fp 0x40 22 22 23
 end
 
 note vadd.iga is an independent assembler fixture. Keep two loads in flight.
-fn vadd to void
+fn vadd_k to void
 inst 0x80101969 0x04058270 0x05100204 0x00020002
 inst 0x80101940 0x06050770 0x07100404 0x104
 inst 0x80132031 0x140c0000 0xfb000614 0
@@ -314,7 +314,7 @@ put size 0 0
 inst 0x800c0061 0x02054020 0 0x76543210
 inst 0x800c1940 0x02858220 0x02100204 8
 if eq k 1
-vadd
+vadd_k
 end
 if or eq k 2 eq k 4
 reduce eq k 4
