@@ -23,6 +23,24 @@ text hs_gs "GET /"
 text hs_msg "POST /v1/messages HTTP/1.1\nHost: a\n\n{\"model\":\"m\",\"messages\":[],\"max_tokens\":"
 text hs_gen "POST /api/generate HTTP/1.1\nHost: a\n\n{\"model\":\"m\",\"prompt\":\"a\",\"num_predict\":"
 text hs_kp "POST /api/generate HTTP/1.1\nHost: a\n\n{\"model\":\"m\",\"prompt\":\"a\",\"keep_alive\":"
+text hs_post "POST /v1/chat/completions HTTP/1.1\nHost: a\nContent-Length: "
+text hs_two "\n\n"
+text hs_role "{\"messages\":[{\"role\":\""
+text hs_rolb "\",\"content\":\"a\"}]}"
+text hs_conb "\"}]}"
+text hs_gapa "{\"messages\":[{\"role\":\"user\",\"content\""
+text hs_gapb ":\"a\"}]}"
+text hs_mta "{\"messages\":[{\"role\":\"user\",\"content\":\"a\"}],\"max_tokens\":"
+text hs_tea "{\"messages\":[{\"role\":\"user\",\"content\":\"a\"}],\"temperature\":0."
+text hs_sta "{\"messages\":[{\"role\":\"user\",\"content\":\"a\"}],\"stream\""
+text hs_stb ":true}"
+text hs_moda "{\"model\":\""
+text hs_modb "\",\"messages\":[{\"role\":\"user\",\"content\":\"a\"}]}"
+text hs_cona "{\"messages\":[{\"role\":\"user\",\"content\":\""
+text hs_msga "{\"messages\":["
+text hs_msg1 "{\"role\":\"user\",\"content\":\"a\"},"
+text hs_msgb "{\"role\":\"user\",\"content\":\"b\"}]}"
+text hs_one "1}"
 text hs_e0 ""
 text hs_end "x\n\n"
 text hs_end1 "1\n\na"
@@ -117,13 +135,27 @@ fn hs_num v ulong to void
   w = write 1 d 0 2
 end
 
-fn hs_run k ulong a view uchar * c uchar n ulong b view uchar * to void
-  put hs_n 0 0
-  hs_t a
-  for i ulong n bound 100000
-    hs_c c
+note Puts the request in hs_buf behind a header with its Content-Length. The body was built in hs_buf.
+fn hs_wrap to void
+  n = get hs_n 0
+  b = new uchar 32768 0
+  for i ulong n bound 32768
+    put b i get hs_buf i
   end
-  hs_t b
+  put hs_n 0 0
+  hs_t hs_post
+  d = ulong 10000
+  for i ulong 5
+    hs_c uchar add 48 rem div n d 10
+    d = div d 10
+  end
+  hs_t hs_two
+  for i ulong n bound 32768
+    hs_c get b i
+  end
+end
+
+fn hs_check k ulong to void
   x = hs_xfer
   put hs_drip 0 0
   put hs_n 0 0
@@ -140,6 +172,28 @@ fn hs_run k ulong a view uchar * c uchar n ulong b view uchar * to void
     put hs_bad 0 1
     exit 1
   end
+end
+
+fn hs_run k ulong a view uchar * c uchar n ulong b view uchar * to void
+  put hs_n 0 0
+  hs_t a
+  for i ulong n bound 100000
+    hs_c c
+  end
+  hs_t b
+  hs_check k
+end
+
+note A JSON body: text, one byte repeated N times, text
+fn hs_json k ulong a view uchar * c uchar n ulong b view uchar * to void
+  put hs_n 0 0
+  hs_t a
+  for i ulong n bound 20000
+    hs_c c
+  end
+  hs_t b
+  hs_wrap
+  hs_check k
 end
 
 fn main to int
@@ -173,8 +227,29 @@ fn main to int
   hs_run 16 hs_hdr 97 600 hs_end
   put hs_drip 0 1
   hs_run 17 hs_cl300 97 300 hs_e0
+  hs_json 18 hs_role 97 300 hs_rolb
+  hs_json 19 hs_gapa 32 300 hs_gapb
+  hs_json 20 hs_mta 32 300 hs_one
+  hs_json 21 hs_mta 49 300 hs_cc
+  hs_json 22 hs_tea 49 300 hs_cc
+  hs_json 23 hs_sta 32 300 hs_stb
+  hs_json 24 hs_moda 97 300 hs_modb
+  note ordinary message texts: a long number, a blank stretch, a long word, a long text
+  hs_json 25 hs_cona 53 12 hs_conb
+  hs_json 26 hs_cona 32 200 hs_conb
+  hs_json 27 hs_cona 97 1000 hs_conb
+  hs_json 28 hs_cona 33 12000 hs_conb
+  note an ordinary long conversation
+  put hs_n 0 0
+  hs_t hs_msga
+  for i ulong 600
+    hs_t hs_msg1
+  end
+  hs_t hs_msgb
+  hs_wrap
+  hs_check 29
   w = write 1 hs_pass 0 len hs_pass
-  hs_num 18
+  hs_num 30
   w = write 1 hs_nl 0 1
   ret 0
 end

@@ -393,8 +393,8 @@ for j ulong len qsHdrEnd bound 16
 put hdr hp get qsHdrEnd j
 hp = add hp 1
 end
-w0 = write fd hdr 0 hp
-w1 = write fd qsRespBuf 0 blen
+w0 = send fd hdr 0 hp 16384
+w1 = send fd qsRespBuf 0 blen 16384
 end
 
 fn qsFindHdrEnd tot ulong to ulong
@@ -522,7 +522,7 @@ qsAppStr qsChatG
 qsSendJson fd
 ret
 end
-w4 = write fd qsHdr404 0 len qsHdr404
+w4 = send fd qsHdr404 0 len qsHdr404 16384
 end
 
 fn qsRunSelfTest to int

@@ -1047,8 +1047,8 @@ for j ulong len ecHdrEnd bound 16
 put hdr hp get ecHdrEnd j
 hp = add hp 1
 end
-w0 = write fd hdr 0 hp
-w1 = write fd ecRespBuf 0 blen
+w0 = send fd hdr 0 hp 16384
+w1 = send fd ecRespBuf 0 blen 16384
 end
 
 fn ecMatchReq pos ulong rlen ulong pat view uchar * to bool
@@ -1824,7 +1824,7 @@ if lt tot 12
 ret
 end
 if eq get ecReqBuf 0 79
-wo = write fd ecHdrOpt 0 len ecHdrOpt
+wo = send fd ecHdrOpt 0 len ecHdrOpt 16384
 ret
 end
 if and eq get ecReqBuf 0 71 eq get ecReqBuf 5 104
@@ -1898,7 +1898,7 @@ ecAppStr ecChatH
 ecSendJson fd
 ret
 end
-w4 = write fd ecHdr404 0 len ecHdr404
+w4 = send fd ecHdr404 0 len ecHdr404 16384
 end
 
 fn ecListen port ulong to long
@@ -2852,7 +2852,7 @@ if eq get ecB8HdrSent b 1
 ret
 end
 fd = get ecB8Fd b
-wh = write fd ecHdrSse 0 len ecHdrSse
+wh = send fd ecHdrSse 0 len ecHdrSse 16384
 put ecB8HdrSent b 1
 end
 
@@ -2861,7 +2861,7 @@ put ecRespLen 0 0
 ecAppStr ecSseEndA
 ecAppModelType
 ecAppStr ecSseEndB
-we = write fd ecRespBuf 0 get ecRespLen 0
+we = send fd ecRespBuf 0 get ecRespLen 0 16384
 end
 
 fn ecB8EmitSseTok b ulong tid ulong to void
@@ -3045,7 +3045,7 @@ c0 = fclose int cfd
 ret false
 end
 if eq get ecReqBuf 0 79
-wo = write int cfd ecHdrOpt 0 len ecHdrOpt
+wo = send int cfd ecHdrOpt 0 len ecHdrOpt 16384
 c0 = fclose int cfd
 ret false
 end
@@ -3074,7 +3074,7 @@ c0 = fclose int cfd
 ret false
 end
 if ne get ecReqBuf 0 80
-w4 = write int cfd ecHdr404 0 len ecHdr404
+w4 = send int cfd ecHdr404 0 len ecHdr404 16384
 c0 = fclose int cfd
 ret false
 end
@@ -3096,7 +3096,7 @@ for i ulong ntok bound 2048
 put q36TokOutIds i get ecB8Ptoks add base i
 end
 if eq get ecB8Stream b 1
-wh = write fd ecHdrSse 0 len ecHdrSse
+wh = send fd ecHdrSse 0 len ecHdrSse 16384
 put ecStreamFd 0 fd
 genCnt = ecRunChat ntok maxToks
 put ecStreamFd 0 0
