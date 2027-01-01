@@ -39606,6 +39606,10 @@ nm_set get a_ar add get a_rb 66 i
 put nslot 0 get a_ar add get a_rb 67 i
 cp_head get a_ar add get a_rb 62 i get a_ar add get a_rb 63 i
 put nb 0 i
+note what the copies wrote, the block around the loop has written too
+if and gt i 0 lt i 32
+put rg_mod sub i 1 or get rg_mod sub i 1 get rg_mod i
+end
 if and ne get pl_e 0 0 eq get pl_d 0 i
 put pl_e 0 0
 end

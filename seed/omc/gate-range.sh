@@ -3075,4 +3075,23 @@ fn main to int
   ret int s
 end'
 
+# What an unrolled loop writes, the block around it has written too.
+run_case "neg_unroll_write_in_else" 103 'om2
+global g ulong 8
+fn f p ulong c ulong to ulong
+  v = ulong 2
+  if eq c 1
+    c = 5
+  else
+    for i ulong 2 unroll
+      v = p
+    end
+  end
+  put g v 1
+  ret 0
+end
+fn main to int
+  ret int f 1000000000 0
+end'
+
 echo "GATE-RANGE PASS"
